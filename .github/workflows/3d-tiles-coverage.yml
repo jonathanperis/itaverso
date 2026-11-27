@@ -26,6 +26,10 @@ jobs:
         working-directory: tools/3d-tiles-coverage
     env:
       GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
+      # Space-separated area ids from areas.json to render; empty = all.
+      AREAS: "99-reference-paulista"
+      # Hard cap on tile.googleapis.com requests for the run.
+      REQUEST_BUDGET: "2500"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

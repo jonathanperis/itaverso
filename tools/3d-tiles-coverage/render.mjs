@@ -12,7 +12,7 @@ const KEY = process.env.GOOGLE_MAPS_API_KEY || "";
 if (!KEY) { console.error("GOOGLE_MAPS_API_KEY is empty"); process.exit(1); }
 const mask = (s) => String(s).split(KEY).join("***");
 const outDir = path.resolve(process.argv[2] || "out");
-const only = process.argv.slice(3);
+const only = process.argv.slice(3).concat((process.env.AREAS || "").split(/[ ,]+/).filter(Boolean));
 const MAX_SSE = Number(process.env.MAX_SSE || 16);
 // Hard cap on Google tile requests for the whole run (billing safety net).
 const REQUEST_BUDGET = Number(process.env.REQUEST_BUDGET || 6000);
@@ -75,7 +75,7 @@ try {
     const r = await page.evaluate((area) => window.renderArea(area), a);
     r.googleRequests = googleRequests - before;
     const file = path.join(outDir, `${a.id}.png`);
-    await page.screenshot({ path: file });
+    await page.screenshot({ path: file, timeout: 180000 });
     const row = { ...a, ...r, file: path.basename(file), maxScreenSpaceError: MAX_SSE };
     delete row.timeoutMs;
     results.push(row);

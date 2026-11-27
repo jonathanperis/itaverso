@@ -61,6 +61,7 @@ window.frame = () => new Promise((res) => {
 
 window.renderArea = async (a) => {
   const viewer = window.viewer, camera = viewer.camera, scene = viewer.scene, tileset = window.tileset;
+  viewer.useDefaultRenderLoop = true;
   const target = C.Cartesian3.fromDegrees(a.lon, a.lat, a.heightM);
   camera.lookAt(target, new C.HeadingPitchRange(
     C.Math.toRadians(a.headingDeg), C.Math.toRadians(a.pitchDeg), a.rangeM));
@@ -89,11 +90,17 @@ window.renderArea = async (a) => {
   window.stats.visible = 0;
   await window.frame(); await window.frame();
   keep();
+  // Stop the render loop so the page is idle while Playwright screenshots it
+  // (the canvas keeps its last frame thanks to preserveDrawingBuffer).
+  viewer.useDefaultRenderLoop = false;
   const credits = document.querySelector(".cesium-viewer-bottom")?.innerText || "";
   return {
     timedOut, seconds: Math.round((performance.now() - t0) / 100) / 10,
     tilesLoadedFlag: tileset.tilesLoaded,
     frustumWidth: camera.frustum.width,
+    cameraHeadingDeg: Math.round(C.Math.toDegrees(camera.heading) * 10) / 10,
+    cameraPitchDeg: Math.round(C.Math.toDegrees(camera.pitch) * 10) / 10,
+    cameraHeightM: Math.round(camera.positionCartographic.height),
     minGeometricErrorM: window.stats.minGeomErr,
     visibleTilesLastFrame: window.stats.visible,
     tilesLoadedTotal: window.stats.loaded, tilesFailedTotal: window.stats.failed,

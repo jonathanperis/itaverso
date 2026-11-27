@@ -32,7 +32,10 @@ pub struct CamState {
     /// True while a finger / mouse drag or a bench run is moving the camera.
     pub moving: bool,
     pub velocity: Vec2,
-    initialised: bool,
+    /// Viewport size the initial view was fitted to.
+    fitted_to: Vec2,
+    /// Set on the first user input; after that the view is never re-fitted.
+    touched: bool,
 }
 
 impl Default for CamState {
@@ -44,7 +47,8 @@ impl Default for CamState {
             dpr: 1.0,
             moving: false,
             velocity: Vec2::ZERO,
-            initialised: false,
+            fitted_to: Vec2::ZERO,
+            touched: false,
         }
     }
 }
@@ -94,14 +98,16 @@ pub fn update_viewport(
     }
     cam.viewport = size;
     cam.dpr = win.scale_factor();
-    if !cam.initialised {
+    // Fit the initial view, and re-fit while the canvas settles to its final size
+    // (the first frames can still report winit's default window size).
+    if !cam.touched && cam.fitted_to != size {
         // start with the whole island in view
         cam.scale = (GROUND * 2.1 / size.x).max(GROUND * 1.1 / size.y);
         if let Some([x, y, scale]) = params.view {
             cam.center = Vec2::new(x, -y);
             cam.scale = scale;
         }
-        cam.initialised = true;
+        cam.fitted_to = size;
     }
 }
 
@@ -143,6 +149,7 @@ pub fn handle_input(
         };
         let at = cursor.unwrap_or(cam.viewport / 2.0);
         cam.zoom_about(at, (-dy * 0.002).exp());
+        cam.touched = true;
     }
 
     // touch: one finger pans, two fingers pinch-zoom + pan
@@ -172,6 +179,9 @@ pub fn handle_input(
         _ => {}
     }
     mem.touches = now.iter().copied().collect();
+    if drag.is_some() || !mem.touches.is_empty() || mem.mouse.is_some() {
+        cam.touched = true;
+    }
 
     if let Some(d) = drag {
         let world_delta = Vec2::new(-d.x, d.y) * cam.scale;

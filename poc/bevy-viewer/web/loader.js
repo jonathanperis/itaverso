@@ -191,6 +191,22 @@ console.error = (...args) => { state.errors.push(args.map(String).join(' ')); or
 
 const canvas = document.getElementById('bevy');
 canvas.addEventListener('webglcontextlost', () => { state.contextLost++; render(); });
+// WebGPU reports device loss on the GPUDevice, which wgpu owns: wrap requestDevice so the
+// overlay sees it too (M6 in the protocol).
+if (window.GPUAdapter?.prototype?.requestDevice) {
+  const requestDevice = GPUAdapter.prototype.requestDevice;
+  GPUAdapter.prototype.requestDevice = async function (...args) {
+    const device = await requestDevice.apply(this, args);
+    device.lost.then((info) => {
+      if (info.reason === 'destroyed') return;
+      state.contextLost++;
+      state.errors.push(`GPU device lost: ${info.message}`);
+      render();
+    });
+    device.addEventListener('uncapturederror', (e) => { state.errors.push(`GPU error: ${e.error?.message}`); render(); });
+    return device;
+  };
+}
 document.addEventListener('gesturestart', (e) => e.preventDefault()); // iOS page pinch
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 

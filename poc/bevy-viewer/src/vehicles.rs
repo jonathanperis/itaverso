@@ -312,7 +312,12 @@ fn loop_pos(a: Vec2, b: Vec2, rev: bool, s: f32) -> (Vec2, Vec2) {
     (p + Vec2::new(-d.y, d.x) * 7.0, d)
 }
 
-pub fn simulate(time: Res<Time>, mut fleet: ResMut<Fleet>, mut meshes: ResMut<Assets<Mesh>>) {
+pub fn simulate(
+    time: Res<Time>,
+    params: Res<Params>,
+    mut fleet: ResMut<Fleet>,
+    mut meshes: ResMut<Assets<Mesh>>,
+) {
     let dt = time.delta_secs();
     let fleet = &mut *fleet;
     let Some(mut mesh) = meshes.get_mut(&fleet.mesh) else {
@@ -346,6 +351,8 @@ pub fn simulate(time: Res<Time>, mut fleet: ResMut<Fleet>, mut meshes: ResMut<As
                 ([q - f - s, q + f - s, q + f + s, q - f + s], -1.0)
             }
         };
+        // with occlusion off, tell the shader to skip the depth test entirely
+        let depth = if params.occlusion { depth } else { -1.0 };
         let z = if v.kind == Kind::Plane { 0.2 } else { 0.0 };
         for c in corners {
             pos.push([c.x, c.y, z]);

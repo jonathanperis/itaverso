@@ -1,0 +1,48 @@
+name: xAI smoke test
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ci/xai-smoke-test]
+    paths: [.github/workflows/xai-smoke-test.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    env:
+      XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
+    steps:
+      - name: Check secret is present
+        run: test -n "$XAI_API_KEY" || { echo "XAI_API_KEY is empty"; exit 1; }
+
+      - name: List models available to this key
+        run: |
+          curl -sf https://api.x.ai/v1/models -H "Authorization: Bearer $XAI_API_KEY" -o models.json \
+            || { echo "Auth/model listing failed"; exit 1; }
+          jq -r '.data[].id' models.json | sort | tee models.txt
+          MODEL=$(grep -iE 'imagine-image|image' models.txt | grep -viE 'vision|video' | sort -r | head -1)
+          [ -n "$MODEL" ] || { echo "No image model available to this key"; exit 1; }
+          echo "MODEL=$MODEL" >> "$GITHUB_ENV"
+          echo "Using image model: $MODEL"
+
+      - name: Generate one test image
+        run: |
+          jq -n --arg m "$MODEL" '{model:$m, n:1, response_format:"b64_json",
+            prompt:"Isometric 45-degree hand-drawn illustration of a small Brazilian beach town: a white colonial church on a low hill, palm trees, a river mouth meeting the Atlantic, low-rise houses with terracotta roofs, warm afternoon light. Detailed, clean linework, soft watercolor palette."}' > req.json
+          HTTP=$(curl -s -o resp.json -w '%{http_code}' https://api.x.ai/v1/images/generations \
+            -H "Authorization: Bearer $XAI_API_KEY" -H "Content-Type: application/json" -d @req.json)
+          echo "HTTP $HTTP"
+          if [ "$HTTP" != "200" ]; then jq . resp.json || cat resp.json; exit 1; fi
+          jq -r '.data[0].b64_json' resp.json | base64 -d > test-tile.jpg
+          jq '{revised_prompt: .data[0].revised_prompt}' resp.json || true
+          file test-tile.jpg
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xai-test-image
+          path: |
+            test-tile.jpg
+            models.txt

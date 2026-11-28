@@ -7,7 +7,7 @@
 <script src="/cesium/Cesium.js"></script>
 <link href="/cesium/Widgets/widgets.css" rel="stylesheet">
 <style>
-  html, body, #c { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #c8c8c8; }
+  html, body, #c { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #2a5d6e; }
   /* The credit bar (Google logo + data credits) stays visible on the page, in the
      margin below the square that is saved (same as the style bake-off). */
   .cesium-viewer-bottom { background: rgba(255,255,255,0.85); padding: 4px 8px; border-radius: 4px; left: 8px; bottom: 8px; }
@@ -20,7 +20,7 @@
 // Base render for the tile pipeline (#33). The camera comes from pipeline/grid.mjs
 // (docs/grid.md): a fixed orientation for every cell, only the position moves.
 const C = Cesium;
-window.setup = async (key, maxSSE) => {
+window.setup = async (key, maxSSE, background) => {
   C.GoogleMaps.defaultApiKey = key;
   const viewer = new C.Viewer("c", {
     globe: false, skyBox: false, skyAtmosphere: false, baseLayer: false,
@@ -29,7 +29,10 @@ window.setup = async (key, maxSSE) => {
     infoBox: false, selectionIndicator: false,
     contextOptions: { webgl: { preserveDrawingBuffer: true } },
   });
-  viewer.scene.backgroundColor = C.Color.fromCssColorString("#c8c8c8");
+  // Where Google has no mesh (open sea a few hundred metres offshore) the frame shows the
+  // background. A flat grey there made the model invent land or copy the reference (#46);
+  // a deep-sea colour reads as open water.
+  viewer.scene.backgroundColor = C.Color.fromCssColorString(background);
   viewer.scene.fog.enabled = false;
   viewer.scene.screenSpaceCameraController.enableInputs = false;
   viewer.resolutionScale = 1.0;

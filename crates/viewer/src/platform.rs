@@ -1,8 +1,14 @@
-//! URL parameters and the tiny JS bridge used by the stats overlay.
+//! URL parameters and the tiny JS bridge between the wasm and the HTML shell.
 //!
 //! Rust never touches the DOM: it hands a JSON string to `window.itaverso.stats()` /
-//! `window.itaverso.event()`, which `web/loader.js` defines before the wasm starts.
-//! That keeps Bevy's UI/text stack (and its font) out of the bundle.
+//! `window.itaverso.event()` / `window.itaverso.view()`, which `web/loader.js` defines before
+//! the wasm starts. That keeps Bevy's UI/text stack (and its font) out of the bundle: the
+//! chrome (zoom buttons, About sheet, splash) is HTML/CSS in `web/`.
+//!
+//! The other direction is three exported functions (`zoom_by`, `pan_by`, `go_home`) that
+//! queue a [`Command`] for [`crate::camera::handle_input`] to apply on the next frame.
+
+use std::sync::Mutex;
 
 use bevy::prelude::Resource;
 
@@ -104,6 +110,59 @@ pub const BACKEND: &str = if cfg!(feature = "webgpu") {
     "WebGL2"
 };
 
+/// A camera command from the HTML chrome or the keyboard (see `web/loader.js`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Command {
+    /// Multiply the scale (world px per CSS px) about the view centre: < 1 zooms in.
+    Zoom { factor: f32, animate: bool },
+    /// Move the view by this many CSS px (x right, y down).
+    Pan { dx: f32, dy: f32, animate: bool },
+    /// Back to the starting view on the Igreja Matriz (Centro).
+    Home { animate: bool },
+}
+
+static COMMANDS: Mutex<Vec<Command>> = Mutex::new(Vec::new());
+
+pub fn push_command(c: Command) {
+    if let Ok(mut q) = COMMANDS.lock() {
+        q.push(c);
+    }
+}
+
+/// Commands queued since the last call, oldest first.
+pub fn take_commands() -> Vec<Command> {
+    COMMANDS
+        .lock()
+        .map(|mut q| std::mem::take(&mut *q))
+        .unwrap_or_default()
+}
+
+/// Exported to JS (`viewer.js`): the shell calls these on its own module object.
+#[cfg(target_arch = "wasm32")]
+mod exports {
+    use super::{Command, push_command};
+    use wasm_bindgen::prelude::*;
+
+    #[wasm_bindgen]
+    pub fn zoom_by(factor: f32, animate: bool) {
+        if factor.is_finite() && factor > 0.0 {
+            push_command(Command::Zoom { factor, animate });
+        }
+    }
+
+    #[wasm_bindgen]
+    pub fn pan_by(dx: f32, dy: f32, animate: bool) {
+        if dx.is_finite() && dy.is_finite() {
+            push_command(Command::Pan { dx, dy, animate });
+        }
+    }
+
+    #[wasm_bindgen]
+    pub fn go_home(animate: bool) {
+        push_command(Command::Home { animate });
+    }
+}
+
 #[cfg(target_arch = "wasm32")]
 mod js {
     use wasm_bindgen::prelude::*;
@@ -115,7 +174,37 @@ mod js {
         pub fn event(name: &str, json: &str);
         #[wasm_bindgen(js_namespace = itaverso, js_name = manifest)]
         pub fn manifest() -> String;
+        #[wasm_bindgen(js_namespace = itaverso, js_name = view)]
+        pub fn view(x: f32, y: f32, scale: f32, min: f32, max: f32);
+        #[wasm_bindgen(js_namespace = itaverso, js_name = labelSize)]
+        pub fn label_size() -> Vec<u32>;
+        #[wasm_bindgen(js_namespace = itaverso, js_name = labelPixels)]
+        pub fn label_pixels() -> Vec<u8>;
     }
+}
+
+/// Tells the shell where the camera is: centre in pyramid px (x right, y down), the scale in
+/// world px per CSS px, and the scale limits (so it can disable the zoom buttons at the ends).
+pub fn send_view(x: f32, y: f32, scale: f32, min: f32, max: f32) {
+    #[cfg(target_arch = "wasm32")]
+    js::view(x, y, scale, min, max);
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = (x, y, scale, min, max);
+}
+
+/// The "em desenho" label drawn in undrawn cells: RGBA8 pixels rendered by the shell with the
+/// system font at the device pixel ratio, so the wasm needs no font. `None` if the shell has
+/// none (then cells get the grid only).
+pub fn undrawn_label() -> Option<(u32, u32, Vec<u8>)> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let size = js::label_size();
+        let (w, h) = (*size.first()?, *size.get(1)?);
+        let px = js::label_pixels();
+        (w > 0 && h > 0 && px.len() == (w * h * 4) as usize).then_some((w, h, px))
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    None
 }
 
 pub fn send_stats(json: &str) {

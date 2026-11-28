@@ -165,7 +165,7 @@ jobs:
         run: |
           npm install --no-save --no-package-lock playwright-core@1.65.0
           npx playwright-core install --with-deps chromium
-          node tests/smoke.mjs dist '?backend=webgl2&n=1000' smoke-webgl2.png
+          node tests/smoke.mjs dist '?backend=webgl2&n=1000&debug=1' smoke-webgl2.png
           node tests/smoke.mjs dist '?backend=webgl2' smoke-map.png
 
       - uses: actions/upload-artifact@v7

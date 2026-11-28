@@ -4,6 +4,7 @@
 //! See `README.md` in this directory and `docs/research/viewer-poc-protocol.md`.
 
 mod camera;
+mod paper;
 mod platform;
 mod stats;
 mod tiles;
@@ -58,12 +59,14 @@ fn main() {
                 }),
         )
         .add_plugins(Material2dPlugin::<vehicles::VehicleMaterial>::default())
+        .add_plugins(Material2dPlugin::<paper::PaperMaterial>::default())
+        .add_plugins(Material2dPlugin::<paper::FeatherMaterial>::default())
         .insert_resource(params)
         .insert_resource(cam)
         .insert_resource(tile_set)
         .init_resource::<tiles::TileCache>()
         .init_resource::<stats::Startup>()
-        .add_systems(Startup, (setup, vehicles::setup_fleet))
+        .add_systems(Startup, (setup, paper::setup, vehicles::setup_fleet))
         .add_systems(
             Update,
             (
@@ -71,7 +74,9 @@ fn main() {
                 camera::handle_input,
                 camera::bench_path,
                 camera::sync_cameras,
+                camera::report_view,
                 tiles::stream_tiles,
+                paper::toggle,
                 vehicles::resize_depth_target,
                 vehicles::simulate,
                 stats::collect,

@@ -65,12 +65,12 @@ in the root `Cargo.toml`), runs wasm-bindgen and wasm-opt, and writes `dist/size
 native crates use the normal `release` profile. A cold build of both backends takes about 6 min
 on an M-series laptop; the second backend reuses most of the first one's dependencies.
 
-Sizes on 2026-11-27 (viewer_bg.wasm + viewer.js):
+Sizes on 2026-11-28, with the map-first interface of #129 (viewer_bg.wasm + viewer.js):
 
 | Build | Raw | gzip -9 | brotli -q 11 |
 |---|---:|---:|---:|
-| WebGPU | 9.93 MiB | 2.86 MiB | 1.92 MiB |
-| WebGL2 | 11.44 MiB | 3.47 MiB | 2.37 MiB |
+| WebGPU | 10.23 MiB | 2.93 MiB | 1.97 MiB |
+| WebGL2 | 11.73 MiB | 3.54 MiB | 2.42 MiB |
 
 The budget is 8 MB compressed per build (ADR-002). `crates/viewer/check-size.sh` checks the
 gzip -9 size, because GitHub Pages serves gzip, not brotli, and fails above 8,000,000 B

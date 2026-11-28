@@ -44,7 +44,37 @@ pub struct TileSet {
 }
 
 impl TileSet {
-    /// Parses `z x y [hash]` lines; `#` lines and junk are skipped.
+    pub fn has(&self, z: u32, x: u32, y: u32) -> bool {
+        self.have.contains(&TileKey { z, x, y })
+    }
+
+    /// Whether grid cell (`cx`, `cy`) is drawn. Cells are [`CELL_PX`] square from the pyramid
+    /// origin (`docs/grid.md`); 896 = 1.75 tiles, so every cell fully contains at least one
+    /// deepest-level tile that no other cell touches, and that tile exists only if the cell
+    /// has content.
+    pub fn cell_drawn(&self, cx: i32, cy: i32) -> bool {
+        if cx < 0 || cy < 0 {
+            return false;
+        }
+        let (c, t) = (CELL_PX as u32, TILE);
+        let inside = |c0: u32| (c0 * c).div_ceil(t)..((c0 + 1) * c) / t;
+        inside(cx as u32).any(|x| inside(cy as u32).any(|y| self.has(MAX_Z, x, y)))
+    }
+
+    /// Whether every cell under a world rectangle is drawn.
+    pub fn rect_drawn(&self, r: Rect) -> bool {
+        let c = CELL_PX;
+        let (x0, x1) = (
+            (r.min.x / c).floor() as i32,
+            ((r.max.x / c).ceil() as i32) - 1,
+        );
+        let (y0, y1) = (
+            (-r.max.y / c).floor() as i32,
+            ((-r.min.y / c).ceil() as i32) - 1,
+        );
+        (y0..=y1).all(|y| (x0..=x1).all(|x| self.cell_drawn(x, y)))
+    }
+
     pub fn parse(text: &str) -> Self {
         let mut have = HashSet::new();
         let mut bounds: Option<Rect> = None;
@@ -246,7 +276,9 @@ pub fn stream_tiles(
             &format!("{{\"t\":{:.3}}}", time.elapsed_secs_f64()),
         );
     }
-    if !cache.first_full_sent && all_loaded && !wanted.is_empty() {
+    // also sent when the view starts over undrawn paper only (no tiles wanted), so the
+    // shell's splash still fades to the map
+    if !cache.first_full_sent && all_loaded {
         cache.first_full_sent = true;
         send_event(
             "viewport_complete",

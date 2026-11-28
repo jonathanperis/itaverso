@@ -4,12 +4,13 @@ name: Bevy viewer POC
 # smoke-tests it in headless Chromium, and deploys it to GitHub Pages so it can be
 # opened on real phones (#8, #12).
 #
-# Deploys run on pushes to main and to the POC branch (the github-pages environment
-# has a deployment-branch rule for `poc/bevy-viewer`). Pull requests build and test only.
+# Deploys run on pushes to main only. The site is public; the repo stays private, and the
+# Pages artifact holds only compiled wasm, the loader and tiles (no sources or source maps).
+# Pull requests build and test only.
 
 on:
   push:
-    branches: [main, poc/bevy-viewer]
+    branches: [main]
     paths:
       - poc/bevy-viewer/**
       - .github/workflows/bevy-viewer-poc.yml

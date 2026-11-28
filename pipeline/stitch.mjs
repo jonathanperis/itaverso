@@ -525,7 +525,7 @@ async function main() {
     index.cells[c.id] = {
       i: c.i, j: c.j, area: c.area, file, status: c.s.status, source: c.s.file, source_sha256: c.sha,
       model: c.s.model, prompt_version: c.s.prompt_version, procedural_sea: c.sea, tone: m.tone, sea: m.sea ?? undefined,
-      seams: Object.fromEntries(Object.entries(m.seams).map(([k, v]) => [k, { cost: v.cost, cut_every_16px: v.cut }])),
+      seams: Object.fromEntries(Object.entries(m.seams).map(([k, v]) => [k, { cost: v.cost, overlap_share: v.overlap_share, cut_every_16px: v.cut }])),
     };
   }
   fs.writeFileSync(path.join(OUT, "index.json"), JSON.stringify(index, null, 1) + "\n");

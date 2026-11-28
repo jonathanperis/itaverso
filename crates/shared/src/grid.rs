@@ -149,6 +149,17 @@ pub fn camera_axes_enu() -> (Vec3, Vec3, Vec3) {
     (f.right, f.up, f.dir)
 }
 
+/// Where north points on the map, in degrees clockwise from screen-up (the compass, #41).
+///
+/// The ground direction north is projected onto the image plane with the camera's right and up
+/// axes. Heading 330° puts north 30° clockwise of the view direction on the ground; the −45°
+/// pitch foreshortens the up-screen component by sin 45°, so on screen it is about 39.2°.
+pub fn north_on_screen_deg() -> f64 {
+    let f = frame();
+    let north = [0.0, 1.0, 0.0];
+    dot(north, f.right).atan2(dot(north, f.up)).to_degrees()
+}
+
 /// Position in the camera's image plane.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ImagePoint {
@@ -426,6 +437,17 @@ mod tests {
             "(3, -2)",
         );
         assert_eq!((other.direction, other.up), (cam.direction, cam.up));
+    }
+
+    #[test]
+    fn north_on_screen() {
+        // ground: 360 - 330 = 30 degrees right of the view direction; screen: the depth axis
+        // is foreshortened by sin 45
+        let want = (30f64.to_radians().sin())
+            .atan2(30f64.to_radians().cos() * 45f64.to_radians().sin())
+            .to_degrees();
+        close(north_on_screen_deg(), want, 1e-9, "north on screen");
+        close(north_on_screen_deg(), 39.23, 0.01, "north on screen");
     }
 
     #[test]

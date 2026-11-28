@@ -10,8 +10,13 @@
 // * Map tiles (#135): the wasm asks for tiles with `itaverso.tileWant()`; `tiles.js`, in a
 //   worker when it can, fetches them with a small priority queue and lets the browser
 //   decode the WebP; the wasm takes the RGBA pixels with `tileTake()` / `tilePixels()`.
+// * The view is kept in the address bar as `?view=x,y,scale` (#41, `viewurl.js`), updated with
+//   history.replaceState shortly after the map stops moving; "Compartilhar esta vista" in the
+//   About sheet shares or copies that link.
 // * `?debug=1` adds the stats HUD and the benchmark links (the wasm calls
 //   `itaverso.stats(json)` twice a second and `itaverso.event(name, json)`).
+
+import { formatView, getParam, withParam } from './viewurl.js';
 
 const q = new URLSearchParams(location.search);
 const forced = q.get('backend');
@@ -63,8 +68,14 @@ const EN = {
   'c-osm': '© OpenStreetMap contributors',
   'insp-h': 'Inspiration',
   and: 'and',
-  hint: 'Drag to move. Zoom with the mouse wheel or the <kbd>+</kbd> <kbd>−</kbd> keys; <kbd>0</kbd> goes back to Centro.',
-  'hint-touch': 'Drag to move, and pinch with two fingers to zoom.',
+  hint: 'Drag to move. Zoom with the mouse wheel, a double-click or the <kbd>+</kbd> <kbd>−</kbd> keys; <kbd>0</kbd> goes back to Centro.',
+  'hint-touch': 'Drag to move. Double-tap, or pinch with two fingers, to zoom.',
+  share: 'Share this view',
+  'share-text': 'Itanhaém on Itaverso, an illustrated map',
+  copied: 'Link copied',
+  'copy-fail': 'Copy the link from the address bar',
+  compass: 'Compass',
+  'compass-n': (d) => `Compass: north points ${d}° to the right of the top of the screen`,
   loading: 'Opening the map…',
   'fail-h': 'The map could not open in this browser.',
   fail: 'It needs WebGPU or WebGL2. Try reloading the page, or open it in an up-to-date browser.',
@@ -90,6 +101,7 @@ for (const a of document.querySelectorAll('[data-lang]')) {
   a.addEventListener('click', (e) => { e.preventDefault(); if (!on) switchLang(a.dataset.lang); });
 }
 const t = (key, pt) => (en ? EN[key] : pt);
+const compassLabel = (d) => (en ? EN['compass-n'](d) : `Bússola: o norte aponta ${d}° à direita do topo da tela`);
 if (en) {
   root.lang = 'en-US';
   document.title = 'Itaverso · An illustrated map of Itanhaém';
@@ -361,6 +373,24 @@ startTiles().then((l) => {
   pendingWant = null;
 }).catch((e) => fail(`tile loader: ${e}`));
 
+// ---------------------------------------------------------------- URL state (#41)
+// `?view=x,y,scale` follows the map ~400 ms after it stops moving, with replaceState (no history
+// entries). Only after the visitor moves it: a plain load keeps its URL as it was, and a load
+// with `?view=` keeps exactly what was given until then. Other params (`lang`, ...) are kept.
+const VIEW_DEBOUNCE_MS = 400;
+let userMoved = false;
+let viewTimer = 0;
+function writeViewUrl() {
+  clearTimeout(viewTimer);
+  if (!state.view || q.get('bench')) return;
+  const v = formatView(...state.view);
+  if (getParam(location.search, 'view') === v) return;
+  try {
+    history.replaceState(history.state, '', location.pathname + withParam(location.search, 'view', v) + location.hash);
+  } catch { /* some embedded browsers limit replaceState: the URL just stays as it was */ }
+}
+const markMoved = () => { userMoved = true; };
+
 // ---------------------------------------------------------------- wasm bridge
 let first = { tile: false };
 const setReducedMotion = () => state.mod?.set_reduced_motion?.(reduceMotion.matches);
@@ -404,7 +434,7 @@ window.itaverso = {
   },
   event(name, json) {
     state.marks[name] = Math.round(performance.now());
-    if (name === 'first_frame') { progress(0.9); setReducedMotion(); }
+    if (name === 'first_frame') { progress(0.9); setReducedMotion(); setCompass(state.mod?.north_deg?.()); }
     if (name === 'first_tile' && !first.tile) {
       first.tile = true;
       progress(0.96);
@@ -419,6 +449,11 @@ window.itaverso = {
   },
   view(x, y, scale, min, max) {
     state.view = [x, y, scale];
+    // the address bar follows the view once the visitor has moved it (#41)
+    if (userMoved) {
+      clearTimeout(viewTimer);
+      viewTimer = setTimeout(writeViewUrl, VIEW_DEBOUNCE_MS);
+    }
     // called every frame while the camera moves: touch the DOM only when a limit flips
     const lim = `${scale <= min * 1.001}${scale >= max * 0.999}`;
     if (lim !== state.limits) {
@@ -475,8 +510,12 @@ document.addEventListener('contextmenu', (e) => { if (e.target === canvas) e.pre
 const STEP = 1.6;
 const animate = () => !reduceMotion.matches;
 const cmd = (name, ...args) => {
-  if (root.dataset.phase === 'map') state.mod?.[name]?.(...args, animate());
+  if (root.dataset.phase !== 'map') return;
+  markMoved();
+  state.mod?.[name]?.(...args, animate());
 };
+canvas.addEventListener('pointerdown', markMoved, { passive: true });
+canvas.addEventListener('wheel', markMoved, { passive: true });
 const zoomIn = () => cmd('zoom_by', 1 / STEP);
 const zoomOut = () => cmd('zoom_by', STEP);
 const home = () => cmd('go_home');
@@ -496,6 +535,62 @@ function closeAbout() {
   if (about.open) about.close();
 }
 aboutBtn.onclick = openAbout;
+
+// ---------------------------------------------------------------- share (#41)
+// Phones get the system share sheet; elsewhere the link is copied and a toast says so.
+const coarse = matchMedia('(pointer: coarse)');
+function shareUrl() {
+  let s = state.view ? withParam('', 'view', formatView(...state.view)) : '';
+  const lang = getParam(location.search, 'lang');
+  if (lang) s = withParam(s, 'lang', lang);
+  return new URL(location.pathname + s, location.href).href;
+}
+function copyLink(text) {
+  const legacy = () => {
+    // inside the sheet: showModal makes the rest of the page inert
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.className = 'sr';
+    (about.open ? about : document.body).appendChild(ta);
+    ta.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch { ok = false; }
+    ta.remove();
+    return ok;
+  };
+  if (!navigator.clipboard?.writeText) return Promise.resolve(legacy());
+  return navigator.clipboard.writeText(text).then(() => true, legacy);
+}
+let toastTimer = 0;
+function toast(msg) {
+  const el = $('toast');
+  clearTimeout(toastTimer);
+  el.textContent = msg;
+  el.classList.add('on');
+  toastTimer = setTimeout(() => {
+    el.classList.remove('on');
+    toastTimer = setTimeout(() => { el.textContent = ''; }, 400);
+  }, 2600);
+}
+async function shareView() {
+  if (userMoved) writeViewUrl();
+  const url = shareUrl();
+  if (navigator.share && coarse.matches) {
+    try {
+      await navigator.share({ title: 'Itaverso', text: t('share-text', 'Itanhaém no Itaverso, um mapa ilustrado'), url });
+      closeAbout();
+      return;
+    } catch (e) {
+      if (e?.name === 'AbortError') return; // the visitor closed the share sheet
+    }
+  }
+  const ok = await copyLink(url);
+  closeAbout();
+  // after the sheet closes, so the live region is not inert when it changes
+  requestAnimationFrame(() => toast(ok ? t('copied', 'Link copiado') : t('copy-fail', 'Copie o link na barra de endereço')));
+}
+$('share').onclick = shareView;
 $('about-close').onclick = closeAbout;
 // a tap on the backdrop (outside the sheet) closes it; Esc is native to <dialog>
 about.addEventListener('click', (e) => {
@@ -546,6 +641,18 @@ function loadProgress() {
       requestAnimationFrame(() => requestAnimationFrame(() => { $('meter').style.width = `${Math.min(pct, 100)}%`; }));
     })
     .catch(() => { progressLoaded = false; });
+}
+
+// ---------------------------------------------------------------- compass (#41)
+// The map never rotates: north is fixed by the grid's camera (heading 330°, pitch −45° in
+// tools/grid/params.json), which the wasm turns into an on-screen angle.
+function setCompass(deg) {
+  if (!Number.isFinite(deg)) return;
+  $('compass-rose').setAttribute('transform', `rotate(${deg} 16 16)`);
+  $('compass-n').setAttribute('transform', `rotate(${-deg} 16 3.5)`);
+  const label = compassLabel(Math.round(deg));
+  $('compass').setAttribute('aria-label', label);
+  $('compass').title = label;
 }
 
 // ---------------------------------------------------------------- start

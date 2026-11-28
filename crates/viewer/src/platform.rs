@@ -7,7 +7,7 @@
 //!
 //! The other direction is three exported functions (`zoom_by`, `pan_by`, `go_home`) that
 //! queue a [`Command`] for [`crate::camera::handle_input`] to apply on the next frame, plus
-//! `set_reduced_motion` for `prefers-reduced-motion`.
+//! `set_reduced_motion` for `prefers-reduced-motion`, and `north_deg` for the compass (#41).
 //!
 //! Map tiles (#135) are fetched and decoded by the shell (`web/tiles.js`, in a worker): the
 //! wasm sends the tiles it wants in priority order with `itaverso.tileWant()` and takes
@@ -190,6 +190,13 @@ mod exports {
     #[wasm_bindgen]
     pub fn go_home(animate: bool) {
         push_command(Command::Home { animate });
+    }
+
+    /// Where north points on the map, degrees clockwise from screen-up, from the grid's
+    /// camera (`tools/grid/params.json`): the compass in the zoom cluster.
+    #[wasm_bindgen]
+    pub fn north_deg() -> f64 {
+        itaverso_shared::grid::north_on_screen_deg()
     }
 
     #[wasm_bindgen]

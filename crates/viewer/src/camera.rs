@@ -10,6 +10,9 @@
 //!   wall. The drawn extent is a rectangle around a coastline, so a view left mostly over
 //!   paper in one of its emptier corners drifts back towards the drawing. Under
 //!   `prefers-reduced-motion` the view snaps back instead.
+//!
+//! A double tap (touch) or double click (mouse) zooms in x2 about that point (#41). Only two
+//! quick presses with little movement count, so it never fires on a drag, a fling or a pinch.
 
 use std::collections::HashMap;
 
@@ -71,6 +74,15 @@ const FLING_DECAY: f32 = 6.0;
 const MIN_DRAWN: f32 = 0.6;
 /// Zoom slows down over the last ln(1.3) before a limit.
 const SOFT_ZOOM: f32 = 0.26;
+/// Double tap / double click: zoom factor, longest press (s), most movement during a press
+/// and between the two presses (CSS px), and longest gap between the two (s).
+const DOUBLE_TAP_ZOOM: f32 = 2.0;
+const TAP_SECS: f64 = 0.3;
+const TAP_SLOP: f32 = 10.0;
+const DOUBLE_TAP_SLOP: f32 = 32.0;
+const DOUBLE_TAP_SECS: f64 = 0.35;
+/// Mouse presses this soon after a touch are the browser's emulated mouse events: ignored.
+const TOUCH_MOUSE_GAP: f64 = 0.8;
 
 /// Rubber band: overscroll `d` shown as `d r / (d + r)`, which tends to `r`.
 fn band(d: f32, r: f32) -> f32 {
@@ -95,6 +107,9 @@ struct Anim {
     to: (Vec2, f32),
     t0: f64,
     secs: f32,
+    /// Zoom about a point: this world point stays under this screen offset from the centre
+    /// (y up) all the way, instead of the centre moving in a straight line.
+    pivot: Option<(Vec2, Vec2)>,
 }
 
 impl Anim {
@@ -104,7 +119,11 @@ impl Anim {
         let k = (((t - self.t0) as f32) / self.secs).clamp(0.0, 1.0);
         let e = 1.0 - (1.0 - k).powi(3); // ease-out cubic
         let s = (self.from.1.ln() + (self.to.1.ln() - self.from.1.ln()) * e).exp();
-        ((self.from.0.lerp(self.to.0, e), s), k >= 1.0)
+        let c = match self.pivot {
+            Some((anchor, off)) if k < 1.0 => anchor - off * s,
+            _ => self.from.0.lerp(self.to.0, e),
+        };
+        ((c, s), k >= 1.0)
     }
 }
 
@@ -265,8 +284,22 @@ impl CamState {
     /// Starts an eased move to `to` (or jumps there when `animate` is off, for
     /// `prefers-reduced-motion`). Moves chain: a second click starts from the current target.
     fn move_to(&mut self, to: (Vec2, f32), animate: bool, now: f64) {
+        self.move_to_about(to, None, animate, now);
+    }
+
+    /// [`Self::move_to`], keeping the world point `pivot.0` under the screen offset `pivot.1`
+    /// while it eases (unless the pan limits move the target).
+    fn move_to_about(
+        &mut self,
+        to: (Vec2, f32),
+        pivot: Option<(Vec2, Vec2)>,
+        animate: bool,
+        now: f64,
+    ) {
         let s = to.1.clamp(MIN_SCALE, self.max_scale());
-        let to = (self.clamped_at(to.0, s), s);
+        let c = self.clamped_at(to.0, s);
+        let pivot = pivot.filter(|_| c.distance(to.0) < self.scale * 0.5 && s == to.1);
+        let to = (c, s);
         self.velocity = Vec2::ZERO;
         self.touched = true;
         if animate {
@@ -275,6 +308,7 @@ impl CamState {
                 to,
                 t0: now,
                 secs: 0.32,
+                pivot,
             });
         } else {
             self.anim = None;
@@ -295,12 +329,100 @@ impl CamState {
             Command::Home { animate } => self.move_to(self.home, animate, now),
         }
     }
+
+    /// Double tap / double click: zoom in x2 about the screen point `at`.
+    fn zoom_in_at(&mut self, at: Vec2, now: f64) {
+        if let Some(a) = self.anim.take() {
+            (self.center, self.scale) = a.to;
+        }
+        let anchor = self.screen_to_world(at);
+        let s = (self.scale / DOUBLE_TAP_ZOOM).clamp(MIN_SCALE, self.max_scale());
+        let d = at - self.viewport / 2.0;
+        let off = Vec2::new(d.x, -d.y);
+        self.move_to_about(
+            (anchor - off * s, s),
+            Some((anchor, off)),
+            !reduced_motion(),
+            now,
+        );
+    }
+}
+
+/// A press that may turn out to be a tap.
+#[derive(Clone, Copy, Debug)]
+struct Press {
+    /// Touch id, or `None` for the mouse.
+    id: Option<u64>,
+    at: Vec2,
+    t: f64,
+    /// A second finger came down, or it moved too far: not a tap.
+    spoilt: bool,
+}
+
+/// Double tap / double click detection.
+#[derive(Default, Debug)]
+struct Taps {
+    press: Option<Press>,
+    /// The last tap: where, when, and whether it was a touch.
+    last: Option<(Vec2, f64, bool)>,
+    /// When a finger last touched the screen (`None`: never, so the mouse is real).
+    last_touch: Option<f64>,
+}
+
+impl Taps {
+    fn down(&mut self, id: Option<u64>, at: Vec2, t: f64) {
+        match &mut self.press {
+            // a second finger: a pinch, not a tap
+            Some(p) if id.is_some() => p.spoilt = true,
+            Some(_) => {}
+            None => {
+                self.press = Some(Press {
+                    id,
+                    at,
+                    t,
+                    spoilt: false,
+                })
+            }
+        }
+    }
+    fn moved(&mut self, id: Option<u64>, at: Vec2) {
+        if let Some(p) = &mut self.press
+            && p.id == id
+            && p.at.distance(at) > TAP_SLOP
+        {
+            p.spoilt = true;
+        }
+    }
+    /// Returns the point to zoom about when this release completes a double tap.
+    fn up(&mut self, id: Option<u64>, at: Vec2, t: f64) -> Option<Vec2> {
+        let p = self.press.filter(|p| p.id == id)?;
+        self.press = None;
+        let touch = id.is_some();
+        if p.spoilt || t - p.t > TAP_SECS || p.at.distance(at) > TAP_SLOP {
+            self.last = None;
+            return None;
+        }
+        match self.last.take() {
+            Some((at0, t0, touch0))
+                if touch0 == touch
+                    && t - t0 < DOUBLE_TAP_SECS
+                    && at0.distance(at) < DOUBLE_TAP_SLOP =>
+            {
+                Some(at)
+            }
+            _ => {
+                self.last = Some((at, t, touch));
+                None
+            }
+        }
+    }
 }
 
 #[derive(Default)]
 pub struct InputMem {
     mouse: Option<Vec2>,
     touches: HashMap<u64, Vec2>,
+    taps: Taps,
 }
 
 /// The starting view: the Matriz with about 3 x 2 cells (670 m x 630 m of ground) in view,
@@ -387,9 +509,43 @@ pub fn handle_input(
         cam.apply(c, t);
     }
     let mut drag: Option<Vec2> = None; // screen-space delta this frame
+    let cursor = win.cursor_position();
+
+    // double tap / double click: zoom in about that point
+    let mut double: Option<Vec2> = None;
+    for tc in touches.iter_just_pressed() {
+        mem.taps.last_touch = Some(t);
+        mem.taps.down(Some(tc.id()), tc.position(), t);
+    }
+    for tc in touches.iter() {
+        mem.taps.last_touch = Some(t);
+        mem.taps.moved(Some(tc.id()), tc.position());
+    }
+    for tc in touches.iter_just_released() {
+        mem.taps.last_touch = Some(t);
+        double = double.or(mem.taps.up(Some(tc.id()), tc.position(), t));
+    }
+    for tc in touches.iter_just_canceled() {
+        if mem.taps.press.is_some_and(|p| p.id == Some(tc.id())) {
+            mem.taps.press = None;
+        }
+    }
+    let emulated = mem
+        .taps
+        .last_touch
+        .is_some_and(|lt| t - lt < TOUCH_MOUSE_GAP);
+    if let Some(p) = cursor.filter(|_| !emulated) {
+        if mouse.just_pressed(MouseButton::Left) {
+            mem.taps.down(None, p, t);
+        } else if mouse.pressed(MouseButton::Left) {
+            mem.taps.moved(None, p);
+        }
+        if mouse.just_released(MouseButton::Left) {
+            double = double.or(mem.taps.up(None, p, t));
+        }
+    }
 
     // mouse drag
-    let cursor = win.cursor_position();
     if mouse.pressed(MouseButton::Left) {
         if let (Some(p), Some(prev)) = (cursor, mem.mouse) {
             drag = Some(p - prev);
@@ -448,6 +604,10 @@ pub fn handle_input(
     // any direct input takes over from a button move
     if drag.is_some() || !mem.touches.is_empty() {
         cam.anim = None;
+    }
+    if let Some(at) = double {
+        cam.zoom_in_at(at, t);
+        cam.touched = true;
     }
     if let Some(a) = cam.anim {
         let ((c, s), done) = a.at(t);

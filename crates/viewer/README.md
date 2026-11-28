@@ -76,6 +76,20 @@ pyramid origin, half-open.
   `lang`, if set) and closes the sheet, and a toast says "Link copiado" / "Link copied"
   (`role="status"`, `aria-live`). There is no share button on the map itself.
 
+## About sheet and support (#72)
+
+The About sheet (the ⓘ) holds, top to bottom: the lede, "Compartilhar esta vista", the progress
+card, how the map is made, the credits, **"Apoie o Itaverso" / "Support Itaverso"**, the
+inspiration and the controls hint. The support section is one line ("Cada desenho do mapa custa
+uma chamada de IA…"), a Buy Me a Coffee button (`#support-bmc`, a plain cup icon, not the brand
+logo; new tab, `rel="noopener"`) and the owner's Pix random key in a monospace, select-all field
+(`#pix-key`) with "Copiar chave Pix" / "Copy Pix key". The copy uses the share link's clipboard
+helper and the same toast ("Chave Pix copiada" / "Pix key copied"); the sheet stays open, so while
+it is open the toast moves into the dialog (the top layer, outside the inert page) and back to the
+body when it closes. No Pix QR or BR Code (it needs a merchant name and city), no payment
+processing, no third-party script and no tracking: donations are voluntary support. Nothing of it
+is on the map. Screenshots: [`docs/ui/support-*`](../../docs/ui/).
+
 ## Clickable buildings (#42)
 
 A single tap or click on a building highlights it (a terracotta outline drawn just outside it

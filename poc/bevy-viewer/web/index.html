@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>smallita Bevy POC</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { color-scheme: dark; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #3e80b2; overscroll-behavior: none; }
+  #wrap { position: fixed; inset: 0; }
+  #bevy { display: block; width: 100%; height: 100%; touch-action: none; outline: none; }
+  #hud {
+    position: fixed; top: max(8px, env(safe-area-inset-top)); left: max(8px, env(safe-area-inset-left));
+    max-width: calc(100vw - 16px); box-sizing: border-box;
+    font: 11px/1.35 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #f2f2f2;
+    background: rgba(10, 12, 20, .72); border-radius: 6px; padding: 6px 8px; white-space: pre-wrap;
+    pointer-events: none; z-index: 2;
+  }
+  #hud b { color: #ffd166; font-weight: 600; }
+  #hud .bad { color: #ff6b6b; }
+  #bar { position: fixed; bottom: max(8px, env(safe-area-inset-bottom)); left: 8px; right: 8px; display: flex; flex-wrap: wrap; gap: 6px; z-index: 2; }
+  #bar a, #bar button {
+    font: 12px system-ui, sans-serif; color: #fff; background: rgba(10, 12, 20, .72); border: 1px solid rgba(255,255,255,.25);
+    border-radius: 14px; padding: 6px 10px; text-decoration: none; cursor: pointer;
+  }
+  #bar a.on { background: #2a6df4; border-color: #2a6df4; }
+  #result {
+    position: fixed; left: 8px; right: 8px; top: 30%; z-index: 3; display: none; background: rgba(10, 12, 20, .92); color: #fff;
+    font: 12px/1.4 ui-monospace, Menlo, monospace; padding: 12px; border-radius: 8px; white-space: pre-wrap; word-break: break-word;
+  }
+  #result button { margin-top: 8px; font: 13px system-ui; padding: 6px 12px; }
+  .hidden #hud, .hidden #bar a { display: none; }
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="bevy" tabindex="0"></canvas></div>
+<div id="hud">loading…</div>
+<div id="result"></div>
+<div id="bar"></div>
+<script type="module" src="./loader.js"></script>
+</body>
+</html>

@@ -1,0 +1,64 @@
+name: CI
+
+# Native checks for the Rust workspace (#28): rustfmt, clippy -D warnings and tests.
+# The viewer's wasm build, its clippy, the 8 MB size budget and the Pages deploy live in
+# viewer.yml, so the expensive Bevy build runs once per change and only when the viewer's
+# inputs change. Actions minutes are limited: keep this job small.
+
+on:
+  pull_request:
+    paths:
+      - crates/**
+      - Cargo.toml
+      - Cargo.lock
+      - rust-toolchain.toml
+      - tools/grid/params.json # read by the itaverso-shared tests
+      - .github/workflows/ci.yml
+  push:
+    branches: [main]
+    paths:
+      - crates/**
+      - Cargo.toml
+      - Cargo.lock
+      - rust-toolchain.toml
+      - tools/grid/params.json
+      - .github/workflows/ci.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  rust:
+    name: fmt, clippy, test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Rust toolchain (from rust-toolchain.toml)
+        run: |
+          rustup toolchain install
+          rustc --version
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: rustfmt (whole workspace, viewer included)
+        run: cargo fmt --all --check
+
+      # default-members = every crate but the viewer (wasm-only; checked in viewer.yml).
+      - name: clippy
+        run: |
+          cargo clippy --all-targets -- -D warnings
+          cargo clippy -p itaverso-shared --target wasm32-unknown-unknown -- -D warnings
+
+      - name: test
+        run: cargo test

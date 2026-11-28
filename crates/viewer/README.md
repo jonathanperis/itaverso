@@ -78,6 +78,14 @@ The map never shows blank paper where something is drawn, and tiles do not pop i
   frame into GPU textures. The wasm has no WebP decoder;
 * an LRU cache caps GPU memory at 64 tiles (64 MiB) on phones and 96 on larger screens.
 
+**Where tiles come from (#29).** On the deployed site the pyramid is served from Cloudflare R2
+behind the CDN at `https://tiles.jonathanperis.dev`, content-addressed and immutable
+(`t/z/x/y-<hash>.webp`, the hash being the tile's input hash from `manifest.txt`; cached for a
+year). `publish-tiles.sh` uploads only new keys on each deploy, checks the host and its CORS, adds
+`<meta name="itaverso-tiles">` to the page and drops the WebP tiles from the Pages artifact, which
+keeps only `manifest.txt`. Local and pull-request builds have no meta tag and use
+`./assets/tiles/`; `?tiles=local` forces that on the live site too.
+
 `tests/stream-bench.mjs` measures it (blank-tile frames, frame times during scripted pans,
 flings and zooms, time to the first full view, requests and bytes over a throttled
 connection); results and recordings are in [`docs/perf/`](../../docs/perf/).

@@ -345,11 +345,18 @@ const readyTiles = []; // decoded, waiting for the wasm to upload them (a few pe
 let takenTile = null;
 let tileLoader = null;
 let pendingWant = null;
+let pendingManifest = null;
+// Tile host (#29): the deploy adds <meta name="itaverso-tiles" content="https://tiles..."> so the
+// map reads its tiles from the CDN; builds without it (local, pull requests) use ./assets/tiles/.
+// `?tiles=local` forces the local copy.
+const TILE_HOST = q.get('tiles') === 'local'
+  ? '' : (document.querySelector('meta[name="itaverso-tiles"]')?.content || '').replace(/\/+$/, '');
 function startTiles() {
   const base = new URL('./assets/tiles/', location.href).href;
+  const host = TILE_HOST;
   const onTile = (t) => readyTiles.push(t);
   const onMain = () => import('./tiles.js')
-    .then(({ createTileLoader }) => createTileLoader({ base, concurrency: TILE_CONCURRENCY, onTile }));
+    .then(({ createTileLoader }) => createTileLoader({ base, host, concurrency: TILE_CONCURRENCY, onTile }));
   return new Promise((resolve) => {
     let w;
     try { w = new Worker('./tile-worker.js', { type: 'module' }); } catch { resolve(onMain()); return; }
@@ -361,14 +368,20 @@ function startTiles() {
       if (m.type === 'tile') readyTiles.push(m);
       else if (m.type === 'ready') {
         clearTimeout(timer);
-        resolve({ want: (keys) => w.postMessage({ type: 'want', keys }) });
+        resolve({
+          want: (keys) => w.postMessage({ type: 'want', keys }),
+          setManifest: (text) => w.postMessage({ type: 'manifest', text }),
+        });
       } else if (m.type === 'unsupported') giveUp();
     };
-    w.postMessage({ type: 'init', base, concurrency: TILE_CONCURRENCY });
+    w.postMessage({ type: 'init', base, host, concurrency: TILE_CONCURRENCY });
   });
 }
 startTiles().then((l) => {
   tileLoader = l;
+  // the manifest first: with a tile host, URLs need its hashes
+  if (pendingManifest) l.setManifest(pendingManifest);
+  pendingManifest = null;
   if (pendingWant) l.want(pendingWant);
   pendingWant = null;
 }).catch((e) => fail(`tile loader: ${e}`));
@@ -709,6 +722,8 @@ async function main() {
   }
   progress(0.1);
   window.itaverso.manifestText = await manifest;
+  if (tileLoader) tileLoader.setManifest(window.itaverso.manifestText);
+  else pendingManifest = window.itaverso.manifestText;
   state.sizes = await sizes;
   state.marks.backend_picked = Math.round(performance.now());
   render();

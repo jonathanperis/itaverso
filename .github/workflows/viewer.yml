@@ -10,8 +10,10 @@ name: Viewer
 # native crates' clippy and tests are in ci.yml.
 #
 # Deploys run on pushes to main only. The site is public; the repo stays private, and the
-# Pages artifact holds only compiled wasm, the loader, stylized map tiles and the progress page
-# (no sources, source maps, raw renders or costs). Pull requests build and test only.
+# Pages artifact holds only compiled wasm, the loader, the tile manifest and the progress page
+# (no sources, source maps, raw renders or costs). The stylized map tiles themselves are served
+# from Cloudflare R2 at tiles.jonathanperis.dev (#29, publish-tiles.sh). Pull requests build and
+# test only, on local tiles.
 #
 # The pyramid is cached by a hash of its inputs (stylized frames, coverage.json, tiler and grid
 # code). On a hit the tiler is not even compiled; on a miss the previous pyramid is restored and
@@ -175,6 +177,19 @@ jobs:
           path: crates/viewer/smoke-*.png
           if-no-files-found: ignore
           retention-days: 7
+
+      # Map tiles from Cloudflare R2 behind the CDN (#29): content-addressed, immutable, uploaded
+      # only when new; the Pages artifact then keeps only manifest.txt. Deploys only, after the
+      # smoke test (which runs on the local tiles). See publish-tiles.sh.
+      - name: Publish map tiles to R2
+        if: github.event_name != 'pull_request'
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ vars.R2_BUCKET }}
+          TILE_HOST: https://tiles.jonathanperis.dev
+        run: ./publish-tiles.sh dist | tee -a "$GITHUB_STEP_SUMMARY"
 
       # Google Analytics 4, same as the other jonathanperis.dev sites: the measurement ID comes
       # from the PUBLIC_GA_ID repository secret and is added only to the deployed pages, after

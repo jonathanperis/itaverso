@@ -12,10 +12,13 @@ self.onmessage = (e) => {
     }
     loader = createTileLoader({
       base: m.base,
+      host: m.host,
       concurrency: m.concurrency,
       onTile: (t) => self.postMessage({ type: 'tile', ...t }, [t.buffer]),
     });
     self.postMessage({ type: 'ready' });
+  } else if (m.type === 'manifest') {
+    loader?.setManifest(m.text);
   } else if (m.type === 'want') {
     loader?.want(m.keys);
   }

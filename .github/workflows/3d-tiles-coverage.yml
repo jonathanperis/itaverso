@@ -1,0 +1,58 @@
+name: 3D Tiles coverage spike
+
+# Spike for #2: internal visual spot check of Google Photorealistic 3D Tiles coverage.
+# Manual runs only. Google's policies forbid storing Content and deriving content from it,
+# so renders are never committed, artifacts expire after 1 day, and nothing from this
+# workflow may feed the tile pipeline (see ADR-001, #5).
+on:
+  workflow_dispatch:
+    inputs:
+      areas:
+        description: "Space-separated area ids from areas.json (empty = all, ~1.2k requests each)"
+        required: false
+        default: ""
+      request_budget:
+        description: "Hard cap on tile.googleapis.com requests for this run"
+        required: true
+        default: "1500"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: 3d-tiles-coverage
+  cancel-in-progress: true
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: tools/3d-tiles-coverage
+    env:
+      GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
+      # Space-separated area ids from areas.json to render; empty = all.
+      AREAS: ${{ inputs.areas }}
+      # Hard cap on tile.googleapis.com requests for the run.
+      REQUEST_BUDGET: ${{ inputs.request_budget }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check secret is present
+        run: test -n "$GOOGLE_MAPS_API_KEY" || { echo "GOOGLE_MAPS_API_KEY is empty"; exit 1; }
+      - name: Install Cesium + Playwright Chromium
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Render areas
+        run: node render.mjs "$GITHUB_WORKSPACE/renders"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: 3d-tiles-renders
+          path: renders/
+          if-no-files-found: warn
+          retention-days: 1

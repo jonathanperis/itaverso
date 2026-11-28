@@ -1,0 +1,13 @@
+{
+  "name": "smallita-3d-tiles-coverage",
+  "private": true,
+  "type": "module",
+  "description": "Spike for #2: render Google Photorealistic 3D Tiles over Itanhaém with an orthographic 45° camera.",
+  "scripts": {
+    "render": "node render.mjs"
+  },
+  "dependencies": {
+    "cesium": "1.147.0",
+    "playwright": "1.65.1"
+  }
+}

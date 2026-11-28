@@ -1,12 +1,30 @@
-name: Stitch tiles
+name: Stitch tiles and QA
 
-# Free (#35): rebuilds the seam-resolved output (tiles/stitched/) and the previews from
-# the stylized tiles already on the `tiles` branch. No keys, no Google or xAI calls,
-# no raw renders: it reads and writes stylized pixels only.
-run-name: "Stitch tiles (free)"
+# Free (#35, #38): records manual QA marks, rebuilds the seam-resolved output
+# (tiles/stitched/), the previews and the QA contact sheets (tiles/qa/) from the stylized
+# tiles already on the `tiles` branch. No keys, no Google or xAI calls, no raw renders.
+run-name: "Stitch tiles and QA (free)${{ inputs.mark && format(' {0} {1}', inputs.mark, inputs.cells) || '' }}"
 
 on:
   workflow_dispatch:
+    inputs:
+      cells:
+        description: "Optional: cells to mark, e.g. 'x-7_y-1 x-8_y-1'"
+        required: false
+        default: ""
+      mark:
+        description: "Optional: QA mark for those cells"
+        type: choice
+        options: ["", accept, reject]
+        default: ""
+      note:
+        description: "Optional: reviewer note (kept in the ledger)"
+        required: false
+        default: ""
+      pick:
+        description: "Optional, one cell only: a kept candidate file name from tiles/qa/README.md to make the tile"
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -41,9 +59,19 @@ jobs:
         working-directory: pipeline
         run: npm ci --no-audit --no-fund
 
-      - name: Stitch
+      - name: Record QA marks
+        if: inputs.mark != ''
         working-directory: pipeline
-        run: node stitch.mjs
+        env:
+          QA_CELLS: ${{ inputs.cells }}
+          QA_MARK: ${{ inputs.mark }}
+          QA_NOTE: ${{ inputs.note }}
+          QA_PICK: ${{ inputs.pick }}
+        run: node qa.mjs mark
+
+      - name: Stitch and QA sheets
+        working-directory: pipeline
+        run: node stitch.mjs && node qa.mjs sheet
 
       - name: Push the stitched output to the tiles branch
         working-directory: tiles-out
@@ -51,11 +79,11 @@ jobs:
           git config user.name "Jonathan Peris"
           git config user.email "13967942+jonathanperis@users.noreply.github.com"
           git add -A tiles
-          if git diff --cached --name-only | grep -Ev '^tiles/([a-z0-9-]+/preview\.jpg|stitched/([a-z0-9-]+/x-?[0-9]+_y-?[0-9]+\.webp|index\.json|phase2-seams\.jpg)|phase2-preview\.jpg)$'; then
+          if git diff --cached --name-only | grep -Ev '^tiles/([a-z0-9-]+/(x-?[0-9]+_y-?[0-9]+\.webp|preview\.jpg|history/[^/]+\.webp)|stitched/([a-z0-9-]+/x-?[0-9]+_y-?[0-9]+\.webp|index\.json|phase2-seams\.jpg)|qa/([a-z0-9-]+\.jpg|README\.md)|phase2-preview\.jpg|ledger\.jsonl|coverage\.json|COVERAGE\.md)$'; then
             echo "Unexpected file staged; refusing to push"; exit 1
           fi
           git diff --cached --quiet && { echo "nothing to commit"; exit 0; }
-          git commit -q -m "chore(tiles): stitch ($GITHUB_RUN_ID)" -m "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          git commit -q -m "chore(tiles): stitch and QA ($GITHUB_RUN_ID)" -m "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           for k in 1 2 3; do git push origin HEAD:tiles && exit 0; git pull --rebase origin tiles; done
           exit 1
 

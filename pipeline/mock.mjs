@@ -29,6 +29,11 @@ export async function startRenderer({ requestCap }) {
     const { data, info } = await sharp(Buffer.from(img, "base64")).removeAlpha().resize(W, W).raw().toBuffer({ resolveWithObject: true });
     const cast = [0, 1, 2].map(() => 0.85 + Math.random() * 0.3);
     for (let k = 0; k < data.length; k++) data[k] = Math.min(255, data[k] * cast[k % 3]);
+    // MOCK_FAIL_GEOMETRY=1: answer with an unrelated drawing, so the geometry check fails
+    // and every attempt of the cell is used (re-roll tests).
+    if (process.env.MOCK_FAIL_GEOMETRY === "1") {
+      for (let k = 0; k < data.length; k += 3) { const p = k / 3, x = p % W, y = Math.floor(p / W), v = ((x >> 5) * 7 + (y >> 5) * 13 + Math.floor(Math.random() * 2)) % 5 * 50; data[k] = v; data[k + 1] = 255 - v; data[k + 2] = 128; }
+    }
     const out = await sharp(data, { raw: { width: info.width, height: info.height, channels: 3 } }).jpeg().toBuffer();
     res.writeHead(200, { "content-type": "application/json", "x-request-id": `mock-${Date.now()}` });
     res.end(JSON.stringify({ data: [{ b64_json: out.toString("base64"), mime_type: "image/jpeg" }], usage: { cost_in_usd_ticks: 0 } }));

@@ -60,7 +60,12 @@ const AREA = process.env.AREA || "centro";
 const BASE = AREA === "base";
 const BATCH_SIZE = Math.floor(num("BATCH_SIZE", 6, 30));
 const CELLS_INPUT = (process.env.CELLS || "").split(/[\s,]+/).filter(Boolean);
-const PROMPT_VERSION = process.env.PROMPT_VERSION || "tile-v1";
+// The base layer has its own prompt family: a detail prompt (the workflow's default tile-v1) is
+// swapped for tile-base-v1, so dispatching area=base with the defaults does the right thing.
+const PROMPT_VERSION = (() => {
+  const v = process.env.PROMPT_VERSION || "tile-v1";
+  return BASE && !v.startsWith("tile-base") ? "tile-base-v1" : v;
+})();
 let MAX_XAI_IMAGES = Math.floor(num("MAX_XAI_IMAGES", 40, 40));
 const MAX_GOOGLE_REQUESTS = Math.floor(num("MAX_GOOGLE_REQUESTS", 15000, 15000));
 const GOOGLE_TASK_BUDGET_USD = num("GOOGLE_TASK_BUDGET_USD", 325, 325); // owner: $150 -> $300 -> $325 on 2026-11-28 (trial credit ~US$330, no auto top-up)
@@ -72,7 +77,9 @@ const CONCURRENCY = Math.max(1, Math.floor(num("CONCURRENCY", 3, 4)));
 const RUN_DEADLINE_MIN = num("RUN_DEADLINE_MIN", 30, 40);
 // Open-sea cells (pipeline/sea.json) are drawn procedurally: no render, no xAI call.
 const PROCEDURAL_SEA = process.env.PROCEDURAL_SEA !== "0";
-const ATTEMPTS_PER_CELL = Math.max(1, Math.floor(num("ATTEMPTS_PER_CELL", 3, 3))); // 1 + up to 2 automatic retries (ADR-003 section 5)
+// 1 + up to 2 automatic retries (ADR-003 section 5). Base frames get 1: 42 frames must fit the
+// layer's 50-image total, and a frame that fails its checks is simply drawn again in a later run.
+const ATTEMPTS_PER_CELL = BASE ? 1 : Math.max(1, Math.floor(num("ATTEMPTS_PER_CELL", 3, 3)));
 const MAX_MANUAL_REROLLS = 3; // per cell per phase (ADR-003 section 5)
 let XAI_BASE = process.env.XAI_BASE_URL || "https://api.x.ai/v1";
 const TICKS_PER_USD = 1e10; // xAI usage.cost_in_usd_ticks

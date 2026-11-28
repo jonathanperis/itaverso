@@ -47,7 +47,10 @@ git fetch origin tiles && mkdir -p /tmp/itaverso-src && git archive origin/tiles
 cargo run --release -p itaverso-tiler -- build --tiles /tmp/itaverso-src/tiles --out /tmp/itaverso-pyramid
 cargo run --release -p itaverso-tiler -- progress --cells pipeline/cells.json \
   --coverage /tmp/itaverso-src/tiles/coverage.json --out /tmp/itaverso-progress
-PYRAMID=/tmp/itaverso-pyramid PROGRESS=/tmp/itaverso-progress crates/viewer/build.sh   # needs gzip and brotli too
+# the clickable places (#42): OSM + Wikidata + Commons + Wikipedia, cached in tools/places/cache
+python3 -I tools/places/build_places.py --out /tmp/itaverso-places
+PYRAMID=/tmp/itaverso-pyramid PROGRESS=/tmp/itaverso-progress PLACES=/tmp/itaverso-places \
+  crates/viewer/build.sh   # needs gzip and brotli too
 python3 -m http.server -d crates/viewer/dist 8080
 ```
 
@@ -98,7 +101,7 @@ Two workflows, so that each change runs only what it touches (Actions minutes ar
 | Workflow | Runs when | Does |
 |---|---|---|
 | [`ci.yml`](../.github/workflows/ci.yml) | PRs and pushes to main touching `crates/**`, `Cargo.*`, `rust-toolchain.toml`, `tools/grid/params.json` | `cargo fmt --all --check`, `cargo clippy --all-targets -D warnings` (native crates) plus `itaverso-shared` for wasm32, `cargo test` |
-| [`viewer.yml`](../.github/workflows/viewer.yml) | PRs and pushes to main touching `crates/viewer/**`, `crates/gen-tiles/**`, `crates/tiler/**`, `crates/shared/**`, `pipeline/cells.json`, `Cargo.*`, `rust-toolchain.toml`; by hand after a generation run | Viewer clippy for both backends; the map pyramid and progress page from the `tiles` branch (cached by a hash of their inputs, incremental on a miss); `build.sh`; the 8 MB size check; headless Chromium smoke tests; on main, deploys to Pages |
+| [`viewer.yml`](../.github/workflows/viewer.yml) | PRs and pushes to main touching `crates/viewer/**`, `crates/gen-tiles/**`, `crates/tiler/**`, `crates/shared/**`, `pipeline/cells.json`, `tools/places/**`, the grid maths, `Cargo.*`, `rust-toolchain.toml`; by hand after a generation run | Viewer clippy for both backends; the map pyramid and progress page from the `tiles` branch (cached by a hash of their inputs, incremental on a miss); the places data (`tools/places`, API responses cached per month); `build.sh`; the 8 MB size check; headless Chromium smoke tests; on main, deploys to Pages |
 
 - Both workflows cache with `Swatinem/rust-cache`.
 - Both cancel an older run on the same branch when a new commit arrives.

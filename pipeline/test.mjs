@@ -115,5 +115,7 @@ console.log("sea: procedural frames seamless,", SEA_IDS.size, "open-sea cells");
   assert.deepEqual(parseCandidate("x-7_y-1__tile-v4__46200000000-1__a2.webp"), { cell: "x-7_y-1", prompt_version: "tile-v4", run_id: "46200000000-1", attempt: 2 });
   assert.deepEqual(parseCandidate("x-2_y2__tile-v3-noref__46104441462-1.webp"), { cell: "x-2_y2", prompt_version: "tile-v3-noref", run_id: "46104441462-1", attempt: null });
   assert.equal(parseCandidate("x-2_y2.webp"), null);
+  assert.deepEqual(parseCandidate("x1_y0__tile-v4__46200000000-1__a1__dup1795843535939.webp"), { cell: "x1_y0", prompt_version: "tile-v4", run_id: "46200000000-1", attempt: 1 });
+  assert.deepEqual(parseCandidate("x1_y0__tile-v4__46200000000-1__dup1795843535939.webp"), { cell: "x1_y0", prompt_version: "tile-v4", run_id: "46200000000-1", attempt: null });
   console.log("qa: candidate names OK");
 }

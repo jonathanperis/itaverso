@@ -29,9 +29,9 @@ const covPath = path.join(T, "coverage.json");
 const RUN = process.env.GITHUB_RUN_ID ? `${process.env.GITHUB_RUN_ID}-${process.env.GITHUB_RUN_ATTEMPT || 1}` : `local-${Date.now()}`;
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
-/** History candidate name: <cell>__<prompt version>__<run id>[__a<attempt>].webp */
+/** History candidate name: <cell>__<prompt version>__<run id>[__a<attempt>][__dup<n>].webp */
 export function parseCandidate(name) {
-  const m = /^(x-?\d+_y-?\d+)__(.+?)__([0-9a-z-]+?)(?:__a(\d+))?\.webp$/.exec(name);
+  const m = /^(x-?\d+_y-?\d+)__(.+?)__([0-9a-z-]+?)(?:__a(\d+))?(?:__dup\d+)?\.webp$/.exec(name);
   return m ? { cell: m[1], prompt_version: m[2], run_id: m[3], attempt: m[4] ? Number(m[4]) : null } : null;
 }
 
@@ -57,7 +57,7 @@ export function mark({ cells, markValue, note = "", pick = "" }) {
       if (!p || p.cell !== id || !fs.existsSync(src)) throw new Error(`${id}: ${pick} is not a kept candidate of this cell`);
       // the current tile goes to history under its own name, the pick takes its place
       let back = path.join(T, s.area, "history", `${id}__${s.prompt_version}__${s.run_id}${s.attempt ? `__a${s.attempt}` : ""}.webp`);
-      if (fs.existsSync(back)) back = back.replace(/\.webp$/, `__replaced-${RUN}.webp`);
+      if (fs.existsSync(back)) back = back.replace(/\.webp$/, `__dup${Date.now()}.webp`);
       fs.renameSync(path.join(T, s.file), back);
       fs.renameSync(src, path.join(T, s.file));
       const sel = ledger.find((r) => r.kind === "selected" && r.run_id === p.run_id && r.cell === id);

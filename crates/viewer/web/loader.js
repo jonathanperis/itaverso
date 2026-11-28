@@ -76,10 +76,10 @@ const en = (langParam || savedLang || 'pt').toLowerCase().startsWith('en');
 if (langParam) { try { localStorage.setItem(LANG_KEY, en ? 'en' : 'pt'); } catch { /* ignore */ } }
 function switchLang(to) {
   try { localStorage.setItem(LANG_KEY, to); } catch { /* ignore */ }
-  const q = new URLSearchParams(location.search);
-  if (to === 'pt') q.delete('lang'); else q.set('lang', to);
-  const s = q.toString();
-  location.replace(location.pathname + (s ? `?${s}` : '') + location.hash);
+  // Edit the raw query string: URLSearchParams would re-encode the commas in `view` (%2C).
+  const parts = location.search.slice(1).split('&').filter((p) => p && !p.startsWith('lang='));
+  if (to !== 'pt') parts.push(`lang=${to}`);
+  location.replace(location.pathname + (parts.length ? `?${parts.join('&')}` : '') + location.hash);
 }
 for (const a of document.querySelectorAll('[data-lang]')) {
   const on = (a.dataset.lang === 'en') === en;

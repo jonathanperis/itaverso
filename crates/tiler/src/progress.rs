@@ -324,8 +324,9 @@ const TEMPLATE: &str = r##"<!doctype html>
         ev.preventDefault(); if (on) return;
         var to = a.getAttribute('data-lang');
         try { localStorage.setItem(KEY, to); } catch (e) {}
-        if (to === 'pt') q.delete('lang'); else q.set('lang', to);
-        var qs = q.toString(); location.replace(location.pathname + (qs ? '?' + qs : '') + location.hash);
+        var parts = location.search.slice(1).split('&').filter(function (x) { return x && x.indexOf('lang=') !== 0; });
+        if (to !== 'pt') parts.push('lang=' + to);
+        location.replace(location.pathname + (parts.length ? '?' + parts.join('&') : '') + location.hash);
       });
     });
     if (en) {

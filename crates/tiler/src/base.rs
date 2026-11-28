@@ -327,6 +327,26 @@ impl WithBase {
         t * t * (3.0 - 2.0 * t)
     }
 
+    /// Bit k set when the k-th undrawn neighbour of `c` (row-major over the 3 x 3 block) is one
+    /// the base covers: exactly what [`Self::detail_weight`] reads, so it goes into the tile hash.
+    fn fade_mask(&self, c: Cell) -> u16 {
+        let mut m = 0u16;
+        let mut k = 0;
+        for dj in -1..=1 {
+            for di in -1..=1 {
+                let nb = Cell::new(c.i + di, c.j + dj);
+                if !(di == 0 && dj == 0) && !self.drawn.contains(&nb) {
+                    let r = cell_core_px(nb);
+                    if self.base.covers((r.x0 + r.x1) / 2.0, (r.y0 + r.y1) / 2.0) {
+                        m |= 1 << k;
+                    }
+                }
+                k += 1;
+            }
+        }
+        m
+    }
+
     /// Drawn cells within the feather of a tile (they decide its blend weights).
     fn cells_near(&self, t: TileId) -> Vec<Cell> {
         let r = grow(t.canvas_rect(), CELL_PX + FEATHER_PX);
@@ -367,6 +387,9 @@ impl Source for WithBase {
         for c in self.cells_near(t) {
             h.i64(c.i.into());
             h.i64(c.j.into());
+            // the feather also depends on which undrawn neighbours the base covers, and such a
+            // neighbour can sit in the next base cell, outside `base.hash(t)`
+            h.u64(self.fade_mask(c).into());
         }
         h.finish()
     }
@@ -479,6 +502,43 @@ mod tests {
                 .unwrap()
                 .is_none()
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn tile_hash_inputs_include_base_cover_of_neighbours_in_the_next_base_cell() {
+        // detail cell (-57, -15) is the last column of base cell (0, 0); its right neighbour
+        // (-56, -15) lies in base cell (1, 0). Whether that base cell exists changes the feather,
+        // so it must change what the tile hash reads (Bugbot on #144).
+        let dir = std::env::temp_dir().join(format!("itaverso-base-c-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("x-57_y-15.webp");
+        std::fs::write(
+            &path,
+            crate::img::encode_webp(&Rgb::filled(896, [240, 240, 240]), 95.0).unwrap(),
+        )
+        .unwrap();
+        let frame = || Frame {
+            cell: Cell::new(-57, -15),
+            path: path.clone(),
+            hash: 7,
+        };
+        let both = synthetic(&dir.join("both"));
+        let mut only_left = synthetic(&dir.join("left"));
+        only_left.cores.remove(&(1, 0));
+        let a = WithBase::new(
+            Box::new(StitchedCores::from_frames("t".into(), vec![frame()])),
+            both,
+        );
+        let b = WithBase::new(
+            Box::new(StitchedCores::from_frames("t".into(), vec![frame()])),
+            only_left,
+        );
+        let c = Cell::new(-57, -15);
+        assert_ne!(a.fade_mask(c), b.fade_mask(c));
+        // the right-hand neighbour is bit 5 (row-major over the 3 x 3 block)
+        assert_eq!(a.fade_mask(c) & (1 << 5), 1 << 5);
+        assert_eq!(b.fade_mask(c) & (1 << 5), 0);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

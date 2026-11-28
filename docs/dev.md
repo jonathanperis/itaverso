@@ -69,8 +69,8 @@ Sizes on 2026-11-28, with the map-first interface of #129 (viewer_bg.wasm + view
 
 | Build | Raw | gzip -9 | brotli -q 11 |
 |---|---:|---:|---:|
-| WebGPU | 10.14 MiB | 2.91 MiB | 1.96 MiB |
-| WebGL2 | 11.64 MiB | 3.53 MiB | 2.41 MiB |
+| WebGPU | 10.23 MiB | 2.93 MiB | 1.97 MiB |
+| WebGL2 | 11.73 MiB | 3.54 MiB | 2.42 MiB |
 
 The budget is 8 MB compressed per build (ADR-002). `crates/viewer/check-size.sh` checks the
 gzip -9 size, because GitHub Pages serves gzip, not brotli, and fails above 8,000,000 B

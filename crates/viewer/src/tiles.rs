@@ -48,33 +48,33 @@ impl TileSet {
         self.have.contains(&TileKey { z, x, y })
     }
 
-    /// World y range (bottom, top) that is drawn in *every* deepest-level tile column touching
-    /// `x0..x1` (world x), or `None` if one of them has nothing drawn. Used to keep the starting
-    /// view inside the drawing on tall phone screens.
-    pub fn drawn_y_range(&self, x0: f32, x1: f32) -> Option<(f32, f32)> {
-        let s = TILE as f32;
-        let (c0, c1) = (
-            (x0 / s).floor().max(0.0) as u32,
-            (x1 / s).ceil().max(0.0) as u32,
-        );
-        let (mut top, mut bottom) = (u32::MIN, u32::MAX);
-        for x in c0..c1 {
-            let ys = self
-                .have
-                .iter()
-                .filter(|k| k.z == MAX_Z && k.x == x)
-                .map(|k| k.y);
-            let (lo, hi) = ys.fold((u32::MAX, 0), |(lo, hi), y| (lo.min(y), hi.max(y)));
-            if lo == u32::MAX {
-                return None;
-            }
-            top = top.max(lo);
-            bottom = bottom.min(hi + 1);
+    /// Whether grid cell (`cx`, `cy`) is drawn. Cells are [`CELL_PX`] square from the pyramid
+    /// origin (`docs/grid.md`); 896 = 1.75 tiles, so every cell fully contains at least one
+    /// deepest-level tile that no other cell touches, and that tile exists only if the cell
+    /// has content.
+    pub fn cell_drawn(&self, cx: i32, cy: i32) -> bool {
+        if cx < 0 || cy < 0 {
+            return false;
         }
-        (top < bottom).then(|| (-(bottom as f32) * s, -(top as f32) * s))
+        let (c, t) = (CELL_PX as u32, TILE);
+        let inside = |c0: u32| (c0 * c).div_ceil(t)..((c0 + 1) * c) / t;
+        inside(cx as u32).any(|x| inside(cy as u32).any(|y| self.has(MAX_Z, x, y)))
     }
 
-    /// Parses `z x y [hash]` lines; `#` lines and junk are skipped.
+    /// Whether every cell under a world rectangle is drawn.
+    pub fn rect_drawn(&self, r: Rect) -> bool {
+        let c = CELL_PX;
+        let (x0, x1) = (
+            (r.min.x / c).floor() as i32,
+            ((r.max.x / c).ceil() as i32) - 1,
+        );
+        let (y0, y1) = (
+            (-r.max.y / c).floor() as i32,
+            ((-r.min.y / c).ceil() as i32) - 1,
+        );
+        (y0..=y1).all(|y| (x0..=x1).all(|x| self.cell_drawn(x, y)))
+    }
+
     pub fn parse(text: &str) -> Self {
         let mut have = HashSet::new();
         let mut bounds: Option<Rect> = None;

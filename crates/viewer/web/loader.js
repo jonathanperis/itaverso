@@ -47,7 +47,7 @@ const EN = {
   lede: 'An illustrated map of Itanhaém, drawn cell by cell. Still a work in progress.',
   see: 'See progress →',
   'see-short': 'See progress',
-  ofcity: 'of the city drawn',
+  ofcity: 'of the planned map drawn',
   'how-h': 'How it is made',
   how: 'Each cell covers 224 m of ground. It starts from a 3D view of the city, which an image model redraws as an illustration; the cells are then stitched to their neighbours and cut into zoom levels, like any web map.',
   'credits-h': 'Credits',

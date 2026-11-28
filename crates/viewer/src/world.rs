@@ -13,6 +13,9 @@ use itaverso_shared::pyramid;
 
 pub const TILE: u32 = pyramid::TILE_PX;
 pub const MAX_Z: u32 = pyramid::MAX_LEVEL as u32;
+/// Grid cell size at the deepest level, px (224 m at 0.25 m/px, `docs/grid.md`); the pyramid
+/// origin sits on a cell corner.
+pub const CELL_PX: f32 = 896.0;
 
 /// The Igreja Matriz (cell 0, 0) in Bevy world coordinates: where the view starts.
 pub const MATRIZ: Vec2 = Vec2::new(

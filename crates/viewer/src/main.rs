@@ -23,9 +23,7 @@ use platform::Params;
 fn main() {
     let params = Params::load();
     let tile_set = tiles::TileSet::parse(&platform::tile_manifest());
-    let mut cam = CamState::new(tile_set.bounds);
-    // columns within ~1.5 cells of the Matriz: about what a phone's starting view spans
-    cam.home_y = tile_set.drawn_y_range(world::MATRIZ.x - 1400.0, world::MATRIZ.x + 1400.0);
+    let cam = CamState::new(tile_set.bounds);
     let mut resolution = WindowResolution::default();
     if let Some(dpr) = params.dpr {
         resolution = resolution.with_scale_factor_override(dpr);
@@ -62,6 +60,7 @@ fn main() {
         )
         .add_plugins(Material2dPlugin::<vehicles::VehicleMaterial>::default())
         .add_plugins(Material2dPlugin::<paper::PaperMaterial>::default())
+        .add_plugins(Material2dPlugin::<paper::FeatherMaterial>::default())
         .insert_resource(params)
         .insert_resource(cam)
         .insert_resource(tile_set)

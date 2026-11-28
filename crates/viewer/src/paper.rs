@@ -10,6 +10,10 @@
 //!   pixel ratio ([`crate::platform::undrawn_label`]), drawn 1:1 in screen pixels at the
 //!   centre of each undrawn cell once cells are big enough on screen.
 //!
+//! Where a drawn cell meets an undrawn one, a thin strip above the tiles ([`FeatherMaterial`])
+//! fades the drawing into the paper over ~16 CSS px with a slightly deckled edge, so the
+//! drawing never ends in a hard rectangle. Only those strips are shaded.
+//!
 //! The mesh covers only the deepest-level tiles that have nothing drawn (merged into runs per
 //! row) plus a wide frame around the pyramid, so the paper costs fill only where no tile is
 //! drawn. It is also hidden whenever every tile in view is drawn, or the cells are too small on
@@ -24,14 +28,11 @@ use bevy::render::render_resource::{
     AsBindGroup, Extent3d, ShaderType, TextureDimension, TextureFormat,
 };
 use bevy::shader::ShaderRef;
-use bevy::sprite_render::{Material2d, MeshMaterial2d};
+use bevy::sprite_render::{AlphaMode2d, Material2d, MeshMaterial2d};
 
 use crate::camera::CamState;
 use crate::tiles::TileSet;
 use crate::world::*;
-
-/// Cell size at the deepest level, px (`docs/grid.md`).
-const CELL_PX: f32 = 896.0;
 
 #[derive(ShaderType, Debug, Clone, Copy)]
 pub struct PaperParams {
@@ -105,6 +106,94 @@ pub fn toggle(cam: Res<CamState>, paper: Option<Res<Paper>>, mut q: Query<&mut V
     }
 }
 
+/// The soft edge of the drawing: paper fading in over the last few px of drawn cells.
+#[derive(Asset, TypePath, AsBindGroup, Debug, Clone)]
+pub struct FeatherMaterial {
+    /// x: device pixel ratio; y: feather width, CSS px.
+    #[uniform(0)]
+    pub params: Vec4,
+}
+
+impl Material2d for FeatherMaterial {
+    fn fragment_shader() -> ShaderRef {
+        "shaders/feather.wesl".into()
+    }
+    fn alpha_mode(&self) -> AlphaMode2d {
+        AlphaMode2d::Blend
+    }
+}
+
+/// Strip width inside a drawn cell, world px: 16 CSS px of feather down to 12 world px per
+/// CSS px (cells then ~75 CSS px wide); further out the edge is too small to matter.
+const FEATHER_WORLD: f32 = 192.0;
+
+/// One strip inside every drawn cell side that faces an undrawn cell. UV.x = distance from
+/// the edge (world px), UV.y = position along the edge (world px, for the deckle).
+fn feather_mesh(set: &TileSet, cols: u32, rows: u32) -> Mesh {
+    let (cw, ch) = (
+        (cols * TILE) as f32 / CELL_PX,
+        (rows * TILE) as f32 / CELL_PX,
+    );
+    let (cw, ch) = (cw.ceil() as i32, ch.ceil() as i32);
+    let (c, w) = (CELL_PX, FEATHER_WORLD);
+    let mut pos: Vec<[f32; 3]> = Vec::new();
+    let mut uv: Vec<[f32; 2]> = Vec::new();
+    let mut idx: Vec<u32> = Vec::new();
+    // corners in pyramid px (y down) with their (distance, along) uvs
+    let mut quad = |p: [[f32; 2]; 4], t: [[f32; 2]; 4]| {
+        let i = pos.len() as u32;
+        for k in 0..4 {
+            pos.push([p[k][0], -p[k][1], 0.0]);
+            uv.push(t[k]);
+        }
+        idx.extend([i, i + 1, i + 2, i, i + 2, i + 3]);
+    };
+    for cy in 0..ch {
+        for cx in 0..cw {
+            if !set.cell_drawn(cx, cy) {
+                continue;
+            }
+            let (x0, y0) = (cx as f32 * c, cy as f32 * c);
+            let (x1, y1) = (x0 + c, y0 + c);
+            if !set.cell_drawn(cx - 1, cy) {
+                quad(
+                    [[x0, y0], [x0 + w, y0], [x0 + w, y1], [x0, y1]],
+                    [[0.0, y0], [w, y0], [w, y1], [0.0, y1]],
+                );
+            }
+            if !set.cell_drawn(cx + 1, cy) {
+                quad(
+                    [[x1, y0], [x1 - w, y0], [x1 - w, y1], [x1, y1]],
+                    [[0.0, y0], [w, y0], [w, y1], [0.0, y1]],
+                );
+            }
+            if !set.cell_drawn(cx, cy - 1) {
+                quad(
+                    [[x0, y0], [x1, y0], [x1, y0 + w], [x0, y0 + w]],
+                    [[0.0, x0], [0.0, x1], [w, x1], [w, x0]],
+                );
+            }
+            if !set.cell_drawn(cx, cy + 1) {
+                quad(
+                    [[x0, y1], [x1, y1], [x1, y1 - w], [x0, y1 - w]],
+                    [[0.0, x0], [0.0, x1], [w, x1], [w, x0]],
+                );
+            }
+        }
+    }
+    let n = pos.len();
+    let mut mesh = Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, pos);
+    mesh.insert_attribute(Mesh::ATTRIBUTE_NORMAL, vec![[0.0f32, 0.0, 1.0]; n]);
+    mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, uv);
+    mesh.insert_indices(Indices::U32(idx));
+    mesh
+}
+
+#[allow(clippy::too_many_arguments)]
 pub fn setup(
     mut commands: Commands,
     set: Res<TileSet>,
@@ -112,6 +201,7 @@ pub fn setup(
     mut images: ResMut<Assets<Image>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<PaperMaterial>>,
+    mut feathers: ResMut<Assets<FeatherMaterial>>,
 ) {
     let (cols, rows) = itaverso_shared::pyramid::level_tiles(MAX_Z as u8);
     let mut data = vec![0u8; (cols * rows) as usize];
@@ -181,6 +271,14 @@ pub fn setup(
             Transform::from_xyz(0.0, 0.0, -300.0),
         ))
         .id();
+    // above the tiles (z -100 and below), under everything else
+    commands.spawn((
+        Mesh2d(meshes.add(feather_mesh(&set, cols, rows))),
+        MeshMaterial2d(feathers.add(FeatherMaterial {
+            params: Vec4::new(dpr, 16.0, 0.0, 0.0),
+        })),
+        Transform::from_xyz(0.0, 0.0, -50.0),
+    ));
     commands.insert_resource(Paper {
         entity,
         cols,

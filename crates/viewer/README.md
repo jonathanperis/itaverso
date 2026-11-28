@@ -23,7 +23,10 @@ out / back to Centro (bottom right) and the credit line with an ⓘ button that 
 sheet (bottom left; a bottom sheet on phones, a card on desktop). A splash with a thin progress
 line covers the page until the first tiles are drawn, then fades to the map; if neither WebGPU
 nor WebGL2 can start it says so instead. Where nothing is drawn yet, the map shows paper with a
-faint cell grid and an "em desenho" note (`src/paper.rs`, `web/assets/shaders/paper.wesl`).
+faint cell grid and an "em desenho" note (one per 2 x 2 cells, never cut by the screen
+edge), and the drawing fades into the paper over ~16 px with a slightly deckled edge
+(`src/paper.rs`, `web/assets/shaders/paper.wesl`, `feather.wesl`). The starting view is
+moved, or zoomed in a step, until the whole screen lies on drawn cells, on any aspect ratio.
 Screenshots: [`docs/ui/`](../../docs/ui/).
 
 The chrome is HTML/CSS in `web/index.html`, not Bevy UI: it stays crisp, accessible and out of

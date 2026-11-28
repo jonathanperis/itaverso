@@ -54,19 +54,26 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     );
     var a = max(line * 0.07, tick * 0.3) * show * free;
 
-    // the note, 1:1 in physical px at the centre of the cell: the centre is projected to
-    // the screen and snapped to a pixel, so every texel lands on exactly one pixel
+    // the note, 1:1 in physical px at the centre of every other cell in each direction (one
+    // per 2 x 2 cells): the centre is projected to the screen and snapped to a pixel, so every
+    // texel lands on exactly one pixel. A note whose box would cross the screen edge is not
+    // drawn (it fades out over the last 24 px instead of being cut).
     let size = p.label.xy;
-    if size.x > 0.0 {
-        let centre = (floor(pyr / cell) + 0.5) * cell;
+    let idx = floor(pyr / cell);
+    let even = all(abs(idx - 2.0 * floor(idx * 0.5)) < vec2<f32>(0.5));
+    if size.x > 0.0 && even {
+        let centre = (idx + 0.5) * cell;
         let clip = view.clip_from_world * vec4<f32>(centre.x, -centre.y, 0.0, 1.0);
         let ndc = clip.xy / clip.w;
         let c = view.viewport.xy + vec2<f32>(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5) * view.viewport.zw;
-        let t = floor(in.position.xy - floor(c) + floor(size * 0.5));
+        let lo = floor(c) - floor(size * 0.5);
+        let t = floor(in.position.xy - lo);
         let inside = all(t >= vec2<f32>(0.0)) && all(t < size);
+        let gap = min(lo - view.viewport.xy, view.viewport.xy + view.viewport.zw - (lo + size));
+        let edge = smoothstep(0.0, 24.0 * dpr, min(gap.x, gap.y));
         let texel = textureLoad(label_tex, vec2<i32>(clamp(t, vec2<f32>(0.0), size - 1.0)), 0);
-        let room = smoothstep(size.x / dpr * 2.2, size.x / dpr * 3.4, screen_cell);
-        let la = select(0.0, texel.a, inside) * room * free_at(centre) * 0.7;
+        let room = smoothstep(size.x / dpr * 1.4, size.x / dpr * 2.0, screen_cell);
+        let la = select(0.0, texel.a, inside) * room * edge * free_at(centre) * 0.7;
         a = max(a, la);
     }
 

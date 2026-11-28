@@ -10,6 +10,7 @@ use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 
 use crate::platform::{Command, Params, send_view, take_commands};
+use crate::tiles::TileSet;
 use crate::world::*;
 
 /// Marks the camera that draws the map and sprites to the canvas.
@@ -41,9 +42,8 @@ pub struct CamState {
     pub bounds: Rect,
     /// The starting view (Centro), kept so the home button can go back to it.
     home: (Vec2, f32),
-    /// World y range drawn around the Matriz (bottom, top), from the tile manifest: the
-    /// starting view is nudged to stay inside it.
-    pub home_y: Option<(f32, f32)>,
+    /// Viewport size `home` was worked out for.
+    home_for: Vec2,
     /// An eased camera move started by a command (zoom / pan / home button).
     anim: Option<Anim>,
 }
@@ -83,7 +83,7 @@ impl CamState {
             touched: false,
             bounds,
             home: (MATRIZ, 4.0),
-            home_y: None,
+            home_for: Vec2::ZERO,
             anim: None,
         }
     }
@@ -157,9 +157,33 @@ pub struct InputMem {
     touches: HashMap<u64, Vec2>,
 }
 
+/// The starting view: the Matriz with about 3 x 2 cells (670 m x 630 m of ground) in view,
+/// moved (up to two cells) and, if that is not enough, zoomed in step by step until the whole
+/// screen lies on drawn cells, so no aspect ratio opens on blank paper. The closest fit to
+/// the Matriz wins.
+fn home_view(size: Vec2, set: &TileSet) -> (Vec2, f32) {
+    let fit = (2688.0 / size.x).max(1792.0 / size.y);
+    // a little margin: drawn cells fade a few px at the edge of the drawing
+    let fits = |c: Vec2, s: f32| set.rect_drawn(Rect::from_center_size(c, size * s).inflate(24.0));
+    // candidate centres on a 128 px lattice within two cells, nearest first
+    let n = (2.0 * CELL_PX / 128.0) as i32;
+    let mut offsets: Vec<Vec2> = (-n..=n)
+        .flat_map(|j| (-n..=n).map(move |i| Vec2::new(i as f32, j as f32) * 128.0))
+        .collect();
+    offsets.sort_by(|a, b| a.length_squared().total_cmp(&b.length_squared()));
+    for k in 0..8 {
+        let s = fit / 1.2f32.powi(k);
+        if let Some(o) = offsets.iter().find(|o| fits(MATRIZ + **o, s)) {
+            return (MATRIZ + *o, s);
+        }
+    }
+    (MATRIZ, fit)
+}
+
 pub fn update_viewport(
     windows: Query<&Window, With<PrimaryWindow>>,
     params: Res<Params>,
+    set: Res<TileSet>,
     mut cam: ResMut<CamState>,
 ) {
     let Ok(win) = windows.single() else { return };
@@ -171,22 +195,10 @@ pub fn update_viewport(
     cam.dpr = win.scale_factor();
     // Fit the initial view, and re-fit while the canvas settles to its final size
     // (the first frames can still report winit's default window size).
-    // start at the Matriz with about 3 x 2 cells (670 m x 630 m of ground) in view
-    let scale = (2688.0 / size.x).max(1792.0 / size.y);
-    let mut center = MATRIZ;
-    // On a tall phone the view reaches past the beach into the undrawn sea: slide it north
-    // (or south) just enough to stay on the drawing.
-    if let Some((bottom, top)) = cam.home_y {
-        // the last drawn tile row is only partly drawn (the sea fades out in it)
-        let half = size.y * scale / 2.0 + TILE as f32 / 4.0;
-        if top - bottom >= 2.0 * half {
-            center.y = center.y.clamp(bottom + half, top - half);
-        } else {
-            // not enough room for both: keep the sea edge clean, the top is under the wordmark
-            center.y = center.y.max(bottom + half);
-        }
+    if cam.home_for != size {
+        cam.home = home_view(size, &set);
+        cam.home_for = size;
     }
-    cam.home = (center, scale);
     if !cam.touched && cam.fitted_to != size {
         (cam.center, cam.scale) = cam.home;
         if let Some([x, y, scale]) = params.view {

@@ -259,7 +259,7 @@ const TEMPLATE: &str = r##"<!doctype html>
   <section class="hero" aria-labelledby="pct">
     <p class="eyebrow" data-en="Progress">Progresso</p>
     <h1 id="pct"><span class="num" data-v="{PCT}">{PCT}</span><span class="pc">%</span></h1>
-    <div class="of" data-en="of the city drawn">da cidade desenhada</div>
+    <div class="of" data-en="of the planned map drawn">do mapa planejado já desenhado</div>
     <div class="meter" aria-hidden="true"><i style="width:{PCT}%"></i></div>
     <p class="sub" data-en="{DRAWN} of {TOTAL} cells drawn, {TOGO} to go ({REVIEW} drawn cells are waiting for a quality check). Updated {UPDATED}.">{DRAWN} de {TOTAL} células desenhadas, faltam {TOGO} ({REVIEW} aguardam uma revisão de qualidade). Atualizado em {UPDATED}.</p>
   </section>

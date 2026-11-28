@@ -1,6 +1,6 @@
 # ADR-003: Image model and generation strategy
 
-- **Status:** Proposed, 2026-11-27. This needs the owner's approval. Nothing here is final until the status says Accepted.
+- **Status:** Proposed, 2026-11-27. This needs the owner's approval. Nothing here is final until the status says Accepted. The owner's decisions on retention, the reference and hosting are already recorded below.
 - **Issue:** #18 (epic #14)
 - **Evidence:**
   - model bake-off #16 ([`model-bakeoff.md`](../research/model-bakeoff.md), PR #95);
@@ -113,7 +113,7 @@ What we know:
 - **Location:** prompts live in the repo as versioned files under `pipeline/prompts/`.
   - Example: `tile-v1.json` holds `id`, `version`, `model`, `resolution`, the prompt text, and the reference tile path and SHA-256.
   - #34 creates the directory when it lands. The current text is the `R-reference` prompt in `tools/style-bakeoff/run.json`.
-- **The reference tile** stays at `docs/research/style/reference-tile.png`, SHA-256 `643272c2…16b6` (#15). A new reference is a new file with a new hash, and the old one is never overwritten.
+- **The reference tile** is the Praia dos Sonhos tile from #15, kept by owner decision (2026-11-27). It stays at `docs/research/style/reference-tile.png`, SHA-256 `643272c2…16b6`. A new reference is a new file with a new hash, and the old one is never overwritten.
 - **Versions are immutable.**
   - A change is a new file (`tile-v2.json`), committed in a PR that shows before/after on the fixed bake-off views.
   - Within a phase, the prompt changes only for a documented fix. Otherwise new and old tiles drift apart in style.
@@ -139,18 +139,15 @@ Re-run #16, with the same views, prompts, reference and scoring, when any of the
 
 The re-run needs the lead's OK to raise the bake-off's paid-run cap and request budget. It stays manual-dispatch only, with hard caps.
 
-### 8. Data retention at xAI (open owner decision)
+### 8. Data retention at xAI: zero data retention ON (owner decision, 2026-11-27)
 
-- **Default:** xAI keeps "all API requests and responses … for 30 days" for abuse auditing. The FAQ says it does not train on API data without permission. Our requests contain renders of Google content.
-- **Zero data retention (ZDR)** is a self-serve team setting. Turning it on requires accepting xAI's Enterprise Terms, and outputs must then come back as base64, which we already use.
-- **The options for the owner:**
-
-| Option | For | Against |
-|---|---|---|
-| **A. Turn ZDR on before Phase 2** | No third party keeps Google-derived inputs for 30 days. This is closer to the spirit of ADR-001 guardrail 1. | Means accepting the Enterprise Terms. xAI itself says ZDR is "not recommended for most customers" (⚠ the reason was not checked). |
-| **B. Keep the 30-day default** | Nothing to change | Renders of Google content sit at xAI for 30 days. This should be written down as an accepted risk in ADR-001's terms. |
-
-- **This ADR proposes A,** but it is the owner's decision. The ADR cannot be Accepted until it is made.
+- **Default at xAI:** it keeps "all API requests and responses … for 30 days" for abuse auditing. The FAQ says it does not train on API data without permission. Our requests contain renders of Google content.
+- **Decision:** the owner turns **zero data retention (ZDR) on** for the xAI team in console.x.ai. It is a self-serve team setting that requires accepting xAI's Enterprise Terms. With ZDR, outputs must come back as base64 (`b64_json`) or go to our own pre-signed URLs; we already use base64.
+- **Precondition, not yet confirmed.** No production generation run (#34, Phase 2 onward) may start until the owner confirms ZDR is on. Until then:
+  - The job runner refuses to run without an explicit `XAI_ZDR_CONFIRMED=true` repository variable. The owner sets it after flipping the toggle, and #34 checks it at startup.
+  - Bake-off and test runs (≤ 8 images, manual dispatch) may still run, and they log that ZDR was not yet confirmed.
+- **Why:** no third party keeps Google-derived inputs for 30 days, which is closer to the spirit of ADR-001 guardrail 1.
+- ⚠ xAI says ZDR is "not recommended for most customers"; the reason was not checked. If ZDR turns out to block a feature we need, this section is revisited before falling back to the 30-day default.
 
 ### 9. Raw renders (ADR-001 guardrails, applied to generation)
 
@@ -176,6 +173,7 @@ The re-run needs the lead's OK to raise the bake-off's paid-run cap and request 
   - In-job checks and up to 2 automatic retries.
   - Ledger in SQLite with prompt version, reference hash, request id and cost.
   - Hard caps per run.
+  - Refuses production runs until `XAI_ZDR_CONFIRMED=true` is set (section 8).
   - Provides the neighbour-conditioning test.
 - **#35 (seams):** tone match in the overlap, then minimum-cost seam path, then 14 px feather. Plus a QA view of seams. Neighbour conditioning, if adopted, comes on top of this, not instead of it.
 - **#38 (QA and re-roll):**
@@ -183,13 +181,21 @@ The re-run needs the lead's OK to raise the bake-off's paid-run cap and request 
   - Re-roll queue with at most 3 manual re-rolls per cell per phase, each running in a new job that re-renders the base.
   - Candidates kept until chosen.
   - Measured retry rate reported back to #17.
+- **Precondition:** xAI zero data retention confirmed on (section 8) before the first production run.
+- **Hosting** (R2 #29 in Phase 2, server #30 in Phase 3) is deferred by the owner and is not part of this decision's cost.
 - **Cost:** the xAI part of the city is about $105 at this decision ($131–183 with neighbour conditioning). Google stays the open risk (#17). No run bigger than Phase 2 before the billing question is settled.
 - **Lock-in is low.** The base render, grid, prompts and QA do not depend on xAI. Swapping the model means a new client and a re-run of the bake-off.
+
+## Owner decisions so far (2026-11-27)
+
+- **xAI zero data retention:** ON. The owner flips it in console.x.ai. It is a precondition until confirmed (section 8).
+- **Style reference:** keep the Praia dos Sonhos reference tile from #15.
+- **Hosting:** deferred. R2 (#29) moves to Phase 2, the server (#30) to Phase 3.
 
 ## Open questions for the owner
 
 1. **Approve this ADR**, or change it, so it can move to Accepted.
-2. **xAI zero data retention:** option A or B (section 8).
+2. **Confirm that ZDR is on** and set `XAI_ZDR_CONFIRMED=true` (section 8).
 3. **Google billing:** check the Cloud billing report for the #2 and bake-off days, and set a daily quota on the Map Tiles API (#17).
 4. **xAI billing:** confirm whether the subscription really covers API calls (#17).
 5. **River colour** and the credit-bar crop, still open from #15.

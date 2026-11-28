@@ -15,9 +15,9 @@ on:
   workflow_dispatch:
     inputs:
       area:
-        description: "Area: centro (#46), sonhos-boca (#47) or phase2 (#46 then #47)"
+        description: "Area: centro (#46), sonhos-boca (#47), phase2 (#46 then #47), inner-ring (#76), south-strip (#77), river-forest (#78)"
         type: choice
-        options: [phase2, centro, sonhos-boca]
+        options: [phase2, centro, sonhos-boca, inner-ring, south-strip, river-forest]
         default: phase2
       batch_size:
         description: "Cells in this run (max 30; the next ones in breadth-first order from the seed, resuming from the tracker)"

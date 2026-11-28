@@ -1,9 +1,21 @@
-// Procedural open sea (procedural-sea-v1) for cells whose whole core lies offshore
-// (pipeline/sea.json, from the OSM coastline). On such frames the image model either
-// returned the style reference tile or invented land (#46), so these cells are drawn
-// here instead: no Google render and no xAI call. Everything is a function of canvas
-// pixel coordinates, so neighbouring sea cells line up exactly; the seam step then
-// tone-matches them to the model-drawn cells next to them.
+// Procedural open sea for cells whose whole core lies offshore (pipeline/sea.json, from
+// the OSM coastline). On such frames the image model either returned the style
+// reference tile or invented land (#46), so these cells are drawn here instead: no
+// Google render and no xAI call.
+//
+// procedural-sea-v2 (#35):
+//  - everything is a function of canvas pixel coordinates, so neighbouring sea frames
+//    are identical in their overlap;
+//  - colour: offshore gradient in the model's sea palette, broken up by low-frequency
+//    patches (turquoise vs blue) and dithered so 8-bit steps do not show as bands;
+//  - swell: crest lines roughly parallel to the coast, domain-warped with fractal noise
+//    and with a spacing that drifts, so nothing repeats; each crest is broken into
+//    segments of its own, which thin out offshore, as in the model's surf;
+//  - foam: a soft bright crest line, then lacy white water trailing seaward, then a few
+//    loose streaks between crests;
+//  - optional `tint(X, Y)`: a smooth RGB offset field. The stitcher (stitch.mjs) fits it
+//    to the water of the model-drawn coast cells around the sea, so the procedural sea
+//    continues their colour without per-cell tone steps.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,13 +24,13 @@ import { CELL_PX, FRAME_PX } from "./grid.mjs";
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const SEA = JSON.parse(fs.readFileSync(path.join(here, "sea.json"), "utf8"));
 export const SEA_IDS = new Set(SEA.cells.map((c) => c.id));
-export const SEA_MODEL = "procedural-sea-v1";
+export const SEA_MODEL = "procedural-sea-v2";
 
 const W = FRAME_PX;
-// Palette from the stylized tiles (art-direction.md, sampled from model-drawn sea):
-// distance offshore in canvas px -> RGB.
-const STOPS = [[0, [80, 176, 160]], [260, [46, 168, 186]], [700, [18, 148, 172]], [1300, [6, 124, 154]], [2400, [2, 108, 144]]];
-const FOAM = [246, 248, 240];
+// Palette sampled from model-drawn sea (art-direction.md): distance offshore in canvas px -> RGB.
+const STOPS = [[0, [62, 178, 172]], [300, [40, 166, 182]], [800, [22, 146, 172]], [1500, [10, 124, 156]], [2600, [6, 108, 146]]];
+const BLUE = [18, 118, 168], GREEN = [44, 168, 160];
+const FOAM = [244, 249, 246];
 
 function coastPy(px) {
   const { x0_px, step_px, py } = SEA.coast;
@@ -28,66 +40,119 @@ function coastPy(px) {
   return py[k] * (1 - f) + py[k + 1] * f;
 }
 
-// deterministic value noise on canvas coordinates
-function hash(x, y) {
-  let h = (x * 374761393 + y * 668265263) | 0;
+// ---- deterministic gradient noise on canvas coordinates ----
+function hash(x, y, s = 0) {
+  let h = (x * 374761393 + y * 668265263 + s * 2147483647) | 0;
   h = Math.imul(h ^ (h >>> 13), 1274126177);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
 }
-function noise(x, y, s) {
-  const gx = Math.floor(x / s), gy = Math.floor(y / s), fx = x / s - gx, fy = y / s - gy;
-  const u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
-  const a = hash(gx, gy), b = hash(gx + 1, gy), c = hash(gx, gy + 1), d = hash(gx + 1, gy + 1);
+function grad(ix, iy, s, dx, dy) {
+  const a = hash(ix, iy, s) * Math.PI * 2;
+  return Math.cos(a) * dx + Math.sin(a) * dy;
+}
+const fade = (t) => t * t * t * (t * (t * 6 - 15) + 10);
+/** 2D Perlin noise, roughly in [-0.7, 0.7]. */
+function perlin(x, y, s = 0) {
+  const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy;
+  const u = fade(fx), v = fade(fy);
+  const a = grad(ix, iy, s, fx, fy), b = grad(ix + 1, iy, s, fx - 1, fy);
+  const c = grad(ix, iy + 1, s, fx, fy - 1), d = grad(ix + 1, iy + 1, s, fx - 1, fy - 1);
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 }
+/** Fractal sum, about [-1, 1]. */
+function fbm(x, y, oct, s = 0) {
+  let sum = 0, amp = 1, norm = 0;
+  for (let o = 0; o < oct; o++) { sum += amp * perlin(x, y, s + o * 31); norm += amp; amp *= 0.5; x *= 2.03; y *= 2.03; }
+  return (sum / norm) * 1.6;
+}
+const smooth = (e0, e1, x) => { const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
+
 function palette(d) {
+  if (d <= 0) return STOPS[0][1].slice();
   for (let k = 1; k < STOPS.length; k++) {
     if (d <= STOPS[k][0]) {
       const [d0, c0] = STOPS[k - 1], [d1, c1] = STOPS[k];
-      const t = Math.max(0, (d - d0) / (d1 - d0));
+      const t = smooth(0, 1, (d - d0) / (d1 - d0));
       return c0.map((v, i) => v + (c1[i] - v) * t);
     }
   }
-  return STOPS.at(-1)[1];
+  return STOPS.at(-1)[1].slice();
 }
 
-/** Raw RGB (1024 x 1024 x 3) of the frame of sea cell (i, j). */
-export function drawSea(i, j) {
-  const out = Buffer.alloc(W * W * 3);
-  const ox = i * CELL_PX - W / 2, oy = j * CELL_PX - W / 2;
-  const coast = new Float64Array(W);
-  for (let x = 0; x < W; x++) coast[x] = coastPy(ox + x);
-  for (let y = 0; y < W; y++) {
-    for (let x = 0; x < W; x++) {
-      const X = ox + x, Y = oy + y;
-      const d = Math.max(0, Y - coast[x]); // px offshore, down the screen
-      const col = palette(d + 60 * (noise(X, Y, 420) - 0.5));
-      // swell crests roughly parallel to the coast, spacing growing offshore
-      const spacing = 150 + Math.min(d, 2400) * 0.05;
-      const wob = 34 * Math.sin(X / 230 + 2.2 * noise(X, Y, 340)) + 22 * (noise(X, Y, 110) - 0.5);
-      const phase = (d + wob) / spacing;
-      const f = phase - Math.floor(phase);
-      const fade = Math.max(0.2, 1 - d / 2800);
-      const strength = fade * (0.35 + 0.9 * noise(X, Y, 160));
-      // crest: a bright foam line, then white water trailing behind it as speckled froth
-      const crestW = 0.025 + 0.03 * noise(X, Y, 60);
-      let foam = f < crestW ? (1 - f / crestW) : 0;
-      const trail = 0.22 * fade;
-      if (f >= crestW && f < crestW + trail) {
-        const t = (f - crestW) / trail;
-        foam = Math.max(foam, (1 - t) * (noise(X, Y, 5) > 0.45 + 0.4 * t ? 0.85 : 0.15));
-      }
-      foam *= Math.min(1, strength);
-      // wave face just ahead of the crest: slightly lighter water
-      const face = f > 0.8 ? ((f - 0.8) / 0.2) * 0.12 * fade : 0;
-      const spark = noise(X, Y, 7) > 0.95 ? 0.3 * fade : 0;
-      const k = (y * W + x) * 3;
+/** Sea colour of one canvas pixel (X, Y): [r, g, b] as floats, before tint and dither. */
+export function seaPixel(X, Y, coastY = coastPy(X)) {
+  const d = Math.max(0, Y - coastY); // px offshore, down the screen
+  const off = Math.min(1, d / 2600);
+  // base colour with low-frequency patches
+  const col = palette(d + 160 * fbm(X / 900, Y / 900, 3, 1));
+  const patch = fbm(X / 620, Y / 520, 3, 2);
+  const mix = patch > 0 ? GREEN : BLUE, pw = Math.min(1, Math.abs(patch)) * 0.28;
+  for (let c = 0; c < 3; c++) col[c] += (mix[c] - col[c]) * pw;
+
+  // swell: warped distance offshore, drifting spacing
+  const dw = d + 90 * fbm(X / 520, Y / 440, 3, 3) + 22 * fbm(X / 120, Y / 90, 2, 4);
+  const spacing = 165 + 0.045 * Math.min(d, 2600) + 45 * fbm(X / 1400, Y / 1400, 2, 5);
+  const phase = dw / spacing;
+  const n = Math.floor(phase), f = phase - n;
+  // each crest has its own breaks along its length; fewer and shorter offshore
+  const along = X / 420 + 0.35 * fbm(X / 260, n * 0.37, 2, 6);
+  const seg = fbm(along, n * 1.913, 3, 7);
+  const show = smooth(-0.45 + 0.4 * off, -0.1 + 0.4 * off, seg) * (1 - 0.45 * off);
+
+  // crest line (soft, about 4-8 px), then lace seaward of it
+  const crestW = (5 + 4 * (0.5 + 0.5 * fbm(X / 80, n * 3.1, 2, 8))) / spacing;
+  const line = f < crestW ? smooth(crestW, crestW * 0.35, f) : 0;
+  const trail = (0.16 + 0.1 * (0.5 + 0.5 * fbm(X / 200, n * 2.3, 2, 9))) * (1 - 0.5 * off);
+  let lace = 0;
+  if (f >= crestW * 0.6 && f < crestW + trail) {
+    const t = (f - crestW) / trail; // 0 at the crest, 1 at the end of the white water
+    const tex = 0.6 * fbm(X / 14, Y / 6, 3, 10) + 0.4 * fbm(X / 40, Y / 14, 2, 11);
+    lace = smooth(-0.15 + 0.9 * t, 0.05 + 0.9 * t, tex) * (1 - t * 0.6);
+  }
+  let foam = Math.max(line * 0.95, lace * 0.85) * show;
+  // loose streaks between crests
+  const streak = fbm(X / 36, Y / 5, 2, 12);
+  const streakMask = smooth(-0.1, 0.5, fbm(X / 420, Y / 300, 2, 13));
+  foam = Math.max(foam, smooth(0.5, 0.75, streak) * 0.55 * streakMask * (1 - 0.6 * off));
+
+  // light swell shading: darker face just shoreward of the crest, lighter behind it
+  const shade = f > 0.82 ? -0.07 * smooth(0.82, 1, f) : f < 0.35 ? 0.05 * (1 - f / 0.35) : 0;
+  const k = shade * show + 0.03 * fbm(X / 60, Y / 30, 2, 14);
+  for (let c = 0; c < 3; c++) {
+    let v = col[c] + (k > 0 ? (255 - col[c]) * k : col[c] * k);
+    col[c] = v + (FOAM[c] - v) * Math.min(1, foam);
+  }
+  col.foam = foam;
+  return col;
+}
+
+/**
+ * Raw RGB (w x h x 3) of the canvas region at (X0, Y0).
+ * tint(X, Y) -> [dr, dg, db] (optional) shifts the water colour; foam stays white.
+ */
+export function drawSeaRegion(X0, Y0, w, h, { tint = null } = {}) {
+  const out = Buffer.alloc(w * h * 3);
+  const coast = new Float64Array(w);
+  for (let x = 0; x < w; x++) coast[x] = coastPy(X0 + x);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const X = X0 + x, Y = Y0 + y;
+      const col = seaPixel(X, Y, coast[x]);
+      const t = tint ? tint(X, Y) : null;
+      const keep = 1 - Math.min(1, col.foam);
+      const dither = hash(X, Y, 99) - 0.5;
+      const k = (y * w + x) * 3;
       for (let c = 0; c < 3; c++) {
-        let v = col[c] + (255 - col[c]) * face + 4 * (noise(X, Y, 40) - 0.5);
-        v = v + (FOAM[c] - v) * Math.min(1, foam + spark);
-        out[k + c] = Math.max(0, Math.min(255, Math.round(v)));
+        const v = col[c] + (t ? t[c] * keep : 0) + dither;
+        out[k + c] = v < 0 ? 0 : v > 255 ? 255 : Math.round(v);
       }
     }
   }
   return out;
+}
+
+/** Raw RGB (1024 x 1024 x 3) of the frame of sea cell (i, j). */
+export function drawSea(i, j, opts = {}) {
+  return drawSeaRegion(i * CELL_PX - W / 2, j * CELL_PX - W / 2, W, W, opts);
 }

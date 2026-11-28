@@ -1,0 +1,127 @@
+name: Bevy viewer POC
+
+# Builds poc/bevy-viewer (WebGPU + WebGL2 wasm builds, generated tile pyramid),
+# smoke-tests it in headless Chromium, and deploys it to GitHub Pages so it can be
+# opened on real phones (#8, #12).
+#
+# Deploys run on pushes to main only. The site is public; the repo stays private, and the
+# Pages artifact holds only compiled wasm, the loader and tiles (no sources or source maps).
+# Pull requests build and test only.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - poc/bevy-viewer/**
+      - .github/workflows/bevy-viewer-poc.yml
+  pull_request:
+    paths:
+      - poc/bevy-viewer/**
+      - .github/workflows/bevy-viewer-poc.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bevy-viewer-poc-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  WASM_BINDGEN_VERSION: 0.2.130 # must match Cargo.lock
+  BINARYEN_VERSION: version_133
+
+defaults:
+  run:
+    working-directory: poc/bevy-viewer
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy,rustfmt
+          rustup target add wasm32-unknown-unknown
+          rustc --version
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            poc/bevy-viewer -> target
+            poc/bevy-viewer/tools/gen-tiles -> target
+
+      - name: Install wasm-bindgen-cli
+        uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@${{ env.WASM_BINDGEN_VERSION }}
+
+      - name: Install wasm-opt (binaryen) and brotli
+        run: |
+          curl -sSfL "https://github.com/WebAssembly/binaryen/releases/download/${BINARYEN_VERSION}/binaryen-${BINARYEN_VERSION}-x86_64-linux.tar.gz" \
+            | tar -xz -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/binaryen-${BINARYEN_VERSION}/bin" >> "$GITHUB_PATH"
+          sudo apt-get install -y --no-install-recommends brotli >/dev/null
+
+      - name: Format and lint
+        run: |
+          cargo fmt --check
+          cargo fmt --check --manifest-path tools/gen-tiles/Cargo.toml
+          cargo clippy --target wasm32-unknown-unknown --no-default-features --features webgl2 -- -D warnings
+          cargo clippy --target wasm32-unknown-unknown --no-default-features --features webgpu -- -D warnings
+          cargo clippy --manifest-path tools/gen-tiles/Cargo.toml -- -D warnings
+
+      - name: Build site (both backends + tile pyramid)
+        run: ./build.sh | tee build.log
+
+      - name: Bundle sizes
+        run: |
+          {
+            echo "### Bevy viewer bundle (viewer_bg.wasm + viewer.js)"
+            echo
+            echo "| build | raw | gzip -9 | brotli -q 11 |"
+            echo "|---|---:|---:|---:|"
+            jq -r 'to_entries[] | "| \(.key) | \(.value.raw / 1048576 * 100 | round / 100) MiB | \(.value.gz / 1048576 * 100 | round / 100) MiB | \(.value.br / 1048576 * 100 | round / 100) MiB |"' dist/sizes.json
+            echo
+            echo "Site total: $(du -sh dist | cut -f1) ($(find dist/assets/tiles -name '*.png' | wc -l) colour tiles)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Headless smoke test (Chromium, WebGL2 via SwiftShader)
+        run: |
+          npm install --no-save --no-package-lock playwright-core@1.65.0
+          npx playwright-core install --with-deps chromium
+          node tests/smoke.mjs dist '?backend=webgl2&n=1000' smoke-webgl2.png
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: smoke-screenshots
+          path: poc/bevy-viewer/smoke-*.png
+          if-no-files-found: ignore
+
+      - uses: actions/upload-pages-artifact@v5
+        if: github.event_name != 'pull_request'
+        with:
+          path: poc/bevy-viewer/dist
+
+  deploy:
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

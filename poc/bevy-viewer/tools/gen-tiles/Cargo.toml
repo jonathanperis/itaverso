@@ -1,0 +1,15 @@
+[package]
+name = "gen-tiles"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Generates the placeholder deep-zoom pyramid, depth pyramid and sprite atlas for the Bevy viewer POC"
+
+# Standalone: not part of the viewer's wasm build.
+[workspace]
+
+[dependencies]
+png = "=0.18.1"
+
+[profile.release]
+opt-level = 3

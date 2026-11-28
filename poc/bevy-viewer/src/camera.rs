@@ -1,0 +1,250 @@
+//! Camera state, touch / mouse / trackpad input, and the scripted benchmark path.
+
+use std::collections::HashMap;
+
+use bevy::camera::ScalingMode;
+use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
+use bevy::input::touch::Touches;
+use bevy::prelude::*;
+use bevy::window::PrimaryWindow;
+
+use crate::platform::Params;
+use crate::world::*;
+
+/// Marks the camera that draws the map and sprites to the canvas.
+#[derive(Component)]
+pub struct MainCam;
+
+/// Marks the camera that draws depth tiles into the off-screen occlusion target.
+#[derive(Component)]
+pub struct DepthCam;
+
+#[derive(Resource, Debug)]
+pub struct CamState {
+    /// Centre of the view in Bevy world coordinates.
+    pub center: Vec2,
+    /// World pixels per logical (CSS) pixel.
+    pub scale: f32,
+    /// Logical viewport size.
+    pub viewport: Vec2,
+    /// Device pixel ratio actually used by the canvas.
+    pub dpr: f32,
+    /// True while a finger / mouse drag or a bench run is moving the camera.
+    pub moving: bool,
+    pub velocity: Vec2,
+    /// Viewport size the initial view was fitted to.
+    fitted_to: Vec2,
+    /// Set on the first user input; after that the view is never re-fitted.
+    touched: bool,
+}
+
+impl Default for CamState {
+    fn default() -> Self {
+        Self {
+            center: ground_to_world(Vec2::splat(GROUND / 2.0)),
+            scale: 8.0,
+            viewport: Vec2::new(800.0, 600.0),
+            dpr: 1.0,
+            moving: false,
+            velocity: Vec2::ZERO,
+            fitted_to: Vec2::ZERO,
+            touched: false,
+        }
+    }
+}
+
+impl CamState {
+    pub fn view_rect(&self) -> Rect {
+        Rect::from_center_size(self.center, self.viewport * self.scale)
+    }
+    /// World px per *physical* px: drives the pyramid level choice.
+    pub fn world_per_physical_px(&self) -> f32 {
+        self.scale / self.dpr
+    }
+    fn screen_to_world(&self, p: Vec2) -> Vec2 {
+        let d = p - self.viewport / 2.0;
+        self.center + Vec2::new(d.x, -d.y) * self.scale
+    }
+    fn max_scale(&self) -> f32 {
+        (WORLD / self.viewport.x).max(WORLD / self.viewport.y) * 1.05
+    }
+    fn zoom_about(&mut self, screen: Vec2, factor: f32) {
+        let anchor = self.screen_to_world(screen);
+        self.scale = (self.scale * factor).clamp(0.2, self.max_scale());
+        let d = screen - self.viewport / 2.0;
+        self.center = anchor - Vec2::new(d.x, -d.y) * self.scale;
+    }
+    fn clamp(&mut self) {
+        self.center.x = self.center.x.clamp(0.0, WORLD);
+        self.center.y = self.center.y.clamp(-WORLD, 0.0);
+    }
+}
+
+#[derive(Default)]
+pub struct InputMem {
+    mouse: Option<Vec2>,
+    touches: HashMap<u64, Vec2>,
+}
+
+pub fn update_viewport(
+    windows: Query<&Window, With<PrimaryWindow>>,
+    params: Res<Params>,
+    mut cam: ResMut<CamState>,
+) {
+    let Ok(win) = windows.single() else { return };
+    let size = Vec2::new(win.width(), win.height());
+    if size.x < 1.0 || size.y < 1.0 {
+        return;
+    }
+    cam.viewport = size;
+    cam.dpr = win.scale_factor();
+    // Fit the initial view, and re-fit while the canvas settles to its final size
+    // (the first frames can still report winit's default window size).
+    if !cam.touched && cam.fitted_to != size {
+        // start with the whole island in view
+        cam.scale = (GROUND * 2.1 / size.x).max(GROUND * 1.1 / size.y);
+        if let Some([x, y, scale]) = params.view {
+            cam.center = Vec2::new(x, -y);
+            cam.scale = scale;
+        }
+        cam.fitted_to = size;
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn handle_input(
+    windows: Query<&Window, With<PrimaryWindow>>,
+    mouse: Res<ButtonInput<MouseButton>>,
+    mut wheel: MessageReader<MouseWheel>,
+    touches: Res<Touches>,
+    time: Res<Time<Real>>,
+    params: Res<Params>,
+    mut cam: ResMut<CamState>,
+    mut mem: Local<InputMem>,
+) {
+    if params.bench_secs > 0.0 {
+        wheel.clear();
+        return;
+    }
+    let Ok(win) = windows.single() else { return };
+    let dt = time.delta_secs().max(1e-4);
+    let mut drag: Option<Vec2> = None; // screen-space delta this frame
+
+    // mouse drag
+    let cursor = win.cursor_position();
+    if mouse.pressed(MouseButton::Left) {
+        if let (Some(p), Some(prev)) = (cursor, mem.mouse) {
+            drag = Some(p - prev);
+        }
+        mem.mouse = cursor;
+    } else {
+        mem.mouse = None;
+    }
+
+    // wheel / trackpad: zoom about the cursor
+    for ev in wheel.read() {
+        let dy = match ev.unit {
+            MouseScrollUnit::Line => ev.y * 40.0,
+            MouseScrollUnit::Pixel => ev.y,
+        };
+        let at = cursor.unwrap_or(cam.viewport / 2.0);
+        cam.zoom_about(at, (-dy * 0.002).exp());
+        cam.touched = true;
+    }
+
+    // touch: one finger pans, two fingers pinch-zoom + pan
+    let mut now: Vec<(u64, Vec2)> = touches.iter().map(|t| (t.id(), t.position())).collect();
+    now.sort_by_key(|t| t.0);
+    match now.len() {
+        1 => {
+            if let Some(prev) = mem.touches.get(&now[0].0) {
+                drag = Some(now[0].1 - *prev);
+            }
+        }
+        n if n >= 2 => {
+            let (a, b) = (now[0], now[1]);
+            if let (Some(pa), Some(pb)) = (mem.touches.get(&a.0), mem.touches.get(&b.0)) {
+                let prev_c = (*pa + *pb) / 2.0;
+                let cur_c = (a.1 + b.1) / 2.0;
+                let prev_d = pa.distance(*pb).max(1.0);
+                let cur_d = a.1.distance(b.1).max(1.0);
+                let anchor = cam.screen_to_world(prev_c);
+                let max = cam.max_scale();
+                cam.scale = (cam.scale * prev_d / cur_d).clamp(0.2, max);
+                let d = cur_c - cam.viewport / 2.0;
+                cam.center = anchor - Vec2::new(d.x, -d.y) * cam.scale;
+                cam.velocity = Vec2::ZERO;
+            }
+        }
+        _ => {}
+    }
+    mem.touches = now.iter().copied().collect();
+    if drag.is_some() || !mem.touches.is_empty() || mem.mouse.is_some() {
+        cam.touched = true;
+    }
+
+    if let Some(d) = drag {
+        let world_delta = Vec2::new(-d.x, d.y) * cam.scale;
+        cam.center += world_delta;
+        let v = world_delta / dt;
+        cam.velocity = cam.velocity.lerp(v, 0.4);
+        cam.moving = true;
+    } else if mem.touches.len() >= 2 {
+        cam.moving = true;
+    } else {
+        // inertia after release
+        let v = cam.velocity;
+        cam.center += v * dt;
+        cam.velocity *= (-dt * 6.0).exp();
+        cam.moving = cam.velocity.length() > cam.scale * 20.0;
+        if !cam.moving {
+            cam.velocity = Vec2::ZERO;
+        }
+    }
+    cam.clamp();
+}
+
+/// Scripted camera for `?bench=N`: a Lissajous path over the town while zooming
+/// in and out across pyramid levels, so panning, tile streaming and LRU eviction
+/// all happen in a repeatable way on every device.
+pub fn bench_path(
+    time: Res<Time<Real>>,
+    params: Res<Params>,
+    start: Res<crate::stats::Startup>,
+    mut cam: ResMut<CamState>,
+) {
+    if params.bench_secs <= 0.0 {
+        return;
+    }
+    let Some(t0) = start.bench_started else {
+        return;
+    };
+    let t = (time.elapsed_secs_f64() - t0) as f32;
+    let tau = std::f32::consts::TAU;
+    let g = Vec2::new(
+        GROUND / 2.0 + GROUND * 0.38 * (tau * t / 23.0).sin(),
+        GROUND / 2.0 + GROUND * 0.38 * (tau * t / 17.0).sin(),
+    );
+    cam.center = ground_to_world(g);
+    // zoom between ~0.35 and ~3.5 world px per physical px
+    let lo = 0.35_f32.ln();
+    let hi = 3.5_f32.ln();
+    let k = 0.5 - 0.5 * (tau * t / 11.0).cos();
+    cam.scale = (lo + (hi - lo) * k).exp() * cam.dpr;
+    cam.moving = true;
+}
+
+type AnyCam = Or<(With<MainCam>, With<DepthCam>)>;
+
+pub fn sync_cameras(cam: Res<CamState>, mut q: Query<(&mut Transform, &mut Projection), AnyCam>) {
+    for (mut tf, mut proj) in &mut q {
+        tf.translation = cam.center.extend(0.0);
+        if let Projection::Orthographic(o) = &mut *proj {
+            o.scale = 1.0;
+            o.scaling_mode = ScalingMode::Fixed {
+                width: cam.viewport.x * cam.scale,
+                height: cam.viewport.y * cam.scale,
+            };
+        }
+    }
+}

@@ -1,0 +1,86 @@
+//! smallita viewer POC: Bevy on wasm32, WebGPU or WebGL2 (one build per backend).
+//!
+//! See `README.md` in this directory and `docs/research/viewer-poc-protocol.md`.
+
+mod camera;
+mod platform;
+mod stats;
+mod tiles;
+mod vehicles;
+mod world;
+
+use bevy::asset::AssetMetaCheck;
+use bevy::log::{Level, LogPlugin};
+use bevy::prelude::*;
+use bevy::sprite_render::Material2dPlugin;
+use bevy::window::{PresentMode, WindowResolution};
+
+use camera::{CamState, MainCam};
+use platform::Params;
+
+fn main() {
+    let params = Params::load();
+    let mut resolution = WindowResolution::default();
+    if let Some(dpr) = params.dpr {
+        resolution = resolution.with_scale_factor_override(dpr);
+    }
+
+    App::new()
+        .insert_resource(ClearColor(Color::srgb_u8(62, 128, 178)))
+        .add_plugins(
+            DefaultPlugins
+                .set(WindowPlugin {
+                    primary_window: Some(Window {
+                        title: "smallita – Bevy viewer POC".into(),
+                        canvas: Some("#bevy".into()),
+                        fit_canvas_to_parent: true,
+                        prevent_default_event_handling: true,
+                        present_mode: PresentMode::AutoVsync,
+                        resolution,
+                        ..default()
+                    }),
+                    ..default()
+                })
+                .set(AssetPlugin {
+                    // Tiles are plain static files: never probe for `.meta` siblings
+                    // (that would double the requests and spam 404s).
+                    meta_check: AssetMetaCheck::Never,
+                    ..default()
+                })
+                .set(LogPlugin {
+                    level: Level::WARN,
+                    filter: "wgpu=error,naga=warn".into(),
+                    ..default()
+                }),
+        )
+        .add_plugins(Material2dPlugin::<vehicles::VehicleMaterial>::default())
+        .insert_resource(params)
+        .init_resource::<CamState>()
+        .init_resource::<tiles::TileCache>()
+        .init_resource::<stats::Startup>()
+        .add_systems(Startup, (setup, vehicles::setup_fleet))
+        .add_systems(
+            Update,
+            (
+                camera::update_viewport,
+                camera::handle_input,
+                camera::bench_path,
+                camera::sync_cameras,
+                tiles::stream_tiles,
+                vehicles::resize_depth_target,
+                vehicles::simulate,
+                stats::collect,
+            )
+                .chain(),
+        )
+        .run();
+}
+
+fn setup(mut commands: Commands) {
+    commands.spawn((
+        Camera2d,
+        bevy::render::view::Msaa::Off,
+        bevy::render::view::Tonemapping::None,
+        MainCam,
+    ));
+}

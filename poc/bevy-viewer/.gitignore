@@ -1,0 +1,6 @@
+/target
+/dist*
+/tools/gen-tiles/target
+/node_modules
+smoke-*.png
+build.log

@@ -100,9 +100,16 @@ function collapseCredit() {
   box.classList.add('min');
   $('credit-line')?.setAttribute('inert', '');
 }
+const COLLAPSE_EVENTS = ['pointerdown', 'wheel', 'keydown'];
+function onFirstInteraction(e) {
+  // Interacting with the credit line itself (e.g. following the © OpenStreetMap link) must not hide it.
+  if (e.target instanceof Element && e.target.closest('.credit')) return;
+  for (const ev of COLLAPSE_EVENTS) window.removeEventListener(ev, onFirstInteraction);
+  collapseCredit();
+}
 function scheduleCreditCollapse() {
   setTimeout(collapseCredit, 5000);
-  for (const ev of ['pointerdown', 'wheel', 'keydown']) window.addEventListener(ev, collapseCredit, { once: true, passive: true });
+  for (const ev of COLLAPSE_EVENTS) window.addEventListener(ev, onFirstInteraction, { passive: true });
 }
 function reveal() {
   if (root.dataset.phase !== 'loading') return;

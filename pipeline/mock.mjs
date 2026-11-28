@@ -22,8 +22,11 @@ export async function startRenderer({ requestCap }) {
   const server = http.createServer(async (req, res) => {
     let body = "";
     for await (const ch of req) body += ch;
-    const img = JSON.parse(body).images[0].url.split(",")[1];
-    const { data, info } = await sharp(Buffer.from(img, "base64")).raw().toBuffer({ resolveWithObject: true });
+    const reqBody = JSON.parse(body);
+    // MOCK_COPY_REF=1: answer like the real model on open sea, by returning the reference.
+    const src = reqBody.images ? (process.env.MOCK_COPY_REF === "1" && reqBody.images[1] ? reqBody.images[1] : reqBody.images[0]) : reqBody.image;
+    const img = src.url.split(",")[1];
+    const { data, info } = await sharp(Buffer.from(img, "base64")).removeAlpha().resize(W, W).raw().toBuffer({ resolveWithObject: true });
     const cast = [0, 1, 2].map(() => 0.85 + Math.random() * 0.3);
     for (let k = 0; k < data.length; k++) data[k] = Math.min(255, data[k] * cast[k % 3]);
     const out = await sharp(data, { raw: { width: info.width, height: info.height, channels: 3 } }).jpeg().toBuffer();

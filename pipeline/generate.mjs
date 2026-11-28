@@ -72,12 +72,24 @@ const log = (...a) => console.log(mask(a.join(" ")));
 const round = (v, d = 4) => +Number(v).toFixed(d);
 
 // ---------- prompt and reference ----------
-const promptMeta = JSON.parse(fs.readFileSync(path.join(here, "prompts", `${PROMPT_VERSION}.json`), "utf8"));
-const promptText = fs.readFileSync(path.join(here, "prompts", promptMeta.prompt), "utf8").trim();
-const refBuf = fs.readFileSync(path.join(repo, promptMeta.reference.path));
-const refSha = crypto.createHash("sha256").update(refBuf).digest("hex");
-if (refSha !== promptMeta.reference.sha256) throw new Error(`reference SHA-256 mismatch: ${refSha}`);
-const promptSha = crypto.createHash("sha256").update(promptText).digest("hex");
+// A prompt version: text, model settings and (optionally) the style reference, whose
+// SHA-256 is checked. `fallback` names the version used for the retries of a frame whose
+// output turned out to be a copy of the reference (open-sea frames do this, #46).
+function loadPrompt(version) {
+  const meta = JSON.parse(fs.readFileSync(path.join(here, "prompts", `${version}.json`), "utf8"));
+  const text = fs.readFileSync(path.join(here, "prompts", meta.prompt), "utf8").trim();
+  const P = { version, meta, text, sha: crypto.createHash("sha256").update(text).digest("hex"), refSha: null, refBuf: null };
+  if (meta.reference) {
+    P.refBuf = fs.readFileSync(path.join(repo, meta.reference.path));
+    P.refSha = crypto.createHash("sha256").update(P.refBuf).digest("hex");
+    if (P.refSha !== meta.reference.sha256) throw new Error(`${version}: reference SHA-256 mismatch: ${P.refSha}`);
+    P.refUrl = `data:image/png;base64,${P.refBuf.toString("base64")}`;
+  }
+  return P;
+}
+const PRIMARY = loadPrompt(PROMPT_VERSION);
+const FALLBACK = PRIMARY.meta.fallback ? loadPrompt(PRIMARY.meta.fallback) : null;
+const promptMeta = PRIMARY.meta, promptSha = PRIMARY.sha, refSha = PRIMARY.refSha;
 
 // ---------- state on the tiles branch ----------
 const cellsDef = loadCells();
@@ -104,7 +116,8 @@ if (CELLS_INPUT.length) {
 } else {
   batch = order.filter((c) => keys.includes(c.area) && !["done", "flagged"].includes(state.cells[c.id]?.status)).slice(0, BATCH_SIZE);
 }
-log(`Prompt ${PROMPT_VERSION} (sha256 ${promptSha.slice(0, 12)}), reference ${refSha.slice(0, 12)}, model ${promptMeta.model}, ZDR confirmed: ${ZDR}`);
+log(`Prompt ${PROMPT_VERSION} (sha256 ${promptSha.slice(0, 12)}), reference ${refSha ? refSha.slice(0, 12) : "none"}, ` +
+  `fallback ${FALLBACK ? FALLBACK.version : "none"}, model ${promptMeta.model}, ZDR confirmed: ${ZDR}`);
 log(`Area ${AREA} -> ${keys.join(", ")}; batch (${batch.length}/${BATCH_SIZE}): ${batch.map((c) => c.id).join(" ") || "(none)"}`);
 log(`Caps: ${MAX_XAI_IMAGES} xAI images, ${runCap} Google requests this run (per-run cap ${MAX_GOOGLE_REQUESTS}; ` +
   `task so far ${pastGoogle} requests = $${pastGoogleWorst.toFixed(2)} worst of $${GOOGLE_TASK_BUDGET_USD}), SSE ${MAX_SSE}, concurrency ${CONCURRENCY}`);
@@ -127,21 +140,19 @@ const ledgerAppend = (row) => { fs.appendFileSync(ledgerPath, mask(JSON.stringif
 const xai = { calls: 0, images: 0, costUsd: 0 };
 const renders = new Map(); // id -> render metadata (numbers only)
 const candidates = new Map(); // id -> [{ buf (stylized), checks, row }]
-const refUrl = `data:image/png;base64,${refBuf.toString("base64")}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function callXai(c, baseFile, attempt) {
+async function callXai(c, baseFile, attempt, P) {
   if (xai.calls >= MAX_XAI_IMAGES) return null;
   xai.calls++; // counted before the request, so the cap holds even with calls in flight
   const row = {
     ts: new Date().toISOString(), run_id: RUN_ID, cell: c.id, area: c.area, attempt, call: xai.calls,
-    prompt_id: promptMeta.id, prompt_version: PROMPT_VERSION, prompt_sha256: promptSha, reference_sha256: refSha,
-    model: promptMeta.model, resolution: promptMeta.resolution, zdr_confirmed: ZDR,
+    prompt_id: P.meta.id, prompt_version: P.version, prompt_sha256: P.sha, reference_sha256: P.refSha,
+    model: P.meta.model, resolution: P.meta.resolution, zdr_confirmed: ZDR,
   };
-  const body = {
-    model: promptMeta.model, prompt: promptText, n: 1, response_format: "b64_json", resolution: promptMeta.resolution,
-    images: [{ url: `data:image/jpeg;base64,${fs.readFileSync(baseFile).toString("base64")}` }, { url: refUrl }],
-  };
+  const base = { url: `data:image/jpeg;base64,${fs.readFileSync(baseFile).toString("base64")}` };
+  const body = { model: P.meta.model, prompt: P.text, n: 1, response_format: "b64_json", resolution: P.meta.resolution };
+  if (P.refUrl) body.images = [base, { url: P.refUrl }]; else body.image = base;
   const t0 = Date.now();
   let json = {};
   try {
@@ -175,25 +186,28 @@ async function callXai(c, baseFile, attempt) {
 }
 
 /** One candidate: call, check, log. Returns false when the image cap stops it. */
-async function attempt(c, baseFile) {
+async function attempt(c, baseFile, P = PRIMARY) {
   const list = candidates.get(c.id) || [];
   candidates.set(c.id, list);
   const n = list.length + 1;
-  const r = await callXai(c, baseFile, n);
+  const r = await callXai(c, baseFile, n, P);
   if (!r) return false;
-  if (!r.buf) { r.row.pass = false; r.row.reasons = ["api"]; list.push({ ...r, checks: null }); log(`  ${c.id} attempt ${n}: FAIL api ${r.row.http_status} ${r.row.error || ""}`); return true; }
-  const checks = await checkFrame(fs.readFileSync(baseFile), r.buf);
+  if (!r.buf) { r.row.pass = false; r.row.reasons = ["api"]; list.push({ ...r, P, checks: null }); log(`  ${c.id} attempt ${n}: FAIL api ${r.row.http_status} ${r.row.error || ""}`); return true; }
+  const checks = await checkFrame(fs.readFileSync(baseFile), r.buf, PRIMARY.refBuf);
   if (r.nativeWidth !== r.nativeHeight) checks.reasons.push("not_square");
-  r.row.checks = { geometry: checks.geometry, geometry_best: checks.geometryBest, shift_px: checks.shiftPx, sea_share: checks.seaShare };
+  r.row.checks = { geometry: checks.geometry, geometry_best: checks.geometryBest, shift_px: checks.shiftPx, sea_share: checks.seaShare, reference_copy: checks.referenceCopy };
   r.row.reasons = checks.reasons;
   r.row.pass = checks.reasons.length === 0;
-  list.push({ ...r, checks });
+  list.push({ ...r, P, checks });
   ledgerAppend({ kind: "checks", ts: new Date().toISOString(), run_id: RUN_ID, cell: c.id, attempt: n, call: r.row.call,
     checks: r.row.checks, reasons: r.row.reasons, pass: r.row.pass });
   log(`  ${c.id} attempt ${n}: ${r.row.http_status} ${r.row.latency_ms} ms $${r.row.cost_usd} geometry ${checks.geometry} shift ${checks.shiftPx} ` +
-    `sea ${checks.seaShare} ${r.row.pass ? "pass" : "FAIL " + checks.reasons.join(",")}`);
+    `sea ${checks.seaShare} refcopy ${checks.referenceCopy} [${P.version}] ${r.row.pass ? "pass" : "FAIL " + checks.reasons.join(",")}`);
   return true;
 }
+
+// Once a candidate of a cell copied the reference, the rest of its attempts use the fallback.
+const promptFor = (c) => (FALLBACK && (candidates.get(c.id) || []).some((x) => x.row.reasons?.includes("reference_copy")) ? FALLBACK : PRIMARY);
 
 // Cells rendered whose first xAI call has not started yet. Their first call is reserved:
 // retries only run while the cap still leaves room for all of them, and the render loop
@@ -203,7 +217,7 @@ async function stylizeCell(c, baseFile) {
   waitingFirst--;
   for (let k = 0; k < ATTEMPTS_PER_CELL; k++) {
     if (k > 0 && xai.calls + waitingFirst >= MAX_XAI_IMAGES) { log(`  ${c.id}: no retry, xAI calls reserved for other cells`); return; }
-    if (!(await attempt(c, baseFile))) { log(`  ${c.id}: xAI image cap reached`); return; }
+    if (!(await attempt(c, baseFile, promptFor(c)))) { log(`  ${c.id}: xAI image cap reached`); return; }
     const last = candidates.get(c.id).at(-1);
     if (last.row.pass) return;
     if (last.row.http_status === 429 || !last.row.http_status || last.row.http_status >= 500) await sleep(5000);
@@ -331,7 +345,7 @@ async function finalizeCell(c, t) {
     // Seam failures get their remaining automatic retries here, one at a time.
     while (!evaluated.some((e) => e.cand.row.pass) && (candidates.get(c.id) || []).length < ATTEMPTS_PER_CELL
       && evaluated.length && evaluated.every((e) => e.cand.row.reasons.every((x) => x === "seam"))) {
-      if (!(await attempt(c, path.join(RAW, `${c.id}.jpg`)))) break;
+      if (!(await attempt(c, path.join(RAW, `${c.id}.jpg`), promptFor(c)))) break;
       const e = await evalCand(candidates.get(c.id).at(-1));
       if (e) evaluated.push(e);
     }
@@ -354,7 +368,7 @@ async function finalizeCell(c, t) {
     const r = renders.get(c.id), row = best.cand.row;
     state.cells[c.id] = {
       i: c.i, j: c.j, area: c.area, issue: c.issue, status, file,
-      prompt_version: PROMPT_VERSION, prompt_sha256: promptSha, reference_sha256: refSha, model: row.model,
+      prompt_version: row.prompt_version, prompt_sha256: row.prompt_sha256, reference_sha256: row.reference_sha256, model: row.model,
       request_id: row.request_id, cost_usd: round((candidates.get(c.id) || []).reduce((s, x) => s + (x.row.cost_usd || 0), 0)),
       attempts: (candidates.get(c.id) || []).length, reasons: row.reasons,
       checks: row.checks, seam: row.seam, tone: best.corrections,

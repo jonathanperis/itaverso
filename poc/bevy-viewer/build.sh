@@ -27,7 +27,7 @@ for backend in $BACKENDS; do
   cargo build --release --target wasm32-unknown-unknown --no-default-features --features "$backend" \
     --target-dir "target/$backend"
   wasm-bindgen --target web --no-typescript --out-dir "$OUT/$backend" --out-name viewer \
-    "target/$backend/wasm32-unknown-unknown/release/smallita-bevy-viewer.wasm"
+    "target/$backend/wasm32-unknown-unknown/release/itaverso-bevy-viewer.wasm"
   wasm-opt -Oz --strip-debug --strip-producers \
     --enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext \
     --enable-mutable-globals --enable-reference-types --enable-multivalue \

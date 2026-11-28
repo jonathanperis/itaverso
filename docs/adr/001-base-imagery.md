@@ -6,7 +6,7 @@
 
 ## Context
 
-The pipeline renders a base view of each tile (color, depth and height), then an image model redraws it in the smallita style (#32, #18). We considered three sources for that base:
+The pipeline renders a base view of each tile (color, depth and height), then an image model redraws it in the Itaverso style (#32, #18). We considered three sources for that base:
 
 1. Google Photorealistic 3D Tiles
 2. Open data: building footprints extruded in Blender
@@ -28,7 +28,7 @@ This use conflicts with the [Map Tiles policies](https://developers.google.com/m
 
 **Not exposing the original renders lowers how visible the use is, but it does not make it compliant.** The project owner reviewed this and chose to accept the risk. The realistic consequences are:
 
-- **Key or project suspension:** Google could suspend the API key or the Small ITA Cloud project.
+- **Key or project suspension:** Google could suspend the API key or the Itaverso Cloud project.
 - **Takedown:** a takedown or copyright request could force us to pull the published tiles.
 - **Lost access:** we could lose access to Google Maps Platform for this account.
 

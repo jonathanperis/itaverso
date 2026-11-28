@@ -7,7 +7,7 @@ Most of Itanhaém is one or two storeys, so at 45° with a 400 m frame the scene
 
 Renders come from [`tools/3d-tiles-coverage`](../../../tools/3d-tiles-coverage), run by [`.github/workflows/3d-tiles-coverage.yml`](../../../.github/workflows/3d-tiles-coverage.yml).
 The setup is headless Chromium (Playwright 1.65.1) with SwiftShader WebGL and CesiumJS 1.147.0, using `createGooglePhotorealistic3DTileset`. The globe, sky box and atmosphere are switched off.
-**No renders are stored in this repo.** Google's Map Tiles policies forbid storing Content, so the verdicts below are written up from a visual check of the renders, and the images themselves were deleted. Runs [46077542294](https://github.com/jonathanperis/smallita/actions/runs/46077542294) (five Itanhaém areas) and [46078714938](https://github.com/jonathanperis/smallita/actions/runs/46078714938) (Paulista reference) produced them. To look again, re-run the workflow by hand. Its artifacts expire after 1 day.
+**No renders are stored in this repo.** Google's Map Tiles policies forbid storing Content, so the verdicts below are written up from a visual check of the renders, and the images themselves were deleted. Runs [46077542294](https://github.com/jonathanperis/itaverso/actions/runs/46077542294) (five Itanhaém areas) and [46078714938](https://github.com/jonathanperis/itaverso/actions/runs/46078714938) (Paulista reference) produced them. To look again, re-run the workflow by hand. Its artifacts expire after 1 day.
 Per-render stats are in [`renders.json`](renders.json).
 
 ## Verdict per area

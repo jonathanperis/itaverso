@@ -288,9 +288,10 @@ try {
     if (r.incomplete) {
       outcome.notRendered.push(c.id);
       if (r.overCap) { stopReason = "Google request cap"; break; }
-      // Failed tile loads mean Google is refusing requests (for example, the trial credit
-      // is used up): stop cleanly instead of rendering holes.
-      if (r.tilesFailed > 0) { stopReason = `Google refused ${r.tilesFailed} tile request(s)`; break; }
+      // Failed tile loads leave holes, so the frame is not stylized. Many failures mean
+      // Google is refusing requests (for example, the trial credit is used up): stop cleanly.
+      // One stray failure only skips this cell; 3 or more in one frame stops the run.
+      if (r.tilesFailed >= 3) { stopReason = `Google refused ${r.tilesFailed} tile request(s)`; break; }
       continue;
     }
     waitingFirst++;

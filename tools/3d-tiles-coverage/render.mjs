@@ -15,7 +15,10 @@ const outDir = path.resolve(process.argv[2] || "out");
 const only = process.argv.slice(3).concat((process.env.AREAS || "").split(/[ ,]+/).filter(Boolean));
 const MAX_SSE = Number(process.env.MAX_SSE || 16);
 // Hard cap on Google tile requests for the whole run (billing safety net).
-const REQUEST_BUDGET = Number(process.env.REQUEST_BUDGET || 6000);
+const REQUEST_BUDGET = Number(process.env.REQUEST_BUDGET || 1500);
+if (!Number.isInteger(REQUEST_BUDGET) || REQUEST_BUDGET <= 0 || REQUEST_BUDGET > 10000) {
+  throw new Error(`REQUEST_BUDGET must be an integer between 1 and 10000, got "${process.env.REQUEST_BUDGET}"`);
+}
 const TIMEOUT_MS = Number(process.env.AREA_TIMEOUT_MS || 300000);
 fs.mkdirSync(outDir, { recursive: true });
 

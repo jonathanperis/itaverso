@@ -235,7 +235,7 @@ const TILE_COLUMNS: [(&str, T); 8] = [
     ("base_cells", T::Text),
 ];
 
-const RUN_COLUMNS: [(&str, T); 17] = [
+const RUN_COLUMNS: [(&str, T); 18] = [
     ("run_id", T::Text),
     ("url", T::Text),
     ("started", T::DateTime),
@@ -250,6 +250,7 @@ const RUN_COLUMNS: [(&str, T); 17] = [
     ("xai_images", T::Int),
     ("xai_usd", T::Real),
     ("google_requests", T::Int),
+    ("google_root_requests", T::Int),
     ("google_usd", T::Real),
     ("google_worst_usd", T::Real),
     ("zdr_confirmed", T::Bool),
@@ -356,9 +357,15 @@ pub fn build(inp: &Inputs, src: &dyn Source, opt: &build::Options) -> Result<Atl
         .collect();
     let mut spend: HashMap<&str, (f64, i64)> = HashMap::new();
     for l in &inp.ledger {
-        if let (Some(c), Some(usd)) = (l["cell"].as_str(), l["cost_usd"].as_f64()) {
+        // xAI calls: `kind: "call"` (a failed request may have no cost), or the first run's
+        // rows, written before `kind` existed. Not `procedural` sea rows (no call, $0).
+        let call = match l["kind"].as_str() {
+            Some(k) => k == "call",
+            None => l["cost_usd"].is_number(),
+        };
+        if let (true, Some(c)) = (call, l["cell"].as_str()) {
             let e = spend.entry(c).or_default();
-            e.0 += usd;
+            e.0 += l["cost_usd"].as_f64().unwrap_or(0.0);
             e.1 += 1;
         }
     }
@@ -553,7 +560,13 @@ pub fn build(inp: &Inputs, src: &dyn Source, opt: &build::Options) -> Result<Atl
                 int(&r["xai"]["images"]),
                 real(&r["xai"]["cost_usd"]),
                 int(&r["google"]["requests"]),
-                real(&r["google"]["best_usd"]),
+                int(&r["google"]["root_requests"]),
+                // `est_usd` (root requests x 0.006, as coverage.json); early runs: `best_usd`
+                real(if r["google"]["est_usd"].is_number() {
+                    &r["google"]["est_usd"]
+                } else {
+                    &r["google"]["best_usd"]
+                }),
                 real(&r["google"]["worst_usd"]),
                 boolean(&r["zdr_confirmed"]),
             ],
@@ -721,11 +734,14 @@ mod tests {
             runs: vec![
                 serde_json::json!({"run_id": "1", "url": "https://example.invalid/1",
                 "started": "2026-11-28T00:00:00.000Z", "area": "centro",
-                "xai": {"cost_usd": 0.08}, "google": {"best_usd": 0.006}}),
+                "xai": {"cost_usd": 0.08}, "google": {"est_usd": 0.006, "root_requests": 1}}),
             ],
             ledger: vec![
                 serde_json::json!({"cell": "x0_y0", "cost_usd": 0.08}),
-                serde_json::json!({"cell": "x0_y0", "cost_usd": 0.08}),
+                serde_json::json!({"kind": "call", "cell": "x0_y0", "cost_usd": 0.08}),
+                serde_json::json!({"kind": "call", "cell": "x0_y0", "cost_usd": null}),
+                serde_json::json!({"kind": "procedural", "cell": "x0_y0", "cost_usd": 0}),
+                serde_json::json!({"kind": "checks", "cell": "x0_y0"}),
             ],
             stitched: None,
             audit: Some(
@@ -792,6 +808,11 @@ mod tests {
         assert_eq!(q("SELECT count(*) FROM cells"), 4);
         assert_eq!(q("SELECT count(*) FROM tiles"), hashes.len() as i64);
         assert_eq!(q("SELECT count(*) FROM runs"), 1);
+        assert_eq!(
+            q("SELECT CAST(round(google_usd * 1000) AS INTEGER) FROM runs"),
+            6
+        );
+        assert_eq!(q("SELECT xai_calls_total FROM cells WHERE id = 'x0_y0'"), 3);
         assert_eq!(
             q("SELECT count(*) FROM cells WHERE status = 'flagged' AND audit_suspect"),
             1

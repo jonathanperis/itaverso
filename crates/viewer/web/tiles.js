@@ -6,7 +6,27 @@
 // drop out of the list, lets the browser decode the WebP (`createImageBitmap`, off the main
 // thread) and hands back RGBA8 pixels, which the wasm uploads a few per frame.
 
-export function createTileLoader({ base, concurrency = 6, onTile }) {
+//
+// Tile URLs (#29): with no `host`, tiles come from the site itself, at `<base>z/x/y.webp`. With a
+// `host` (the R2 bucket behind the CDN), they are content-addressed and immutable, at
+// `<host>/t/z/x/y-<hash>.webp`, where the hash is the tile's input hash from `manifest.txt`. A
+// redeploy then uploads only tiles that changed, and browsers and the CDN can cache them forever.
+export function tileHashes(manifestText) {
+  const m = new Map();
+  for (const line of manifestText.split('\n')) {
+    if (!line || line.startsWith('#')) continue;
+    const [z, x, y, h] = line.trim().split(/\s+/);
+    if (h) m.set(`${z}/${x}/${y}`, h);
+  }
+  return m;
+}
+
+export function createTileLoader({ base, host = '', concurrency = 6, onTile }) {
+  let hashes = null; // from manifest.txt, needed only with a host
+  const urlFor = (key) => {
+    const h = host && hashes?.get(key);
+    return h ? `${host}/t/${key}-${h}.webp` : `${base}${key}.webp`;
+  };
   let want = []; // keys "z/x/y", most urgent first
   let wantSet = new Set();
   const inflight = new Map(); // key -> AbortController
@@ -35,7 +55,7 @@ export function createTileLoader({ base, concurrency = 6, onTile }) {
     const ac = new AbortController();
     inflight.set(key, ac);
     try {
-      const r = await fetch(`${base}${key}.webp`, { signal: ac.signal });
+      const r = await fetch(urlFor(key), { signal: ac.signal });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const blob = await r.blob();
       const bitmap = await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
@@ -68,6 +88,7 @@ export function createTileLoader({ base, concurrency = 6, onTile }) {
   }
 
   return {
+    setManifest(text) { hashes = tileHashes(text); },
     // flat [z, x, y, ...]
     want(flat) {
       want = [];

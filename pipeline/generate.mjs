@@ -77,9 +77,10 @@ const CONCURRENCY = Math.max(1, Math.floor(num("CONCURRENCY", 3, 4)));
 const RUN_DEADLINE_MIN = num("RUN_DEADLINE_MIN", 30, 40);
 // Open-sea cells (pipeline/sea.json) are drawn procedurally: no render, no xAI call.
 const PROCEDURAL_SEA = process.env.PROCEDURAL_SEA !== "0";
-// 1 + up to 2 automatic retries (ADR-003 section 5). Base frames get 1: 42 frames must fit the
-// layer's 50-image total, and a frame that fails its checks is simply drawn again in a later run.
-const ATTEMPTS_PER_CELL = BASE ? 1 : Math.max(1, Math.floor(num("ATTEMPTS_PER_CELL", 3, 3)));
+// 1 + up to 2 automatic retries (ADR-003 section 5). Base frames get 2: the retry is what lets a
+// reference_copy failure switch to the tile-base-v1-noref fallback, and it only runs on a failed
+// check, so 42 frames still fit the layer's 50-image total (BASE_XAI_TOTAL caps it regardless).
+const ATTEMPTS_PER_CELL = BASE ? 2 : Math.max(1, Math.floor(num("ATTEMPTS_PER_CELL", 3, 3)));
 const MAX_MANUAL_REROLLS = 3; // per cell per phase (ADR-003 section 5)
 let XAI_BASE = process.env.XAI_BASE_URL || "https://api.x.ai/v1";
 const TICKS_PER_USD = 1e10; // xAI usage.cost_in_usd_ticks

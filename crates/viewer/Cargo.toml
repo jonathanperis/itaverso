@@ -1,8 +1,13 @@
 [package]
-name = "itaverso-bevy-viewer"
-version = "0.1.0"
-edition = "2024"
-publish = false
+name = "itaverso-viewer"
+description = "The Itaverso map viewer: Bevy compiled to wasm32 (WebGPU and WebGL2 builds)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
 
 [features]
 default = ["webgl2"]
@@ -36,16 +41,4 @@ bevy = { version = "=0.20.1", default-features = false, features = [
 wasm-bindgen = "=0.2.130"
 web-sys = { version = "0.3.107", features = ["Window", "Location"] }
 
-[profile.release]
-opt-level = "z"
-lto = "fat"
-codegen-units = 1
-panic = "abort"
-strip = "debuginfo"
-
-# Keep debug builds usable.
-[profile.dev]
-opt-level = 1
-
-[profile.dev.package."*"]
-opt-level = 2
+# Build profiles live in the workspace Cargo.toml (`wasm-release` for this crate).

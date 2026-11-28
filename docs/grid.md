@@ -154,7 +154,7 @@ At 0.25 m/px one frame covers 256 m × 256 m of image plane, which is 256 m acro
 
 ### Deep-zoom pyramid (#36, #40)
 
-- Tile size **512 × 512 px**, the same as the viewer POC (`TILE = 512` in `poc/bevy-viewer`).
+- Tile size **512 × 512 px**, the same as the viewer POC (`TILE = 512` in `crates/viewer`; `itaverso_shared::pyramid::TILE_PX`).
 - The pyramid is cut from the stitched canvas, not from the generation frames, so the 896 px cells and the 512 px pyramid tiles do not need to line up.
 - Pyramid origin: the top-left corner of the cell bounding box of the **whole** coverage (all phases), at canvas px **(−57792, −15680)**. It is fixed now, so later phases fill in tiles instead of re-indexing the pyramid. Pyramid pixel = canvas px − origin.
 - Levels z 0 to 8. z 8 is the full 0.25 m/px canvas, each level up halves it, and z 0 fits in a single tile.

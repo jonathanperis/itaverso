@@ -1,4 +1,4 @@
-//! World constants shared with `tools/gen-tiles` (keep in sync) and coordinate helpers.
+//! World constants shared with `crates/gen-tiles` (keep in sync) and coordinate helpers.
 //!
 //! Three spaces:
 //! * image px  (X right, Y down), the pyramid's full-resolution pixel grid, 0..WORLD

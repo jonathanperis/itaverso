@@ -8,26 +8,32 @@
 #
 # Needs: rustup target wasm32-unknown-unknown, wasm-bindgen-cli (same version as the
 # wasm-bindgen crate in Cargo.lock), wasm-opt (binaryen), brotli, gzip.
+#
+# Build artifacts go to the workspace target dir (../../target, or $CARGO_TARGET_DIR) with the
+# `wasm-release` profile from the workspace Cargo.toml. The two backends have different bevy
+# features, so cargo keeps both sets of compiled dependencies side by side.
 set -euo pipefail
 cd "$(dirname "$0")"
 OUT="${OUT:-dist}"
+TARGET_DIR="${CARGO_TARGET_DIR:-../../target}"
+PROFILE=wasm-release
 BACKENDS="${BACKENDS:-webgpu webgl2}"
 
 rm -rf "$OUT"
 mkdir -p "$OUT"
 
 echo "==> generating placeholder pyramid"
-cargo run --quiet --release --manifest-path tools/gen-tiles/Cargo.toml -- "$OUT/assets"
+cargo run --quiet --release -p itaverso-gen-tiles -- "$OUT/assets"
 cp -R web/assets/shaders "$OUT/assets/"
 cp web/index.html web/loader.js "$OUT/"
 
 sizes="{"
 for backend in $BACKENDS; do
   echo "==> building $backend"
-  cargo build --release --target wasm32-unknown-unknown --no-default-features --features "$backend" \
-    --target-dir "target/$backend"
+  cargo build -p itaverso-viewer --profile "$PROFILE" --target wasm32-unknown-unknown \
+    --no-default-features --features "$backend"
   wasm-bindgen --target web --no-typescript --out-dir "$OUT/$backend" --out-name viewer \
-    "target/$backend/wasm32-unknown-unknown/release/itaverso-bevy-viewer.wasm"
+    "$TARGET_DIR/wasm32-unknown-unknown/$PROFILE/itaverso-viewer.wasm"
   wasm-opt -Oz --strip-debug --strip-producers \
     --enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext \
     --enable-mutable-globals --enable-reference-types --enable-multivalue \

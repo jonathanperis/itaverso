@@ -35,15 +35,14 @@ export function prepareWater(rings, lines = []) {
 }
 const WATER = prepareWater(RIVER.rings_px, RIVER.lines_px || []);
 
-/** Binary mask (Uint8, 1024 x 1024) of the river polygons and centrelines in the frame of cell (i, j). */
-export function riverPolygonMask(i, j, water = WATER) {
-  const x0 = i * CELL_PX - W / 2, y0 = j * CELL_PX - W / 2;
-  const m = new Uint8Array(W * W);
-  // a ring counts when its bounding box overlaps the frame, so a frame lying entirely
+/** Binary mask (Uint8, S x S) of the river polygons and buffered centrelines in the canvas square at (x0, y0). */
+export function waterBinary(x0, y0, S, water = WATER) {
+  const m = new Uint8Array(S * S);
+  // a ring counts when its bounding box overlaps the square, so a square lying entirely
   // inside a wide river or estuary polygon (no vertex nearby) is still filled
-  const rings = water.rings.filter(({ box: [a, b, c, d] }) => c >= x0 && a <= x0 + W && d >= y0 && b <= y0 + W).map((r) => r.pts);
+  const rings = water.rings.filter(({ box: [a, b, c, d] }) => c >= x0 && a <= x0 + S && d >= y0 && b <= y0 + S).map((r) => r.pts);
   const xs = [];
-  for (let y = 0; y < W; y++) {
+  for (let y = 0; y < S; y++) {
     const Y = y0 + y + 0.5;
     xs.length = 0;
     for (const r of rings) for (let k = 0; k + 1 < r.length; k++) {
@@ -52,54 +51,79 @@ export function riverPolygonMask(i, j, water = WATER) {
     }
     xs.sort((a, b) => a - b);
     for (let k = 0; k + 1 < xs.length; k += 2) {
-      const a = Math.max(0, Math.ceil(xs[k] - 0.5)), b = Math.min(W - 1, Math.floor(xs[k + 1] - 0.5));
-      for (let x = a; x <= b; x++) m[y * W + x] = 1;
+      const a = Math.max(0, Math.ceil(xs[k] - 0.5)), b = Math.min(S - 1, Math.floor(xs[k + 1] - 0.5));
+      for (let x = a; x <= b; x++) m[y * S + x] = 1;
     }
   }
   // narrow rivers and streams: OSM centrelines drawn with their half-width
   for (const ln of water.lines) {
     const hw = ln.half_width_px;
     const [a, b, c, d] = ln.box;
-    if (c < x0 - hw || a > x0 + W + hw || d < y0 - hw || b > y0 + W + hw) continue;
+    if (c < x0 - hw || a > x0 + S + hw || d < y0 - hw || b > y0 + S + hw) continue;
     for (let k = 0; k + 1 < ln.pts.length; k++) {
       const [ax, ay] = [ln.pts[k][0] - x0, ln.pts[k][1] - y0], [bx, by] = [ln.pts[k + 1][0] - x0, ln.pts[k + 1][1] - y0];
-      const xa = Math.max(0, Math.floor(Math.min(ax, bx) - hw)), xb = Math.min(W - 1, Math.ceil(Math.max(ax, bx) + hw));
-      const ya = Math.max(0, Math.floor(Math.min(ay, by) - hw)), yb = Math.min(W - 1, Math.ceil(Math.max(ay, by) + hw));
+      const xa = Math.max(0, Math.floor(Math.min(ax, bx) - hw)), xb = Math.min(S - 1, Math.ceil(Math.max(ax, bx) + hw));
+      const ya = Math.max(0, Math.floor(Math.min(ay, by) - hw)), yb = Math.min(S - 1, Math.ceil(Math.max(ay, by) + hw));
       if (xa > xb || ya > yb) continue;
       const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy || 1e-9;
       for (let y = ya; y <= yb; y++) for (let x = xa; x <= xb; x++) {
         const t = Math.max(0, Math.min(1, ((x + 0.5 - ax) * dx + (y + 0.5 - ay) * dy) / L2));
         const ex = ax + t * dx - x - 0.5, ey = ay + t * dy - y - 0.5;
-        if (ex * ex + ey * ey <= hw * hw) m[y * W + x] = 1;
+        if (ex * ex + ey * ey <= hw * hw) m[y * S + x] = 1;
       }
     }
   }
   return m;
 }
 
-function boxBlur(src, r) {
-  const tmp = new Float32Array(W * W), out = new Float32Array(W * W), n = 2 * r + 1;
-  for (let y = 0; y < W; y++) { let s = 0; for (let x = -r; x < W + r; x++) {
-    if (x + r < W && x + r >= 0) s += src[y * W + x + r];
-    if (x - r - 1 >= 0 && x - r - 1 < W) s -= src[y * W + x - r - 1];
-    if (x >= 0 && x < W) tmp[y * W + x] = s / n;
+/** Binary mask (Uint8, 1024 x 1024) of the river polygons and centrelines in the frame of cell (i, j). */
+export function riverPolygonMask(i, j, water = WATER) {
+  return waterBinary(i * CELL_PX - W / 2, j * CELL_PX - W / 2, W, water);
+}
+
+/** Separable box blur of an S x S image with radius r (edges count as 0). */
+function boxBlur(src, r, S = W) {
+  const tmp = new Float32Array(S * S), out = new Float32Array(S * S), n = 2 * r + 1;
+  for (let y = 0; y < S; y++) { let s = 0; for (let x = -r; x < S + r; x++) {
+    if (x + r < S && x + r >= 0) s += src[y * S + x + r];
+    if (x - r - 1 >= 0 && x - r - 1 < S) s -= src[y * S + x - r - 1];
+    if (x >= 0 && x < S) tmp[y * S + x] = s / n;
   } }
-  for (let x = 0; x < W; x++) { let s = 0; for (let y = -r; y < W + r; y++) {
-    if (y + r < W && y + r >= 0) s += tmp[(y + r) * W + x];
-    if (y - r - 1 >= 0 && y - r - 1 < W) s -= tmp[(y - r - 1) * W + x];
-    if (y >= 0 && y < W) out[y * W + x] = s / n;
+  for (let x = 0; x < S; x++) { let s = 0; for (let y = -r; y < S + r; y++) {
+    if (y + r < S && y + r >= 0) s += tmp[(y + r) * S + x];
+    if (y - r - 1 >= 0 && y - r - 1 < S) s -= tmp[(y - r - 1) * S + x];
+    if (y >= 0 && y < S) out[y * S + x] = s / n;
   } }
   return out;
 }
 
-/** Soft mask (0..1) of river water in the frame of cell (i, j). */
-export function riverMask(i, j) {
-  const bin = riverPolygonMask(i, j);
-  if (!bin.some(Boolean)) return null;
-  const grown = boxBlur(bin, GROW);
-  const g = new Float32Array(W * W);
-  for (let q = 0; q < W * W; q++) g[q] = grown[q] > 0.001 ? 1 : 0;
-  return boxBlur(g, SOFT);
+// Fade: a Gaussian blur (sigma about 35 px, three box passes of radius 35) of the binary
+// water mask B, doubled and clamped. It is 1 inside the water and at its edges, and falls
+// smoothly to 0 about 100 px outside them, so where the river polygon ends at the coast the
+// teal fades into the sea instead of stopping. Continuous by construction; no geometry tests.
+const FADE_R = 35, FADE_GAIN = 2, MARGIN = 3 * FADE_R + GROW + SOFT + 8;
+
+/** Soft mask (0..1) of river water in the frame of cell (i, j): grown water mask x fade. */
+export function riverMask(i, j, water = WATER) {
+  const S = W + 2 * MARGIN, X0 = i * CELL_PX - W / 2 - MARGIN, Y0 = j * CELL_PX - W / 2 - MARGIN;
+  const B = waterBinary(X0, Y0, S, water);
+  if (!B.some(Boolean)) return null;
+  // grown water mask: B dilated by GROW px (the model's banks are not exactly OSM's), softened
+  const dil = boxBlur(B, GROW, S);
+  const g = new Float32Array(S * S);
+  for (let q = 0; q < S * S; q++) g[q] = dil[q] > 0.001 ? 1 : 0;
+  const grown = boxBlur(g, SOFT, S);
+  let fade = Float32Array.from(B);
+  for (let k = 0; k < 3; k++) fade = boxBlur(fade, FADE_R, S);
+  const m = new Float32Array(W * W);
+  let any = false;
+  for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
+    const Q = (y + MARGIN) * S + x + MARGIN;
+    const v = grown[Q] * Math.min(1, FADE_GAIN * fade[Q]);
+    m[y * W + x] = v;
+    if (v > 0.002) any = true;
+  }
+  return any ? m : null;
 }
 
 function rgb2hsv(r, g, b) {

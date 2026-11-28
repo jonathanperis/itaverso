@@ -3,7 +3,7 @@
 // reference tile or invented land (#46), so these cells are drawn here instead: no
 // Google render and no xAI call.
 //
-// procedural-sea-v2 (#35):
+// procedural-sea-v2 (#35), v3: swell follows a smoothed coastline (no seam at the river mouth):
 //  - everything is a function of canvas pixel coordinates, so neighbouring sea frames
 //    are identical in their overlap;
 //  - colour: offshore gradient in the model's sea palette, broken up by low-frequency
@@ -24,7 +24,7 @@ import { CELL_PX, FRAME_PX } from "./grid.mjs";
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const SEA = JSON.parse(fs.readFileSync(path.join(here, "sea.json"), "utf8"));
 export const SEA_IDS = new Set(SEA.cells.map((c) => c.id));
-export const SEA_MODEL = "procedural-sea-v2";
+export const SEA_MODEL = "procedural-sea-v3";
 
 const W = FRAME_PX;
 // Palette sampled from model-drawn sea (art-direction.md): distance offshore in canvas px -> RGB.
@@ -32,12 +32,28 @@ const STOPS = [[0, [62, 178, 172]], [300, [40, 166, 182]], [800, [22, 146, 172]]
 const BLUE = [18, 118, 168], GREEN = [44, 168, 160];
 const FOAM = [244, 249, 246];
 
+// The swell follows a smoothed coastline (Gaussian, sigma 4 samples = 256 px): the real
+// coastline jumps by about 300 px at the river mouth (x -1408 to -1344), and following it
+// exactly bent the swell lines into a vertical seam there (v3 fix).
+const SMOOTH_PY = (() => {
+  const py = SEA.coast.py, out = new Float64Array(py.length), S = 4;
+  for (let k = 0; k < py.length; k++) {
+    let s = 0, w = 0;
+    for (let d = -3 * S; d <= 3 * S; d++) {
+      const q = Math.max(0, Math.min(py.length - 1, k + d)), g = Math.exp(-(d * d) / (2 * S * S));
+      s += g * py[q]; w += g;
+    }
+    out[k] = s / w;
+  }
+  return out;
+})();
 function coastPy(px) {
-  const { x0_px, step_px, py } = SEA.coast;
+  const { x0_px, step_px } = SEA.coast, py = SMOOTH_PY;
   const t = (px - x0_px) / step_px;
   const k = Math.max(0, Math.min(py.length - 2, Math.floor(t)));
   const f = Math.max(0, Math.min(1, t - k));
-  return py[k] * (1 - f) + py[k + 1] * f;
+  const u = f * f * (3 - 2 * f); // smooth between samples too
+  return py[k] * (1 - u) + py[k + 1] * u;
 }
 
 // ---- deterministic gradient noise on canvas coordinates ----

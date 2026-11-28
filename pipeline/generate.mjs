@@ -56,7 +56,9 @@ let XAI_BASE = process.env.XAI_BASE_URL || "https://api.x.ai/v1";
 const TICKS_PER_USD = 1e10; // xAI usage.cost_in_usd_ticks
 const XAI_EST_USD = 0.08; // used only when the API does not return a cost
 const ZDR = process.env.XAI_ZDR_CONFIRMED === "true";
-const RUN_ID = process.env.GITHUB_RUN_ID || `local-${Date.now()}`;
+// Re-runs keep GITHUB_RUN_ID, so the attempt number is part of the id: every attempt
+// gets its own run record and none overwrites an earlier one.
+const RUN_ID = process.env.GITHUB_RUN_ID ? `${process.env.GITHUB_RUN_ID}-${process.env.GITHUB_RUN_ATTEMPT || 1}` : `local-${Date.now()}`;
 const RUN_URL = process.env.GITHUB_RUN_ID
   ? `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}` : null;
 const TILES_DIR = path.resolve(process.env.TILES_DIR || path.join(repo, "tiles-out"));

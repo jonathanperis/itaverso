@@ -101,14 +101,24 @@ if (!debug) {
     const s0 = await page.evaluate(() => location.search);
     if (s0 !== start) problems.push(`?view= load did not round-trip: ${s0}`);
     const h0 = await page.evaluate(() => history.length);
-    // press by press with short pauses, so each lands in its own frame even on SwiftShader
+    // Frame-paced, not time-paced: on SwiftShader in CI the map runs at ~6 fps (~160 ms a
+    // frame). The detector (camera.rs, Taps::up) accepts a press and its release in the same
+    // frame, and needs the two clicks in different frames with the second release within 0.35 s
+    // of the first. So: click, wait for exactly one rendered frame (rAF, then a task, so that
+    // frame's update has run), click again. That's about one frame apart at any frame rate.
+    const nextFrame = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0))));
     await page.mouse.move(450, 350);
-    await page.waitForTimeout(100);
-    for (const step of ['down', 'up', 'down', 'up']) {
-      await page.mouse[step]();
-      await page.waitForTimeout(60);
-    }
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(300);
+    await nextFrame();
+    await page.mouse.down();
+    await page.mouse.up();
+    await nextFrame();
+    await page.mouse.down();
+    await page.mouse.up();
+    // the eased zoom plus the 400 ms URL debounce can take a few slow frames: poll for it
+    await page
+      .waitForFunction(() => /[?&]view=[^&]*,1(&|$)/.test(location.search), null, { timeout: 6000 })
+      .catch(() => {});
     const s1 = await page.evaluate(() => location.search);
     const v = vu.parseView(vu.getParam(s1, 'view'));
     if (!v || Math.abs(v[2] - 1) > 0.01) problems.push(`double click: expected scale 1, URL ${s1}`);

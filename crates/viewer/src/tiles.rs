@@ -515,10 +515,12 @@ pub fn stream_tiles(
     if cam.moving && cache.velocity.length() > cam.scale * 30.0 {
         let ahead =
             Rect::from_center_size(view.center() + cache.velocity * LOOKAHEAD_SECS, view.size());
-        order.extend(tiles_in(&set, z, ahead.inflate(s * 0.5), ahead.center()));
+        // cover(), not tiles_in(): over base-only cells the pyramid stops at z 5, so the
+        // look-ahead must ask for that deepest tile too (Bugbot on #159)
+        order.extend(cover(&set, z, ahead.inflate(s * 0.5), ahead.center()));
     }
     if cache.zoom_rate > 0.2 && z > 0 {
-        order.extend(tiles_in(&set, z - 1, view.inflate(s), c));
+        order.extend(cover(&set, z - 1, view.inflate(s), c));
     }
     let mut seen = HashSet::new();
     let mut want: Vec<u32> = Vec::new();

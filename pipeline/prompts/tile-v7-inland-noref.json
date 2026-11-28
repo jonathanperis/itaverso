@@ -1,0 +1,13 @@
+{
+  "id": "tile",
+  "version": "v7-inland-noref",
+  "prompt": "tile-v7-inland-noref.txt",
+  "source": "tile-v7-inland without the style reference; its fallback",
+  "model": "grok-imagine-image-2.0",
+  "endpoint": "/v1/images/edits",
+  "resolution": "1k",
+  "inputs": [
+    "base render (image)"
+  ],
+  "river_teal": true
+}

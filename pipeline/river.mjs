@@ -112,41 +112,47 @@ export function riverMask(i, j) {
 }
 
 /**
- * Fade factor (0..1) across the river mouth for the frame of cell (i, j): 1 far from it,
- * 0.5 on the mouth line, 1 at MOUTH_IN px inland and 0 at MOUTH_OUT px seaward. The side
- * comes from the signed distance to the nearest mouth segment (mouth_px are oriented with
- * the river on the positive cross-product side), so the factor is continuous across the
- * river's banks near the mouth.
+ * Fade factor (0..1) across the river mouth for the frame of cell (i, j): 0.5 on the mouth
+ * line, 1 at MOUTH_IN px inland, 0 at MOUTH_OUT px seaward. It is computed from the signed
+ * perpendicular distance to each nearby mouth segment's supporting line (mouth_px are
+ * oriented with the river on the positive side), blended between segments by inverse
+ * distance, so it has no step at segment joints or past the ends of the chain. Far from
+ * the mouth (Euclidean distance FADE_FROM..SEA_KEEP px) it returns smoothly to 1.
  */
 export function mouthFactor(i, j, mouth = RIVER.mouth_px || []) {
-  // seaward pixels stay at 0 out to SEA_KEEP px, beyond the reach of the grown river mask
-  const x0 = i * CELL_PX - W / 2, y0 = j * CELL_PX - W / 2, R = SEA_KEEP;
-  const dist = new Float32Array(W * W).fill(Infinity); // to the nearest mouth segment
-  const side = new Int8Array(W * W);
+  const x0 = i * CELL_PX - W / 2, y0 = j * CELL_PX - W / 2, R = SEA_KEEP, FADE_FROM = SEA_KEEP - 32;
+  const sw = new Float32Array(W * W), ws = new Float32Array(W * W); // sum of w * s, sum of w
+  const dmin = new Float32Array(W * W).fill(Infinity);
   for (const [ax0, ay0, bx0, by0] of mouth) {
     const ax = ax0 - x0, ay = ay0 - y0, bx = bx0 - x0, by = by0 - y0;
     const xa = Math.max(0, Math.floor(Math.min(ax, bx) - R)), xb = Math.min(W - 1, Math.ceil(Math.max(ax, bx) + R));
     const ya = Math.max(0, Math.floor(Math.min(ay, by) - R)), yb = Math.min(W - 1, Math.ceil(Math.max(ay, by) + R));
     if (xa > xb || ya > yb) continue;
-    const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy || 1e-9;
+    const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy || 1e-9, L = Math.sqrt(L2);
     for (let y = ya; y <= yb; y++) for (let x = xa; x <= xb; x++) {
-      const t = Math.max(0, Math.min(1, ((x + 0.5 - ax) * dx + (y + 0.5 - ay) * dy) / L2));
-      const d = Math.hypot(ax + t * dx - x - 0.5, ay + t * dy - y - 0.5), q = y * W + x;
-      if (d < dist[q]) {
-        dist[q] = d;
-        // cross product of the segment direction with the pixel offset; y points down, so
-        // the river (left of the segment as stored) has a negative screen-space cross here
-        const c = dx * (y + 0.5 - ay) - dy * (x + 0.5 - ax);
-        side[q] = c < 0 ? 1 : -1;
-      }
+      const px = x + 0.5 - ax, py = y + 0.5 - ay;
+      const t = Math.max(0, Math.min(1, (px * dx + py * dy) / L2));
+      const d = Math.hypot(ax + t * dx - x - 0.5, ay + t * dy - y - 0.5);
+      if (d >= R) continue;
+      // signed perpendicular distance to the segment's line, positive on the river side
+      // (y points down, so the river side has a negative screen-space cross product)
+      const sPerp = -(dx * py - dy * px) / L;
+      // inverse-distance weight that tapers to 0 at R, so a segment leaving the range
+      // does not make the blend step
+      const w = (1 - smooth01((d - (R - 48)) / 48)) / ((d + 4) * (d + 4)), q = y * W + x;
+      if (w <= 0) continue;
+      sw[q] += w * sPerp; ws[q] += w;
+      if (d < dmin[q]) dmin[q] = d;
     }
   }
   const f = new Float32Array(W * W).fill(1);
   for (let q = 0; q < W * W; q++) {
-    const d = dist[q]; if (d >= R) continue;
+    if (!ws[q]) continue;
+    const sgn = sw[q] / ws[q];
     // inland: 0.5 -> 1 over MOUTH_IN; seaward: 0.5 -> 0 over MOUTH_OUT
-    if (side[q] > 0 && d >= MOUTH_IN) continue;
-    f[q] = side[q] > 0 ? 0.5 + 0.5 * smooth01(d / MOUTH_IN) : 0.5 - 0.5 * smooth01(d / MOUTH_OUT);
+    const v = sgn >= 0 ? 0.5 + 0.5 * smooth01(sgn / MOUTH_IN) : 0.5 - 0.5 * smooth01(-sgn / MOUTH_OUT);
+    const g = smooth01((dmin[q] - FADE_FROM) / (R - FADE_FROM)); // back to 1 far from the mouth
+    f[q] = v + (1 - v) * g;
   }
   return f;
 }

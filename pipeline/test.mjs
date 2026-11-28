@@ -144,9 +144,25 @@ console.log("sea: procedural frames seamless,", SEA_IDS.size, "open-sea cells");
       edges++; worst = Math.max(worst, Math.abs(fac[q] - fac[q + 1]));
     }
     assert.ok(edges > 0 && worst < 0.1, `mouth fade jumps across a bank edge: ${worst} over ${edges} edges`);
+    // and nowhere in the frame, including past the ends of the mouth chain and at joints
+    let step = 0;
+    for (let y = 0; y < W - 1; y++) for (let x = 0; x < W - 1; x++) {
+      const q = y * W + x;
+      step = Math.max(step, Math.abs(fac[q] - fac[q + 1]), Math.abs(fac[q] - fac[q + W]));
+    }
+    assert.ok(step < 0.05, `mouth fade has a step of ${step} between neighbouring pixels`);
+    // pixels on both sides of the line extended past the first segment's start
+    const ux = (bx - ax) / Math.hypot(bx - ax, by - ay), uy = (by - ay) / Math.hypot(bx - ax, by - ay);
+    const fx0 = ci * 896 - 512, fy0 = cj * 896 - 512;
+    const at = (X, Y) => fac[Math.round(Y - fy0) * W + Math.round(X - fx0)];
+    for (const tt of [10, 30, 60]) {
+      const Px = ax - tt * ux, Py = ay - tt * uy;
+      const l = at(Px + 2 * uy, Py - 2 * ux), r = at(Px - 2 * uy, Py + 2 * ux);
+      if (l !== undefined && r !== undefined) assert.ok(Math.abs(l - r) < 0.08, `past the chain end (${tt} px): ${l} vs ${r}`);
+    }
     const n = Math.hypot(bx - ax, by - ay), X = Math.round(mx - (ci * 896 - 512)), Y = Math.round(my - (cj * 896 - 512));
     const inl = fac[(Y + Math.round(30 * (bx - ax) / n)) * W + X - Math.round(30 * (by - ay) / n)];
-    console.log(`river mouth: largest factor step across a bank ${worst.toFixed(3)} (${edges} edge pixels), factor 30 px off the line ${inl.toFixed(2)}`);
+    console.log(`river mouth: largest factor step across a bank ${worst.toFixed(3)} (${edges} edge pixels), anywhere ${step.toFixed(3)}, 30 px seaward ${inl.toFixed(2)}`);
   }
   console.log(`river: water ${[40, 170, 190]} -> ${[R, G, B]}, ${r.changed_share} of the frame recoloured`);
 }

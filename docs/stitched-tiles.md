@@ -55,9 +55,11 @@ The stored tiles on the `tiles` branch are the 1024 px **frames** the model retu
    - **Tint.** One shared, smooth RGB offset field is fitted to the model-drawn water around all of them (64 px bins, filled and smoothed). The sea takes the colour of the neighbouring surf, and neighbouring sea cells stay identical in their overlaps, so there are no per-cell tone steps.
    - **Wide blend.** Each sea cell is drawn 192 px beyond its frame and blended with a 512 px ramp, so it reaches into the water of the model-drawn coast cells. Sand, rocks and land on the canvas are kept, using a water/surf colour mask.
 
+5. **River colour** (owner decision 2026-11-28: river and estuary water is a darker, greener teal, not sea turquoise). Before tone matching, a cell in `pipeline/river.json` whose tile was drawn with a prompt that does not ask for it (no `"river_teal": true` in `prompts/<version>.json`) gets its river water recoloured (`river.mjs`, `river-teal-v1`). The mask comes from the OSM river and estuary polygons plus river and stream centrelines, never the sea, grown by 28 px and softened over 24 px. Inside it, pixels in the cyan-blue hue band turn 14° toward green, lose 22 % of their value and 10 % of their saturation. Line work, white foam, boats and banks are outside that band and keep their colour. The index records `river: { recolour, changed_share }`.
+
 Cores are cut from the canvas after every cell is placed.
 
 ## Limits
 
 - The whole set is restitched on every run: about 2 minutes for the 94 Phase 2 cells on a laptop. Memory grows with the drawn area, at about 4 MB per cell. For the full city (969 cells), stitch by region or keep only unfinished cores in memory. That is not needed at Phase 2 scale.
-- The river colour is whatever the model drew, tone-matched between neighbours. **Whether the river should be recoloured is an open owner decision**, and the stitcher does not do it.
+- The river recolour follows OSM. Where the model drew the river more than about 28 px away from OSM, or where a stream has no OSM line, that water keeps the sea colour until the cell is redrawn with the river prompt (`tile-v5`).

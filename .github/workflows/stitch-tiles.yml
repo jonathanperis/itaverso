@@ -77,11 +77,14 @@ jobs:
         run: node stitch.mjs && node qa.mjs sheet && node audit.mjs
 
       - name: Rust toolchain (from rust-toolchain.toml)
+        # only for the atlas below, so it can't block the stitch push either
+        continue-on-error: true
         run: |
           rustup toolchain install
           rustc --version
 
       - uses: Swatinem/rust-cache@v2
+        continue-on-error: true
 
       # After the stitch and the audit, so the tile hashes are those of the pyramid the Viewer
       # builds next from this commit, and the audit scores are this run's. Only geometry and

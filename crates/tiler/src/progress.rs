@@ -226,13 +226,14 @@ const TEMPLATE: &str = r##"<!doctype html>
   a { color: var(--accent-ink); text-underline-offset: 2px; text-decoration-thickness: 1px; }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
   main { max-width: 880px; margin: 0 auto; padding: max(var(--s-4), env(safe-area-inset-top)) max(var(--s-4), env(safe-area-inset-right)) var(--s-7) max(var(--s-4), env(safe-area-inset-left)); }
-  header { display: flex; align-items: center; justify-content: space-between; gap: var(--s-4); padding: var(--s-2) 0 var(--s-6); }
+  header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-3) var(--s-4); padding: var(--s-2) 0 var(--s-6); }
   .mark { color: inherit; text-decoration: none; }
   .mark b { display: block; font: 600 21px/1.1 var(--serif); }
   .mark small { display: block; margin-top: 2px; font-size: 10.5px; letter-spacing: .09em; text-transform: uppercase; color: var(--ink-2); }
   .open { display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--s-4); border-radius: 999px; background: var(--ink); color: var(--card); font-weight: 600; font-size: 14px; text-decoration: none; }
   .open:hover { background: #2b1e15; }
-  .tools { display: flex; align-items: center; gap: var(--s-3); }
+  .tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s-2) var(--s-3); margin-left: auto; }
+  @media (max-width: 380px) { .tools { gap: var(--s-2); } .open { padding: 0 var(--s-3); font-size: 13px; } }
   .lang { display: inline-flex; padding: 2px; border-radius: 999px; background: rgba(59,42,30,.07); }
   .lang a { min-width: 34px; padding: 6px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; letter-spacing: .06em; line-height: 1; text-align: center; color: var(--ink-2); text-decoration: none; }
   .lang a:hover { color: var(--ink); }

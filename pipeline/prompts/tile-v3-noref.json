@@ -1,0 +1,12 @@
+{
+  "id": "tile",
+  "version": "v3-noref",
+  "prompt": "tile-v3-noref.txt",
+  "source": "A2-storybook of the style bake-off (no reference input) plus the open-sea line; fallback of tile-v3 for frames where the reference gets copied",
+  "model": "grok-imagine-image-2.0",
+  "endpoint": "/v1/images/edits",
+  "resolution": "1k",
+  "inputs": [
+    "base render (image)"
+  ]
+}

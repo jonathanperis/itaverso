@@ -1,0 +1,18 @@
+{
+  "id": "tile",
+  "version": "v3",
+  "prompt": "tile-v1.txt",
+  "source": "tile-v1 text and reference, plus a fallback: when an output copies the reference tile (open-sea frames returned the reference itself, edge correlation 0.72-0.83 vs under 0.11 for real tiles; tile-v2 did not fix it), the remaining retries of that cell use tile-v3-noref (#46)",
+  "model": "grok-imagine-image-2.0",
+  "endpoint": "/v1/images/edits",
+  "resolution": "1k",
+  "inputs": [
+    "base render (IMAGE_0)",
+    "style reference (IMAGE_1)"
+  ],
+  "reference": {
+    "path": "docs/research/style/reference-tile.png",
+    "sha256": "643272c2364ca585116d3ef0fa056fa747c4ea77d8c97b2380f272e4bdf516b6"
+  },
+  "fallback": "tile-v3-noref"
+}

@@ -43,3 +43,14 @@ jobs:
           BATCH_SIZE=5 node generate.mjs
           test "$(jq '.totals.done' "$TILES_DIR/tiles/coverage.json")" -eq 11
           test -f "$TILES_DIR/tiles/phase2-preview.jpg"
+      - name: Reference copy falls back to the no-reference prompt
+        env:
+          PIPELINE_MOCK: "1"
+          MOCK_COPY_REF: "1"
+          PROMPT_VERSION: tile-v3
+          TILES_DIR: ${{ runner.temp }}/tiles-copy
+          WORK_DIR: ${{ runner.temp }}/work-copy
+          BATCH_SIZE: "3"
+        run: |
+          node generate.mjs
+          test "$(jq '[.cells[] | select(.status == "done" and .prompt_version == "tile-v3-noref")] | length' "$TILES_DIR/tiles/coverage.json")" -eq 3

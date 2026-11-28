@@ -92,6 +92,12 @@ function boxBlur(src, r) {
   return out;
 }
 
+// River mouth: where the river polygon meets the coastline (river.json mouth_px), the
+// recolour fades across a MOUTH_IN + MOUTH_OUT px band (0.5 on the line) instead of
+// ending at the polygon's edge, so the teal blends into the sea's colour.
+const MOUTH_IN = 48, MOUTH_OUT = 56;
+const smooth01 = (t) => { const x = Math.max(0, Math.min(1, t)); return x * x * (3 - 2 * x); };
+
 /** Soft mask (0..1) of river water in the frame of cell (i, j). */
 export function riverMask(i, j) {
   const bin = riverPolygonMask(i, j);
@@ -99,7 +105,27 @@ export function riverMask(i, j) {
   const grown = boxBlur(bin, GROW);
   const g = new Float32Array(W * W);
   for (let q = 0; q < W * W; q++) g[q] = grown[q] > 0.001 ? 1 : 0;
-  return boxBlur(g, SOFT);
+  const m = boxBlur(g, SOFT);
+  const x0 = i * CELL_PX - W / 2, y0 = j * CELL_PX - W / 2, R = Math.max(MOUTH_IN, MOUTH_OUT);
+  const dist = new Float32Array(W * W).fill(Infinity); // to the nearest mouth segment
+  for (const [ax0, ay0, bx0, by0] of RIVER.mouth_px || []) {
+    const ax = ax0 - x0, ay = ay0 - y0, bx = bx0 - x0, by = by0 - y0;
+    const xa = Math.max(0, Math.floor(Math.min(ax, bx) - R)), xb = Math.min(W - 1, Math.ceil(Math.max(ax, bx) + R));
+    const ya = Math.max(0, Math.floor(Math.min(ay, by) - R)), yb = Math.min(W - 1, Math.ceil(Math.max(ay, by) + R));
+    if (xa > xb || ya > yb) continue;
+    const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy || 1e-9;
+    for (let y = ya; y <= yb; y++) for (let x = xa; x <= xb; x++) {
+      const t = Math.max(0, Math.min(1, ((x + 0.5 - ax) * dx + (y + 0.5 - ay) * dy) / L2));
+      const d = Math.hypot(ax + t * dx - x - 0.5, ay + t * dy - y - 0.5), q = y * W + x;
+      if (d < dist[q]) dist[q] = d;
+    }
+  }
+  for (let q = 0; q < W * W; q++) {
+    const d = dist[q]; if (d >= R) continue;
+    const f = bin[q] ? (d >= MOUTH_IN ? 1 : 0.5 + 0.5 * smooth01(d / MOUTH_IN)) : (d >= MOUTH_OUT ? 1 : 0.5 - 0.5 * smooth01(d / MOUTH_OUT));
+    m[q] *= f;
+  }
+  return m;
 }
 
 function rgb2hsv(r, g, b) {

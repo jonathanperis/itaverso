@@ -33,6 +33,7 @@ import { loadCells, buildOrder, areaKeys } from "./order.mjs";
 import { toneMatch, overlapMad } from "./seams.mjs";
 import { checkFrame, thresholds } from "./checks.mjs";
 import { SEA_IDS, SEA_MODEL, drawSea } from "./sea.mjs";
+import { RIVER_IDS } from "./river.mjs";
 import { writeCoverage, readLedger, rerollCounts } from "./coverage.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -99,6 +100,11 @@ function loadPrompt(version) {
 }
 const PRIMARY = loadPrompt(PROMPT_VERSION);
 const FALLBACK = PRIMARY.meta.fallback ? loadPrompt(PRIMARY.meta.fallback) : null;
+// Cells that touch the river or estuary (river.json) use the river prompt when one is set
+// (owner decision 2026-11-28: fresh water is a darker, greener teal than the sea).
+const RIVER_PROMPT_VERSION = (process.env.RIVER_PROMPT_VERSION || "").trim();
+const RIVER_P = RIVER_PROMPT_VERSION ? loadPrompt(RIVER_PROMPT_VERSION) : null;
+const RIVER_FB = RIVER_P?.meta.fallback ? loadPrompt(RIVER_P.meta.fallback) : null;
 const promptMeta = PRIMARY.meta, promptSha = PRIMARY.sha, refSha = PRIMARY.refSha;
 
 // ---------- state on the tiles branch ----------
@@ -135,6 +141,7 @@ if (CELLS_INPUT.length) {
 }
 log(`Prompt ${PROMPT_VERSION} (sha256 ${promptSha.slice(0, 12)}), reference ${refSha ? refSha.slice(0, 12) : "none"}, ` +
   `fallback ${FALLBACK ? FALLBACK.version : "none"}, model ${promptMeta.model}, ZDR confirmed: ${ZDR}`);
+log(`River prompt: ${RIVER_P ? `${RIVER_PROMPT_VERSION} for ${batch.filter((c) => RIVER_IDS.has(c.id)).map((c) => c.id).join(" ") || "no cell of this batch"}` : "off"}`);
 log(`Area ${AREA} -> ${keys.join(", ")}; batch (${batch.length}/${BATCH_SIZE}): ${batch.map((c) => c.id).join(" ") || "(none)"}`);
 log(`Manual re-rolls in this batch: ${batch.filter(isReroll).map((c) => `${c.id} (#${(rerollCount.get(`${c.id}|${c.phase}`) || 0) + 1} of ${MAX_MANUAL_REROLLS})`).join(" ") || "none"}; ${ATTEMPTS_PER_CELL} attempt(s) per cell`);
 log(`Caps: ${MAX_XAI_IMAGES} xAI images, ${runCap} Google requests this run (per-run cap ${MAX_GOOGLE_REQUESTS}; ` +
@@ -238,7 +245,11 @@ async function attempt(c, baseFile, P = PRIMARY) {
 }
 
 // Once a candidate of a cell copied the reference, the rest of its attempts use the fallback.
-const promptFor = (c) => (FALLBACK && (candidates.get(c.id) || []).some((x) => x.row.reasons?.includes("reference_copy")) ? FALLBACK : PRIMARY);
+const promptFor = (c) => {
+  const river = RIVER_P && RIVER_IDS.has(c.id);
+  const [P, FB] = river ? [RIVER_P, RIVER_FB] : [PRIMARY, FALLBACK];
+  return FB && (candidates.get(c.id) || []).some((x) => x.row.reasons?.includes("reference_copy")) ? FB : P;
+};
 
 // Cells rendered whose first xAI call has not started yet. Their first call is reserved:
 // retries only run while the cap still leaves room for all of them, and the render loop

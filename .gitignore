@@ -3,3 +3,4 @@
 # pipeline local output
 /tiles-out/
 /.work/
+__pycache__/

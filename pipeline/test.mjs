@@ -109,6 +109,23 @@ console.log("sea: procedural frames seamless,", SEA_IDS.size, "open-sea cells");
   assert.ok(seaCore[(448 * 896 + 448) * 3 + 2] > seaCore[(448 * 896 + 448) * 3], "sea is blue-green");
   console.log("sea blend: sand kept, water replaced");
 }
+// River colour: water inside the OSM river mask turns greener and darker; land and
+// water far from the river do not change.
+{
+  const { RIVER_IDS, recolourRiver, riverPolygonMask } = await import("./river.mjs");
+  assert.ok(RIVER_IDS.has("x-4_y-1") && !RIVER_IDS.has("x3_y-2"));
+  const turq = mk((x) => (x < 512 ? [40, 170, 190] : [60, 140, 50])); // left water, right forest
+  const r = recolourRiver(-4, -1, turq);
+  const poly = riverPolygonMask(-4, -1);
+  let inRiver = -1;
+  for (let q = 0; q < W * W; q++) if (poly[q] && q % W < 400) { inRiver = q; break; }
+  assert.ok(inRiver >= 0, "river polygon in x-4_y-1");
+  const [R, G, B] = [r.px[inRiver * 3], r.px[inRiver * 3 + 1], r.px[inRiver * 3 + 2]];
+  assert.ok(G > B && R + G + B < 400, `river water greener and darker: ${[R, G, B]}`);
+  for (let q = 0; q < W * W; q += 997) if (q % W > 600) assert.deepEqual([...r.px.slice(q * 3, q * 3 + 3)], [60, 140, 50], "forest unchanged");
+  assert.equal(recolourRiver(3, -2, turq), null);
+  console.log(`river: water ${[40, 170, 190]} -> ${[R, G, B]}, ${r.changed_share} of the frame recoloured`);
+}
 // QA: kept-candidate file names
 {
   const { parseCandidate } = await import("./qa.mjs");

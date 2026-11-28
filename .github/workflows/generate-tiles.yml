@@ -32,6 +32,10 @@ on:
         description: "xAI attempts per cell in this run (1-3; 1 + automatic retries)"
         required: true
         default: "3"
+      river_prompt_version:
+        description: "Prompt for cells that touch the river or estuary (pipeline/river.json); empty = use prompt_version everywhere"
+        required: false
+        default: tile-v5
       max_xai_images:
         description: "xAI image cap for this run (max 40, every attempt counts)"
         required: true
@@ -66,6 +70,7 @@ jobs:
       # Hard caps (also clamped in code to these maxima).
       MAX_XAI_IMAGES: ${{ inputs.max_xai_images || '40' }}
       ATTEMPTS_PER_CELL: ${{ inputs.attempts_per_cell || '3' }}
+      RIVER_PROMPT_VERSION: ${{ inputs.river_prompt_version }}
       MAX_GOOGLE_REQUESTS: "15000"
       GOOGLE_TASK_BUDGET_USD: "325"
       GOOGLE_USD_PER_1K_WORST: "6.0"

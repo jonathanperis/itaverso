@@ -11,7 +11,7 @@ One Cargo workspace at the repo root (#27). The Rust toolchain is pinned in
 | `itaverso-viewer` | [`crates/viewer`](../crates/viewer) | The map viewer: Bevy → wasm32, WebGPU and WebGL2 builds, deployed to Pages. Starts from the POC (epic #6) | #40 |
 | `itaverso-shared` | [`crates/shared`](../crates/shared) | Tile grid and pyramid maths from [`grid.md`](grid.md), shared types. No dependencies, builds for wasm32 and native | #4 |
 | `itaverso-server` | [`crates/server`](../crates/server) | Live server, Axum + Tokio. Skeleton: `GET /healthz` only | #50 |
-| `itaverso-tiler` | [`crates/tiler`](../crates/tiler) | Pyramid builder: stylized tiles from the `tiles` branch → 512 px WebP pyramid (incremental) | #36 |
+| `itaverso-tiler` | [`crates/tiler`](../crates/tiler) | Pyramid builder: stylized frames from the `tiles` branch → 512 px WebP pyramid (incremental), and the public progress page | #36, #37 |
 | `itaverso-gen-tiles` | [`crates/gen-tiles`](../crates/gen-tiles) | Generates the POC's placeholder tile, depth and sprite assets; the viewer now only uses its sprite atlas | #9 |
 
 Not here yet, added when their issues start: the FlatBuffers schema (#50, likely in `shared` or
@@ -42,10 +42,12 @@ cargo clippy -p itaverso-viewer --target wasm32-unknown-unknown --no-default-fea
 ```sh
 cargo install wasm-bindgen-cli --version =0.2.130 --locked   # must match wasm-bindgen in Cargo.lock
 cargo install wasm-opt --locked                               # or binaryen from a package manager
-# the map pyramid, from the stylized tiles on the `tiles` branch
+# the map pyramid and progress page, from the stylized tiles on the `tiles` branch
 git fetch origin tiles && mkdir -p /tmp/itaverso-src && git archive origin/tiles tiles | tar -x -C /tmp/itaverso-src
 cargo run --release -p itaverso-tiler -- build --tiles /tmp/itaverso-src/tiles --out /tmp/itaverso-pyramid
-PYRAMID=/tmp/itaverso-pyramid crates/viewer/build.sh                                   # needs gzip and brotli too
+cargo run --release -p itaverso-tiler -- progress --cells pipeline/cells.json \
+  --coverage /tmp/itaverso-src/tiles/coverage.json --out /tmp/itaverso-progress
+PYRAMID=/tmp/itaverso-pyramid PROGRESS=/tmp/itaverso-progress crates/viewer/build.sh   # needs gzip and brotli too
 python3 -m http.server -d crates/viewer/dist 8080
 ```
 
@@ -96,7 +98,7 @@ Two workflows, so that each change runs only what it touches (Actions minutes ar
 | Workflow | Runs when | Does |
 |---|---|---|
 | [`ci.yml`](../.github/workflows/ci.yml) | PRs and pushes to main touching `crates/**`, `Cargo.*`, `rust-toolchain.toml`, `tools/grid/params.json` | `cargo fmt --all --check`, `cargo clippy --all-targets -D warnings` (native crates) plus `itaverso-shared` for wasm32, `cargo test` |
-| [`viewer.yml`](../.github/workflows/viewer.yml) | PRs and pushes to main touching `crates/viewer/**`, `crates/gen-tiles/**`, `crates/tiler/**`, `crates/shared/**`, `Cargo.*`, `rust-toolchain.toml`; by hand after a generation run | Viewer clippy for both backends; the map pyramid from the `tiles` branch (cached by a hash of its inputs, incremental on a miss); `build.sh`; the 8 MB size check; headless Chromium smoke tests; on main, deploys to Pages |
+| [`viewer.yml`](../.github/workflows/viewer.yml) | PRs and pushes to main touching `crates/viewer/**`, `crates/gen-tiles/**`, `crates/tiler/**`, `crates/shared/**`, `pipeline/cells.json`, `Cargo.*`, `rust-toolchain.toml`; by hand after a generation run | Viewer clippy for both backends; the map pyramid and progress page from the `tiles` branch (cached by a hash of their inputs, incremental on a miss); `build.sh`; the 8 MB size check; headless Chromium smoke tests; on main, deploys to Pages |
 
 - Both workflows cache with `Swatinem/rust-cache`.
 - Both cancel an older run on the same branch when a new commit arrives.

@@ -6,7 +6,7 @@ The production viewer (#40) starts from the Bevy POC of epic #6, moved here from
 Igreja Matriz, with the attribution line at the bottom of the page. The benchmark sprites are
 off by default (`?n=1000` turns them on); they still drive on the POC's fake road grid, now
 placed around the Matriz, and depth occlusion is off because the real map has no depth pyramid
-yet.
+yet. The public progress page (#37) is served at `progress/`.
 
 Rust + Bevy 0.20.1 compiled to wasm32: a deep-zoom tile pyramid (#9) with N moving
 sprites hidden behind buildings by a per-tile depth texture (#10), one build for WebGPU
@@ -21,7 +21,7 @@ Live build: https://jonathanperis.dev/itaverso/ (the account's Pages custom doma
 |---|---|
 | `src/` | the Bevy app (`tiles.rs` streaming + LRU, `vehicles.rs` sprites + occlusion, `camera.rs` input, `stats.rs` overlay data) |
 | `web/` | `index.html`, `loader.js` (backend pick + overlay), `assets/shaders/vehicles.wesl` |
-| `../tiler/` (crate `itaverso-tiler`) | builds the map pyramid (`PYRAMID`) that `build.sh` copies in; see `docs/dev.md` |
+| `../tiler/` (crate `itaverso-tiler`) | builds the map pyramid (`PYRAMID`) and the progress page (`PROGRESS`) that `build.sh` copies in; see `docs/dev.md` |
 | `../gen-tiles/` (crate `itaverso-gen-tiles`) | the benchmark sprite atlas (it also still makes the POC's placeholder pyramids, which the viewer no longer uses) |
 | `build.sh` | builds everything into `dist/` and writes `dist/sizes.json` |
 | `tests/smoke.mjs` | headless Chromium smoke test used by CI |
@@ -32,7 +32,7 @@ Live build: https://jonathanperis.dev/itaverso/ (the account's Pages custom doma
 # toolchain + wasm32 target come from rust-toolchain.toml at the repo root
 cargo install wasm-bindgen-cli --version =0.2.130 --locked   # must match Cargo.lock
 cargo install wasm-opt --locked                               # or binaryen from your package manager
-PYRAMID=... ./build.sh                                        # from crates/viewer; see docs/dev.md for the inputs
+PYRAMID=... PROGRESS=... ./build.sh                           # from crates/viewer; see docs/dev.md for the inputs
 python3 -m http.server -d dist 8080                           # open http://localhost:8080/
 ```
 

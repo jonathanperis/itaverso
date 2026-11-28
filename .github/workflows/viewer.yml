@@ -1,7 +1,7 @@
 name: Viewer
 
-# Builds crates/viewer (WebGPU + WebGL2 wasm builds) with the real map pyramid (#36), made by
-# crates/tiler from the `tiles` branch,
+# Builds crates/viewer (WebGPU + WebGL2 wasm builds) with the real map pyramid (#36) and the
+# public progress page (#37), both made by crates/tiler from the `tiles` branch,
 # smoke-tests it in headless Chromium, and deploys it to GitHub Pages so it can be
 # opened on real phones (#8, #12). Moved from poc/bevy-viewer in #27.
 #
@@ -10,7 +10,7 @@ name: Viewer
 # native crates' clippy and tests are in ci.yml.
 #
 # Deploys run on pushes to main only. The site is public; the repo stays private, and the
-# Pages artifact holds only compiled wasm, the loader, stylized map tiles
+# Pages artifact holds only compiled wasm, the loader, stylized map tiles and the progress page
 # (no sources, source maps, raw renders or costs). Pull requests build and test only.
 #
 # The pyramid is cached by a hash of its inputs (stylized frames, coverage.json, tiler and grid
@@ -26,6 +26,7 @@ on:
       - crates/gen-tiles/**
       - crates/tiler/**
       - crates/shared/**
+      - pipeline/cells.json
       - Cargo.toml
       - Cargo.lock
       - rust-toolchain.toml
@@ -36,6 +37,7 @@ on:
       - crates/gen-tiles/**
       - crates/tiler/**
       - crates/shared/**
+      - pipeline/cells.json
       - Cargo.toml
       - Cargo.lock
       - rust-toolchain.toml
@@ -111,14 +113,16 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: site-data
-          key: pyramid-v1-${{ hashFiles('tiles-src/tiles/coverage.json', 'tiles-src/tiles/*/x*_y*.webp', 'tiles-src/tiles/stitched/**', 'crates/tiler/**', 'crates/shared/src/**', 'Cargo.lock') }}
+          key: pyramid-v1-${{ hashFiles('tiles-src/tiles/coverage.json', 'tiles-src/tiles/*/x*_y*.webp', 'tiles-src/tiles/stitched/**', 'crates/tiler/**', 'crates/shared/src/**', 'pipeline/cells.json', 'Cargo.lock') }}
           restore-keys: pyramid-v1-
 
-      - name: Build map pyramid (changed tiles only)
+      - name: Build map pyramid and progress page (changed tiles only)
         if: steps.pyramid.outputs.cache-hit != 'true'
         working-directory: .
         run: |
           cargo run --release --quiet -p itaverso-tiler -- build --tiles tiles-src/tiles --out site-data/tiles
+          cargo run --release --quiet -p itaverso-tiler -- progress --cells pipeline/cells.json \
+            --coverage tiles-src/tiles/coverage.json --out site-data/progress
 
       - name: Save map pyramid
         if: steps.pyramid.outputs.cache-hit != 'true'
@@ -127,9 +131,10 @@ jobs:
           path: site-data
           key: ${{ steps.pyramid.outputs.cache-primary-key }}
 
-      - name: Build site (both backends + map pyramid)
+      - name: Build site (both backends + map pyramid + progress page)
         env:
           PYRAMID: ${{ github.workspace }}/site-data/tiles
+          PROGRESS: ${{ github.workspace }}/site-data/progress
         run: ./build.sh | tee build.log
 
       - name: Bundle sizes

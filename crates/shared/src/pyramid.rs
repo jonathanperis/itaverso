@@ -13,6 +13,88 @@ pub const ORIGIN_PX: (i64, i64) = (-57_792, -15_680);
 /// Size of the whole coverage's cell bounding box at the deepest level, px.
 pub const CANVAS_PX: (u32, u32) = (94_976, 19_712);
 
+use crate::grid::PxRect;
+
+/// One pyramid tile: level `z`, column `x`, row `y` (row 0 at the top).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct TileId {
+    pub z: u8,
+    pub x: u32,
+    pub y: u32,
+}
+
+impl TileId {
+    pub const fn new(z: u8, x: u32, y: u32) -> Self {
+        Self { z, x, y }
+    }
+
+    /// The tile one level up that this tile is a quarter of. `None` at z 0.
+    pub fn parent(self) -> Option<Self> {
+        (self.z > 0).then(|| Self::new(self.z - 1, self.x / 2, self.y / 2))
+    }
+
+    /// The four tiles one level down, in row order (top-left, top-right, bottom-left,
+    /// bottom-right), with their quadrant offsets. Children outside the level are left out.
+    pub fn children(self) -> Vec<(Self, u32, u32)> {
+        assert!(self.z < MAX_LEVEL, "z{} has no children", self.z);
+        let (cols, rows) = level_tiles(self.z + 1);
+        let mut out = Vec::with_capacity(4);
+        for (dy, dx) in [(0, 0), (0, 1), (1, 0), (1, 1)] {
+            let (x, y) = (self.x * 2 + dx, self.y * 2 + dy);
+            if x < cols && y < rows {
+                out.push((Self::new(self.z + 1, x, y), dx, dy));
+            }
+        }
+        out
+    }
+
+    /// Size of this tile in deepest-level px (512 at z 8, doubling each level up).
+    pub fn span_px(self) -> u64 {
+        u64::from(TILE_PX) << (MAX_LEVEL - self.z)
+    }
+
+    /// The area this tile covers, in deepest-level **canvas** px (see [`crate::grid`]).
+    /// Tiles on the right and bottom edge of a level may reach past [`CANVAS_PX`].
+    pub fn canvas_rect(self) -> PxRect {
+        let s = self.span_px() as f64;
+        let (x0, y0) = (
+            self.x as f64 * s + ORIGIN_PX.0 as f64,
+            self.y as f64 * s + ORIGIN_PX.1 as f64,
+        );
+        PxRect {
+            x0,
+            y0,
+            x1: x0 + s,
+            y1: y0 + s,
+        }
+    }
+
+    /// Relative path of the tile file, `z/x/y.<ext>`.
+    pub fn path(self, ext: &str) -> String {
+        format!("{}/{}/{}.{ext}", self.z, self.x, self.y)
+    }
+}
+
+/// Tiles of level `z` that a canvas-px rectangle touches (half-open ranges of columns, rows),
+/// clipped to the level. Empty ranges if the rectangle misses the pyramid.
+pub fn tiles_touching(z: u8, r: PxRect) -> (std::ops::Range<u32>, std::ops::Range<u32>) {
+    let s = (u64::from(TILE_PX) << (MAX_LEVEL - z)) as f64;
+    let (cols, rows) = level_tiles(z);
+    let span = |a: f64, b: f64, o: i64, n: u32| {
+        let lo = ((a - o as f64) / s).floor().max(0.0) as u32;
+        let hi = ((b - o as f64) / s).ceil().clamp(0.0, f64::from(n)) as u32;
+        lo.min(hi)..hi
+    };
+    (
+        span(r.x0, r.x1, ORIGIN_PX.0, cols),
+        span(r.y0, r.y1, ORIGIN_PX.1, rows),
+    )
+}
+
+/// Pyramid px (deepest level) of the Igreja Matriz, cell (0, 0)'s centre: where the viewer
+/// starts.
+pub const MATRIZ_PYRAMID_PX: (f64, f64) = (-(ORIGIN_PX.0 as f64), -(ORIGIN_PX.1 as f64));
+
 /// Size in px of level `z` (each level up halves the previous one, rounding up).
 pub fn level_size(z: u8) -> (u32, u32) {
     assert!(z <= MAX_LEVEL, "level {z} > {MAX_LEVEL}");
@@ -77,5 +159,77 @@ mod tests {
         assert_eq!((ORIGIN_PX.1 as f64 / c + 0.5).fract(), 0.0);
         assert_eq!(canvas_to_pyramid_px(-57_792.0, -15_680.0), (0.0, 0.0));
         assert_eq!(canvas_to_pyramid_px(0.0, 0.0), (57_792.0, 15_680.0));
+    }
+
+    #[test]
+    fn tile_canvas_rects() {
+        // z 8 tile (0, 0) starts at the pyramid origin; each level up doubles the span.
+        let t = TileId::new(MAX_LEVEL, 0, 0).canvas_rect();
+        assert_eq!(
+            (t.x0, t.y0, t.x1, t.y1),
+            (-57_792.0, -15_680.0, -57_280.0, -15_168.0)
+        );
+        let t = TileId::new(0, 0, 0).canvas_rect();
+        assert_eq!(t.x1 - t.x0, 512.0 * 256.0);
+        // the Matriz (canvas 0, 0) is inside z 8 tile (112, 30): 57 792 / 512 = 112.9
+        let (cx, cy) = tiles_touching(
+            MAX_LEVEL,
+            PxRect {
+                x0: 0.0,
+                y0: 0.0,
+                x1: 1.0,
+                y1: 1.0,
+            },
+        );
+        assert_eq!((cx, cy), (112..113, 30..31));
+        assert_eq!(MATRIZ_PYRAMID_PX, (57_792.0, 15_680.0));
+    }
+
+    #[test]
+    fn parent_children_round_trip() {
+        for z in 1..=MAX_LEVEL {
+            let (cols, rows) = level_tiles(z);
+            for (x, y) in [(0, 0), (cols - 1, rows - 1), (cols / 2, rows / 3)] {
+                let t = TileId::new(z, x, y);
+                let p = t.parent().unwrap();
+                assert!(p.children().iter().any(|(c, _, _)| *c == t), "{t:?}");
+                // a child covers a quarter of its parent, inside it
+                let (pr, cr) = (p.canvas_rect(), t.canvas_rect());
+                assert!(cr.x0 >= pr.x0 && cr.x1 <= pr.x1 && cr.y0 >= pr.y0 && cr.y1 <= pr.y1);
+            }
+        }
+        assert_eq!(TileId::new(0, 0, 0).parent(), None);
+        // z 0 is 1 x 1 but z 1 is 2 x 1: only the top row of children exists
+        let kids: Vec<_> = TileId::new(0, 0, 0)
+            .children()
+            .into_iter()
+            .map(|c| c.0)
+            .collect();
+        assert_eq!(kids, vec![TileId::new(1, 0, 0), TileId::new(1, 1, 0)]);
+    }
+
+    #[test]
+    fn frame_touches_expected_tiles() {
+        use crate::grid::{Cell, cell_frame_px};
+        // the seed cell's 1024 px frame spans canvas -512..512, i.e. pyramid px 57 280..58 304
+        // = z 8 columns 111..113 (57 280 / 512 = 111.9, 58 304 / 512 = 113.9)
+        let (cx, cy) = tiles_touching(MAX_LEVEL, cell_frame_px(Cell::new(0, 0)));
+        assert_eq!(cx, 111..114);
+        assert_eq!(cy, 29..32);
+        // every cell of the coverage lands inside the pyramid at every level
+        for (i, j) in [(-64, -17), (41, 4)] {
+            for z in 0..=MAX_LEVEL {
+                let (cx, cy) = tiles_touching(z, cell_frame_px(Cell::new(i, j)));
+                assert!(!cx.is_empty() && !cy.is_empty(), "cell {i},{j} z{z}");
+            }
+        }
+        // a rectangle left of the pyramid touches nothing
+        let r = PxRect {
+            x0: -70_000.0,
+            y0: 0.0,
+            x1: -60_000.0,
+            y1: 10.0,
+        };
+        assert!(tiles_touching(MAX_LEVEL, r).0.is_empty());
     }
 }

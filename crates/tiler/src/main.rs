@@ -1,13 +1,121 @@
-//! Itaverso pyramid builder. Placeholder for #36 (rayon, AVIF/WebP, incremental upload to R2).
-//! Today it prints the pyramid layout from docs/grid.md, computed by `itaverso-shared`.
+//! Itaverso pyramid builder (#36).
+//!
+//! ```text
+//! itaverso-tiler build    --tiles <tiles dir> --out <dir> [--quality 70] [--source auto]
+//! itaverso-tiler layout
+//! ```
+//!
+//! `build` reads the `tiles/` folder of the `tiles` branch: the seam stitcher's cores
+//! (`stitched/`, #35) if present, else the stored frames stitched with the v0 feather
+//! (`--source auto|stitched|frames`, see `source.rs`). It writes the 512 px WebP pyramid of
+//! docs/grid.md to `<dir>/z/x/y.webp` plus `<dir>/manifest.txt`.
+//! Run it again on the same `<dir>` and it only rewrites tiles whose inputs changed.
+
+mod build;
+mod hash;
+mod img;
+mod source;
+
+use std::path::PathBuf;
+use std::time::Instant;
 
 use itaverso_shared::pyramid::{self, MAX_LEVEL};
 
+/// Background for areas with no drawn cell, sRGB. The viewer clears to the same colour.
+const BACKGROUND: [u8; 3] = [232, 228, 220];
+
 fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let res = match args.first().map(String::as_str) {
+        Some("build") => cmd_build(&args[1..]),
+        Some("layout") => {
+            layout();
+            Ok(())
+        }
+        _ => Err("usage: itaverso-tiler build|layout [options] (see src/main.rs)".into()),
+    };
+    if let Err(e) = res {
+        eprintln!("error: {e}");
+        std::process::exit(1);
+    }
+}
+
+fn opt(args: &[String], name: &str) -> Option<String> {
+    args.iter()
+        .position(|a| a == name)
+        .and_then(|k| args.get(k + 1).cloned())
+}
+
+fn need(args: &[String], name: &str) -> Result<String, String> {
+    opt(args, name).ok_or_else(|| format!("missing {name}"))
+}
+
+fn cmd_build(args: &[String]) -> Result<(), String> {
+    let tiles = PathBuf::from(need(args, "--tiles")?);
+    let out = PathBuf::from(need(args, "--out")?);
+    let quality: f32 = opt(args, "--quality")
+        .map(|q| q.parse().map_err(|_| "bad --quality"))
+        .transpose()?
+        .unwrap_or(70.0);
+    let t0 = Instant::now();
+    let src: Box<dyn source::Source> = match opt(args, "--source").as_deref() {
+        Some("frames") => Box::new(source::CellFrames::load(&tiles)?),
+        Some("stitched") => {
+            Box::new(source::StitchedCores::load(&tiles)?.ok_or("no stitched/index.json")?)
+        }
+        None | Some("auto") => match source::StitchedCores::load(&tiles)? {
+            Some(s) => Box::new(s),
+            None => Box::new(source::CellFrames::load(&tiles)?),
+        },
+        Some(o) => return Err(format!("--source {o}: use auto, stitched or frames")),
+    };
+    let name = src.name();
+    println!("source: {name} from {}", tiles.display());
+    let reports = build::build(
+        src.as_ref(),
+        &build::Options {
+            out: out.clone(),
+            quality,
+            background: BACKGROUND,
+        },
+    )?;
     println!(
-        "Pyramid layout ({} px tiles); the builder itself is #36.",
-        pyramid::TILE_PX
+        "{:>2}  {:>6}  {:>7}  {:>10}",
+        "z", "tiles", "written", "bytes"
     );
+    let (mut n, mut w, mut b) = (0, 0, 0);
+    for (z, r) in reports.iter().enumerate().rev() {
+        println!("{z:>2}  {:>6}  {:>7}  {:>10}", r.tiles, r.written, r.bytes);
+        (n, w, b) = (n + r.tiles, w + r.written, b + r.bytes);
+    }
+    println!("all {n:>6}  {w:>7}  {b:>10}");
+    let summary = serde_json::json!({
+        "tile_px": pyramid::TILE_PX,
+        "max_level": MAX_LEVEL,
+        "origin_canvas_px": pyramid::ORIGIN_PX,
+        "format": "webp",
+        "quality": quality,
+        "background": BACKGROUND,
+        "source": name,
+        "tiles": n,
+        "bytes": b,
+        "levels": reports.iter().map(|r| serde_json::json!({"tiles": r.tiles, "bytes": r.bytes})).collect::<Vec<_>>(),
+    });
+    std::fs::write(
+        out.join("pyramid.json"),
+        serde_json::to_string_pretty(&summary).expect("json"),
+    )
+    .map_err(|e| e.to_string())?;
+    println!(
+        "wrote {} ({w} tiles encoded) in {:.1} s",
+        out.display(),
+        t0.elapsed().as_secs_f64()
+    );
+    Ok(())
+}
+
+fn layout() {
+    println!("Pyramid layout ({} px tiles)", pyramid::TILE_PX);
     println!(
         "{:>2}  {:>15}  {:>6}  {:>6}",
         "z", "size px", "m/px", "tiles"

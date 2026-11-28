@@ -1,4 +1,4 @@
-// Itaverso Bevy POC loader.
+// Itaverso viewer loader.
 // Picks the WebGPU build when `navigator.gpu` gives us an adapter, otherwise the
 // WebGL2 build; `?backend=webgpu|webgl2` forces one. Also hosts the stats overlay:
 // the wasm calls `itaverso.stats(json)` twice a second and `itaverso.event(name, json)`.
@@ -35,16 +35,15 @@ function linkFor(changes) {
 }
 
 function buildBar() {
-  const n = q.get('n') || '1000';
-  const occ = q.get('occlusion') !== '0';
+  const n = q.get('n') || '0';
   const items = [
     ['auto', { backend: null }, !forced],
     ['WebGPU', { backend: 'webgpu' }, forced === 'webgpu'],
     ['WebGL2', { backend: 'webgl2' }, forced === 'webgl2'],
-    ['1k', { n: null }, n === '1000'],
+    ['no sprites', { n: null }, n === '0'],
+    ['1k', { n: '1000' }, n === '1000'],
     ['5k', { n: '5000' }, n === '5000'],
     ['10k', { n: '10000' }, n === '10000'],
-    [occ ? 'occlusion on' : 'occlusion off', { occlusion: occ ? '0' : null }, occ],
     ['bench 30 s', { bench: '30' }, q.get('bench') === '30'],
     ['soak 10 min', { bench: '600' }, q.get('bench') === '600'],
     ['interactive', { bench: null }, !q.get('bench')],
@@ -104,7 +103,7 @@ function render() {
   const m = state.marks;
   const size = state.sizes?.[state.backend];
   const lines = [];
-  lines.push(`<b>Itaverso</b> Bevy POC · <b>${state.backend ?? '?'}</b>${s?.adapter ? ` · ${s.adapter}` : ''}`);
+  lines.push(`<b>Itaverso</b> · <b>${state.backend ?? '?'}</b>${s?.adapter ? ` · ${s.adapter}` : ''}`);
   if (s) {
     lines.push(`fps <b>${s.fps.toFixed(0)}</b> · 10 s ${fmtPct(s.all)} · panning ${fmtPct(s.moving)}`);
     lines.push(`sprites <b>${s.n}</b> · occlusion ${s.occlusion ? 'on' : 'off'} · level z${s.z}`);
@@ -162,6 +161,9 @@ function showBench(b) {
 }
 
 window.itaverso = {
+  // pyramid tile list (tiles/manifest.txt from crates/tiler), read once by the wasm at start
+  manifestText: '',
+  manifest() { return window.itaverso.manifestText; },
   stats(json) {
     try { state.stats = JSON.parse(json); } catch (e) { state.errors.push(`bad stats json: ${e}`); }
     render();
@@ -225,7 +227,10 @@ async function pickBackend() {
 async function main() {
   buildBar();
   fetch('./sizes.json').then((r) => (r.ok ? r.json() : null)).then((s) => { state.sizes = s; render(); }).catch(() => {});
+  const manifest = fetch('./assets/tiles/manifest.txt')
+    .then((r) => (r.ok ? r.text() : Promise.reject(new Error(`manifest.txt: HTTP ${r.status}`))));
   [state.backend, state.reason] = await pickBackend();
+  window.itaverso.manifestText = await manifest;
   state.marks.backend_picked = Math.round(performance.now());
   render();
   const mod = await import(`./${state.backend}/viewer.js`);

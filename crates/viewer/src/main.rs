@@ -1,4 +1,5 @@
-//! Itaverso viewer POC: Bevy on wasm32, WebGPU or WebGL2 (one build per backend).
+//! Itaverso viewer: Bevy on wasm32, WebGPU or WebGL2 (one build per backend), showing the
+//! real map pyramid (#36) with the POC's pan / zoom, tile streaming and stats.
 //!
 //! See `README.md` in this directory and `docs/research/viewer-poc-protocol.md`.
 
@@ -20,18 +21,21 @@ use platform::Params;
 
 fn main() {
     let params = Params::load();
+    let tile_set = tiles::TileSet::parse(&platform::tile_manifest());
+    let cam = CamState::new(tile_set.bounds);
     let mut resolution = WindowResolution::default();
     if let Some(dpr) = params.dpr {
         resolution = resolution.with_scale_factor_override(dpr);
     }
 
     App::new()
-        .insert_resource(ClearColor(Color::srgb_u8(62, 128, 178)))
+        // same colour as the tiler's background, so undrawn areas and tile edges match
+        .insert_resource(ClearColor(Color::srgb_u8(232, 228, 220)))
         .add_plugins(
             DefaultPlugins
                 .set(WindowPlugin {
                     primary_window: Some(Window {
-                        title: "Itaverso – Bevy viewer POC".into(),
+                        title: "Itaverso".into(),
                         canvas: Some("#bevy".into()),
                         fit_canvas_to_parent: true,
                         prevent_default_event_handling: true,
@@ -55,7 +59,8 @@ fn main() {
         )
         .add_plugins(Material2dPlugin::<vehicles::VehicleMaterial>::default())
         .insert_resource(params)
-        .init_resource::<CamState>()
+        .insert_resource(cam)
+        .insert_resource(tile_set)
         .init_resource::<tiles::TileCache>()
         .init_resource::<stats::Startup>()
         .add_systems(Startup, (setup, vehicles::setup_fleet))

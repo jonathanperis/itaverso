@@ -1,0 +1,20 @@
+{
+  "name": "Itaverso · Mapa ilustrado de Itanhaém",
+  "short_name": "Itaverso",
+  "description": "Um mapa ilustrado e vivo de Itanhaém, SP, desenhado célula por célula. Um projeto de Jonathan Peris.",
+  "lang": "pt-BR",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#e8e4dc",
+  "theme_color": "#e8e4dc",
+  "categories": ["travel", "navigation", "entertainment"],
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

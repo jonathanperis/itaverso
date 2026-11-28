@@ -189,9 +189,25 @@ const TEMPLATE: &str = r##"<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Itaverso · progresso</title>
-<meta name="description" content="Quanto do mapa ilustrado de Itanhaém já está desenhado.">
+<meta name="description" content="Quanto do mapa ilustrado de Itanhaém já foi desenhado, área por área. Itaverso, um projeto de Jonathan Peris.">
+<meta name="author" content="Jonathan Peris">
 <meta name="theme-color" content="#e8e4dc">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23e8e4dc'/%3E%3Cpath d='M16 6 26 11.5 16 17 6 11.5Z' fill='%23b4532e'/%3E%3Cpath d='M6 16.5 16 22l10-5.5M6 21.5 16 27l10-5.5' fill='none' stroke='%233b2a1e' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="canonical" href="https://jonathanperis.dev/itaverso/progress/">
+<link rel="icon" href="../favicon.ico" sizes="48x48">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="manifest" href="../site.webmanifest">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Itaverso">
+<meta property="og:url" content="https://jonathanperis.dev/itaverso/progress/">
+<meta property="og:title" content="Itaverso · progresso do mapa">
+<meta property="og:description" content="Quanto do mapa ilustrado de Itanhaém já foi desenhado, área por área.">
+<meta property="og:locale" content="pt_BR">
+<meta property="og:locale:alternate" content="en_US">
+<meta property="og:image" content="https://jonathanperis.dev/itaverso/og-image.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <style>
   /* Same material as the map viewer (#129): paper, dark-brown ink, terracotta. */
   :root {

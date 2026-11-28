@@ -4467,7 +4467,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "smallita-bevy-viewer"
+name = "itaverso-bevy-viewer"
 version = "0.1.0"
 dependencies = [
  "bevy",

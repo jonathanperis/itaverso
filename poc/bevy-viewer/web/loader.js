@@ -1,7 +1,7 @@
-// smallita Bevy POC loader.
+// Itaverso Bevy POC loader.
 // Picks the WebGPU build when `navigator.gpu` gives us an adapter, otherwise the
 // WebGL2 build; `?backend=webgpu|webgl2` forces one. Also hosts the stats overlay:
-// the wasm calls `smallita.stats(json)` twice a second and `smallita.event(name, json)`.
+// the wasm calls `itaverso.stats(json)` twice a second and `itaverso.event(name, json)`.
 
 const q = new URLSearchParams(location.search);
 const forced = q.get('backend');
@@ -104,7 +104,7 @@ function render() {
   const m = state.marks;
   const size = state.sizes?.[state.backend];
   const lines = [];
-  lines.push(`<b>smallita</b> Bevy POC · <b>${state.backend ?? '?'}</b>${s?.adapter ? ` · ${s.adapter}` : ''}`);
+  lines.push(`<b>Itaverso</b> Bevy POC · <b>${state.backend ?? '?'}</b>${s?.adapter ? ` · ${s.adapter}` : ''}`);
   if (s) {
     lines.push(`fps <b>${s.fps.toFixed(0)}</b> · 10 s ${fmtPct(s.all)} · panning ${fmtPct(s.moving)}`);
     lines.push(`sprites <b>${s.n}</b> · occlusion ${s.occlusion ? 'on' : 'off'} · level z${s.z}`);
@@ -161,7 +161,7 @@ function showBench(b) {
   resultEl.append(btn, close);
 }
 
-window.smallita = {
+window.itaverso = {
   stats(json) {
     try { state.stats = JSON.parse(json); } catch (e) { state.errors.push(`bad stats json: ${e}`); }
     render();

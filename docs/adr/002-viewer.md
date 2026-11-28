@@ -2,7 +2,7 @@
 
 - **Status:** Accepted, 2026-11-27
 - **Issue:** #13 (epic #6)
-- **Evidence:** POC in #85, live at <https://jonathanperis.dev/smallita/>; protocol in [`viewer-poc-protocol.md`](../research/viewer-poc-protocol.md)
+- **Evidence:** POC in #85, live at <https://jonathanperis.dev/itaverso/>; protocol in [`viewer-poc-protocol.md`](../research/viewer-poc-protocol.md)
 
 ## Context
 

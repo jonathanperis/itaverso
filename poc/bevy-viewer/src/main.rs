@@ -1,4 +1,4 @@
-//! smallita viewer POC: Bevy on wasm32, WebGPU or WebGL2 (one build per backend).
+//! Itaverso viewer POC: Bevy on wasm32, WebGPU or WebGL2 (one build per backend).
 //!
 //! See `README.md` in this directory and `docs/research/viewer-poc-protocol.md`.
 
@@ -31,7 +31,7 @@ fn main() {
             DefaultPlugins
                 .set(WindowPlugin {
                     primary_window: Some(Window {
-                        title: "smallita – Bevy viewer POC".into(),
+                        title: "Itaverso – Bevy viewer POC".into(),
                         canvas: Some("#bevy".into()),
                         fit_canvas_to_parent: true,
                         prevent_default_event_handling: true,

@@ -8,11 +8,12 @@ use bevy::prelude::Resource;
 
 #[derive(Resource, Clone, Debug)]
 pub struct Params {
-    /// Number of moving sprites (`?n=`).
+    /// Number of moving benchmark sprites (`?n=`), 0 by default on the real map.
     pub sprites: usize,
     /// LRU capacity in tiles, colour+depth pairs (`?cache=`).
     pub cache: usize,
-    /// Depth occlusion on/off (`?occlusion=0`).
+    /// Depth occlusion. Off: the real map has no depth pyramid yet, so `?occlusion=` is
+    /// ignored (the sprites and their shader are kept for benchmarking, #10).
     pub occlusion: bool,
     /// Depth render-target resolution relative to the canvas (`?depthscale=`).
     pub depth_scale: f32,
@@ -31,9 +32,9 @@ pub struct Params {
 impl Default for Params {
     fn default() -> Self {
         Self {
-            sprites: 1000,
+            sprites: 0,
             cache: 64,
-            occlusion: true,
+            occlusion: false,
             depth_scale: 0.5,
             dpr: None,
             bench_secs: 0.0,
@@ -58,7 +59,6 @@ impl Params {
                         .unwrap_or(p.sprites)
                 }
                 "cache" => p.cache = v.parse().map(|n: usize| n.max(8)).unwrap_or(p.cache),
-                "occlusion" => p.occlusion = !matches!(v, "0" | "false" | "off"),
                 "depthscale" => {
                     p.depth_scale = v
                         .parse()
@@ -113,6 +113,8 @@ mod js {
         pub fn stats(json: &str);
         #[wasm_bindgen(js_namespace = itaverso, js_name = event)]
         pub fn event(name: &str, json: &str);
+        #[wasm_bindgen(js_namespace = itaverso, js_name = manifest)]
+        pub fn manifest() -> String;
     }
 }
 
@@ -121,6 +123,14 @@ pub fn send_stats(json: &str) {
     js::stats(json);
     #[cfg(not(target_arch = "wasm32"))]
     let _ = json;
+}
+
+/// The pyramid's `manifest.txt`, fetched by `web/loader.js` before the wasm starts.
+pub fn tile_manifest() -> String {
+    #[cfg(target_arch = "wasm32")]
+    return js::manifest();
+    #[cfg(not(target_arch = "wasm32"))]
+    String::new()
 }
 
 pub fn send_event(name: &str, json: &str) {

@@ -1,16 +1,33 @@
-//! World constants shared with `crates/gen-tiles` (keep in sync) and coordinate helpers.
+//! World constants and coordinate helpers.
 //!
-//! Three spaces:
-//! * image px  (X right, Y down), the pyramid's full-resolution pixel grid, 0..WORLD
-//! * Bevy world (x right, y up): `(X, -Y)`
-//! * ground    (u, v): isometric ground plane. `X = ORIGIN_X + u - v`, `Y = ORIGIN_Y + (u + v) / 2`.
-//!   Isometric depth is `u + v` (bigger is closer to the viewer).
+//! Spaces:
+//! * pyramid px (X right, Y down): the deepest level (z 8, 0.25 m/px) of the real map pyramid
+//!   from `docs/grid.md`, built by `crates/tiler` (#36). Canvas px = pyramid px + origin.
+//! * Bevy world (x right, y up): `(X, -Y)`.
+//! * sprite ground (u, v): the POC's isometric sandbox for the benchmark sprites (#10). It
+//!   is the old placeholder island, `WORLD` px square, moved so its centre sits on the
+//!   Matriz. Sprites drive on its fake road grid, not on real streets.
 
-use bevy::math::Vec2;
+use bevy::math::{Rect, Vec2};
+use itaverso_shared::pyramid;
 
-pub const TILE: u32 = 512;
-pub const MAX_Z: u32 = 4;
-pub const WORLD: f32 = (TILE << MAX_Z) as f32; // 8192
+pub const TILE: u32 = pyramid::TILE_PX;
+pub const MAX_Z: u32 = pyramid::MAX_LEVEL as u32;
+
+/// The Igreja Matriz (cell 0, 0) in Bevy world coordinates: where the view starts.
+pub const MATRIZ: Vec2 = Vec2::new(
+    pyramid::MATRIZ_PYRAMID_PX.0 as f32,
+    -(pyramid::MATRIZ_PYRAMID_PX.1 as f32),
+);
+
+/// The whole pyramid (all phases), Bevy world coordinates.
+pub fn pyramid_rect() -> Rect {
+    let (w, h) = pyramid::CANVAS_PX;
+    Rect::new(0.0, -(h as f32), w as f32, 0.0)
+}
+
+// Sprite sandbox (unchanged from the POC, keep in sync with crates/gen-tiles).
+pub const WORLD: f32 = 8192.0;
 pub const ORIGIN_X: f32 = 4096.0;
 pub const ORIGIN_Y: f32 = 2048.0;
 pub const BLOCK: f32 = 504.0;
@@ -19,12 +36,15 @@ pub const BLOCKS: u32 = 8;
 pub const GROUND: f32 = BLOCK * BLOCKS as f32 + ROAD;
 pub const DEPTH_RANGE: f32 = 8192.0;
 
-/// Ground (u, v) to Bevy world position.
+/// Translation from the sandbox to the map: the sandbox's ground centre lands on the Matriz.
+pub const SANDBOX_OFFSET: Vec2 = Vec2::new(MATRIZ.x - ORIGIN_X, MATRIZ.y + ORIGIN_Y + GROUND / 2.0);
+
+/// Sandbox ground (u, v) to sandbox world position (add [`SANDBOX_OFFSET`] for the map).
 pub fn ground_to_world(g: Vec2) -> Vec2 {
     Vec2::new(ORIGIN_X + g.x - g.y, -(ORIGIN_Y + (g.x + g.y) / 2.0))
 }
 
-/// Bevy world position to ground (u, v).
+/// Sandbox world position to ground (u, v).
 pub fn world_to_ground(w: Vec2) -> Vec2 {
     let xp = w.x - ORIGIN_X;
     let yp = -w.y - ORIGIN_Y;

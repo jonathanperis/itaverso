@@ -11,8 +11,12 @@
 //!
 //! Seams: tiles share exact edges, the pyramid is downsampled from one full-resolution
 //! image before slicing, samplers clamp to edge, and quads overlap by a hair.
+//!
+//! The pyramid is the real map from `crates/tiler` (#36): 512 px WebP tiles, z 0..8, only
+//! where something is drawn. `assets/tiles/manifest.txt` lists the tiles that exist
+//! ([`TileSet`]), so the viewer never asks for an empty one.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use bevy::asset::RenderAssetUsages;
 use bevy::camera::visibility::RenderLayers;
@@ -28,6 +32,42 @@ pub struct TileKey {
     pub z: u32,
     pub x: u32,
     pub y: u32,
+}
+
+/// Tiles that exist, from `manifest.txt` (handed over by `web/loader.js`).
+#[derive(Resource, Debug)]
+pub struct TileSet {
+    have: HashSet<TileKey>,
+    /// World rectangle of the drawn area (union of the z 8 tiles), or the whole pyramid if
+    /// the manifest is empty.
+    pub bounds: Rect,
+}
+
+impl TileSet {
+    /// Parses `z x y [hash]` lines; `#` lines and junk are skipped.
+    pub fn parse(text: &str) -> Self {
+        let mut have = HashSet::new();
+        let mut bounds: Option<Rect> = None;
+        for line in text.lines() {
+            let mut it = line.split_whitespace().map(|v| v.parse::<u32>());
+            let (Some(Ok(z)), Some(Ok(x)), Some(Ok(y))) = (it.next(), it.next(), it.next()) else {
+                continue;
+            };
+            if z > MAX_Z {
+                continue;
+            }
+            let key = TileKey { z, x, y };
+            have.insert(key);
+            if z == MAX_Z {
+                let r = key.rect();
+                bounds = Some(bounds.map_or(r, |b| b.union(r)));
+            }
+        }
+        Self {
+            have,
+            bounds: bounds.unwrap_or_else(pyramid_rect),
+        }
+    }
 }
 
 impl TileKey {
@@ -79,18 +119,21 @@ pub fn choose_level(cam: &CamState, bias: f32) -> u32 {
     (MAX_Z as i32 - k as i32).clamp(0, MAX_Z as i32) as u32
 }
 
-fn wanted_tiles(cam: &CamState, z: u32) -> Vec<TileKey> {
+fn wanted_tiles(cam: &CamState, set: &TileSet, z: u32) -> Vec<TileKey> {
     let s = (TILE << (MAX_Z - z)) as f32;
-    let n = 1u32 << z;
+    let (cols, rows) = itaverso_shared::pyramid::level_tiles(z as u8);
     let r = cam.view_rect().inflate(s * 0.15);
     let x0 = (r.min.x / s).floor().max(0.0) as u32;
-    let x1 = ((r.max.x / s).ceil().max(0.0) as u32).min(n);
+    let x1 = ((r.max.x / s).ceil().max(0.0) as u32).min(cols);
     let y0 = (-r.max.y / s).floor().max(0.0) as u32;
-    let y1 = ((-r.min.y / s).ceil().max(0.0) as u32).min(n);
+    let y1 = ((-r.min.y / s).ceil().max(0.0) as u32).min(rows);
     let mut out = Vec::new();
     for y in y0..y1 {
         for x in x0..x1 {
-            out.push(TileKey { z, x, y });
+            let key = TileKey { z, x, y };
+            if set.have.contains(&key) {
+                out.push(key);
+            }
         }
     }
     // load the centre first
@@ -132,6 +175,7 @@ pub fn stream_tiles(
     mut commands: Commands,
     cam: Res<CamState>,
     params: Res<Params>,
+    set: Res<TileSet>,
     assets: Res<AssetServer>,
     time: Res<Time<Real>>,
     mut cache: ResMut<TileCache>,
@@ -141,7 +185,7 @@ pub fn stream_tiles(
     let frame = cache.frame;
     let z = choose_level(&cam, params.lod_bias);
     cache.level = z;
-    let wanted = wanted_tiles(&cam, z);
+    let wanted = wanted_tiles(&cam, &set, z);
     let view = cam.view_rect();
 
     for &key in &wanted {
@@ -154,7 +198,7 @@ pub fn stream_tiles(
             .with_settings(|s: &mut ImageLoaderSettings| {
                 s.asset_usage = RenderAssetUsages::RENDER_WORLD;
             })
-            .load(format!("tiles/{}/{}/{}.png", key.z, key.x, key.y));
+            .load(format!("tiles/{}/{}/{}.webp", key.z, key.x, key.y));
         let color_entity = spawn_sprite(&mut commands, key, color.clone(), 0);
         let (depth, depth_entity) = if params.occlusion {
             let d: Handle<Image> = assets

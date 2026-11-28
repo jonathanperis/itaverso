@@ -1,6 +1,7 @@
 name: Viewer
 
-# Builds crates/viewer (WebGPU + WebGL2 wasm builds, generated tile pyramid),
+# Builds crates/viewer (WebGPU + WebGL2 wasm builds) with the real map pyramid (#36), made by
+# crates/tiler from the `tiles` branch,
 # smoke-tests it in headless Chromium, and deploys it to GitHub Pages so it can be
 # opened on real phones (#8, #12). Moved from poc/bevy-viewer in #27.
 #
@@ -9,8 +10,13 @@ name: Viewer
 # native crates' clippy and tests are in ci.yml.
 #
 # Deploys run on pushes to main only. The site is public; the repo stays private, and the
-# Pages artifact holds only compiled wasm, the loader and tiles (no sources or source maps).
-# Pull requests build and test only.
+# Pages artifact holds only compiled wasm, the loader, stylized map tiles
+# (no sources, source maps, raw renders or costs). Pull requests build and test only.
+#
+# The pyramid is cached by a hash of its inputs (stylized frames, coverage.json, tiler and grid
+# code). On a hit the tiler is not even compiled; on a miss the previous pyramid is restored and
+# only tiles whose inputs changed are re-encoded. The `tiles` branch is not a trigger (it holds
+# no workflows): after a generation run, run this workflow by hand to redeploy.
 
 on:
   push:
@@ -18,6 +24,8 @@ on:
     paths:
       - crates/viewer/**
       - crates/gen-tiles/**
+      - crates/tiler/**
+      - crates/shared/**
       - Cargo.toml
       - Cargo.lock
       - rust-toolchain.toml
@@ -26,6 +34,8 @@ on:
     paths:
       - crates/viewer/**
       - crates/gen-tiles/**
+      - crates/tiler/**
+      - crates/shared/**
       - Cargo.toml
       - Cargo.lock
       - rust-toolchain.toml
@@ -81,7 +91,45 @@ jobs:
           cargo clippy -p itaverso-viewer --target wasm32-unknown-unknown --no-default-features --features webgl2 -- -D warnings
           cargo clippy -p itaverso-viewer --target wasm32-unknown-unknown --no-default-features --features webgpu -- -D warnings
 
-      - name: Build site (both backends + tile pyramid)
+      # Stylized output only, and only what the tiler reads: the stitched cores (#35) if the
+      # stitcher has written them, the frames as a fallback, and the tracker. No previews,
+      # history or ledger.
+      - name: Check out the tiles branch (stitched cores, frames, coverage.json)
+        uses: actions/checkout@v7
+        with:
+          ref: tiles
+          path: tiles-src
+          sparse-checkout: |
+            tiles/coverage.json
+            tiles/*/x*_y*.webp
+            tiles/stitched/index.json
+            tiles/stitched/*/x*_y*.webp
+          sparse-checkout-cone-mode: false
+
+      - name: Restore map pyramid
+        id: pyramid
+        uses: actions/cache/restore@v4
+        with:
+          path: site-data
+          key: pyramid-v1-${{ hashFiles('tiles-src/tiles/coverage.json', 'tiles-src/tiles/*/x*_y*.webp', 'tiles-src/tiles/stitched/**', 'crates/tiler/**', 'crates/shared/src/**', 'Cargo.lock') }}
+          restore-keys: pyramid-v1-
+
+      - name: Build map pyramid (changed tiles only)
+        if: steps.pyramid.outputs.cache-hit != 'true'
+        working-directory: .
+        run: |
+          cargo run --release --quiet -p itaverso-tiler -- build --tiles tiles-src/tiles --out site-data/tiles
+
+      - name: Save map pyramid
+        if: steps.pyramid.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: site-data
+          key: ${{ steps.pyramid.outputs.cache-primary-key }}
+
+      - name: Build site (both backends + map pyramid)
+        env:
+          PYRAMID: ${{ github.workspace }}/site-data/tiles
         run: ./build.sh | tee build.log
 
       - name: Bundle sizes
@@ -93,7 +141,7 @@ jobs:
             echo "|---|---:|---:|---:|"
             jq -r 'to_entries[] | "| \(.key) | \(.value.raw / 1048576 * 100 | round / 100) MiB | \(.value.gz / 1048576 * 100 | round / 100) MiB | \(.value.br / 1048576 * 100 | round / 100) MiB |"' dist/sizes.json
             echo
-            echo "Site total: $(du -sh dist | cut -f1) ($(find dist/assets/tiles -name '*.png' | wc -l) colour tiles)"
+            echo "Site total: $(du -sh dist | cut -f1); map pyramid $(du -sh dist/assets/tiles | cut -f1) ($(find dist/assets/tiles -name '*.webp' | wc -l) WebP tiles); pyramid cache hit: ${{ steps.pyramid.outputs.cache-hit || 'false' }}"
             echo
             echo "Budget: 8 MB (8,000,000 B) gzip per build, ADR-002"
             echo '```'
@@ -113,6 +161,7 @@ jobs:
           npm install --no-save --no-package-lock playwright-core@1.65.0
           npx playwright-core install --with-deps chromium
           node tests/smoke.mjs dist '?backend=webgl2&n=1000' smoke-webgl2.png
+          node tests/smoke.mjs dist '?backend=webgl2' smoke-map.png
 
       - uses: actions/upload-artifact@v7
         if: always()
@@ -120,6 +169,7 @@ jobs:
           name: smoke-screenshots
           path: crates/viewer/smoke-*.png
           if-no-files-found: ignore
+          retention-days: 7
 
       - uses: actions/upload-pages-artifact@v5
         if: github.event_name != 'pull_request'

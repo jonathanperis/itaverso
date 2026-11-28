@@ -139,13 +139,20 @@ Re-run #16, with the same views, prompts, reference and scoring, when any of the
 
 The re-run needs the lead's OK to raise the bake-off's paid-run cap and request budget. It stays manual-dispatch only, with hard caps.
 
-### 8. Data retention at xAI: zero data retention ON (owner decision, 2026-11-27)
+### 8. Data retention at xAI: default 30 days for now (owner decision, revised 2026-11-28)
 
 - **Default at xAI:** it keeps "all API requests and responses … for 30 days" for abuse auditing. The FAQ says it does not train on API data without permission. Our requests contain renders of Google content.
 - **Decision:** the owner turns **zero data retention (ZDR) on** for the xAI team in console.x.ai. It is a self-serve team setting that requires accepting xAI's Enterprise Terms. With ZDR, outputs must come back as base64 (`b64_json`) or go to our own pre-signed URLs; we already use base64.
 - **Not yet confirmed; not a blocker.** On 2026-11-28 the owner explicitly approved generating now, before the toggle is confirmed. Until it is:
   - Each run logs `zdr_confirmed: false`.
   - The `XAI_ZDR_CONFIRMED` repository variable records the toggle once the owner flips it. It no longer gates runs.
+- **Revised 2026-11-28: ZDR is not available for the key we use, so retention stays at xAI's default (30 days) for now. Revisit later.**
+  - The pipeline's key belongs to the owner's Grok subscription dashboard, and the subscription covers its usage. That dashboard's privacy setting "does not cover Grok API usage"; API privacy there goes through xAI sales.
+  - Self-serve ZDR (an Enable toggle that requires accepting xAI's Enterprise Terms) exists only on a separate console team. A key there would be billed to that team's prepaid credits, not to the subscription.
+  - The owner chose to keep the subscription key and the default retention, and to revisit later.
+  - What xAI keeps for 30 days is our request (a transient render of Google 3D scenery plus the style reference) and the stylized output. There is no personal data. xAI says it does not train on API data without permission.
+  - Runs keep logging `zdr_confirmed: false`, so the record stays honest.
+  - **Revisit when:** the project gets a business or enterprise xAI arrangement, the subscription gains API privacy controls, or ADR-001's guardrails are reviewed.
 - **Why:** no third party keeps Google-derived inputs for 30 days, which is closer to the spirit of ADR-001 guardrail 1.
 - ⚠ xAI says ZDR is "not recommended for most customers"; the reason was not checked. If ZDR turns out to block a feature we need, this section is revisited before falling back to the 30-day default.
 
@@ -181,21 +188,21 @@ The re-run needs the lead's OK to raise the bake-off's paid-run cap and request 
   - Re-roll queue with at most 3 manual re-rolls per cell per phase, each running in a new job that re-renders the base.
   - Candidates kept until chosen.
   - Measured retry rate reported back to #17.
-- **Precondition:** xAI zero data retention confirmed on (section 8) before the first production run.
+- ~~**Precondition:** xAI zero data retention confirmed on (section 8) before the first production run.~~ Dropped on 2026-11-28; see section 8.
 - **Hosting** (R2 #29 in Phase 2, server #30 in Phase 3) is deferred by the owner and is not part of this decision's cost.
 - **Cost:** the xAI part of the city is about $105 at this decision ($131–183 with neighbour conditioning). Google stays the open risk (#17). No run bigger than Phase 2 before the billing question is settled.
 - **Lock-in is low.** The base render, grid, prompts and QA do not depend on xAI. Swapping the model means a new client and a re-run of the bake-off.
 
 ## Owner decisions so far (2026-11-27)
 
-- **xAI zero data retention:** ON. The owner flips it in console.x.ai. It is a precondition until confirmed (section 8).
+- **xAI zero data retention:** wanted ON, but not available for the subscription key. Default 30-day retention for now, revisit later (section 8, revised 2026-11-28).
 - **Style reference:** keep the Praia dos Sonhos reference tile from #15.
 - **Hosting:** deferred. R2 (#29) moves to Phase 2, the server (#30) to Phase 3.
 
 ## Open questions for the owner
 
 1. ~~Approve this ADR~~: accepted on 2026-11-28.
-2. **Confirm that ZDR is on.** We then set `XAI_ZDR_CONFIRMED=true` (section 8).
+2. ~~Confirm that ZDR is on.~~ Not available for the subscription key. The owner kept the default retention and will revisit later (section 8).
 3. **Google billing:** check the Cloud billing report for the #2 and bake-off days, and set a daily quota on the Map Tiles API (#17).
 4. ~~xAI billing~~: the owner confirmed on 2026-11-28 that the subscription covers API calls.
 5. **River colour** and the credit-bar crop, still open from #15.

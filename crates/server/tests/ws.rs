@@ -1,0 +1,319 @@
+//! End to end: a real server on an ephemeral port and a real WebSocket client.
+
+use std::{collections::HashSet, sync::Arc, time::Duration};
+
+use futures_util::{SinkExt, StreamExt};
+use itaverso_proto::{
+    Kind, decode_server, encode_client, entity_id,
+    live::{
+        Aircraft, ClientBody, ClientMessage, Delta, Entity, ErrorCode, Payload, Ping, Rect,
+        ServerBody, Snapshot, Subscribe, Vec2,
+    },
+};
+use itaverso_server::{AppState, Config, serve, world::World};
+use tokio::{net::TcpStream, sync::oneshot, task::JoinHandle, time::timeout};
+use tokio_tungstenite::{
+    MaybeTlsStream, WebSocketStream, connect_async,
+    tungstenite::{Message, client::IntoClientRequest, http::HeaderValue},
+};
+
+type Ws = WebSocketStream<MaybeTlsStream<TcpStream>>;
+
+const A: u64 = entity_id(Kind::Aircraft, 1);
+const B: u64 = entity_id(Kind::Aircraft, 2);
+const C: u64 = entity_id(Kind::Aircraft, 3);
+
+fn plane(id: u64, x: f32, y: f32) -> Entity {
+    Entity {
+        id,
+        pos: Some(Vec2 { x, y }),
+        heading_deg: Some(90.0),
+        speed_ms: Some(200.0),
+        altitude_m: Some(10_000.0),
+        updated_ms: 0,
+        payload: Some(Payload::Aircraft(Box::new(Aircraft {
+            icao24: id as u32,
+            callsign: Some(format!("T{id}")),
+            type_code: None,
+            on_ground: false,
+        }))),
+    }
+}
+
+struct Server {
+    addr: std::net::SocketAddr,
+    world: Arc<World>,
+    stop: Option<oneshot::Sender<()>>,
+    task: JoinHandle<std::io::Result<()>>,
+}
+
+async fn start(capacity: usize) -> Server {
+    let world = Arc::new(World::new(capacity));
+    let cfg = Config {
+        tick: Duration::from_millis(20),
+        heartbeat: Duration::from_secs(60),
+        ..Config::default()
+    };
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let (stop, stopped) = oneshot::channel();
+    let state = AppState::new(world.clone(), cfg);
+    let task = tokio::spawn(serve(listener, state, async {
+        let _ = stopped.await;
+    }));
+    Server {
+        addr,
+        world,
+        stop: Some(stop),
+        task,
+    }
+}
+
+async fn connect(addr: std::net::SocketAddr) -> Ws {
+    connect_async(format!("ws://{addr}/ws")).await.unwrap().0
+}
+
+async fn send(ws: &mut Ws, body: ClientBody) {
+    let bytes = encode_client(&ClientMessage { body: Some(body) });
+    ws.send(Message::Binary(bytes.into())).await.unwrap();
+}
+
+async fn subscribe(ws: &mut Ws, min_x: f32, min_y: f32, max_x: f32, max_y: f32) {
+    let viewport = Some(Rect {
+        min_x,
+        min_y,
+        max_x,
+        max_y,
+    });
+    send(
+        ws,
+        ClientBody::Subscribe(Box::new(Subscribe {
+            viewport,
+            zoom: 7.0,
+        })),
+    )
+    .await;
+}
+
+/// The next server message that is not a Heartbeat.
+async fn next(ws: &mut Ws) -> ServerBody {
+    loop {
+        let frame = timeout(Duration::from_secs(5), ws.next())
+            .await
+            .expect("server message within 5 s")
+            .expect("socket open")
+            .unwrap();
+        let Message::Binary(bytes) = frame else {
+            panic!("expected a binary frame, got {frame:?}")
+        };
+        match decode_server(&bytes).unwrap().body.unwrap() {
+            ServerBody::Heartbeat(h) if h.nonce.is_none() => continue,
+            body => return body,
+        }
+    }
+}
+
+async fn snapshot(ws: &mut Ws) -> Snapshot {
+    match next(ws).await {
+        ServerBody::Snapshot(s) => *s,
+        other => panic!("expected Snapshot, got {other:?}"),
+    }
+}
+
+async fn delta(ws: &mut Ws) -> Delta {
+    match next(ws).await {
+        ServerBody::Delta(d) => *d,
+        other => panic!("expected Delta, got {other:?}"),
+    }
+}
+
+fn ids(entities: &Option<Vec<Entity>>) -> Vec<u64> {
+    entities.iter().flatten().map(|e| e.id).collect()
+}
+
+#[tokio::test]
+async fn snapshot_then_filtered_deltas() {
+    let srv = start(1024).await;
+    srv.world.upsert(plane(A, 0.0, 0.0));
+    srv.world.upsert(plane(B, 50_000.0, 0.0)); // far outside the viewport
+
+    let mut ws = connect(srv.addr).await;
+    subscribe(&mut ws, -1000.0, -1000.0, 1000.0, 1000.0).await;
+
+    // 1. Snapshot first, with only what is in view (+ margin).
+    let snap = snapshot(&mut ws).await;
+    assert_eq!(snap.seq, 1);
+    assert_eq!(ids(&snap.entities), [A]);
+    let area = snap.area.unwrap();
+    assert!(
+        area.min_x < -1000.0 && area.max_x > 1000.0,
+        "margin applied: {area:?}"
+    );
+
+    // 2. Changes arrive as deltas, in order, never mentioning B.
+    srv.world.upsert(plane(A, 10.0, 10.0));
+    srv.world.upsert(plane(B, 50_100.0, 0.0));
+    srv.world.upsert(plane(C, 100.0, 100.0));
+    let mut seq = snap.seq;
+    let mut seen = HashSet::new();
+    while !(seen.contains(&A) && seen.contains(&C)) {
+        let d = delta(&mut ws).await;
+        seq += 1;
+        assert_eq!(d.seq, seq, "seq increases by one");
+        assert!(d.removals.iter().flatten().next().is_none());
+        for e in d.upserts.iter().flatten() {
+            assert_ne!(e.id, B, "out-of-viewport entity was sent");
+            seen.insert(e.id);
+        }
+    }
+
+    // 3. Leaving the area and leaving the world are both removals.
+    srv.world.upsert(plane(A, 40_000.0, 0.0));
+    let d = delta(&mut ws).await;
+    assert_eq!(d.seq, seq + 1);
+    assert_eq!(d.removals.as_deref(), Some(&[A][..]));
+    srv.world.remove(C);
+    srv.world.remove(B); // never sent: no removal for it
+    let d = delta(&mut ws).await;
+    assert_eq!(d.seq, seq + 2);
+    assert_eq!(d.removals.as_deref(), Some(&[C][..]));
+    assert!(ids(&d.upserts).is_empty());
+
+    // 4. Ping is answered with a Heartbeat echoing the nonce.
+    send(&mut ws, ClientBody::Ping(Box::new(Ping { nonce: 77 }))).await;
+    match next(&mut ws).await {
+        ServerBody::Heartbeat(h) => {
+            assert_eq!(h.nonce, Some(77));
+            assert_eq!(h.protocol_version, itaverso_proto::PROTOCOL_VERSION);
+        }
+        other => panic!("expected Heartbeat, got {other:?}"),
+    }
+
+    // 5. Resubscribing elsewhere answers with a new snapshot of that area.
+    subscribe(&mut ws, 49_000.0, -1000.0, 51_000.0, 1000.0).await;
+    let snap = snapshot(&mut ws).await;
+    assert_eq!(snap.seq, seq + 3);
+    assert!(ids(&snap.entities).is_empty(), "B was removed");
+    srv.world.upsert(plane(B, 50_000.0, 0.0));
+    assert_eq!(ids(&delta(&mut ws).await.upserts), [B]);
+
+    shutdown(srv, &mut ws).await;
+}
+
+/// A client that falls behind the change stream gets a fresh Snapshot, not a backlog.
+/// current_thread: the upserts below run without yielding, so the session cannot keep up.
+#[tokio::test(flavor = "current_thread")]
+async fn lagging_client_is_resynced_with_a_snapshot() {
+    let srv = start(4).await;
+    let mut ws = connect(srv.addr).await;
+    subscribe(&mut ws, -1000.0, -1000.0, 1000.0, 1000.0).await;
+    let snap = snapshot(&mut ws).await;
+    assert!(ids(&snap.entities).is_empty());
+
+    for i in 0..20 {
+        srv.world
+            .upsert(plane(entity_id(Kind::Aircraft, 100 + i), i as f32, 0.0));
+    }
+    let resync = snapshot(&mut ws).await;
+    assert_eq!(resync.seq, snap.seq + 1);
+    assert_eq!(ids(&resync.entities).len(), 20);
+
+    shutdown(srv, &mut ws).await;
+}
+
+#[tokio::test]
+async fn bad_input_gets_an_error_and_the_session_survives() {
+    let srv = start(16).await;
+    let mut ws = connect(srv.addr).await;
+
+    ws.send(Message::Binary(vec![1, 2, 3].into()))
+        .await
+        .unwrap();
+    match next(&mut ws).await {
+        ServerBody::Error(e) => assert_eq!(e.code, ErrorCode::BadMessage),
+        other => panic!("expected Error, got {other:?}"),
+    }
+    subscribe(&mut ws, 10.0, 0.0, 0.0, 10.0).await; // inverted
+    match next(&mut ws).await {
+        ServerBody::Error(e) => assert_eq!(e.code, ErrorCode::BadViewport),
+        other => panic!("expected Error, got {other:?}"),
+    }
+    subscribe(&mut ws, 0.0, 0.0, 10.0, 10.0).await;
+    assert_eq!(snapshot(&mut ws).await.seq, 1);
+
+    shutdown(srv, &mut ws).await;
+}
+
+#[tokio::test]
+async fn foreign_origins_are_refused() {
+    let srv = start(16).await;
+    let url = format!("ws://{}/ws", srv.addr);
+
+    let mut req = url.as_str().into_client_request().unwrap();
+    req.headers_mut()
+        .insert("origin", HeaderValue::from_static("https://evil.example"));
+    let err = connect_async(req).await.unwrap_err();
+    assert!(err.to_string().contains("403"), "{err}");
+
+    let mut req = url.as_str().into_client_request().unwrap();
+    req.headers_mut()
+        .insert("origin", HeaderValue::from_static("http://localhost:5173"));
+    let (mut ws, _) = connect_async(req).await.unwrap();
+
+    shutdown(srv, &mut ws).await;
+}
+
+#[tokio::test]
+async fn healthz_and_metrics() {
+    let srv = start(16).await;
+    let mut ws = connect(srv.addr).await;
+    subscribe(&mut ws, 0.0, 0.0, 10.0, 10.0).await;
+    snapshot(&mut ws).await;
+
+    let get = |path: &'static str| async move {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let mut s = TcpStream::connect(srv.addr).await.unwrap();
+        let req = format!("GET {path} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n");
+        s.write_all(req.as_bytes()).await.unwrap();
+        let mut out = String::new();
+        s.read_to_string(&mut out).await.unwrap();
+        out
+    };
+    let health = get("/healthz").await;
+    assert!(
+        health.starts_with("HTTP/1.1 200") && health.ends_with("ok"),
+        "{health}"
+    );
+    let metrics = get("/metrics").await;
+    assert!(metrics.contains("itaverso_ws_connections 1\n"), "{metrics}");
+    assert!(metrics.contains("itaverso_ws_sent_messages_total{type=\"snapshot\"} 1\n"));
+    assert!(metrics.contains("itaverso_world_entities{kind=\"aircraft\"} 0\n"));
+
+    shutdown(srv, &mut ws).await;
+}
+
+/// Graceful shutdown: the client is told (Error Closing, then close 1001) and serve() returns.
+async fn shutdown(mut srv: Server, ws: &mut Ws) {
+    srv.stop.take().unwrap().send(()).unwrap();
+    let mut got_closing = false;
+    loop {
+        match timeout(Duration::from_secs(5), ws.next()).await.unwrap() {
+            Some(Ok(Message::Binary(b))) => {
+                if let Some(ServerBody::Error(e)) = decode_server(&b).unwrap().body {
+                    got_closing |= e.code == ErrorCode::Closing;
+                }
+            }
+            Some(Ok(Message::Close(Some(f)))) => {
+                assert_eq!(u16::from(f.code), 1001);
+                break;
+            }
+            other => panic!("expected a close frame, got {other:?}"),
+        }
+    }
+    assert!(got_closing);
+    timeout(Duration::from_secs(5), srv.task)
+        .await
+        .expect("serve returns after shutdown")
+        .unwrap()
+        .unwrap();
+}

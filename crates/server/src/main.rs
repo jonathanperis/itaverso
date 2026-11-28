@@ -1,39 +1,90 @@
-//! Itaverso live server. Placeholder for #50 (Axum + Tokio WebSocket with a FlatBuffers schema):
-//! today it only answers `GET /healthz`.
-//!
-//! `ITAVERSO_ADDR` sets the listen address (default `127.0.0.1:8080`).
+//! `itaverso-server [--demo]`: see the crate README for the protocol and the environment.
 
-use axum::{Router, routing::get};
+use std::sync::Arc;
 
-fn app() -> Router {
-    Router::new().route("/healthz", get(|| async { "ok" }))
-}
+use itaverso_server::{AppState, Config, DEFAULT_CHANGE_CAPACITY, demo, serve, world::World};
+use tracing::info;
+use tracing_subscriber::EnvFilter;
+
+const USAGE: &str = "usage: itaverso-server [--demo]
+
+  --demo   run a deterministic fake feed (ships, aircraft, weather around Itanhaém)
+
+environment:
+  ITAVERSO_ADDR             listen address (default 127.0.0.1:8080)
+  ITAVERSO_ALLOWED_ORIGINS  comma-separated browser origins (default https://jonathanperis.dev,http://localhost,http://127.0.0.1)
+  RUST_LOG                  log filter (default info)";
 
 #[tokio::main]
-async fn main() -> std::io::Result<()> {
-    let addr = std::env::var("ITAVERSO_ADDR").unwrap_or_else(|_| "127.0.0.1:8080".into());
-    let listener = tokio::net::TcpListener::bind(&addr).await?;
-    eprintln!(
-        "itaverso-server listening on http://{}",
-        listener.local_addr()?
-    );
-    axum::serve(listener, app()).await
+async fn main() -> std::process::ExitCode {
+    tracing_subscriber::fmt()
+        .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
+        .init();
+
+    let mut demo_feed = false;
+    for arg in std::env::args().skip(1) {
+        match arg.as_str() {
+            "--demo" => demo_feed = true,
+            "-h" | "--help" => {
+                println!("{USAGE}");
+                return std::process::ExitCode::SUCCESS;
+            }
+            other => {
+                eprintln!("unknown argument {other:?}\n\n{USAGE}");
+                return std::process::ExitCode::from(2);
+            }
+        }
+    }
+    let cfg = match Config::from_env() {
+        Ok(cfg) => cfg,
+        Err(e) => {
+            eprintln!("{e}");
+            return std::process::ExitCode::from(2);
+        }
+    };
+    match run(cfg, demo_feed).await {
+        Ok(()) => std::process::ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("itaverso-server: {e}");
+            std::process::ExitCode::FAILURE
+        }
+    }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use axum::{body::Body, http::Request};
-    use tower::ServiceExt;
+async fn run(cfg: Config, demo_feed: bool) -> std::io::Result<()> {
+    let listener = tokio::net::TcpListener::bind(cfg.addr).await?;
+    let world = Arc::new(World::new(DEFAULT_CHANGE_CAPACITY));
+    let state = AppState::new(world.clone(), cfg);
+    info!(
+        addr = %listener.local_addr()?,
+        origins = ?state.cfg.allowed_origins,
+        demo = demo_feed,
+        "itaverso-server listening (GET /healthz, /metrics, /ws)"
+    );
+    if demo_feed {
+        tokio::spawn(demo::run(world, state.shutdown_rx()));
+    }
+    serve(listener, state, shutdown_signal()).await
+}
 
-    #[tokio::test]
-    async fn healthz_answers_ok() {
-        let res = app()
-            .oneshot(Request::get("/healthz").body(Body::empty()).unwrap())
-            .await
-            .unwrap();
-        assert_eq!(res.status(), 200);
-        let body = axum::body::to_bytes(res.into_body(), 64).await.unwrap();
-        assert_eq!(&body[..], b"ok");
+/// Ctrl-C, or SIGTERM on Unix (what container runtimes send).
+async fn shutdown_signal() {
+    let ctrl_c = async {
+        let _ = tokio::signal::ctrl_c().await;
+    };
+    #[cfg(unix)]
+    let term = async {
+        match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+            Ok(mut s) => {
+                s.recv().await;
+            }
+            Err(_) => std::future::pending().await,
+        }
+    };
+    #[cfg(not(unix))]
+    let term = std::future::pending::<()>();
+    tokio::select! {
+        () = ctrl_c => {}
+        () = term => {}
     }
 }

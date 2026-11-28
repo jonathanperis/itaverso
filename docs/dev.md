@@ -10,13 +10,13 @@ One Cargo workspace at the repo root (#27). The Rust toolchain is pinned in
 |---|---|---|---|
 | `itaverso-viewer` | [`crates/viewer`](../crates/viewer) | The map viewer: Bevy → wasm32, WebGPU and WebGL2 builds, deployed to Pages. Starts from the POC (epic #6) | #40 |
 | `itaverso-shared` | [`crates/shared`](../crates/shared) | Tile grid and pyramid maths from [`grid.md`](grid.md), shared types. No dependencies, builds for wasm32 and native | #4 |
-| `itaverso-server` | [`crates/server`](../crates/server) | Live server, Axum + Tokio. Skeleton: `GET /healthz` only | #50 |
+| `itaverso-proto` | [`crates/proto`](../crates/proto) | Live WebSocket protocol: FlatBuffers schema [`live.fbs`](../crates/proto/schema/live.fbs), Rust code generated at build time by planus. Builds for wasm32 and native | #50 |
+| `itaverso-server` | [`crates/server`](../crates/server) | Live server, Axum + Tokio: world state, `/ws` (snapshot + viewport deltas), `/healthz`, `/metrics`, `--demo` fake feed. Protocol in its [README](../crates/server/README.md) | #50 |
 | `itaverso-tiler` | [`crates/tiler`](../crates/tiler) | Pyramid builder: stylized frames from the `tiles` branch → 512 px WebP pyramid (incremental), and the public progress page | #36, #37 |
 | `itaverso-gen-tiles` | [`crates/gen-tiles`](../crates/gen-tiles) | Generates the POC's placeholder tile, depth and sprite assets; the viewer now only uses its sprite atlas | #9 |
 
-Not here yet, added when their issues start: the FlatBuffers schema (#50, likely in `shared` or
-its own `proto` crate), the city simulation (#64, `sim`), and the non-Rust pipeline steps (base
-render #33 is Playwright + CesiumJS, the job runner #34).
+Not here yet, added when their issues start: the city simulation (#64, `sim`), and the non-Rust
+pipeline steps (base render #33 is Playwright + CesiumJS, the job runner #34).
 
 ## Everyday commands
 
@@ -24,7 +24,7 @@ render #33 is Playwright + CesiumJS, the job runner #34).
 cargo fmt --all                    # format everything
 cargo clippy --all-targets         # lint the native crates (all but the viewer)
 cargo test                         # test the native crates
-cargo run -p itaverso-server       # http://127.0.0.1:8080/healthz (ITAVERSO_ADDR to change)
+cargo run -p itaverso-server -- --demo   # live server with the fake feed: ws://127.0.0.1:8080/ws
 cargo run -p itaverso-tiler -- layout   # print the pyramid layout
 ```
 
@@ -36,6 +36,27 @@ the wasm target and one backend feature:
 cargo clippy -p itaverso-viewer --target wasm32-unknown-unknown --no-default-features --features webgl2
 cargo clippy -p itaverso-viewer --target wasm32-unknown-unknown --no-default-features --features webgpu
 ```
+
+## Live server
+
+`itaverso-server` listens on `127.0.0.1:8080` (`ITAVERSO_ADDR` to change) and serves
+`GET /healthz`, `GET /metrics` (Prometheus text) and `GET /ws` (the binary FlatBuffers protocol).
+Without real ingestors (#51–#53) the world is empty, so run it with `--demo` for a deterministic
+fake feed: three ships off the beach, a trainer circling SDIM, an airliner crossing the map every
+150 s and one weather/tide point. It never calls an external service.
+
+```sh
+cargo run -p itaverso-server -- --demo
+curl -s 127.0.0.1:8080/metrics | grep itaverso_world_entities
+RUST_LOG=itaverso_server=debug cargo run -p itaverso-server -- --demo   # per-session logs
+```
+
+Browsers may connect only from `ITAVERSO_ALLOWED_ORIGINS` (default `https://jonathanperis.dev`
+and `http://localhost` / `http://127.0.0.1` on any port). Ctrl-C or SIGTERM closes every session
+with code 1001 and exits. The protocol, the subscription rules and the environment are in
+[`crates/server/README.md`](../crates/server/README.md); the schema is
+[`crates/proto/schema/live.fbs`](../crates/proto/schema/live.fbs). Changing the schema needs no
+extra tool: `build.rs` regenerates the Rust code with planus on the next build.
 
 ## Viewer build
 
@@ -97,7 +118,7 @@ Two workflows, so that each change runs only what it touches (Actions minutes ar
 
 | Workflow | Runs when | Does |
 |---|---|---|
-| [`ci.yml`](../.github/workflows/ci.yml) | PRs and pushes to main touching `crates/**`, `Cargo.*`, `rust-toolchain.toml`, `tools/grid/params.json` | `cargo fmt --all --check`, `cargo clippy --all-targets -D warnings` (native crates) plus `itaverso-shared` for wasm32, `cargo test` |
+| [`ci.yml`](../.github/workflows/ci.yml) | PRs and pushes to main touching `crates/**`, `Cargo.*`, `rust-toolchain.toml`, `tools/grid/params.json` | `cargo fmt --all --check`, `cargo clippy --all-targets -D warnings` (native crates) plus `itaverso-shared` and `itaverso-proto` for wasm32, `cargo test` (includes the server's WebSocket integration tests) |
 | [`viewer.yml`](../.github/workflows/viewer.yml) | PRs and pushes to main touching `crates/viewer/**`, `crates/gen-tiles/**`, `crates/tiler/**`, `crates/shared/**`, `pipeline/cells.json`, `Cargo.*`, `rust-toolchain.toml`; by hand after a generation run | Viewer clippy for both backends; the map pyramid and progress page from the `tiles` branch (cached by a hash of their inputs, incremental on a miss); `build.sh`; the 8 MB size check; headless Chromium smoke tests; on main, deploys to Pages |
 
 - Both workflows cache with `Swatinem/rust-cache`.

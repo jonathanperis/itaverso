@@ -6,6 +6,8 @@
 // zooms in x2 and updates only `view` in the address bar, with replaceState. And the place panel
 // (#42): the hit test in `places.js`, a single click on the Igreja Matriz opens the panel with its
 // name and `?b=` (a double click does not), Esc closes it, and a `?b=` link opens it on load.
+// The About sheet's support section (#72): the Buy Me a Coffee link and the Pix key, whose copy
+// button fills the clipboard and shows the toast over the open sheet.
 // Wikimedia photos are answered locally, so the test needs no network.
 //
 //   node tests/smoke.mjs [dist] [query] [screenshot.png]
@@ -131,6 +133,31 @@ if ((await page.evaluate(() => location.search)) !== query) problems.push(`URL c
 const hud = debug ? await page.textContent('#hud') : JSON.stringify(await page.evaluate(() => window.itaverso.marks));
 await page.screenshot({ path: shot });
 console.log(hud);
+
+// ---- support (#72): in the About sheet only, never on the map
+const PIX = '19362f78-50ac-49fc-ad02-a67527d15e5a';
+try {
+  if (await page.isVisible('#support-bmc')) problems.push('support link visible on the map');
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: `http://127.0.0.1:${port}` });
+  await page.click('#about-btn');
+  await page.waitForSelector('#about[open] #support-bmc', { state: 'visible', timeout: 5000 });
+  const bmc = await page.$eval('#support-bmc', (a) => ({ href: a.getAttribute('href'), target: a.target, rel: a.rel }));
+  if (bmc.href !== 'https://buymeacoffee.com/jonathanperis' || bmc.target !== '_blank' || !/\bnoopener\b/.test(bmc.rel)) problems.push(`Buy Me a Coffee link: ${JSON.stringify(bmc)}`);
+  const key = (await page.textContent('#pix-key'))?.trim();
+  if (key !== PIX) problems.push(`Pix key: ${key}`);
+  await page.click('#pix-copy');
+  await page.waitForFunction(() => document.querySelector('#about #toast.on')?.textContent === 'Chave Pix copiada', null, { timeout: 3000 })
+    .catch(async () => problems.push(`Pix toast: ${await page.evaluate(() => `${document.getElementById('toast').parentNode.id || 'body'}: ${document.getElementById('toast').textContent}`)}`));
+  const clip = await page.evaluate(() => navigator.clipboard.readText()).catch((e) => `error ${e.message}`);
+  if (clip !== PIX) problems.push(`Pix clipboard: ${clip}`);
+  if (!(await page.evaluate(() => document.getElementById('about').open))) problems.push('Pix copy closed the About sheet');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(400);
+  if (await page.evaluate(() => document.getElementById('toast').parentNode !== document.body)) problems.push('toast not back in the body after closing the sheet');
+  console.log('support', bmc.href, key);
+} catch (e) {
+  problems.push(`support: ${e.message}`);
+}
 
 // ---- URL state (#41): a load with ?view= keeps it exactly; a double click zooms in x2 about
 // the point and rewrites only `view`, without a history entry

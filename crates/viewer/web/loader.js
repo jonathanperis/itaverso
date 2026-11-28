@@ -70,6 +70,13 @@ const EN = {
   'c-art': 'Illustration',
   'c-map': 'Map',
   'c-osm': '© OpenStreetMap contributors',
+  'support-h': 'Support Itaverso',
+  support: 'Every drawing on the map costs an AI call. If you would like to help draw more of Itanhaém:',
+  'new-tab': '(opens in a new tab)',
+  'pix-kind': 'random key (Brazil)',
+  'pix-copy': 'Copy Pix key',
+  'pix-copied': 'Pix key copied',
+  'pix-fail': 'Select the key to copy it',
   'insp-h': 'Inspiration',
   and: 'and',
   hint: 'Drag to move. Zoom with the mouse wheel, a double-click or the <kbd>+</kbd> <kbd>−</kbd> keys; <kbd>0</kbd> goes back to Centro.',
@@ -634,12 +641,22 @@ let toastTimer = 0;
 function toast(msg) {
   const el = $('toast');
   clearTimeout(toastTimer);
-  el.textContent = msg;
-  el.classList.add('on');
-  toastTimer = setTimeout(() => {
-    el.classList.remove('on');
-    toastTimer = setTimeout(() => { el.textContent = ''; }, 400);
-  }, 2600);
+  // While the modal About sheet is open the rest of the page is inert and drawn under it, so
+  // the toast moves into the sheet (the top layer) and back to the body when the sheet closes.
+  const host = about.open ? about : document.body;
+  const show = () => {
+    el.textContent = msg;
+    el.classList.add('on');
+    toastTimer = setTimeout(() => {
+      el.classList.remove('on');
+      toastTimer = setTimeout(() => { el.textContent = ''; }, 400);
+    }, 2600);
+  };
+  if (el.parentNode === host) { show(); return; }
+  el.textContent = '';
+  host.appendChild(el);
+  // a frame later, so screen readers have seen the (empty) live region before it changes
+  requestAnimationFrame(show);
 }
 async function shareView() {
   if (userMoved) writeViewUrl();
@@ -659,6 +676,13 @@ async function shareView() {
   requestAnimationFrame(() => toast(ok ? t('copied', 'Link copiado') : t('copy-fail', 'Copie o link na barra de endereço')));
 }
 $('share').onclick = shareView;
+// ---------------------------------------------------------------- support (#72)
+// The Pix key is copied with the share link's helper; the sheet stays open.
+$('pix-copy').onclick = async () => {
+  const ok = await copyLink($('pix-key').textContent.trim());
+  if (!ok) getSelection()?.selectAllChildren($('pix-key'));
+  toast(ok ? t('pix-copied', 'Chave Pix copiada') : t('pix-fail', 'Selecione a chave para copiar'));
+};
 $('about-close').onclick = closeAbout;
 // a tap on the backdrop (outside the sheet) closes it; Esc is native to <dialog>
 about.addEventListener('click', (e) => {
@@ -666,7 +690,11 @@ about.addEventListener('click', (e) => {
   const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
   if (!inside) closeAbout();
 });
-about.addEventListener('close', () => aboutBtn.focus({ preventScroll: true }));
+about.addEventListener('close', () => {
+  aboutBtn.focus({ preventScroll: true });
+  const el = $('toast');
+  if (el.parentNode === about) document.body.appendChild(el);
+});
 // keep Tab inside the sheet (showModal makes the page inert; this also stops focus
 // leaving to the browser chrome and back in at the top of the page)
 about.addEventListener('keydown', (e) => {

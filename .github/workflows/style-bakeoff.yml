@@ -7,8 +7,9 @@ name: Style bake-off
 #   uploaded (optionally) only as a separate artifact kept for 1 day;
 # - only stylized images + bakeoff-log.json go into the main artifact;
 # - hard caps in code: Google requests, xAI images, estimated $ per run, paid runs in total.
-run-name: >-
-  ${{ github.event_name == 'workflow_dispatch' && 'Style bake-off [paid] (dispatch)' || github.event.head_commit.message }}
+# "[paid]" in the run name is what the paid-run cap counts. The two bake-off rounds ran from
+# a temporary branch push trigger (since removed) with "[paid]" in the commit message.
+run-name: Style bake-off [paid] (${{ inputs.run_config }})
 
 on:
   workflow_dispatch:
@@ -21,11 +22,6 @@ on:
         description: "Also upload raw renders as a separate artifact kept for 1 day (private visual check only)"
         type: boolean
         default: false
-  # TEMPORARY, for iterating before the workflow is on main. Paid only if the commit
-  # message contains "[paid]"; same caps. Remove before handback.
-  push:
-    branches: [style/reference-tile]
-    paths: [.github/workflows/style-bakeoff.yml, "tools/style-bakeoff/**", "tools/3d-tiles-coverage/**"]
 
 permissions:
   contents: read
@@ -40,17 +36,19 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      # Paid only when dispatched by hand (or, while iterating, a push whose message has "[paid]").
-      PAID: ${{ github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[paid]') }}
+      # Paid only when dispatched by hand.
+      PAID: ${{ github.event_name == 'workflow_dispatch' }}
       RUN_CONFIG: ${{ inputs.run_config || 'run.json' }}
-      KEEP_RAW: ${{ github.event_name == 'workflow_dispatch' && inputs.keep_raw_1day || github.event_name == 'push' }}
+      KEEP_RAW: ${{ inputs.keep_raw_1day }}
       # Hard caps (also clamped in code: 30 images, $5).
       REQUEST_BUDGET: "650"
       MIN_REMAINING_PER_AREA: "120"
+      # Round 1 used 20 (~320 requests per 200 m view); 32 roughly halves that (#16).
       MAX_SSE: "32"
       MAX_IMAGES: "20"
       MAX_TOTAL_USD: "5"
       GOOGLE_USD_PER_1K_WORST: "5.2"
+      # Cap for the #15/#16 task (2 used). Raising it needs the lead's OK.
       MAX_PAID_RUNS: "3"
     steps:
       - uses: actions/checkout@v4

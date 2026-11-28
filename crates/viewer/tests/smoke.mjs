@@ -101,14 +101,19 @@ if (!debug) {
     const s0 = await page.evaluate(() => location.search);
     if (s0 !== start) problems.push(`?view= load did not round-trip: ${s0}`);
     const h0 = await page.evaluate(() => history.length);
-    // press by press with short pauses, so each lands in its own frame even on SwiftShader
+    // press by press, 120 ms apart: on SwiftShader in CI the map runs at ~6 fps (a frame is
+    // ~160 ms), so 60 ms gaps could put a press and its release in one frame and the double
+    // click went unseen. Down to the second down is 240 ms, inside the 0.35 s double-tap window.
     await page.mouse.move(450, 350);
-    await page.waitForTimeout(100);
+    await page.waitForTimeout(300);
     for (const step of ['down', 'up', 'down', 'up']) {
       await page.mouse[step]();
-      await page.waitForTimeout(60);
+      await page.waitForTimeout(120);
     }
-    await page.waitForTimeout(1500);
+    // the eased zoom plus the 400 ms URL debounce can take a few slow frames: poll for it
+    await page
+      .waitForFunction(() => /[?&]view=[^&]*,1(&|$)/.test(location.search), null, { timeout: 6000 })
+      .catch(() => {});
     const s1 = await page.evaluate(() => location.search);
     const v = vu.parseView(vu.getParam(s1, 'view'));
     if (!v || Math.abs(v[2] - 1) > 0.01) problems.push(`double click: expected scale 1, URL ${s1}`);

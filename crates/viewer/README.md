@@ -1,4 +1,7 @@
-# Bevy viewer POC (epic #6)
+# Itaverso viewer (`crates/viewer`)
+
+The production viewer (#40) starts from the Bevy POC of epic #6, moved here unchanged from
+`poc/bevy-viewer` in #27. What follows describes the POC as it stands.
 
 Rust + Bevy 0.20.1 compiled to wasm32: a deep-zoom tile pyramid (#9) with N moving
 sprites hidden behind buildings by a per-tile depth texture (#10), one build for WebGPU
@@ -13,17 +16,17 @@ Live build: https://jonathanperis.dev/itaverso/ (the account's Pages custom doma
 |---|---|
 | `src/` | the Bevy app (`tiles.rs` streaming + LRU, `vehicles.rs` sprites + occlusion, `camera.rs` input, `stats.rs` overlay data) |
 | `web/` | `index.html`, `loader.js` (backend pick + overlay), `assets/shaders/vehicles.wesl` |
-| `tools/gen-tiles/` | generates the placeholder colour + depth pyramids and sprite atlas (no downloaded imagery) |
+| `../gen-tiles/` (crate `itaverso-gen-tiles`) | generates the placeholder colour + depth pyramids and sprite atlas (no downloaded imagery) |
 | `build.sh` | builds everything into `dist/` and writes `dist/sizes.json` |
 | `tests/smoke.mjs` | headless Chromium smoke test used by CI |
 
 ## Run locally
 
 ```sh
-rustup target add wasm32-unknown-unknown
+# toolchain + wasm32 target come from rust-toolchain.toml at the repo root
 cargo install wasm-bindgen-cli --version =0.2.130 --locked   # must match Cargo.lock
 cargo install wasm-opt --locked                               # or binaryen from your package manager
-./build.sh                                                    # needs brotli + gzip too
+./build.sh                                                    # from crates/viewer; needs brotli + gzip too
 python3 -m http.server -d dist 8080                           # open http://localhost:8080/
 ```
 

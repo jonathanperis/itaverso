@@ -1,8 +1,8 @@
-name: Bevy viewer POC
+name: Viewer
 
-# Builds poc/bevy-viewer (WebGPU + WebGL2 wasm builds, generated tile pyramid),
+# Builds crates/viewer (WebGPU + WebGL2 wasm builds, generated tile pyramid),
 # smoke-tests it in headless Chromium, and deploys it to GitHub Pages so it can be
-# opened on real phones (#8, #12).
+# opened on real phones (#8, #12). Moved from poc/bevy-viewer in #27.
 #
 # Deploys run on pushes to main only. The site is public; the repo stays private, and the
 # Pages artifact holds only compiled wasm, the loader and tiles (no sources or source maps).
@@ -12,19 +12,27 @@ on:
   push:
     branches: [main]
     paths:
-      - poc/bevy-viewer/**
-      - .github/workflows/bevy-viewer-poc.yml
+      - crates/viewer/**
+      - crates/gen-tiles/**
+      - Cargo.toml
+      - Cargo.lock
+      - rust-toolchain.toml
+      - .github/workflows/viewer.yml
   pull_request:
     paths:
-      - poc/bevy-viewer/**
-      - .github/workflows/bevy-viewer-poc.yml
+      - crates/viewer/**
+      - crates/gen-tiles/**
+      - Cargo.toml
+      - Cargo.lock
+      - rust-toolchain.toml
+      - .github/workflows/viewer.yml
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: bevy-viewer-poc-${{ github.ref }}
+  group: viewer-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -34,7 +42,7 @@ env:
 
 defaults:
   run:
-    working-directory: poc/bevy-viewer
+    working-directory: crates/viewer
 
 jobs:
   build:
@@ -43,17 +51,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Rust toolchain
+      - name: Rust toolchain (from rust-toolchain.toml)
         run: |
-          rustup toolchain install stable --profile minimal --component clippy,rustfmt
-          rustup target add wasm32-unknown-unknown
+          rustup toolchain install
           rustc --version
 
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: |
-            poc/bevy-viewer -> target
-            poc/bevy-viewer/tools/gen-tiles -> target
+          workspaces: . -> target
 
       - name: Install wasm-bindgen-cli
         uses: taiki-e/install-action@v2
@@ -69,11 +74,10 @@ jobs:
 
       - name: Format and lint
         run: |
-          cargo fmt --check
-          cargo fmt --check --manifest-path tools/gen-tiles/Cargo.toml
-          cargo clippy --target wasm32-unknown-unknown --no-default-features --features webgl2 -- -D warnings
-          cargo clippy --target wasm32-unknown-unknown --no-default-features --features webgpu -- -D warnings
-          cargo clippy --manifest-path tools/gen-tiles/Cargo.toml -- -D warnings
+          cargo fmt --all --check
+          cargo clippy -p itaverso-viewer --target wasm32-unknown-unknown --no-default-features --features webgl2 -- -D warnings
+          cargo clippy -p itaverso-viewer --target wasm32-unknown-unknown --no-default-features --features webgpu -- -D warnings
+          cargo clippy -p itaverso-gen-tiles -- -D warnings
 
       - name: Build site (both backends + tile pyramid)
         run: ./build.sh | tee build.log
@@ -104,13 +108,13 @@ jobs:
         if: always()
         with:
           name: smoke-screenshots
-          path: poc/bevy-viewer/smoke-*.png
+          path: crates/viewer/smoke-*.png
           if-no-files-found: ignore
 
       - uses: actions/upload-pages-artifact@v5
         if: github.event_name != 'pull_request'
         with:
-          path: poc/bevy-viewer/dist
+          path: crates/viewer/dist
 
   deploy:
     if: github.event_name != 'pull_request'

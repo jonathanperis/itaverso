@@ -15,7 +15,7 @@ Thanks for your interest! Itaverso is an illustrated, live, isometric map of Ita
 - **Keep the wasm viewer under 8 MB compressed** (ADR-002).
 
 ## Development
-See the README and `docs/` for how to build the viewer and run the tools. CI must be green before merging, and PRs are squash-merged.
+See [`docs/dev.md`](docs/dev.md) for the Cargo workspace, how to build the viewer and how to run the checks. CI must be green before merging, and PRs are squash-merged.
 
 ## Conduct
 This project follows the [Code of Conduct](CODE_OF_CONDUCT.md).

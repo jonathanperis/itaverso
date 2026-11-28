@@ -1,0 +1,51 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+# `cargo build|test|clippy` without -p / --workspace skips the viewer: it targets wasm32 and
+# does not build natively on Linux (no winit backend enabled). See docs/dev.md.
+default-members = [
+  "crates/shared",
+  "crates/server",
+  "crates/tiler",
+  "crates/gen-tiles",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98"
+publish = false
+
+[workspace.dependencies]
+itaverso-shared = { path = "crates/shared" }
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+
+[workspace.lints.clippy]
+dbg_macro = "warn"
+todo = "warn"
+unimplemented = "warn"
+# Bevy systems take many parameters and long query types; these lints fire on idiomatic code.
+too_many_arguments = "allow"
+type_complexity = "allow"
+
+# Native release builds (server, tiler, tools): plain optimised.
+[profile.release]
+opt-level = 3
+
+# The viewer's wasm build (crates/viewer/build.sh): small download over speed.
+[profile.wasm-release]
+inherits = "release"
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "debuginfo"
+
+# Keep debug builds usable.
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 2

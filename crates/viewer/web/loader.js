@@ -51,6 +51,8 @@ const EN = {
   'how-h': 'How it is made',
   how: 'Each cell covers 224 m of ground. It starts from a 3D view of the city, which an image model redraws as an illustration; the cells are then stitched to their neighbours and cut into zoom levels, like any web map.',
   'credits-h': 'Credits',
+  'c-author': 'Made by',
+  by: 'by',
   'c-base': '3D base',
   'c-art': 'Illustration',
   'c-map': 'Map',

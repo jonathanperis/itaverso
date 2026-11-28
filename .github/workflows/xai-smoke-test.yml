@@ -40,7 +40,7 @@ jobs:
           jq '{revised_prompt: .data[0].revised_prompt}' resp.json || true
           file test-tile.jpg
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: xai-test-image
           path: |

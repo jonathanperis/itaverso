@@ -58,7 +58,9 @@ Sizes on 2026-11-27 (viewer_bg.wasm + viewer.js):
 | WebGPU | 9.93 MiB | 2.86 MiB | 1.92 MiB |
 | WebGL2 | 11.44 MiB | 3.47 MiB | 2.37 MiB |
 
-The budget is 8 MB compressed per build (ADR-002).
+The budget is 8 MB compressed per build (ADR-002). `crates/viewer/check-size.sh` checks the
+gzip -9 size, because GitHub Pages serves gzip, not brotli, and fails above 8,000,000 B
+(`BUDGET_BYTES` overrides it).
 
 ## Lints
 
@@ -74,3 +76,17 @@ Its tests check the test vectors from [`grid.md`](grid.md) to 0.01 px, the seed-
 inverse round trip (under 1 mm) and that the constants still match
 [`tools/grid/params.json`](../tools/grid/params.json). If you change `params.json`, re-run the
 Python script and update both the Rust constants and the test vectors.
+
+## CI
+
+Two workflows, so that each change runs only what it touches (Actions minutes are limited):
+
+| Workflow | Runs when | Does |
+|---|---|---|
+| [`ci.yml`](../.github/workflows/ci.yml) | PRs and pushes to main touching `crates/**`, `Cargo.*`, `rust-toolchain.toml`, `tools/grid/params.json` | `cargo fmt --all --check`, `cargo clippy --all-targets -D warnings` (native crates) plus `itaverso-shared` for wasm32, `cargo test` |
+| [`viewer.yml`](../.github/workflows/viewer.yml) | PRs and pushes to main touching `crates/viewer/**`, `crates/gen-tiles/**`, `Cargo.*`, `rust-toolchain.toml` | Viewer clippy for both backends, `build.sh`, the 8 MB size check, a headless Chromium smoke test; on main, deploys to Pages |
+
+- Both workflows cache with `Swatinem/rust-cache`.
+- Both cancel an older run on the same branch when a new commit arrives.
+- The wasm build runs only in `viewer.yml`, once per change.
+

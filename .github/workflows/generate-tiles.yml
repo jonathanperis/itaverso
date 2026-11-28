@@ -173,7 +173,8 @@ jobs:
       # GITHUB_TOKEN do not trigger workflows, so dispatch Viewer explicitly). Free; the
       # Viewer job only re-encodes the pyramid tiles whose inputs changed.
       - name: Redeploy the map (dispatch Viewer)
-        if: always()
+        # only after runs that re-stitched, so the site never mixes stale stitched cores with new cells
+        if: always() && inputs.stitch
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

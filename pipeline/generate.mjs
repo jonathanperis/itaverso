@@ -9,9 +9,14 @@
 //
 // Hard caps (enforced here, clamped so env cannot raise them):
 //   MAX_XAI_IMAGES        xAI image calls per run, every HTTP attempt counts  (<= 40)
-//   MAX_GOOGLE_REQUESTS   tile.googleapis.com requests per run                (<= 15000)
-//   GOOGLE_TASK_BUDGET_USD cumulative Google worst case over all runs logged in
-//                         tiles/runs/*.json; the run cap shrinks to fit it      (<= 325)
+//   MAX_GOOGLE_REQUESTS   tile.googleapis.com requests per run, a runaway guard (<= 15000)
+//   GOOGLE_TASK_BUDGET_USD cumulative Google estimate over all runs logged in
+//                         tiles/runs/*.json                                     (<= 325)
+// Google bills Photorealistic 3D Tiles per root request (one per browser session); the
+// renderer's tile requests are $0. Owner checked the billing report on 2026-11-28:
+// SKU "Map Tiles API: Photorealistic 3D Tiles", 8 count, R$0.00 for a day with 9k+ tile
+// requests over ~8 sessions (#2, #17). So the estimate is root requests x
+// GOOGLE_USD_PER_ROOT (a conservative list price); tile requests are logged for information.
 //   RUN_DEADLINE_MIN      stop starting new renders after this many minutes, so
 //                         the job ends well inside its timeout                (<= 40)
 //   ATTEMPTS_PER_CELL     xAI attempts per cell in this run (1 + retries)      (<= 3)
@@ -53,7 +58,7 @@ const MAX_XAI_IMAGES = Math.floor(num("MAX_XAI_IMAGES", 40, 40));
 const MAX_GOOGLE_REQUESTS = Math.floor(num("MAX_GOOGLE_REQUESTS", 15000, 15000));
 const GOOGLE_TASK_BUDGET_USD = num("GOOGLE_TASK_BUDGET_USD", 325, 325); // owner: $150 -> $300 -> $325 on 2026-11-28 (trial credit ~US$330, no auto top-up)
 // Worst case: every tile request billed at the first paid tier (cost model #17).
-const GOOGLE_USD_PER_1K_WORST = num("GOOGLE_USD_PER_1K_WORST", 6.0);
+const GOOGLE_USD_PER_ROOT = num("GOOGLE_USD_PER_ROOT", 0.006);
 const MIN_REQUESTS_PER_CELL = Math.floor(num("MIN_REQUESTS_PER_CELL", 600));
 const MAX_SSE = num("MAX_SSE", 8, 64);
 const CONCURRENCY = Math.max(1, Math.floor(num("CONCURRENCY", 3, 4)));
@@ -112,10 +117,12 @@ const pastRuns = fs.existsSync(RUNS_DIR)
   ? fs.readdirSync(RUNS_DIR).filter((f) => f.endsWith(".json") && f !== `${RUN_ID}.json`).sort()
     .map((f) => JSON.parse(fs.readFileSync(path.join(RUNS_DIR, f), "utf8")))
   : [];
-const pastGoogle = pastRuns.reduce((s, r) => s + (r.google?.requests || 0), 0);
-const pastGoogleWorst = (pastGoogle / 1000) * GOOGLE_USD_PER_1K_WORST;
-const runCap = Math.max(0, Math.min(MAX_GOOGLE_REQUESTS,
-  Math.floor(((GOOGLE_TASK_BUDGET_USD - pastGoogleWorst) / GOOGLE_USD_PER_1K_WORST) * 1000)));
+const pastGoogleTiles = pastRuns.reduce((s, r) => s + (r.google?.requests || 0), 0);
+const pastGoogleRoots = pastRuns.reduce((s, r) => s + (r.google?.root_requests || 0), 0);
+const pastGoogleEst = pastGoogleRoots * GOOGLE_USD_PER_ROOT;
+// one session (root request) per run; stop if even that would cross the budget
+const budgetLeft = GOOGLE_TASK_BUDGET_USD - pastGoogleEst >= GOOGLE_USD_PER_ROOT;
+const runCap = budgetLeft ? MAX_GOOGLE_REQUESTS : 0;
 
 // ---------- choose the batch ----------
 const keys = areaKeys(cellsDef, AREA);
@@ -137,8 +144,8 @@ log(`Prompt ${PROMPT_VERSION} (sha256 ${promptSha.slice(0, 12)}), reference ${re
   `fallback ${FALLBACK ? FALLBACK.version : "none"}, model ${promptMeta.model}, ZDR confirmed: ${ZDR}`);
 log(`Area ${AREA} -> ${keys.join(", ")}; batch (${batch.length}/${BATCH_SIZE}): ${batch.map((c) => c.id).join(" ") || "(none)"}`);
 log(`Manual re-rolls in this batch: ${batch.filter(isReroll).map((c) => `${c.id} (#${(rerollCount.get(`${c.id}|${c.phase}`) || 0) + 1} of ${MAX_MANUAL_REROLLS})`).join(" ") || "none"}; ${ATTEMPTS_PER_CELL} attempt(s) per cell`);
-log(`Caps: ${MAX_XAI_IMAGES} xAI images, ${runCap} Google requests this run (per-run cap ${MAX_GOOGLE_REQUESTS}; ` +
-  `task so far ${pastGoogle} requests = $${pastGoogleWorst.toFixed(2)} worst of $${GOOGLE_TASK_BUDGET_USD}), SSE ${MAX_SSE}, concurrency ${CONCURRENCY}`);
+log(`Caps: ${MAX_XAI_IMAGES} xAI images, ${runCap} Google tile requests this run (runaway guard); Google so far ` +
+  `${pastGoogleRoots} root requests = $${pastGoogleEst.toFixed(3)} est. of $${GOOGLE_TASK_BUDGET_USD} (${pastGoogleTiles} tile requests, $0); SSE ${MAX_SSE}, concurrency ${CONCURRENCY}`);
 if (PLAN) process.exit(0);
 if (!batch.length) { log("Nothing to do: every cell of this area is done or flagged."); process.exit(0); }
 if (runCap < MIN_REQUESTS_PER_CELL) { log("Google task budget reached; not rendering. Needs an owner decision."); process.exit(1); }
@@ -362,8 +369,8 @@ try {
     `| Area | ${AREA} |`, `| Batch | ${batch.length} cells |`,
     `| Done / flagged / not rendered / no image | ${outcome.done.length} / ${outcome.flagged.length} / ${outcome.notRendered.length} / ${outcome.noImage.length} |`,
     `| xAI | ${xai.calls} calls (cap ${MAX_XAI_IMAGES}), ${xai.images} images, $${xai.costUsd.toFixed(2)} (API cost field) |`,
-    `| Google | ${g.requests} requests (${g.root_requests} root, cap ${runCap}), best $${g.best_usd.toFixed(2)}, worst $${g.worst_usd.toFixed(2)} |`,
-    `| Google, task total | ${pastGoogle + g.requests} requests, worst $${(((pastGoogle + g.requests) / 1000) * GOOGLE_USD_PER_1K_WORST).toFixed(2)} of $${GOOGLE_TASK_BUDGET_USD} |`,
+    `| Google | ${g.root_requests} root requests, est. $${g.est_usd.toFixed(3)} (billed per root); ${g.requests} tile requests ($0, cap ${runCap}) |`,
+    `| Google, task total | ${pastGoogleRoots + g.root_requests} root requests, est. $${((pastGoogleRoots + g.root_requests) * GOOGLE_USD_PER_ROOT).toFixed(3)} of $${GOOGLE_TASK_BUDGET_USD}; ${pastGoogleTiles + g.requests} tile requests |`,
     `| Stop reason | ${stopReason || "-"} |`, `| ZDR confirmed | ${ZDR} |`, "",
   ].join("\n");
   log(summary);
@@ -378,7 +385,7 @@ function saveRun(finished = null) {
     batch: batch.map((c) => c.id), ...outcome, stop_reason: stopReason,
     xai: { calls: xai.calls, images: xai.images, cost_usd: round(xai.costUsd), cap: MAX_XAI_IMAGES },
     google: { requests: g.requests, root_requests: g.rootRequests, aborted: g.aborted, cap: runCap, max_sse: MAX_SSE,
-      best_usd: round((g.rootRequests / 1000) * GOOGLE_USD_PER_1K_WORST), worst_usd: round((g.requests / 1000) * GOOGLE_USD_PER_1K_WORST) },
+      est_usd: round(g.rootRequests * GOOGLE_USD_PER_ROOT) },
     ledger_lines: ledgerLines, zdr_confirmed: ZDR,
   };
   fs.mkdirSync(RUNS_DIR, { recursive: true });

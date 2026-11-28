@@ -65,7 +65,8 @@ export function writeCoverage({ T, state, cellsDef, order, runs }) {
     runs: runs.length,
     xai_calls: sum((r) => r.xai?.calls), xai_images: sum((r) => r.xai?.images), xai_usd: round(sum((r) => r.xai?.cost_usd)),
     google_requests: sum((r) => r.google?.requests), google_root_requests: sum((r) => r.google?.root_requests),
-    google_best_usd: round(sum((r) => r.google?.best_usd)), google_worst_usd: round(sum((r) => r.google?.worst_usd)),
+    // Google bills per root request (session); tile requests are $0 (billing report, #2/#17)
+    google_tile_requests: sum((r) => r.google?.requests), google_est_usd: round(sum((r) => r.google?.root_requests) * 0.006),
   };
   const cov = {
     updated: new Date().toISOString(), seed: cellsDef.seed,
@@ -95,9 +96,9 @@ export function writeCoverage({ T, state, cellsDef, order, runs }) {
     "| Area | Issue | Phase | Cells | Done | Flagged | To go |", "|---|---|---|---|---|---|---|",
     ...Object.entries(areas).map(([k, a]) => `| ${a.name} (\`${k}\`) | #${a.issue} | ${a.phase} | ${a.total} | ${a.done} | ${a.flagged} | ${a.pending} |`),
     "", "## Spend so far (all runs, one record each in runs/)", "",
-    "| Runs | xAI calls | xAI images | xAI $ (API cost field) | Google requests (root) | Google $ best | Google $ worst |", "|---|---|---|---|---|---|---|",
-    `| ${totals.runs} | ${totals.xai_calls} | ${totals.xai_images} | $${totals.xai_usd.toFixed(2)} | ${totals.google_requests} (${totals.google_root_requests}) | $${totals.google_best_usd.toFixed(2)} | $${totals.google_worst_usd.toFixed(2)} |`,
-    "", "Google worst case prices every tile request at $6.00 per 1,000; best case only the root requests (#17).", "",
+    "| Runs | xAI calls | xAI images | xAI $ (API cost field) | Google root requests | Google $ (est.) | Google tile requests ($0) |", "|---|---|---|---|---|---|---|",
+    `| ${totals.runs} | ${totals.xai_calls} | ${totals.xai_images} | $${totals.xai_usd.toFixed(2)} | ${totals.google_root_requests} | $${totals.google_est_usd.toFixed(3)} | ${totals.google_tile_requests} |`,
+    "", "Google bills Photorealistic 3D Tiles per root request (one per session) at about $0.006; the renderer's tile requests are not billed (billing report, #2, #17).", "",
     "## Phase 2 map", "", "`#` done, `!` flagged, `.` to go. Columns are i (west to east), rows are j (inland to sea).", "",
     "```", `    ${Array.from({ length: Math.max(...is) - Math.min(...is) + 1 }, (_, k) => String(Math.min(...is) + k).padStart(3)).join("")}`, ...rows, "```", "",
     "## Manual QA (#38)", "",

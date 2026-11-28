@@ -1,0 +1,95 @@
+{
+  "_about": "Inputs for tools/cost-model/cost_model.py (#17). Every number has a source or is marked as an assumption. Change values here, re-run the script and update docs/research/cost-model.md.",
+
+  "grid": {
+    "_source": "python3 tools/grid/count_tiles.py --mpp=N on PR #96 (branch grid/projection-tile-grid, commit 35c7bc8). Cell core 896 px, frame 1024 px.",
+    "cellPx": 896,
+    "framePx": 1024,
+    "areas": [
+      {"key": "centro",       "name": "Centro",                                              "phase": 2, "issue": 46},
+      {"key": "sonhos-boca",  "name": "Praia dos Sonhos + Cama de Anchieta + Boca da Barra", "phase": 2, "issue": 47},
+      {"key": "inner-ring",   "name": "Cibratel, Jardim Suarão, Belas Artes",                "phase": 6, "issue": 76},
+      {"key": "south-strip",  "name": "Gaivota, Loty, Jardim Coronel and the south strip",   "phase": 6, "issue": 77},
+      {"key": "river-forest", "name": "River and Atlantic Forest edge",                      "phase": 6, "issue": 78}
+    ],
+    "cellsByMpp": {
+      "0.25": {"centro": 37, "sonhos-boca": 57, "inner-ring": 484, "south-strip": 154, "river-forest": 237},
+      "0.35": {"centro": 18, "sonhos-boca": 30, "inner-ring": 254, "south-strip": 79,  "river-forest": 129},
+      "0.5":  {"centro": 11, "sonhos-boca": 16, "inner-ring": 137, "south-strip": 43,  "river-forest": 71}
+    }
+  },
+
+  "retries": {
+    "styleRetryRate": 0.35,
+    "_styleRetryRate": "ASSUMPTION from docs/grid.md (#4) and the #16 recommendation (~1.3x). Not measured; #38 should replace it.",
+    "rerenderShareLow": 0.5,
+    "rerenderShareHigh": 1.0,
+    "_rerenderShare": "ASSUMPTION. Share of style retries that need a NEW Google render. Retries inside the same job reuse the transient render (0 extra requests); QA re-rolls in a later job (#38) must re-render, because renders may not be kept (ADR-001). Low = half the retries happen in-job, high = every retry re-renders.",
+    "renderFailRate": 0.02,
+    "_renderFailRate": "ASSUMPTION. Base renders that fail on their own (timeout, incomplete tiles) and are repeated."
+  },
+
+  "xai": {
+    "_source": "Measured usage.cost_in_usd_ticks in the #16 bake-off logs (PR #95, docs/research/style/bakeoff/round*/bakeoff-log.json), model grok-imagine-image-2.0, /v1/images/edits.",
+    "usdPerCall": {
+      "1k_1input": 0.07,
+      "1k_2inputs": 0.08,
+      "2k_1input": 0.09
+    },
+    "extraInputUsdLow": 0.01,
+    "extraInputUsdHigh": 0.03,
+    "_extraInput": "Price of each input image beyond the first. Low = measured once (adding the reference tile took a 1k call from $0.07 to $0.08). High = ASSUMPTION that each extra input costs what the first one did ($0.07 - $0.04 list price). Not measured for 3-5 inputs.",
+    "twoKSurchargeUsd": 0.02,
+    "_twoK": "2k minus 1k with one input ($0.09 - $0.07). 2k WITH the reference was not measured; we assume the same surcharge.",
+    "neighbourInputsAvg": 2,
+    "_neighbourInputsAvg": "ASSUMPTION. Average number of already-drawn neighbour frames sent as extra inputs when growing outward from the seed (1-4 neighbours exist; the API takes at most 5 inputs = base + reference + 3 neighbours).",
+    "subscriptionCovered": "The owner says the xAI subscription covers API usage (#17 comment, #80). Not verified: xAI's public docs describe API usage as prepaid console credits, separate from consumer subscriptions, and the bake-off calls returned a metered cost. The model shows pay-as-you-go and $0 side by side."
+  },
+
+  "google": {
+    "_pricing": "developers.google.com/maps/billing-and-pricing/pricing, read 2026-11-27: Map Tiles API Photorealistic 3D Tiles, SKU C6E1-98B2-DBD0, 1,000 free events per month, then USD per 1,000 events by monthly volume.",
+    "freePerMonth": 1000,
+    "tiers": [[100000, 6.00], [500000, 5.10], [1000000, 4.20], [5000000, 3.30], [null, 2.40]],
+    "_billing": "UNRESOLVED (#2): the SKU text bills each request that returns a 3D tile (worst case); the usage page says renderer tile requests don't count toward quota (best case = only root requests are billed). Best case: one root request per browser session, far under 1,000 a month, so $0.",
+
+    "_measured": "Google tile requests per base render from the bake-off logs (PR #95) and the #2 spike (docs/research/3d-tiles/README.md). Frame width in metres of image plane, square frames. minGeometricErrorM is the deepest level of detail reached.",
+    "measured": [
+      {"id": "01-centro-matriz",    "run": "#2 spike",        "frameM": 400, "px": 2048, "sse": 16, "minGeM": 2, "requests": 776},
+      {"id": "02-praia-dos-sonhos", "run": "#2 spike",        "frameM": 400, "px": 2048, "sse": 16, "minGeM": 2, "requests": 698},
+      {"id": "03-boca-da-barra",    "run": "#2 spike",        "frameM": 400, "px": 2048, "sse": 16, "minGeM": 2, "requests": 584},
+      {"id": "04-cibratel",         "run": "#2 spike",        "frameM": 400, "px": 2048, "sse": 16, "minGeM": 2, "requests": 664},
+      {"id": "01-centro-matriz",    "run": "bake-off round 1", "frameM": 200, "px": 1024, "sse": 20, "minGeM": 2, "requests": 365},
+      {"id": "02-praia-dos-sonhos", "run": "bake-off round 1", "frameM": 200, "px": 1024, "sse": 20, "minGeM": 2, "requests": 278},
+      {"id": "01-centro-matriz",    "run": "bake-off round 2", "frameM": 200, "px": 1024, "sse": 32, "minGeM": 4, "requests": 184},
+      {"id": "01b-centro-east",     "run": "bake-off round 2", "frameM": 200, "px": 1024, "sse": 32, "minGeM": 4, "requests": 28, "warm": true, "newAreaM2": 28000},
+      {"id": "03-boca-da-barra",    "run": "bake-off round 2", "frameM": 200, "px": 1024, "sse": 32, "minGeM": 4, "requests": 76},
+      {"id": "04-cibratel",         "run": "bake-off round 2", "frameM": 200, "px": 1024, "sse": 32, "minGeM": 4, "requests": 96}
+    ],
+    "pairs": [["01-centro-matriz", "02-praia-dos-sonhos"]],
+    "_pairs": "Views rendered at both 400 m (#2) and 200 m (round 1) at the 2 m level, used to split requests into a fixed part per cold view and a part per square metre.",
+    "lod4Factor": 0.5,
+    "_lod4Factor": "ASSUMPTION from one pair: Centro at the 4 m level (round 2, 184) vs the 2 m level (round 1, 365) on the same 200 m frame.",
+    "warmBatchSize": 15,
+    "warmEdgeFactor": 1.3,
+    "_warm": "ASSUMPTION. Warm = one browser session renders a batch of 15 neighbouring frames and honours HTTP caching (allowed and required by the policies). Each new frame then fetches roughly its own 896 px core plus 30% for batch edges and the overlap, and the fixed part is paid once per batch. Supported only qualitatively by 01b-centro-east (28 requests for a frame shifted next to a cached one)."
+  },
+
+  "trial": {
+    "googleTrialBrl": 1830.55,
+    "googleTrialUsd": 330,
+    "_trial": "Owner's Google Cloud free-trial credit: R$ 1.830,55, about US$ 330. Ends 90 days after activation and is never auto-upgraded (standing rule). Start date not verified here.",
+    "googleRequestsAlreadyUsed": 8529,
+    "_alreadyUsed": "#2 spike 7,500 + bake-off 1,029. Smoke tests (#83) not counted (a handful). Worst case this already consumed part of the credit."
+  },
+
+  "actions": {
+    "renderSeconds": 15,
+    "_renderSeconds": "Round 1 took 10.5-14.6 s per 200 m view at the 2 m level; a 256 m frame is assumed ~15 s. The script scales it with frame area (ASSUMPTION).",
+    "xaiSeconds": 25,
+    "xaiParallel": 4,
+    "_xai": "20-28 s per call measured. ASSUMPTION: 4 calls in flight per job (xAI image limit is 6 requests/s at tier 0, docs.x.ai consumption-and-rate-limits, read 2026-11-27).",
+    "jobOverheadMinutes": 2,
+    "includedMinutesPerMonth": 3000,
+    "_minutes": "GitHub Pro: 3,000 Actions minutes a month for private repos, shared with every other job."
+  }
+}

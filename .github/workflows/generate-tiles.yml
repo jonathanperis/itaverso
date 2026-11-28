@@ -83,6 +83,10 @@ jobs:
       GOOGLE_TASK_BUDGET_USD: "325"
       GOOGLE_USD_PER_ROOT: "0.006"
       XAI_ZDR_CONFIRMED: ${{ vars.XAI_ZDR_CONFIRMED || 'false' }}
+      # Owner's quota rule: the xAI subscription quota is shared by everything on the account;
+      # at 95% used, generation pauses until the weekly reset. While now < this ISO time, the run
+      # makes no xAI call (repository variable; empty = not paused).
+      XAI_PAUSED_UNTIL: ${{ vars.XAI_PAUSED_UNTIL || '' }}
       TILES_DIR: ${{ github.workspace }}/tiles-out
     steps:
       - name: Work dir for transient renders (runner temp, never uploaded)
@@ -138,8 +142,21 @@ jobs:
             npx playwright install --with-deps chromium
           fi
 
+      # Quota pause (owner rule): while XAI_PAUSED_UNTIL is in the future, Generate is skipped,
+      # so nothing is rendered, stylized, stitched, pushed or redeployed.
+      - name: xAI quota pause
+        id: pause
+        run: |
+          until="${XAI_PAUSED_UNTIL:-}"
+          if [ -n "$until" ] && [ "$(date -u +%s)" -lt "$(date -u -d "$until" +%s)" ]; then
+            echo "paused=true" >> "$GITHUB_OUTPUT"
+            echo "::warning::xAI generation is paused until $until (XAI_PAUSED_UNTIL); nothing was generated."
+            echo "### Paused: xAI quota, until $until" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       - name: Generate (render, stylize, check, tone match; capped)
         id: gen
+        if: steps.pause.outputs.paused != 'true'
         working-directory: pipeline
         env:
           GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
@@ -178,7 +195,7 @@ jobs:
       # Viewer job only re-encodes the pyramid tiles whose inputs changed.
       - name: Redeploy the map (dispatch Viewer)
         # only after runs that re-stitched, so the site never mixes stale stitched cores with new cells
-        if: always() && inputs.stitch
+        if: always() && inputs.stitch && steps.gen.outcome != 'skipped'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

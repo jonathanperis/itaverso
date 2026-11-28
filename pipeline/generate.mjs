@@ -86,6 +86,15 @@ let XAI_BASE = process.env.XAI_BASE_URL || "https://api.x.ai/v1";
 const TICKS_PER_USD = 1e10; // xAI usage.cost_in_usd_ticks
 const XAI_EST_USD = 0.08; // used only when the API does not return a cost
 const ZDR = process.env.XAI_ZDR_CONFIRMED === "true";
+// Quota pause (owner rule, 2026-11-28): the xAI subscription quota is shared by everything on
+// the account; at 95% used, generation pauses until the weekly reset. Mock runs are exempt.
+{
+  const until = Date.parse(process.env.XAI_PAUSED_UNTIL || "");
+  if (process.env.PIPELINE_MOCK !== "1" && Number.isFinite(until) && Date.now() < until) {
+    console.log(`xAI generation is paused until ${new Date(until).toISOString()} (XAI_PAUSED_UNTIL): no xAI call is made.`);
+    process.exit(0);
+  }
+}
 // Re-runs keep GITHUB_RUN_ID, so the attempt number is part of the id: every attempt
 // gets its own run record and none overwrites an earlier one.
 const RUN_ID = process.env.GITHUB_RUN_ID ? `${process.env.GITHUB_RUN_ID}-${process.env.GITHUB_RUN_ATTEMPT || 1}` : `local-${Date.now()}`;

@@ -1,0 +1,19 @@
+{
+  "id": "tile-base",
+  "version": "base-v1",
+  "prompt": "tile-base-v1.txt",
+  "source": "tile-v5 adapted to the low-zoom base layer (#137): the same style and palette at 2 m per px (one frame = 8 x 8 cells, about 2 km across), so streets are thin lines, houses are small roof dots, and forest, river, beach and sea are the big shapes. Fallback tile-base-v1-noref when the reference gets copied.",
+  "model": "grok-imagine-image-2.0",
+  "endpoint": "/v1/images/edits",
+  "resolution": "1k",
+  "inputs": [
+    "base render at 2 m/px (IMAGE_0)",
+    "style reference (IMAGE_1), drawn at 0.25 m/px"
+  ],
+  "reference": {
+    "path": "docs/research/style/reference-tile.png",
+    "sha256": "643272c2364ca585116d3ef0fa056fa747c4ea77d8c97b2380f272e4bdf516b6"
+  },
+  "fallback": "tile-base-v1-noref",
+  "river_teal": true
+}

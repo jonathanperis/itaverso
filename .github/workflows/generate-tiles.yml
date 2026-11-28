@@ -9,16 +9,18 @@ name: Generate tiles
 #   branch (not main);
 # - hard caps in code (pipeline/generate.mjs): 40 xAI images per run (retries count; the
 #   max_xai_images input can only lower it), at most 3 manual re-rolls per cell per phase,
-#   15,000 Google tile requests per run, and a cumulative Google worst-case budget.
+#   15,000 Google tile requests per run, and a cumulative Google worst-case budget;
+# - base layer (area base, #137): at most 50 xAI images and 60,000 Google tile requests for
+#   the whole layer over all runs (pipeline/base.mjs, counted from the ledger and run records).
 run-name: "Generate tiles [paid] (${{ inputs.cells && format('re-roll {0}', inputs.cells) || inputs.area || 'centro' }}, batch ${{ inputs.batch_size || '4' }})"
 
 on:
   workflow_dispatch:
     inputs:
       area:
-        description: "Area: centro (#46), sonhos-boca (#47), phase2 (#46 then #47), inner-ring (#76), south-strip (#77), river-forest (#78)"
+        description: "Area: centro (#46), sonhos-boca (#47), phase2 (#46 then #47), inner-ring (#76), south-strip (#77), river-forest (#78), base (#137: low-zoom base layer, 42 frames of 8 x 8 cells; prompt_version tile-base-v1)"
         type: choice
-        options: [phase2, centro, sonhos-boca, inner-ring, south-strip, river-forest]
+        options: [phase2, centro, sonhos-boca, inner-ring, south-strip, river-forest, base]
         default: phase2
       batch_size:
         description: "Cells in this run (max 30; the next ones in breadth-first order from the seed, resuming from the tracker)"
@@ -64,7 +66,9 @@ concurrency:
 jobs:
   generate:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # generation (<= 30 cells) plus an optional full re-stitch, which takes ~25 min since #137 added
+    # the open-sea cores (Stitch tiles and QA has 60 for the stitch alone)
+    timeout-minutes: 90
     env:
       AREA: ${{ inputs.area || 'centro' }}
       BATCH_SIZE: ${{ inputs.batch_size || '4' }}
@@ -157,7 +161,7 @@ jobs:
           git add -A tiles
           # Guard: only stylized output and logs may be committed; raw renders are JPEGs
           # named after cells and live in $WORK_DIR, never here.
-          if git diff --cached --name-only | grep -Ev '^tiles/([a-z0-9-]+/(x-?[0-9]+_y-?[0-9]+\.webp|preview\.jpg|history/[^/]+\.webp)|stitched/([a-z0-9-]+/x-?[0-9]+_y-?[0-9]+\.webp|index\.json|phase2-seams\.jpg)|qa/([a-z0-9-]+\.jpg|README\.md)|phase2-preview\.jpg|ledger\.jsonl|runs/[0-9a-z-]+\.json|coverage\.json|COVERAGE\.md)$'; then
+          if git diff --cached --name-only | grep -Ev '^tiles/([a-z0-9-]+/(x-?[0-9]+_y-?[0-9]+\.webp|preview\.jpg|history/[^/]+\.webp)|stitched/([a-z0-9-]+/x-?[0-9]+_y-?[0-9]+\.webp|base/b[0-9]+_[0-9]+\.webp|index\.json|phase2-seams\.jpg)|base/(b[0-9]+_[0-9]+\.webp|index\.json)|qa/([a-z0-9-]+\.jpg|README\.md)|phase2-preview\.jpg|ledger\.jsonl|runs/[0-9a-z-]+\.json|coverage\.json|COVERAGE\.md)$'; then
             echo "Unexpected file staged; refusing to push"; exit 1
           fi
           git diff --cached --quiet && { echo "nothing to commit"; exit 0; }

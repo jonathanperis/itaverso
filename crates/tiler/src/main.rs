@@ -1,7 +1,7 @@
 //! Itaverso pyramid builder (#36) and public progress page (#37).
 //!
 //! ```text
-//! itaverso-tiler build    --tiles <tiles dir> --out <dir> [--quality 70] [--source auto]
+//! itaverso-tiler build    --tiles <tiles dir> --out <dir> [--quality 70] [--source auto] [--base auto|on|off]
 //! itaverso-tiler progress --cells pipeline/cells.json --coverage <tiles dir>/coverage.json --out <dir>
 //! itaverso-tiler layout
 //! ```
@@ -11,7 +11,11 @@
 //! (`--source auto|stitched|frames`, see `source.rs`). It writes the 512 px WebP pyramid of
 //! docs/grid.md to `<dir>/z/x/y.webp` plus `<dir>/manifest.txt`.
 //! Run it again on the same `<dir>` and it only rewrites tiles whose inputs changed.
+//! `--base` (#137, `base.rs`): put the low-zoom base layer (`stitched/index.json` → `base`)
+//! under the detail, with z 5 and up written over the whole rectangle. `auto` (the default)
+//! uses it when the index has one, `on` requires it, `off` ignores it.
 
+mod base;
 mod build;
 mod hash;
 mod img;
@@ -71,6 +75,17 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
             None => Box::new(source::CellFrames::load(&tiles)?),
         },
         Some(o) => return Err(format!("--source {o}: use auto, stitched or frames")),
+    };
+    let src: Box<dyn source::Source> = match opt(args, "--base").as_deref() {
+        Some("off") => src,
+        mode @ (None | Some("auto") | Some("on")) => match base::BaseLayer::load(&tiles)? {
+            Some(b) => Box::new(base::WithBase::new(src, b)),
+            None if mode == Some("on") => {
+                return Err("--base on: no base layer in stitched/index.json".into());
+            }
+            None => src,
+        },
+        Some(o) => return Err(format!("--base {o}: use auto, on or off")),
     };
     let name = src.name();
     println!("source: {name} from {}", tiles.display());

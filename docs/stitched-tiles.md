@@ -69,6 +69,24 @@ The stored tiles on the `tiles` branch are the 1024 px **frames** the model retu
 
 Cores are cut from the canvas after every cell is placed.
 
+## Complete map: open sea and the base layer (#137)
+
+The coverage's bounding rectangle (i −64..41, j −17..4, the pyramid's extent) has 2,332 cells and only 969 are planned. Two free or capped layers fill the rest:
+
+- **Open sea everywhere.** `build_sea.py` also lists every *unplanned* cell of the rectangle whose core lies fully seaward of the coastline (area `open-sea` in `sea.json`, 169 cells). The stitcher draws them with no stored tile and writes their cores to `stitched/open-sea/` (status `done`, `procedural_sea: true`, `source: null`). Sea cells with no model-drawn neighbour are drawn straight into their core on a worker pool (`seapool.mjs`; identical to the blended path, since everything around them is the same procedural sea and tint). `OPEN_SEA=0` skips them (pipeline CI does).
+- **Base layer** (`base.mjs`). The detail grid scaled by 8: one base cell covers 8 × 8 cells, its frame is 1024 px with an 896 px core, so one base px is 8 canvas px, 2 m of image plane, exactly one z 5 px. 14 × 3 = 42 base cells, `b<I>_<J>`, counted from the pyramid origin. Each is rendered with the grid camera centred on its core and a 2048 m frustum, stylized with `tile-base-v1`, and stored in `tiles/base/` (own `index.json`; `coverage.json` stays the detail tracker, but the spend goes into the same ledger and run records). Raw renders are transient, as for detail frames. `generate.mjs` with `AREA=base` (`Generate tiles [paid]`, area `base`) has hard caps for the whole layer over all runs: 50 xAI images and 60,000 Google tile requests, on top of the per-run caps. The stitcher places the base frames with the same seam stitcher on a base canvas and writes `stitched/base/b<I>_<J>.webp`; `index.json` gets a `base` entry:
+
+```jsonc
+"base": {
+  "step_cells": 8, "metres_per_px": 2, "core_px": 896,
+  "origin_canvas_px": [-57792, -15680], "span_canvas_px": 7168,
+  "rect_cells": { "i": [-64, 41], "j": [-17, 4] },
+  "cells": { "b8_2": { "I": 8, "J": 2, "file": "base/b8_2.webp", "status": "done", "source": "base/b8_2.webp", "source_sha256": "...", ... } }
+}
+```
+
+- **Pyramid** (`crates/tiler`, `--base auto|on|off`, default `auto`). Every z 8 tile with detail starts from the base, upsampled bilinearly, and the detail cores go over it. Where a drawn cell meets an undrawn cell that the base covers, the detail fades into the base over 192 canvas px (48 m), inside the drawn cell. Levels z 5 and up are written over the whole rectangle; z 6 and z 7 only where detail exists, with the base under quadrants that have no child.
+
 ## Land/water audit
 
 `node audit.mjs` (run by the free `Stitch tiles and QA` workflow after the stitch) scores every stitched core against the same OSM water and writes `tiles/qa/audit.md` (ranked table, crops, every cell), `tiles/qa/audit.json` and crops in `tiles/qa/audit/<cell>.jpg` (stylized core and the same with the OSM shoreline and the marks; raw renders are never shown). Metrics, as shares of the core: land offshore, water on land (solid blobs, not pools), black or near-black blotches, and rock or other non-sand ground on the sandy shore. A band along every OSM shoreline is ignored. A cell is suspect when any metric passes its threshold; real rocky shore (the centre, Praia dos Sonhos, the islands) and canals drawn wider than OSM's centreline show up as suspect and are accepted in review.

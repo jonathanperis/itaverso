@@ -39,7 +39,7 @@ concurrency:
 jobs:
   stitch:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     env:
       TILES_DIR: ${{ github.workspace }}/tiles-out
     steps:
@@ -81,7 +81,7 @@ jobs:
           git config user.name "Jonathan Peris"
           git config user.email "13967942+jonathanperis@users.noreply.github.com"
           git add -A tiles
-          if git diff --cached --name-only | grep -Ev '^tiles/([a-z0-9-]+/(x-?[0-9]+_y-?[0-9]+\.webp|preview\.jpg|history/[^/]+\.webp)|stitched/([a-z0-9-]+/x-?[0-9]+_y-?[0-9]+\.webp|index\.json|phase2-seams\.jpg)|qa/([a-z0-9-]+\.jpg|README\.md|audit\.md|audit\.json|audit/x-?[0-9]+_y-?[0-9]+\.jpg)|phase2-preview\.jpg|ledger\.jsonl|coverage\.json|COVERAGE\.md)$'; then
+          if git diff --cached --name-only | grep -Ev '^tiles/([a-z0-9-]+/(x-?[0-9]+_y-?[0-9]+\.webp|preview\.jpg|history/[^/]+\.webp)|stitched/([a-z0-9-]+/x-?[0-9]+_y-?[0-9]+\.webp|base/b[0-9]+_[0-9]+\.webp|index\.json|phase2-seams\.jpg)|base/(b[0-9]+_[0-9]+\.webp|index\.json)|qa/([a-z0-9-]+\.jpg|README\.md|audit\.md|audit\.json|audit/x-?[0-9]+_y-?[0-9]+\.jpg)|phase2-preview\.jpg|ledger\.jsonl|coverage\.json|COVERAGE\.md)$'; then
             echo "Unexpected file staged; refusing to push"; exit 1
           fi
           git diff --cached --quiet && { echo "nothing to commit"; exit 0; }

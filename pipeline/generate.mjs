@@ -41,6 +41,7 @@ import { SEA_IDS, SEA_MODEL, drawSea } from "./sea.mjs";
 import { RIVER_IDS } from "./river.mjs";
 import { osmMaskRegion } from "./osmwater.mjs";
 import { writeCoverage, readLedger, rerollCounts } from "./coverage.mjs";
+import { BASE_XAI_TOTAL, BASE_GOOGLE_TOTAL, baseOrder, baseId, baseCamera } from "./base.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, "..");
@@ -53,10 +54,19 @@ const num = (name, def, max) => {
   return max === undefined ? v : Math.min(v, max);
 };
 const AREA = process.env.AREA || "centro";
+// AREA=base (#137): the low-zoom base layer, 42 frames of 8 x 8 cells each (base.mjs),
+// stored in tiles/base/ with their own index; at most BASE_XAI_TOTAL xAI images and
+// BASE_GOOGLE_TOTAL Google tile requests for the whole layer, over all runs.
+const BASE = AREA === "base";
 const BATCH_SIZE = Math.floor(num("BATCH_SIZE", 6, 30));
 const CELLS_INPUT = (process.env.CELLS || "").split(/[\s,]+/).filter(Boolean);
-const PROMPT_VERSION = process.env.PROMPT_VERSION || "tile-v1";
-const MAX_XAI_IMAGES = Math.floor(num("MAX_XAI_IMAGES", 40, 40));
+// The base layer has its own prompt family: a detail prompt (the workflow's default tile-v1) is
+// swapped for tile-base-v1, so dispatching area=base with the defaults does the right thing.
+const PROMPT_VERSION = (() => {
+  const v = process.env.PROMPT_VERSION || "tile-v1";
+  return BASE && !v.startsWith("tile-base") ? "tile-base-v1" : v;
+})();
+let MAX_XAI_IMAGES = Math.floor(num("MAX_XAI_IMAGES", 40, 40));
 const MAX_GOOGLE_REQUESTS = Math.floor(num("MAX_GOOGLE_REQUESTS", 15000, 15000));
 const GOOGLE_TASK_BUDGET_USD = num("GOOGLE_TASK_BUDGET_USD", 325, 325); // owner: $150 -> $300 -> $325 on 2026-11-28 (trial credit ~US$330, no auto top-up)
 // Worst case: every tile request billed at the first paid tier (cost model #17).
@@ -67,7 +77,10 @@ const CONCURRENCY = Math.max(1, Math.floor(num("CONCURRENCY", 3, 4)));
 const RUN_DEADLINE_MIN = num("RUN_DEADLINE_MIN", 30, 40);
 // Open-sea cells (pipeline/sea.json) are drawn procedurally: no render, no xAI call.
 const PROCEDURAL_SEA = process.env.PROCEDURAL_SEA !== "0";
-const ATTEMPTS_PER_CELL = Math.max(1, Math.floor(num("ATTEMPTS_PER_CELL", 3, 3))); // 1 + up to 2 automatic retries (ADR-003 section 5)
+// 1 + up to 2 automatic retries (ADR-003 section 5). Base frames get 2: the retry is what lets a
+// reference_copy failure switch to the tile-base-v1-noref fallback, and it only runs on a failed
+// check, so 42 frames still fit the layer's 50-image total (BASE_XAI_TOTAL caps it regardless).
+const ATTEMPTS_PER_CELL = BASE ? 2 : Math.max(1, Math.floor(num("ATTEMPTS_PER_CELL", 3, 3)));
 const MAX_MANUAL_REROLLS = 3; // per cell per phase (ADR-003 section 5)
 let XAI_BASE = process.env.XAI_BASE_URL || "https://api.x.ai/v1";
 const TICKS_PER_USD = 1e10; // xAI usage.cost_in_usd_ticks
@@ -115,10 +128,14 @@ const promptMeta = PRIMARY.meta, promptSha = PRIMARY.sha, refSha = PRIMARY.refSh
 
 // ---------- state on the tiles branch ----------
 const cellsDef = loadCells();
-const order = buildOrder(cellsDef);
+const detailOrder = buildOrder(cellsDef);
+const order = BASE ? baseOrder() : detailOrder;
 const byId = new Map(order.map((c) => [c.id, c]));
 const coveragePath = path.join(T, "coverage.json");
-const state = fs.existsSync(coveragePath) ? JSON.parse(fs.readFileSync(coveragePath, "utf8")) : { cells: {} };
+const coverageState = fs.existsSync(coveragePath) ? JSON.parse(fs.readFileSync(coveragePath, "utf8")) : { cells: {} };
+// the base layer keeps its own state next to its frames; coverage.json stays the detail tracker
+const basePath = path.join(T, "base", "index.json");
+const state = !BASE ? coverageState : fs.existsSync(basePath) ? JSON.parse(fs.readFileSync(basePath, "utf8")) : { cells: {} };
 const RUNS_DIR = path.join(T, "runs");
 const pastRuns = fs.existsSync(RUNS_DIR)
   ? fs.readdirSync(RUNS_DIR).filter((f) => f.endsWith(".json") && f !== `${RUN_ID}.json`).sort()
@@ -129,10 +146,18 @@ const pastGoogleRoots = pastRuns.reduce((s, r) => s + (r.google?.root_requests |
 const pastGoogleEst = pastGoogleRoots * GOOGLE_USD_PER_ROOT;
 // one session (root request) per run; stop if even that would cross the budget
 const budgetLeft = GOOGLE_TASK_BUDGET_USD - pastGoogleEst >= GOOGLE_USD_PER_ROOT;
-const runCap = budgetLeft ? MAX_GOOGLE_REQUESTS : 0;
+let runCap = budgetLeft ? MAX_GOOGLE_REQUESTS : 0;
+if (BASE) {
+  // whole-layer caps, counted from the ledger (xAI calls) and the run records (Google)
+  const usedXai = readLedger(T).filter((r) => r.kind === "call" && r.area === "base").length;
+  const usedGoogle = pastRuns.filter((r) => r.area === "base").reduce((a, r) => a + (r.google?.requests || 0), 0);
+  MAX_XAI_IMAGES = Math.max(0, Math.min(MAX_XAI_IMAGES, BASE_XAI_TOTAL - usedXai));
+  runCap = Math.max(0, Math.min(runCap, BASE_GOOGLE_TOTAL - usedGoogle));
+  log(`Base layer: ${usedXai} of ${BASE_XAI_TOTAL} xAI images and ${usedGoogle} of ${BASE_GOOGLE_TOTAL} Google tile requests used so far`);
+}
 
 // ---------- choose the batch ----------
-const keys = areaKeys(cellsDef, AREA);
+const keys = BASE ? ["base"] : areaKeys(cellsDef, AREA);
 let batch;
 // manual re-rolls so far, per cell and phase, from the ledger
 const rerollCount = rerollCounts(readLedger(T));
@@ -202,6 +227,7 @@ async function callXai(c, baseFile, attempt, P) {
   if (P.refUrl) images.push({ url: P.refUrl });
   // "osm_mask": true (#138): the OSM land/water map of the frame goes in as the last input
   // (the edits endpoint takes up to 5 images). OSM data only, never derived from the render.
+  if (P.meta.osm_mask && BASE) throw new Error(`${P.version}: the OSM mask is drawn for detail frames only`);
   if (P.meta.osm_mask) {
     const png = await sharp(osmMaskRegion(c.i * CELL_PX - FRAME_PX / 2, c.j * CELL_PX - FRAME_PX / 2, FRAME_PX), { raw: { width: FRAME_PX, height: FRAME_PX, channels: 3 } }).png().toBuffer();
     row.osm_mask_sha256 = crypto.createHash("sha256").update(png).digest("hex");
@@ -296,7 +322,7 @@ async function finishedNeighbours(c) {
   const out = [];
   for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
     if (!di && !dj) continue;
-    const id = cellId(c.i + di, c.j + dj), s = state.cells[id];
+    const id = (BASE ? baseId : cellId)(c.i + di, c.j + dj), s = state.cells[id];
     if (!s || !["done", "flagged"].includes(s.status) || !byId.has(id)) continue;
     const f = path.join(T, s.file);
     if (fs.existsSync(f)) out.push({ di, dj, id, px: await decodeRaw(fs.readFileSync(f)) });
@@ -334,7 +360,7 @@ try {
     const file = path.join(RAW, `${c.id}.jpg`);
     startReroll(c);
     let r;
-    try { r = await renderer.render(c.i, c.j, file); } catch (e) {
+    try { r = await renderer.render(c.i, c.j, file, BASE ? baseCamera(c.i, c.j) : undefined); } catch (e) {
       // A broken browser session would fail every later cell too: stop rendering, keep
       // what is already stylized.
       log(`${c.id}: render failed: ${mask(e?.message || e).slice(0, 300)}`);
@@ -382,7 +408,12 @@ try {
     log(`${id}: re-roll released (no new tile in this run)`);
   }
   const runRow = saveRun(new Date().toISOString());
-  writeCoverage({ T, state, cellsDef, order, runs: [...pastRuns, runRow] });
+  if (BASE) {
+    fs.mkdirSync(path.dirname(basePath), { recursive: true });
+    fs.writeFileSync(basePath, JSON.stringify({ updated: new Date().toISOString(), grid: "pipeline/base.mjs (#137): base cell = 8 x 8 cells, 1024 px frame, 896 px step, 2 m/px",
+      attribution: "3D base data: Google. Image model: xAI Grok Imagine.", cells: Object.fromEntries(Object.entries(state.cells).sort()) }, null, 1) + "\n");
+  }
+  writeCoverage({ T, state: coverageState, cellsDef, order: detailOrder, runs: [...pastRuns, runRow] });
   const g = runRow.google;
   const summary = [
     `### Tile run ${RUN_ID}`, "",

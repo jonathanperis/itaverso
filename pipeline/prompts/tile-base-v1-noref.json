@@ -1,0 +1,13 @@
+{
+  "id": "tile-base",
+  "version": "base-v1-noref",
+  "prompt": "tile-base-v1-noref.txt",
+  "source": "tile-base-v1 without the style reference; fallback of tile-base-v1",
+  "model": "grok-imagine-image-2.0",
+  "endpoint": "/v1/images/edits",
+  "resolution": "1k",
+  "inputs": [
+    "base render at 2 m/px (image)"
+  ],
+  "river_teal": true
+}

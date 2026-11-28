@@ -11,7 +11,7 @@ import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { cellCamera, FRAME_PX, MPP, UP, enuVecToEcef } from "./grid.mjs";
+import { cellCamera, FRAME_PX, UP, enuVecToEcef } from "./grid.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const CREDIT_MARGIN = 64; // px below the saved square where Cesium's credit bar is drawn
@@ -66,12 +66,15 @@ export async function startRenderer({ key, maxSse, requestCap, timeoutMs = 12000
   let closed = false, lastFailed = 0;
   return {
     counts,
-    /** Render cell (i, j) to `file` (JPEG q92). Returns metadata; never the pixels. */
-    async render(i, j, file) {
-      const cam = cellCamera(i, j);
+    /**
+     * Render cell (i, j) to `file` (JPEG q92), or any grid camera `cam` (the base layer,
+     * #137, uses a wider frustum). Returns metadata; never the pixels.
+     */
+    async render(i, j, file, cam = cellCamera(i, j)) {
       // The page is FRAME_PX + CREDIT_MARGIN tall and the saved square is its top part,
       // so move the camera down the screen by half the margin to centre the cell there.
-      const shift = enuVecToEcef(UP).map((v) => -v * (CREDIT_MARGIN / 2) * MPP);
+      const mpp = cam.frustumWidthM / FRAME_PX;
+      const shift = enuVecToEcef(UP).map((v) => -v * (CREDIT_MARGIN / 2) * mpp);
       const position = cam.position.map((v, k) => v + shift[k]);
       const before = counts.requests, failedBefore = lastFailed;
       const r = await page.evaluate((c) => window.renderCell(c), { ...cam, position, timeoutMs });

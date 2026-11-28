@@ -50,8 +50,17 @@ pub fn hash_pyramid(src: &dyn Source, opt: &Options) -> Hashes {
         h.u64(src.tile_hash(t));
         all.insert(t, h.finish());
     }
+    let base_tiles = src.base_tiles();
     for z in (0..MAX_LEVEL).rev() {
         let mut parents: BTreeMap<TileId, Fnv> = BTreeMap::new();
+        // tiles that exist with or without children: the base layer's z 5 tiles (#137)
+        for &t in base_tiles.iter().filter(|t| t.z == z) {
+            parents.entry(t).or_insert_with(|| {
+                let mut f = Fnv::new();
+                f.u64(settings);
+                f
+            });
+        }
         for (t, h) in all.range(TileId::new(z + 1, 0, 0)..TileId::new(z + 2, 0, 0)) {
             let p = parents
                 .entry(t.parent().expect("z > 0"))
@@ -63,7 +72,14 @@ pub fn hash_pyramid(src: &dyn Source, opt: &Options) -> Hashes {
             p.u64(u64::from(t.x % 2) | u64::from(t.y % 2) << 1);
             p.u64(*h);
         }
-        all.extend(parents.into_iter().map(|(t, f)| (t, f.finish())));
+        all.extend(parents.into_iter().map(|(t, mut f)| {
+            // detail-only sources keep their hashes (0 = no base)
+            let b = src.base_hash(t);
+            if b != 0 {
+                f.u64(b);
+            }
+            (t, f.finish())
+        }));
     }
     all
 }
@@ -127,7 +143,9 @@ pub fn build(src: &dyn Source, opt: &Options) -> Result<Vec<LevelReport>, String
                     let img = if z == MAX_LEVEL {
                         src.render(t, opt.background)?
                     } else {
-                        let mut img = Rgb::filled(TILE_PX, opt.background);
+                        let mut img = src
+                            .render_base(t, opt.background)?
+                            .unwrap_or_else(|| Rgb::filled(TILE_PX, opt.background));
                         for (c, dx, dy) in t.children() {
                             if let Some(h) = halves.get(&c) {
                                 img.paste(h, dx * TILE_PX / 2, dy * TILE_PX / 2);

@@ -96,7 +96,8 @@ jobs:
           cargo clippy -p itaverso-viewer --target wasm32-unknown-unknown --no-default-features --features webgpu -- -D warnings
 
       # Stylized output only, and only what the tiler reads: the stitched cores (#35) if the
-      # stitcher has written them, the frames as a fallback, and the tracker. No previews,
+      # stitcher has written them, the base layer's cores (#137), the frames as a fallback,
+      # and the tracker. No previews,
       # history or ledger.
       - name: Check out the tiles branch (stitched cores, frames, coverage.json)
         uses: actions/checkout@v7
@@ -108,6 +109,7 @@ jobs:
             tiles/*/x*_y*.webp
             tiles/stitched/index.json
             tiles/stitched/*/x*_y*.webp
+            tiles/stitched/base/b*_*.webp
           sparse-checkout-cone-mode: false
 
       - name: Restore map pyramid

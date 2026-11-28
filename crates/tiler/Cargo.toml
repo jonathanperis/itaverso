@@ -13,6 +13,9 @@ workspace = true
 itaverso-shared.workspace = true
 rayon = "1"
 serde_json = "1"
+# The tile atlas (#148) is a GeoPackage, which is SQLite: bundled so CI needs no system library.
+# The GeoPackage tables and the binary geometry header are written by hand (src/gpkg.rs).
+rusqlite = { version = "0.40", features = ["bundled"] }
 # Decode: image-webp (pure Rust, the decoder Bevy uses in the viewer too).
 image-webp = "0.2"
 # Encode: libwebp's lossy encoder (static, built from source by libwebp-sys). Only the encoder

@@ -33,12 +33,13 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
-import { FRAME_PX, cellId } from "./grid.mjs";
+import { FRAME_PX, CELL_PX, cellId } from "./grid.mjs";
 import { loadCells, buildOrder, areaKeys } from "./order.mjs";
 import { toneMatch, overlapMad } from "./seams.mjs";
 import { checkFrame, thresholds } from "./checks.mjs";
 import { SEA_IDS, SEA_MODEL, drawSea } from "./sea.mjs";
 import { RIVER_IDS } from "./river.mjs";
+import { osmMaskRegion } from "./osmwater.mjs";
 import { writeCoverage, readLedger, rerollCounts } from "./coverage.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -197,7 +198,16 @@ async function callXai(c, baseFile, attempt, P) {
   };
   const base = { url: `data:image/jpeg;base64,${fs.readFileSync(baseFile).toString("base64")}` };
   const body = { model: P.meta.model, prompt: P.text, n: 1, response_format: "b64_json", resolution: P.meta.resolution };
-  if (P.refUrl) body.images = [base, { url: P.refUrl }]; else body.image = base;
+  const images = [base];
+  if (P.refUrl) images.push({ url: P.refUrl });
+  // "osm_mask": true (#138): the OSM land/water map of the frame goes in as the last input
+  // (the edits endpoint takes up to 5 images). OSM data only, never derived from the render.
+  if (P.meta.osm_mask) {
+    const png = await sharp(osmMaskRegion(c.i * CELL_PX - FRAME_PX / 2, c.j * CELL_PX - FRAME_PX / 2, FRAME_PX), { raw: { width: FRAME_PX, height: FRAME_PX, channels: 3 } }).png().toBuffer();
+    row.osm_mask_sha256 = crypto.createHash("sha256").update(png).digest("hex");
+    images.push({ url: `data:image/png;base64,${png.toString("base64")}` });
+  }
+  if (images.length > 1) body.images = images; else body.image = base;
   const t0 = Date.now();
   let json = {};
   try {

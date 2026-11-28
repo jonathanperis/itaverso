@@ -159,6 +159,58 @@ console.log("sea: procedural frames seamless,", SEA_IDS.size, "open-sea cells");
   }
   console.log(`river: water ${[40, 170, 190]} -> ${[R, G, B]}, ${r.changed_share} of the frame recoloured`);
 }
+// Water from OSM (#138): OSM sea mask, river colour, composite and audit.
+{
+  const { seaBinary } = await import("./osmwater.mjs");
+  const { compositeWater, classifyCore, cellWater, isWater, isForeign } = await import("./water.mjs");
+  const { seaPixel, riverPixel } = await import("./sea.mjs");
+  const { auditCore, osmCell } = await import("./audit.mjs");
+  // the Matriz is land, the open sea off the centre (x2_y2) is sea, Boca da Barra's mouth is near the line
+  assert.equal(seaBinary(0, 0, 1, 1)[0], 0, "Matriz on land");
+  assert.equal(seaBinary(2 * 896, 2 * 896, 1, 1)[0], 1, "x2_y2 at sea");
+  // river water is a darker, greener teal than the sea at the same place
+  for (const [X, Y] of [[-1400, 1300], [-51000, 3600], [5000, 2500]]) {
+    const sv = seaPixel(X, Y, Y - 400), rv = riverPixel(X, Y), lum = (c) => 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
+    assert.ok(lum(rv) < lum(sv) - 10 && rv[1] / rv[2] > sv[1] / sv[2], `river ${rv.map(Math.round)} vs sea ${sv.slice(0, 3).map(Math.round)}`);
+  }
+  // two coast cells drawn with invented land (green, roofs) all over the sea: x-58_y4, x-57_y4
+  const land = mk((x, y) => ((x >> 5) + (y >> 5)) % 2 ? [70, 150, 60] : [200, 90, 60]);
+  const build = () => { const cv = new Canvas(); placeTile(cv, -58, 4, land, { tone: false }); placeTile(cv, -57, 4, land, { tone: false }); return cv; };
+  const cellIdOf = (i, j) => g.cellId(i, j);
+  const run = (order) => {
+    const cv = build();
+    const classes = new Map([[-58, 4], [-57, 4]].map(([i, j]) => [g.cellId(i, j), classifyCore(cv, i, j)]));
+    for (const [i, j] of order) compositeWater(cv, i, j, { classes, cellIdOf });
+    return [readCore(cv, -58, 4), readCore(cv, -57, 4)];
+  };
+  const [a1, b1] = run([[-58, 4], [-57, 4]]), [a2, b2] = run([[-57, 4], [-58, 4]]);
+  assert.ok(Buffer.compare(Buffer.from(a1), Buffer.from(a2)) === 0 && Buffer.compare(Buffer.from(b1), Buffer.from(b2)) === 0, "composite does not depend on cell order");
+  const osm = osmCell(-57, 4), cw = cellWater(-57, 4), raw57 = readCore(build(), -57, 4);
+  let wet = 0, dry = 0, landKept = 0, landN = 0;
+  for (let y = 0; y < 896; y += 5) for (let x = 0; x < 896; x += 5) {
+    const q = (y + 256) * osm.S + x + 256, p = (y * 896 + x) * 3, [r, gg, b] = [b1[p], b1[p + 1], b1[p + 2]];
+    if (cw.dist[(y + 256) * cw.S + x + 256] > 240) { wet++; if (isWater(r, gg, b) || !isForeign(r, gg, b)) dry++; }
+    if (!osm.water[q]) { landN++; if (r === raw57[p] && gg === raw57[p + 1] && b === raw57[p + 2]) landKept++; }
+  }
+  assert.ok(wet > 1000 && dry === wet, `offshore pixels are water after the composite: ${dry}/${wet}`);
+  assert.ok(landN > 0 && landKept === landN, `land kept: ${landKept}/${landN}`);
+  // the shared core edge: no step larger than the procedural water's own texture
+  let edge = 0, inner = 0;
+  for (let y = 600; y < 896; y++) {
+    const pa = (y * 896 + 895) * 3, pb = (y * 896) * 3, pc = (y * 896 + 894) * 3;
+    for (let c = 0; c < 3; c++) { edge += Math.abs(a1[pa + c] - b1[pb + c]); inner += Math.abs(a1[pa + c] - a1[pc + c]); }
+  }
+  assert.ok(edge < inner * 1.6 + 300, `seam at the shared edge: ${edge} vs ${inner} inside`);
+  // audit: the invented land is caught before, gone after
+  const before = auditCore(-57, 4, raw57, osm), after = auditCore(-57, 4, b1, osm);
+  assert.ok(before.suspect && before.metrics.land_offshore > 0.3, `audit before: ${JSON.stringify(before.metrics)}`);
+  assert.ok(!after.reasons.includes("land_offshore"), `audit after: ${JSON.stringify(after.metrics)}`);
+  // a black blotch on land is flagged as dark
+  const blot = Uint8Array.from(raw57);
+  for (let y = 100; y < 300; y++) for (let x = 100; x < 300; x++) blot.fill(8, (y * 896 + x) * 3, (y * 896 + x) * 3 + 3);
+  assert.ok(auditCore(-57, 4, blot, osm).reasons.includes("dark"), "black blotch flagged");
+  console.log(`osm water: composite order-independent, ${wet} offshore samples water, land kept; audit land offshore ${before.metrics.land_offshore} -> ${after.metrics.land_offshore}`);
+}
 // QA: kept-candidate file names
 {
   const { parseCandidate } = await import("./qa.mjs");

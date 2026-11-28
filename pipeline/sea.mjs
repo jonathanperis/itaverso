@@ -172,3 +172,50 @@ export function drawSeaRegion(X0, Y0, w, h, { tint = null } = {}) {
 export function drawSea(i, j, opts = {}) {
   return drawSeaRegion(i * CELL_PX - W / 2, j * CELL_PX - W / 2, W, W, opts);
 }
+
+// ---- procedural river water (#138) ----
+// Fresh water is a darker, greener teal than the sea (owner decision 2026-11-28; the same
+// shift as river.mjs's recolour: hue 14 degrees toward green, value x 0.78, saturation
+// x 0.9), calm: no swell and no foam, only soft patches and fine ripples along the flow.
+export const RIVER_WATER_MODEL = "procedural-river-v1";
+const RIVER_BASE = [40, 166, 182], RIVER_HUE = -14, RIVER_VALUE = 0.78, RIVER_SAT = 0.9;
+function toRiverTeal([r, g, b]) {
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+  let h = 0;
+  if (d) h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  h = (h * 60 + 360 + RIVER_HUE) % 360;
+  const s = (mx ? d / mx : 0) * RIVER_SAT, v = mx * RIVER_VALUE;
+  const c = v * s, x = c * (1 - Math.abs(((h / 60) % 2) - 1)), m = v - c;
+  const [R, G, B] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
+  return [R + m, G + m, B + m];
+}
+/** River colour of one canvas pixel (X, Y): [r, g, b] floats, before tint and dither. */
+export function riverPixel(X, Y) {
+  const col = RIVER_BASE.slice();
+  const patch = fbm(X / 380, Y / 380, 3, 21);
+  const mix = patch > 0 ? GREEN : BLUE, pw = Math.min(1, Math.abs(patch)) * 0.22;
+  for (let c = 0; c < 3; c++) col[c] += (mix[c] - col[c]) * pw;
+  const out = toRiverTeal(col);
+  // ripples: short, soft streaks; slightly lighter and darker
+  const rip = 0.05 * fbm(X / 22, Y / 7, 2, 22) + 0.03 * fbm(X / 90, Y / 40, 2, 23);
+  for (let c = 0; c < 3; c++) out[c] += rip > 0 ? (255 - out[c]) * rip : out[c] * rip;
+  return out;
+}
+
+/** Per-pixel water colour with tint and dither, as drawSeaRegion makes it. */
+export function waterColour(X, Y, { river = 0, coastY = coastPy(X), seaTint = null, riverTint = null } = {}) {
+  let sea = null, riv = null;
+  if (river < 1) {
+    sea = seaPixel(X, Y, coastY);
+    const t = seaTint ? seaTint(X, Y) : null, keep = 1 - Math.min(1, sea.foam);
+    if (t) for (let c = 0; c < 3; c++) sea[c] += t[c] * keep;
+  }
+  if (river > 0) {
+    riv = riverPixel(X, Y);
+    const t = riverTint ? riverTint(X, Y) : null;
+    if (t) for (let c = 0; c < 3; c++) riv[c] += t[c];
+  }
+  const dither = hash(X, Y, 99) - 0.5;
+  return [0, 1, 2].map((c) => (sea ? sea[c] * (1 - river) : 0) + (riv ? riv[c] * river : 0) + dither);
+}
+export { coastPy };

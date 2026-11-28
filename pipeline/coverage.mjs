@@ -7,6 +7,27 @@ import { cellId } from "./grid.mjs";
 
 const round = (v, d = 4) => +Number(v).toFixed(d);
 
+/** Rows of tiles/ledger.jsonl. */
+export function readLedger(T) {
+  const f = path.join(T, "ledger.jsonl");
+  return fs.existsSync(f) ? fs.readFileSync(f, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)) : [];
+}
+
+/**
+ * Manual re-rolls per `${cell}|${phase}`: `reroll` rows (written when a re-roll's render
+ * starts) minus `reroll_released` rows (the run never produced a new tile for it). The
+ * single source for the cap in generate.mjs, the tracker and the QA sheets.
+ */
+export function rerollCounts(rows) {
+  const n = new Map();
+  for (const r of rows) {
+    if (r.kind !== "reroll" && r.kind !== "reroll_released") continue;
+    const k = `${r.cell}|${r.phase}`;
+    n.set(k, (n.get(k) || 0) + (r.kind === "reroll" ? 1 : -1));
+  }
+  return n;
+}
+
 /** Run records in tiles/runs/, oldest first. */
 export function loadRuns(T) {
   const dir = path.join(T, "runs");
@@ -18,6 +39,8 @@ export function loadRuns(T) {
 export function writeCoverage({ T, state, cellsDef, order, runs }) {
   const byId = new Map(order.map((c) => [c.id, c]));
   const coveragePath = path.join(T, "coverage.json");
+  const rr = rerollCounts(readLedger(T));
+  for (const [id, s] of Object.entries(state.cells)) s.rerolls = rr.get(`${id}|${byId.get(id)?.phase}`) || 0;
   const areas = {};
   const tot = { cells: 0, done: 0, flagged: 0, pending: 0 };
   for (const a of cellsDef.areas) {

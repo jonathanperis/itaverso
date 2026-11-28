@@ -33,7 +33,7 @@ import { loadCells, buildOrder, areaKeys } from "./order.mjs";
 import { toneMatch, overlapMad } from "./seams.mjs";
 import { checkFrame, thresholds } from "./checks.mjs";
 import { SEA_IDS, SEA_MODEL, drawSea } from "./sea.mjs";
-import { writeCoverage } from "./coverage.mjs";
+import { writeCoverage, readLedger, rerollCounts } from "./coverage.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, "..");
@@ -121,15 +121,7 @@ const runCap = Math.max(0, Math.min(MAX_GOOGLE_REQUESTS,
 const keys = areaKeys(cellsDef, AREA);
 let batch;
 // manual re-rolls so far, per cell and phase, from the ledger
-const ledgerFile = path.join(T, "ledger.jsonl");
-const rerollCount = new Map();
-if (fs.existsSync(ledgerFile)) {
-  for (const line of fs.readFileSync(ledgerFile, "utf8").split("\n")) {
-    if (!line.includes('"kind":"reroll"')) continue;
-    const r = JSON.parse(line);
-    rerollCount.set(`${r.cell}|${r.phase}`, (rerollCount.get(`${r.cell}|${r.phase}`) || 0) + 1);
-  }
-}
+const rerollCount = rerollCounts(readLedger(T));
 const isReroll = (c) => CELLS_INPUT.length > 0 && Boolean(state.cells[c.id]?.file);
 if (CELLS_INPUT.length) {
   for (const id of CELLS_INPUT) if (!byId.has(id)) throw new Error(`unknown cell ${id}`);
@@ -163,12 +155,18 @@ let ledgerLines = 0;
 // kind "call": one line per xAI request, written as soon as it returns (cost, ids, timing);
 // kind "checks": scores of that candidate; kind "selected": which candidate became the tile.
 const ledgerAppend = (row) => { fs.appendFileSync(ledgerPath, mask(JSON.stringify(row)) + "\n"); ledgerLines++; };
-// A manual re-roll counts against the per-phase limit as soon as the run starts.
-for (const c of batch.filter(isReroll)) {
+// A manual re-roll counts against the per-phase limit when its render starts (paid work
+// begins); if the run then produces no new tile for it, a `reroll_released` row gives the
+// slot back. A new re-roll clears the cell's earlier review mark.
+const rerollStarted = new Set();
+function startReroll(c) {
+  if (!isReroll(c) || rerollStarted.has(c.id)) return;
+  rerollStarted.add(c.id);
   const n = (rerollCount.get(`${c.id}|${c.phase}`) || 0) + 1;
   ledgerAppend({ kind: "reroll", ts: new Date().toISOString(), run_id: RUN_ID, cell: c.id, area: c.area, phase: c.phase, n,
     max: MAX_MANUAL_REROLLS, prompt_version: PROMPT_VERSION, attempts_per_cell: ATTEMPTS_PER_CELL, previous: state.cells[c.id].file,
     previous_prompt_version: state.cells[c.id].prompt_version, previous_run_id: state.cells[c.id].run_id });
+  state.cells[c.id].review = null;
 }
 const xai = { calls: 0, images: 0, costUsd: 0 };
 const renders = new Map(); // id -> render metadata (numbers only)
@@ -291,6 +289,7 @@ try {
   const deadline = Date.now() + RUN_DEADLINE_MIN * 60000;
   for (const c of batch) {
     if (PROCEDURAL_SEA && SEA_IDS.has(c.id)) {
+      startReroll(c);
       const buf = await sharp(drawSea(c.i, c.j), { raw: { width: FRAME_PX, height: FRAME_PX, channels: 3 } }).png().toBuffer();
       const row = { ts: new Date().toISOString(), run_id: RUN_ID, cell: c.id, area: c.area, attempt: 1, call: null,
         prompt_id: null, prompt_version: SEA_MODEL, prompt_sha256: null, reference_sha256: null, model: SEA_MODEL,
@@ -305,6 +304,7 @@ try {
     if (runCap - renderer.counts.requests < MIN_REQUESTS_PER_CELL) { stopReason = "Google request cap"; break; }
     if (Date.now() > deadline) { stopReason = "run deadline"; break; }
     const file = path.join(RAW, `${c.id}.jpg`);
+    startReroll(c);
     let r;
     try { r = await renderer.render(c.i, c.j, file); } catch (e) {
       // A broken browser session would fail every later cell too: stop rendering, keep
@@ -345,6 +345,14 @@ try {
   process.exitCode = 1;
 } finally {
   if (renderer) await renderer.close();
+  // re-rolls that produced no new tile (render incomplete or failed, no image, finalize error)
+  for (const id of rerollStarted) {
+    if (outcome.done.includes(id) || outcome.flagged.includes(id)) continue;
+    const c = byId.get(id);
+    ledgerAppend({ kind: "reroll_released", ts: new Date().toISOString(), run_id: RUN_ID, cell: id, area: c.area, phase: c.phase,
+      reason: outcome.notRendered.includes(id) ? "not rendered" : outcome.noImage.includes(id) ? "no image" : stopReason || "not finalized" });
+    log(`${id}: re-roll released (no new tile in this run)`);
+  }
   const runRow = saveRun(new Date().toISOString());
   writeCoverage({ T, state, cellsDef, order, runs: [...pastRuns, runRow] });
   const g = runRow.google;
@@ -442,7 +450,7 @@ async function finalizeCell(c, t) {
       render: { seconds: r.seconds, google_requests: r.googleRequests, min_geometric_error_m: r.minGeometricErrorM, max_sse: MAX_SSE,
         background_share: r.backgroundShare ?? null },
       zdr_confirmed: ZDR, run_id: RUN_ID, attempt: row.attempt, updated: new Date().toISOString(),
-      rerolls: (prev?.rerolls || 0) + (reroll ? 1 : 0), review: null,
+      review: null, // rerolls: set from the ledger by writeCoverage
     };
     outcome[status].push(c.id);
     log(`${c.id}: ${status}, ${state.cells[c.id].attempts} attempt(s), seam MAD ${row.seam.mad_before} -> ${row.seam.mad_after}, tone MAD ${row.seam.tone_mad_before} -> ${row.seam.tone_mad_after}`);

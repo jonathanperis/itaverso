@@ -66,6 +66,17 @@ jobs:
           test ! -f "$TILES_DIR/tiles/centro/history/$PICK"
           test "$(jq -r '.cells["x1_y0"].review.mark + " " + .cells["x1_y0"].status' "$TILES_DIR/tiles/coverage.json")" = "accept done"
           test "$(grep -c '"kind":"qa"' "$L")" -eq 1
+          # a re-roll the run never reaches (xAI cap) does not use a slot; a new re-roll
+          # clears an earlier accept
+          QA_CELLS=x0_y-1 QA_MARK=accept node qa.mjs mark
+          GITHUB_RUN_ATTEMPT=95 CELLS="x0_y-1 x0_y1" MAX_XAI_IMAGES=1 ATTEMPTS_PER_CELL=1 node generate.mjs
+          C="$TILES_DIR/tiles/coverage.json"
+          test "$(grep '"kind":"reroll"' "$L" | grep -c '"cell":"x0_y1"')" -eq 0
+          test "$(grep '"kind":"reroll"' "$L" | grep -c '"cell":"x0_y-1"')" -eq 1
+          test "$(jq '.cells["x0_y1"].rerolls' "$C")" -eq 0
+          test "$(jq '.cells["x0_y-1"].rerolls' "$C")" -eq 1
+          test "$(jq '.cells["x0_y-1"].review' "$C")" = "null"
+          test "$(jq '.qa.rerolls' "$C")" -eq 4
       - name: Reference copy falls back to the no-reference prompt
         env:
           PIPELINE_MOCK: "1"

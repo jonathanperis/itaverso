@@ -17,7 +17,7 @@ import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 import { CELL_PX, lonlatToPx, cellId } from "./grid.mjs";
 import { loadCells, buildOrder } from "./order.mjs";
-import { writeCoverage, loadRuns } from "./coverage.mjs";
+import { writeCoverage, loadRuns, readLedger as ledgerRows, rerollCounts } from "./coverage.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const TILES_DIR = path.resolve(process.env.TILES_DIR || path.join(here, "..", "tiles-out"));
@@ -35,10 +35,7 @@ export function parseCandidate(name) {
   return m ? { cell: m[1], prompt_version: m[2], run_id: m[3], attempt: m[4] ? Number(m[4]) : null } : null;
 }
 
-function readLedger() {
-  const f = path.join(T, "ledger.jsonl");
-  return fs.existsSync(f) ? fs.readFileSync(f, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)) : [];
-}
+const readLedger = () => ledgerRows(T);
 
 // ---------------- mark ----------------
 export function mark({ cells, markValue, note = "", pick = "" }) {
@@ -159,6 +156,9 @@ export async function sheet() {
   const indexPath = path.join(T, "stitched", "index.json");
   if (!fs.existsSync(indexPath)) throw new Error("run stitch.mjs first");
   const index = JSON.parse(fs.readFileSync(indexPath, "utf8"));
+  // re-roll counts from the ledger, the same numbers the cap in generate.mjs uses
+  const rr = rerollCounts(readLedger());
+  for (const [id, s] of Object.entries(cov.cells)) s.rerolls = rr.get(`${id}|${byId.get(id)?.phase}`) || 0;
   fs.mkdirSync(path.join(T, "qa"), { recursive: true });
   const md = ["# Manual QA (#38)", "",
     `Updated ${new Date().toISOString()}. Stylized tiles, stitched cores and OpenStreetMap only (ADR-003 section 5); raw renders are never shown.`, "",

@@ -88,6 +88,9 @@ jobs:
       # metadata (ADR-001). Committed only while each file is at most 3 MB, to keep the history of
       # the `tiles` branch small; a bigger atlas belongs in the private source bucket (#142).
       - name: Tile atlas (GeoPackage + GeoJSON, #148)
+        # an audit by-product: if it fails, the stitch, QA sheets and marks are still pushed (the
+        # previous atlas stays on the branch); the failure shows on the run as a warning
+        continue-on-error: true
         run: |
           set -o pipefail
           out="$RUNNER_TEMP/atlas"

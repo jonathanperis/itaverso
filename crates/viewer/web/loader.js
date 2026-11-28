@@ -156,7 +156,7 @@ function openPendingPlace() {
   const id = pendingPlace;
   pendingPlace = null;
   places.open(id, { center: getParam(location.search, 'view') == null })
-    .then((ok) => { if (!ok) writePlaceUrl(null); })
+    .then((ok) => { if (ok === false) writePlaceUrl(null); })
     .catch((e) => state.errors.push(`places: ${e}`));
 }
 function reveal() {

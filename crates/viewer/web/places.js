@@ -180,6 +180,8 @@ const TYPES = {
   craft: { _: ['Oficina', 'Workshop'] },
 };
 
+const WORSHIP_BUILDINGS = new Set(['church', 'chapel', 'cathedral', 'temple', 'mosque', 'synagogue', 'shrine', 'religious']);
+
 /** The feature's type in words: its POI tag, else its building tag. */
 export function typeLabel(f, en) {
   const pick = (k, v) => {
@@ -188,8 +190,11 @@ export function typeLabel(f, en) {
   };
   if (f.t) {
     const [k, v] = f.t.split('=');
-    // a church building says "Igreja", not the generic "place of worship"
-    if (k === 'amenity' && v === 'place_of_worship' && f.b && TYPES.building[f.b]) return pick('building', f.b);
+    // a church building says "Igreja", not the generic "place of worship"; a plain building=yes
+    // (or any non-worship building word) keeps "Templo religioso"
+    if (k === 'amenity' && v === 'place_of_worship' && WORSHIP_BUILDINGS.has(f.b) && TYPES.building[f.b]) {
+      return pick('building', f.b);
+    }
     const w = pick(k, v);
     if (w) return w;
   }
@@ -236,6 +241,7 @@ export function initPlaces(opts) {
   let index = null;
   let view = null; // [x, y, scale]
   let sel = null;
+  let gen = 0; // bumped by every tap, open and close (see tap())
 
   const indexP = fetch(`${base}index.json`)
     .then((r) => (r.ok ? r.json() : null))
@@ -445,6 +451,7 @@ export function initPlaces(opts) {
     requestAnimationFrame(() => reveal(f, center));
   }
   function close() {
+    gen++; // a pending tap or open must not reopen the panel
     if (!sel && !panel.open) return;
     sel = null;
     drawHighlight(null);
@@ -460,15 +467,21 @@ export function initPlaces(opts) {
       want(x, y, scale);
       placeHighlight();
     },
+    // Taps and opens await region fetches; each bumps `gen` and drops its result if a newer tap,
+    // open or close happened meanwhile, so a slow earlier request can't override a later one or
+    // reopen a panel the visitor already closed.
     async tap(x, y, scale) {
+      const g = ++gen;
       await indexP;
       const reach = REACH_CSS * scale;
       const feats = await near(x - reach, y - reach, x + reach, y + reach);
+      if (g !== gen) return;
       const f = opts.isDrawn(x, y) ? hitTest(feats, x, y, scale) : null;
       if (f) select(f); else close();
     },
     async open(id, { center = false } = {}) {
       if (!validId(id)) return false;
+      const g = ++gen;
       await indexP;
       if (view) {
         const [x, y, s] = view;
@@ -478,6 +491,7 @@ export function initPlaces(opts) {
         const ids = await fetch(`${base}ids.json`).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
         if (ids[id]) await region(ids[id]);
       }
+      if (g !== gen) return null; // superseded: not "not found", so the caller keeps the URL
       const f = byId.get(id);
       if (!f) return false;
       select(prepare(f), { center });

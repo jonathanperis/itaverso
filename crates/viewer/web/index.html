@@ -166,6 +166,12 @@
   .about h2 { margin: 2px 0 0; font: 600 26px/1.1 var(--serif); letter-spacing: -.01em; }
   .about header small { display: block; margin-top: 3px; font-size: 11px; letter-spacing: .09em; text-transform: uppercase; color: var(--ink-2); }
   .about .close { margin: -10px -12px 0 0; border-radius: 50%; }
+  .about .tools { display: flex; align-items: center; gap: var(--s-2); }
+  .lang { display: inline-flex; padding: 2px; border-radius: 999px; background: rgba(59,42,30,.07); }
+  .lang a { min-width: 34px; padding: 5px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; letter-spacing: .06em; line-height: 1; text-align: center; color: var(--ink-2); text-decoration: none; }
+  .lang a:hover { color: var(--ink); }
+  .lang a[aria-current] { background: var(--paper, #fbf8f2); color: var(--ink); box-shadow: 0 1px 2px rgba(59,42,30,.18); }
+  .lang a:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   .about .close:focus-visible { box-shadow: var(--focus); }
   .about .lede { margin: var(--s-4) 0 0; font-size: 16px; line-height: 1.5; }
   .about h3 { margin: var(--s-5) 0 var(--s-1); font-size: 11px; font-weight: 600; letter-spacing: .09em; text-transform: uppercase; color: var(--ink-2); }
@@ -263,9 +269,12 @@
     <span class="grab" aria-hidden="true"></span>
     <header>
       <div><h2 id="about-title">Itaverso</h2><small>Itanhaém · SP</small></div>
-      <button class="btn close" id="about-close" type="button" aria-label="Fechar" data-i18n-aria="close">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
-      </button>
+      <div class="tools">
+        <nav class="lang" aria-label="Idioma" data-i18n-aria="lang-group"><a href="?lang=pt" hreflang="pt-BR" lang="pt-BR" data-lang="pt" aria-current="true">PT</a><a href="?lang=en" hreflang="en-US" lang="en-US" data-lang="en">EN</a></nav>
+        <button class="btn close" id="about-close" type="button" aria-label="Fechar" data-i18n-aria="close">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
     </header>
     <p class="lede" data-i18n="lede">Um mapa ilustrado de Itanhaém, desenhado célula por célula. Ainda em construção.</p>
     <a class="progress" id="progress" href="./progress/" hidden>

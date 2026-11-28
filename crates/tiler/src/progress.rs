@@ -232,6 +232,11 @@ const TEMPLATE: &str = r##"<!doctype html>
   .mark small { display: block; margin-top: 2px; font-size: 10.5px; letter-spacing: .09em; text-transform: uppercase; color: var(--ink-2); }
   .open { display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--s-4); border-radius: 999px; background: var(--ink); color: var(--card); font-weight: 600; font-size: 14px; text-decoration: none; }
   .open:hover { background: #2b1e15; }
+  .tools { display: flex; align-items: center; gap: var(--s-3); }
+  .lang { display: inline-flex; padding: 2px; border-radius: 999px; background: rgba(59,42,30,.07); }
+  .lang a { min-width: 34px; padding: 6px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; letter-spacing: .06em; line-height: 1; text-align: center; color: var(--ink-2); text-decoration: none; }
+  .lang a:hover { color: var(--ink); }
+  .lang a[aria-current] { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px rgba(59,42,30,.18); }
   .hero { display: grid; gap: var(--s-2); }
   .eyebrow { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: .09em; text-transform: uppercase; color: var(--ink-2); }
   h1 { margin: 0; font: 600 clamp(44px, 11vw, 64px)/1 var(--serif); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
@@ -270,7 +275,10 @@ const TEMPLATE: &str = r##"<!doctype html>
 <main>
   <header>
     <a class="mark" href="../"><b>Itaverso</b><small>Itanhaém · SP</small></a>
-    <a class="open" href="../" data-en="Open the map">Abrir o mapa</a>
+    <div class="tools">
+      <nav class="lang" aria-label="Idioma" data-en-aria="Language"><a href="?lang=pt" hreflang="pt-BR" lang="pt-BR" data-lang="pt" aria-current="true">PT</a><a href="?lang=en" hreflang="en-US" lang="en-US" data-lang="en">EN</a></nav>
+      <a class="open" href="../" data-en="Open the map">Abrir o mapa</a>
+    </div>
   </header>
   <section class="hero" aria-labelledby="pct">
     <p class="eyebrow" data-en="Progress">Progresso</p>
@@ -303,13 +311,26 @@ const TEMPLATE: &str = r##"<!doctype html>
 </main>
 <style>.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }</style>
 <script>
-  // Portuguese by default; English when the browser's first language is not Portuguese.
+  // PT-BR is the main language and EN the second (#44): ?lang=pt|en, then the saved choice, else PT-BR.
   (function () {
-    var l = ((navigator.languages && navigator.languages[0]) || navigator.language || 'pt-BR').toLowerCase();
-    var en = l.indexOf('pt') !== 0;
+    var KEY = 'itaverso.lang', q = new URLSearchParams(location.search), p = q.get('lang'), s = null;
+    try { s = localStorage.getItem(KEY); } catch (e) {}
+    var en = (p || s || 'pt').toLowerCase().indexOf('en') === 0;
+    if (p) { try { localStorage.setItem(KEY, en ? 'en' : 'pt'); } catch (e) {} }
+    document.querySelectorAll('[data-lang]').forEach(function (a) {
+      var on = (a.getAttribute('data-lang') === 'en') === en;
+      if (on) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current');
+      a.addEventListener('click', function (ev) {
+        ev.preventDefault(); if (on) return;
+        var to = a.getAttribute('data-lang');
+        try { localStorage.setItem(KEY, to); } catch (e) {}
+        if (to === 'pt') q.delete('lang'); else q.set('lang', to);
+        var qs = q.toString(); location.replace(location.pathname + (qs ? '?' + qs : '') + location.hash);
+      });
+    });
     if (en) {
-      document.documentElement.lang = 'en';
-      document.title = 'Itaverso · progress';
+      document.documentElement.lang = 'en-US';
+      document.title = 'Itaverso · map progress';
       document.querySelectorAll('[data-en]').forEach(function (el) { el.textContent = el.getAttribute('data-en'); });
       document.querySelectorAll('[data-en-aria]').forEach(function (el) { el.setAttribute('aria-label', el.getAttribute('data-en-aria')); });
     }

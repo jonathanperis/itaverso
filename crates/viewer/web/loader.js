@@ -35,7 +35,8 @@ const state = {
 };
 
 // ---------------------------------------------------------------- language
-// PT-BR by default; English when the browser's first language is not Portuguese.
+// PT-BR is the main language and EN the second (#44). The choice comes from ?lang=pt|en, then the
+// visitor's saved choice, else PT-BR. The switch in the About sheet saves it and reloads.
 const EN = {
   map: 'Illustrated map of Itanhaém',
   zoom: 'Zoom',
@@ -52,6 +53,7 @@ const EN = {
   how: 'Each cell covers 224 m of ground. It starts from a 3D view of the city, which an image model redraws as an illustration; the cells are then stitched to their neighbours and cut into zoom levels, like any web map.',
   'credits-h': 'Credits',
   'c-author': 'Made by',
+  'lang-group': 'Language',
   'c-base': '3D base',
   'c-art': 'Illustration',
   'c-map': 'Map',
@@ -66,12 +68,29 @@ const EN = {
   retry: 'Try again',
   undrawn: 'being drawn',
 };
-const lang = (navigator.languages?.[0] || navigator.language || 'pt-BR').toLowerCase();
-const en = !lang.startsWith('pt');
+const LANG_KEY = 'itaverso.lang';
+const langParam = new URLSearchParams(location.search).get('lang');
+let savedLang = null;
+try { savedLang = localStorage.getItem(LANG_KEY); } catch { /* storage blocked: use the default */ }
+const en = (langParam || savedLang || 'pt').toLowerCase().startsWith('en');
+if (langParam) { try { localStorage.setItem(LANG_KEY, en ? 'en' : 'pt'); } catch { /* ignore */ } }
+function switchLang(to) {
+  try { localStorage.setItem(LANG_KEY, to); } catch { /* ignore */ }
+  const q = new URLSearchParams(location.search);
+  if (to === 'pt') q.delete('lang'); else q.set('lang', to);
+  const s = q.toString();
+  location.replace(location.pathname + (s ? `?${s}` : '') + location.hash);
+}
+for (const a of document.querySelectorAll('[data-lang]')) {
+  const on = (a.dataset.lang === 'en') === en;
+  if (on) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current');
+  a.addEventListener('click', (e) => { e.preventDefault(); if (!on) switchLang(a.dataset.lang); });
+}
 const t = (key, pt) => (en ? EN[key] : pt);
 if (en) {
-  root.lang = 'en';
-  document.title = 'Itaverso · Itanhaém';
+  root.lang = 'en-US';
+  document.title = 'Itaverso · An illustrated map of Itanhaém';
+  document.querySelector('meta[name=description]')?.setAttribute('content', 'Itaverso is an illustrated, living map of Itanhaém, Brazil, drawn cell by cell: from the old town to Praia dos Sonhos. A project by Jonathan Peris.');
   for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = EN[el.dataset.i18n];
   for (const el of document.querySelectorAll('[data-i18n-html]')) el.innerHTML = EN[el.dataset.i18nHtml];
   for (const el of document.querySelectorAll('[data-i18n-aria]')) {

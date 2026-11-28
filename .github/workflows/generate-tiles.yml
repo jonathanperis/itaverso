@@ -68,8 +68,10 @@ jobs:
       GOOGLE_USD_PER_1K_WORST: "6.0"
       XAI_ZDR_CONFIRMED: ${{ vars.XAI_ZDR_CONFIRMED || 'false' }}
       TILES_DIR: ${{ github.workspace }}/tiles-out
-      WORK_DIR: ${{ runner.temp }}/work
     steps:
+      - name: Work dir for transient renders (runner temp, never uploaded)
+        run: echo "WORK_DIR=$RUNNER_TEMP/work" >> "$GITHUB_ENV"
+
       - uses: actions/checkout@v4
 
       - name: Check out the tiles branch
@@ -147,4 +149,4 @@ jobs:
 
       - name: Delete raw renders
         if: always()
-        run: rm -rf "$WORK_DIR" && echo "raw renders deleted"
+        run: rm -rf "$RUNNER_TEMP/work" && echo "raw renders deleted"

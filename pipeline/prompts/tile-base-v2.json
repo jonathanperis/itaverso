@@ -1,0 +1,19 @@
+{
+  "id": "tile-base",
+  "version": "base-v2",
+  "prompt": "tile-base-v2.txt",
+  "source": "Inland base frames (#137): tile-base-v1 invented sea beaches over forest and town, pulled by the coastal style reference. This prompt states there is no sea in view, and uses an inland reference at the same 2 m/px scale drawn by our own pipeline (base frame b9_0: river meanders and forest). Fallback tile-base-v2-noref.",
+  "model": "grok-imagine-image-2.0",
+  "endpoint": "/v1/images/edits",
+  "resolution": "1k",
+  "inputs": [
+    "base render at 2 m/px (IMAGE_0)",
+    "inland style reference at 2 m/px (IMAGE_1)"
+  ],
+  "reference": {
+    "path": "docs/research/style/reference-inland-base.png",
+    "sha256": "24131dc83e337d31e92af2a77982eb378e60081fc800026ea23144f2c287fb3e"
+  },
+  "fallback": "tile-base-v2-noref",
+  "river_teal": true
+}

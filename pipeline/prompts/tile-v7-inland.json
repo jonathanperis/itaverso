@@ -1,0 +1,19 @@
+{
+  "id": "tile",
+  "version": "v7-inland",
+  "prompt": "tile-v7-inland.txt",
+  "source": "Inland cells (#154): tile-v6 and its fallback drew ocean surf and sea beaches on river and forest cells, pulled by the coastal style reference. This prompt states there is no sea in view, and uses an inland style reference drawn by our own pipeline (cell x2_y-14: river, forest, houses, no coast). Fallback tile-v7-inland-noref.",
+  "model": "grok-imagine-image-2.0",
+  "endpoint": "/v1/images/edits",
+  "resolution": "1k",
+  "inputs": [
+    "base render (IMAGE_0)",
+    "inland style reference (IMAGE_1)"
+  ],
+  "reference": {
+    "path": "docs/research/style/reference-inland-tile.png",
+    "sha256": "dda8b8c5c2262caf565cb0245ada702b3e196ab2f30b66c4e00a80655b11691d"
+  },
+  "fallback": "tile-v7-inland-noref",
+  "river_teal": true
+}

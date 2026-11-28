@@ -25,7 +25,7 @@ on:
         required: false
         default: ""
       pick:
-        description: "Optional, one cell only: a kept candidate file name from tiles/qa/README.md to make the tile"
+        description: "Optional: kept candidate file names from tiles/qa/README.md to make the tiles, one per cell (space separated; each is matched to its cell by name)"
         required: false
         default: ""
 

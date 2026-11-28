@@ -10,10 +10,16 @@ cd "$(dirname "$0")"
 SIZES="${1:-dist/sizes.json}"
 BUDGET_BYTES="${BUDGET_BYTES:-8000000}"
 
+# Read the backend list first: a failing command substitution inside a `for` list is not
+# caught by `set -e`, and would leave the loop empty and the check passing.
+backends=$(jq -er 'keys[]' "$SIZES") || { echo "FAIL: cannot read backends from $SIZES"; exit 1; }
+[[ -n "$backends" ]] || { echo "FAIL: no builds listed in $SIZES"; exit 1; }
+
 fail=0
-for backend in $(jq -r 'keys[]' "$SIZES"); do
-  gz=$(jq -r ".\"$backend\".gz" "$SIZES")
-  br=$(jq -r ".\"$backend\".br" "$SIZES")
+for backend in $backends; do
+  gz=$(jq -er ".\"$backend\".gz" "$SIZES") || { echo "FAIL $backend: no gzip size"; exit 1; }
+  br=$(jq -r ".\"$backend\".br // \"?\"" "$SIZES")
+  [[ "$gz" =~ ^[0-9]+$ ]] || { echo "FAIL $backend: gzip size is not a number: $gz"; exit 1; }
   pct=$(( gz * 100 / BUDGET_BYTES ))
   if (( gz > BUDGET_BYTES )); then
     echo "FAIL $backend: gzip $gz B > budget $BUDGET_BYTES B (brotli $br B)"

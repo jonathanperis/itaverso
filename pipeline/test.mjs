@@ -124,6 +124,11 @@ console.log("sea: procedural frames seamless,", SEA_IDS.size, "open-sea cells");
   assert.ok(G > B && R + G + B < 400, `river water greener and darker: ${[R, G, B]}`);
   for (let q = 0; q < W * W; q += 997) if (q % W > 600) assert.deepEqual([...r.px.slice(q * 3, q * 3 + 3)], [60, 140, 50], "forest unchanged");
   assert.equal(recolourRiver(3, -2, turq), null);
+  // a frame entirely inside a large water polygon (no vertex near it) is fully masked
+  const { prepareWater } = await import("./river.mjs");
+  const big = prepareWater([[[-20000, -20000], [20000, -20000], [20000, 20000], [-20000, 20000], [-20000, -20000]]]);
+  const full = riverPolygonMask(3, -2, big);
+  assert.equal(full.reduce((s, v) => s + v, 0), W * W, "frame inside a large polygon gets a full mask");
   console.log(`river: water ${[40, 170, 190]} -> ${[R, G, B]}, ${r.changed_share} of the frame recoloured`);
 }
 // QA: kept-candidate file names

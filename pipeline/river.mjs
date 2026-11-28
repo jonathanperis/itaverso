@@ -24,11 +24,24 @@ const GROW = 28, SOFT = 24;
 // colour shift: hue toward green, darker, slightly less saturated
 const HUE_SHIFT = -14, VALUE = 0.78, SAT = 0.9;
 
-/** Binary mask (Uint8, 1024 x 1024) of the river polygons in the frame of cell (i, j). */
-export function riverPolygonMask(i, j) {
+const bbox = (pts) => {
+  let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
+  for (const [x, y] of pts) { if (x < a) a = x; if (y < b) b = y; if (x > c) c = x; if (y > d) d = y; }
+  return [a, b, c, d];
+};
+/** Rings and lines with their bounding boxes, for culling by box overlap (not by vertex). */
+export function prepareWater(rings, lines = []) {
+  return { rings: rings.map((r) => ({ pts: r, box: bbox(r) })), lines: lines.map((l) => ({ ...l, box: bbox(l.pts) })) };
+}
+const WATER = prepareWater(RIVER.rings_px, RIVER.lines_px || []);
+
+/** Binary mask (Uint8, 1024 x 1024) of the river polygons and centrelines in the frame of cell (i, j). */
+export function riverPolygonMask(i, j, water = WATER) {
   const x0 = i * CELL_PX - W / 2, y0 = j * CELL_PX - W / 2;
   const m = new Uint8Array(W * W);
-  const rings = RIVER.rings_px.filter((r) => r.some(([x, y]) => x >= x0 - W && x <= x0 + 2 * W && y >= y0 - W && y <= y0 + 2 * W));
+  // a ring counts when its bounding box overlaps the frame, so a frame lying entirely
+  // inside a wide river or estuary polygon (no vertex nearby) is still filled
+  const rings = water.rings.filter(({ box: [a, b, c, d] }) => c >= x0 && a <= x0 + W && d >= y0 && b <= y0 + W).map((r) => r.pts);
   const xs = [];
   for (let y = 0; y < W; y++) {
     const Y = y0 + y + 0.5;
@@ -44,8 +57,10 @@ export function riverPolygonMask(i, j) {
     }
   }
   // narrow rivers and streams: OSM centrelines drawn with their half-width
-  for (const ln of RIVER.lines_px || []) {
+  for (const ln of water.lines) {
     const hw = ln.half_width_px;
+    const [a, b, c, d] = ln.box;
+    if (c < x0 - hw || a > x0 + W + hw || d < y0 - hw || b > y0 + W + hw) continue;
     for (let k = 0; k + 1 < ln.pts.length; k++) {
       const [ax, ay] = [ln.pts[k][0] - x0, ln.pts[k][1] - y0], [bx, by] = [ln.pts[k + 1][0] - x0, ln.pts[k + 1][1] - y0];
       const xa = Math.max(0, Math.floor(Math.min(ax, bx) - hw)), xb = Math.min(W - 1, Math.ceil(Math.max(ax, bx) + hw));

@@ -1,7 +1,8 @@
-//! Itaverso pyramid builder (#36).
+//! Itaverso pyramid builder (#36) and public progress page (#37).
 //!
 //! ```text
 //! itaverso-tiler build    --tiles <tiles dir> --out <dir> [--quality 70] [--source auto]
+//! itaverso-tiler progress --cells pipeline/cells.json --coverage <tiles dir>/coverage.json --out <dir>
 //! itaverso-tiler layout
 //! ```
 //!
@@ -14,6 +15,7 @@
 mod build;
 mod hash;
 mod img;
+mod progress;
 mod source;
 
 use std::path::PathBuf;
@@ -28,11 +30,12 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let res = match args.first().map(String::as_str) {
         Some("build") => cmd_build(&args[1..]),
+        Some("progress") => cmd_progress(&args[1..]),
         Some("layout") => {
             layout();
             Ok(())
         }
-        _ => Err("usage: itaverso-tiler build|layout [options] (see src/main.rs)".into()),
+        _ => Err("usage: itaverso-tiler build|progress|layout [options] (see src/main.rs)".into()),
     };
     if let Err(e) = res {
         eprintln!("error: {e}");
@@ -110,6 +113,33 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
         "wrote {} ({w} tiles encoded) in {:.1} s",
         out.display(),
         t0.elapsed().as_secs_f64()
+    );
+    Ok(())
+}
+
+fn cmd_progress(args: &[String]) -> Result<(), String> {
+    let read = |p: String| -> Result<serde_json::Value, String> {
+        let t = std::fs::read_to_string(&p).map_err(|e| format!("{p}: {e}"))?;
+        serde_json::from_str(&t).map_err(|e| format!("{p}: {e}"))
+    };
+    let cells = read(need(args, "--cells")?)?;
+    let coverage = read(need(args, "--coverage")?)?;
+    let out = PathBuf::from(need(args, "--out")?);
+    let p = progress::Progress::from_json(&cells, &coverage)?;
+    std::fs::create_dir_all(&out).map_err(|e| e.to_string())?;
+    let j = p.to_json();
+    std::fs::write(
+        out.join("progress.json"),
+        serde_json::to_string_pretty(&j).expect("json"),
+    )
+    .map_err(|e| e.to_string())?;
+    std::fs::write(out.join("index.html"), p.to_html()).map_err(|e| e.to_string())?;
+    println!(
+        "progress: {} of {} cells drawn ({} %) -> {}",
+        j["drawn"],
+        j["cells"],
+        j["percent"],
+        out.display()
     );
     Ok(())
 }

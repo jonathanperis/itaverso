@@ -6,11 +6,13 @@
 #   dist/assets/tiles/               the map pyramid built by crates/tiler (#36): z/x/y.webp,
 #                                    manifest.txt, pyramid.json
 #   dist/assets/sprites.png, shaders benchmark sprite atlas (crates/gen-tiles) and shader
+#   dist/progress/                   public progress page (#37), if $PROGRESS is set
 #   dist/sizes.json                  raw / gzip / brotli size of each build
 #
 # Inputs:
 #   PYRAMID=<dir>   output of `itaverso-tiler build` (required)
-# See docs/dev.md for how to build it from the `tiles` branch.
+#   PROGRESS=<dir>  output of `itaverso-tiler progress` (optional)
+# See README.md for how to build both from the `tiles` branch.
 #
 # Needs: rustup target wasm32-unknown-unknown, wasm-bindgen-cli (same version as the
 # wasm-bindgen crate in Cargo.lock), wasm-opt (binaryen), brotli, gzip.
@@ -26,6 +28,7 @@ PROFILE=wasm-release
 BACKENDS="${BACKENDS:-webgpu webgl2}"
 
 PYRAMID="${PYRAMID:-}"
+PROGRESS="${PROGRESS:-}"
 [[ -n "$PYRAMID" && -f "$PYRAMID/manifest.txt" ]] || {
   echo "PYRAMID must point at a pyramid built by itaverso-tiler (dir with manifest.txt); see README.md" >&2
   exit 1
@@ -36,6 +39,11 @@ mkdir -p "$OUT/assets/tiles"
 
 echo "==> map pyramid from $PYRAMID"
 cp -R "$PYRAMID"/. "$OUT/assets/tiles/"
+if [[ -n "$PROGRESS" ]]; then
+  echo "==> progress page from $PROGRESS"
+  mkdir -p "$OUT/progress"
+  cp -R "$PROGRESS"/. "$OUT/progress/"
+fi
 
 echo "==> benchmark sprite atlas"
 gen="$(mktemp -d)"

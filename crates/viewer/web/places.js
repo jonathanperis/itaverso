@@ -452,7 +452,11 @@ export function initPlaces(opts) {
   }
   function close() {
     gen++; // a pending tap or open must not reopen the panel
-    if (!sel && !panel.open) return;
+    if (!sel && !panel.open) {
+      // nothing shown, but a cancelled `?b=` open may have left the place in the URL
+      opts.onSelect(null);
+      return;
+    }
     sel = null;
     drawHighlight(null);
     if (panel.open) panel.close();

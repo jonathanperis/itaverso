@@ -211,6 +211,38 @@ console.log("sea: procedural frames seamless,", SEA_IDS.size, "open-sea cells");
   assert.ok(auditCore(-57, 4, blot, osm).reasons.includes("dark"), "black blotch flagged");
   console.log(`osm water: composite order-independent, ${wet} offshore samples water, land kept; audit land offshore ${before.metrics.land_offshore} -> ${after.metrics.land_offshore}`);
 }
+// Base layer and complete open sea (#137)
+{
+  const { baseRect, baseOrder, baseCamera, baseCoreCanvas, BASE_SPAN_PX, parseBaseId } = await import("./base.mjs");
+  const r = baseRect();
+  assert.deepEqual([r.i0, r.i1, r.j0, r.j1, r.ox, r.oy, r.cols, r.rows], [-64, 41, -17, 4, -57792, -15680, 14, 3]);
+  const bo = baseOrder(r);
+  assert.equal(bo.length, 42);
+  assert.equal(bo[0].id, "b8_2", "order starts at the base cell holding the seed");
+  assert.deepEqual(parseBaseId("b13_2"), [13, 2]);
+  // the core of b8_2 holds cell (0, 0); its camera is the grid camera at the core centre, 2048 m wide
+  const c = baseCoreCanvas(8, 2, r);
+  assert.ok(c.x0 <= -448 && c.x1 >= 448 && c.y0 <= -448 && c.y1 >= 448 && c.x1 - c.x0 === BASE_SPAN_PX);
+  const bc = baseCamera(8, 2, r), cc = g.cameraAtPx((c.x0 + c.x1) / 2, (c.y0 + c.y1) / 2);
+  assert.equal(bc.frustumWidthM, 2048);
+  assert.ok(bc.position.every((v, k) => Math.abs(v - cc.position[k]) < 1e-6) && bc.direction.every((v, k) => v === cam.direction[k]));
+  assert.ok(g.cellCamera(3, -2).position.every((v, k) => Math.abs(v - g.cameraAtPx(3 * 896, -2 * 896).position[k]) < 1e-9));
+  // open sea: the unplanned offshore cells of the rectangle, never a planned cell
+  const { SEA } = await import("./sea.mjs");
+  const planned = new Set(order.map((o) => o.id));
+  const extra = SEA.cells.filter((e) => e.area === "open-sea");
+  assert.ok(extra.length > 100 && extra.every((e) => !planned.has(e.id)), `${extra.length} open-sea cells`);
+  // worker pool = drawSeaRegion
+  const { seaRegions } = await import("./seapool.mjs");
+  const { drawSeaRegion } = await import("./sea.mjs");
+  const tint = () => [4, -3, 6];
+  const ref = drawSeaRegion(-30000, 3500, 40, 30, { tint });
+  const [pr] = await seaRegions([{ X0: -30000, Y0: 3500, w: 40, h: 30 }], 2);
+  let md = 0;
+  for (let q = 0; q < 1200; q++) for (let k = 0; k < 3; k++) md = Math.max(md, Math.abs(Math.max(0, Math.min(255, Math.round(pr.rgb[q * 3 + k] + tint()[k] * pr.keep[q]))) - ref[q * 3 + k]));
+  assert.equal(md, 0, "worker sea matches drawSeaRegion");
+  console.log(`base: 42 frames of 8 x 8 cells from b8_2; open sea: ${extra.length} unplanned cells; worker pool exact`);
+}
 // QA: kept-candidate file names
 {
   const { parseCandidate } = await import("./qa.mjs");

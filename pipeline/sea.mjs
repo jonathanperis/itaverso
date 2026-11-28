@@ -219,3 +219,21 @@ export function waterColour(X, Y, { river = 0, coastY = coastPy(X), seaTint = nu
   return [0, 1, 2].map((c) => (sea ? sea[c] * (1 - river) : 0) + (riv ? riv[c] * river : 0) + dither);
 }
 export { coastPy };
+
+/**
+ * Untinted sea of a region as floats: rgb + dither (3 per px) and the tint weight
+ * (1 - foam), so a caller can add a tint field later and get exactly drawSeaRegion's
+ * values: round(rgb + tint * keep). Used by the worker pool in seapool.mjs.
+ */
+export function seaRegionFloat(X0, Y0, w, h) {
+  const rgb = new Float32Array(w * h * 3), keep = new Float32Array(w * h);
+  for (let x = 0; x < w; x++) {
+    const cy = coastPy(X0 + x);
+    for (let y = 0; y < h; y++) {
+      const X = X0 + x, Y = Y0 + y, col = seaPixel(X, Y, cy), q = y * w + x, dither = hash(X, Y, 99) - 0.5;
+      keep[q] = 1 - Math.min(1, col.foam);
+      for (let c = 0; c < 3; c++) rgb[q * 3 + c] = col[c] + dither;
+    }
+  }
+  return { rgb, keep };
+}

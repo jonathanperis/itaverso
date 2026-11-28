@@ -176,6 +176,23 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      # Google Analytics 4, same as the other jonathanperis.dev sites: the measurement ID comes
+      # from the PUBLIC_GA_ID repository secret and is added only to the deployed pages, after
+      # the smoke test, so pull request builds and the smoke test stay analytics-free.
+      - name: Inject Google Analytics
+        if: github.event_name != 'pull_request'
+        env:
+          PUBLIC_GA_ID: ${{ secrets.PUBLIC_GA_ID }}
+        run: |
+          [[ -n "$PUBLIC_GA_ID" ]] || { echo "PUBLIC_GA_ID not set; skipping"; exit 0; }
+          tag="<script async src=\"https://www.googletagmanager.com/gtag/js?id=${PUBLIC_GA_ID}\"></script><script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','${PUBLIC_GA_ID}');</script>"
+          for page in dist/index.html dist/progress/index.html; do
+            [[ -f "$page" ]] || continue
+            TAG="$tag" perl -0pi -e 's#</head>#$ENV{TAG}\n</head>#' "$page"
+            grep -q "gtag/js?id=${PUBLIC_GA_ID}" "$page"
+            echo "GA tag added to $page"
+          done
+
       - uses: actions/upload-pages-artifact@v5
         if: github.event_name != 'pull_request'
         with:

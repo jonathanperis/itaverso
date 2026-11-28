@@ -1,0 +1,22 @@
+// Worker side of the tile loader (#135): fetch + decode off the main thread, pixels back
+// as transferable ArrayBuffers. See tiles.js.
+import { createTileLoader } from './tiles.js';
+
+let loader = null;
+self.onmessage = (e) => {
+  const m = e.data;
+  if (m.type === 'init') {
+    if (typeof OffscreenCanvas === 'undefined' || typeof createImageBitmap === 'undefined') {
+      self.postMessage({ type: 'unsupported' });
+      return;
+    }
+    loader = createTileLoader({
+      base: m.base,
+      concurrency: m.concurrency,
+      onTile: (t) => self.postMessage({ type: 'tile', ...t }, [t.buffer]),
+    });
+    self.postMessage({ type: 'ready' });
+  } else if (m.type === 'want') {
+    loader?.want(m.keys);
+  }
+};

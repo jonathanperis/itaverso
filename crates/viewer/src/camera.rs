@@ -1,5 +1,13 @@
 //! Camera state, touch / mouse / trackpad input, commands from the HTML chrome (zoom
 //! buttons, home, keyboard), and the scripted benchmark path.
+//!
+//! Limits (#135, "no zoom-out that breaks the immersion"):
+//! * zoom out stops where the drawn extent still fills the screen, and never shows more than
+//!   about a neighbourhood ([`MAX_VIEW_CELLS`] cells of ground), whatever the aspect ratio;
+//! * the view stays over the drawn extent: a drag past the edge gives a little (a rubber band
+//!   of up to [`OVERSCROLL`] of the screen) and eases back on release, a fling decelerates
+//!   into the edge, and wheel / pinch slow down near the zoom limits instead of hitting a
+//!   wall. Under `prefers-reduced-motion` the view snaps back instead.
 
 use std::collections::HashMap;
 
@@ -9,7 +17,7 @@ use bevy::input::touch::Touches;
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 
-use crate::platform::{Command, Params, send_view, take_commands};
+use crate::platform::{Command, Params, reduced_motion, send_view, take_commands};
 use crate::tiles::TileSet;
 use crate::world::*;
 
@@ -50,6 +58,32 @@ pub struct CamState {
 
 /// Smallest scale (world px per CSS px): about 5 screen px per map px at the deepest level.
 pub const MIN_SCALE: f32 = 0.2;
+/// Most ground in view, in grid cells (224 m square): 32 cells is about 1.6 km², e.g.
+/// 7 x 4.5 cells on a 16:10 desktop or 3.8 x 8.3 on a phone held upright.
+pub const MAX_VIEW_CELLS: f32 = 32.0;
+/// Largest rubber-band overscroll past the drawn extent, as a fraction of the screen.
+pub const OVERSCROLL: f32 = 0.12;
+/// Fling deceleration rate (1/s): a fling at speed v travels v / FLING_DECAY.
+const FLING_DECAY: f32 = 6.0;
+/// Zoom slows down over the last ln(1.3) before a limit.
+const SOFT_ZOOM: f32 = 0.26;
+
+/// Rubber band: overscroll `d` shown as `d r / (d + r)`, which tends to `r`.
+fn band(d: f32, r: f32) -> f32 {
+    if r <= 0.0 {
+        return 0.0;
+    }
+    d * r / (d.abs() + r)
+}
+
+/// Inverse of [`band`].
+fn unband(o: f32, r: f32) -> f32 {
+    if r <= 0.0 {
+        return 0.0;
+    }
+    let o = o.clamp(-0.999 * r, 0.999 * r);
+    o * r / (r - o.abs())
+}
 
 #[derive(Clone, Copy, Debug)]
 struct Anim {
@@ -99,28 +133,112 @@ impl CamState {
         let d = p - self.viewport / 2.0;
         self.center + Vec2::new(d.x, -d.y) * self.scale
     }
+    /// Most zoomed-out scale: the drawn extent fills the screen, and at most about
+    /// [`MAX_VIEW_CELLS`] cells are in view. Recomputed from the viewport every frame.
     pub fn max_scale(&self) -> f32 {
         let s = self.bounds.size();
-        (s.x / self.viewport.x).max(s.y / self.viewport.y) * 1.05
+        let fill = (s.x / self.viewport.x).min(s.y / self.viewport.y);
+        let hood =
+            (MAX_VIEW_CELLS * CELL_PX * CELL_PX / (self.viewport.x * self.viewport.y)).sqrt();
+        fill.min(hood).max(MIN_SCALE)
+    }
+    /// Scale after zooming by `factor`, easing off near the limits so wheel and pinch stop
+    /// softly rather than at a wall.
+    fn soft_zoom(&self, factor: f32) -> f32 {
+        let (lo, hi) = (MIN_SCALE.ln(), self.max_scale().ln());
+        let (ls, lf) = (self.scale.ln(), factor.ln());
+        let room = if lf > 0.0 { hi - ls } else { ls - lo };
+        let k = (room / SOFT_ZOOM).clamp(0.15, 1.0);
+        (ls + lf * k).clamp(lo, hi.max(lo)).exp()
     }
     fn zoom_about(&mut self, screen: Vec2, factor: f32) {
         let anchor = self.screen_to_world(screen);
-        self.scale = (self.scale * factor).clamp(MIN_SCALE, self.max_scale());
+        self.scale = self.soft_zoom(factor);
         let d = screen - self.viewport / 2.0;
         self.center = anchor - Vec2::new(d.x, -d.y) * self.scale;
+    }
+    /// Where the view centre may be at `scale` so the view stays over the drawn extent (the
+    /// extent's centre on an axis where the view is larger than it).
+    fn limits_at(&self, scale: f32) -> Rect {
+        let half = self.viewport * scale / 2.0;
+        let b = self.bounds;
+        let (mut min, mut max) = (b.min + half, b.max - half);
+        for i in 0..2 {
+            if min[i] > max[i] {
+                let m = (b.min[i] + b.max[i]) / 2.0;
+                (min[i], max[i]) = (m, m);
+            }
+        }
+        Rect { min, max }
     }
     fn clamp(&mut self) {
         self.center = self.clamped(self.center);
     }
     fn clamped(&self, c: Vec2) -> Vec2 {
-        let b = self.bounds;
-        Vec2::new(c.x.clamp(b.min.x, b.max.x), c.y.clamp(b.min.y, b.max.y))
+        self.clamped_at(c, self.scale)
+    }
+    fn clamped_at(&self, c: Vec2, scale: f32) -> Vec2 {
+        let l = self.limits_at(scale);
+        c.clamp(l.min, l.max)
+    }
+    /// Moves the view by `delta` (world px) under a finger: free inside the limits, a rubber
+    /// band past them.
+    fn drag_by(&mut self, delta: Vec2) {
+        let l = self.limits_at(self.scale);
+        let reach = self.viewport * self.scale * OVERSCROLL;
+        for i in 0..2 {
+            let (lo, hi, r) = (l.min[i], l.max[i], reach[i]);
+            let c = self.center[i];
+            let over = c - c.clamp(lo, hi);
+            let raw = c - over + unband(over, r) + delta[i];
+            let base = raw.clamp(lo, hi);
+            self.center[i] = base + band(raw - base, r);
+        }
+    }
+    /// No finger down: glide (fling inertia that decelerates into the edge instead of past
+    /// it) and ease any overscroll back. Returns whether the view is still moving.
+    fn settle(&mut self, dt: f32) -> bool {
+        let l = self.limits_at(self.scale);
+        let instant = reduced_motion();
+        let mut springing = false;
+        for i in 0..2 {
+            let (lo, hi) = (l.min[i], l.max[i]);
+            let c = self.center[i];
+            if c < lo || c > hi {
+                let target = c.clamp(lo, hi);
+                let back = target + (c - target) * (-dt * 14.0).exp();
+                self.center[i] = if instant || (back - target).abs() < self.scale * 0.5 {
+                    target
+                } else {
+                    springing = true;
+                    back
+                };
+                self.velocity[i] = 0.0;
+            } else {
+                // exponential decay at FLING_DECAY travels v / FLING_DECAY: aim it at the edge
+                let stop = c + self.velocity[i] / FLING_DECAY;
+                if stop > hi {
+                    self.velocity[i] = (hi - c) * FLING_DECAY;
+                } else if stop < lo {
+                    self.velocity[i] = (lo - c) * FLING_DECAY;
+                }
+            }
+        }
+        let decay = (-dt * FLING_DECAY).exp();
+        self.center += self.velocity * (1.0 - decay) / FLING_DECAY;
+        self.velocity *= decay;
+        let gliding = self.velocity.length() > self.scale * 20.0;
+        if !gliding {
+            self.velocity = Vec2::ZERO;
+        }
+        gliding || springing
     }
 
     /// Starts an eased move to `to` (or jumps there when `animate` is off, for
     /// `prefers-reduced-motion`). Moves chain: a second click starts from the current target.
     fn move_to(&mut self, to: (Vec2, f32), animate: bool, now: f64) {
-        let to = (self.clamped(to.0), to.1.clamp(MIN_SCALE, self.max_scale()));
+        let s = to.1.clamp(MIN_SCALE, self.max_scale());
+        let to = (self.clamped_at(to.0, s), s);
         self.velocity = Vec2::ZERO;
         self.touched = true;
         if animate {
@@ -196,14 +314,22 @@ pub fn update_viewport(
     // Fit the initial view, and re-fit while the canvas settles to its final size
     // (the first frames can still report winit's default window size).
     if cam.home_for != size {
-        cam.home = home_view(size, &set);
+        // the home view always lies within the limits
+        let (c, s) = home_view(size, &set);
+        let s = s.clamp(MIN_SCALE, cam.max_scale());
+        cam.home = (cam.clamped_at(c, s), s);
         cam.home_for = size;
+        // a resize or rotation can lower the zoom-out limit; the centre then eases back
+        let max = cam.max_scale();
+        if cam.scale > max {
+            cam.scale = max;
+        }
     }
     if !cam.touched && cam.fitted_to != size {
         (cam.center, cam.scale) = cam.home;
         if let Some([x, y, scale]) = params.view {
-            cam.center = Vec2::new(x, -y);
-            cam.scale = scale;
+            cam.scale = scale.clamp(MIN_SCALE, cam.max_scale());
+            cam.center = cam.clamped(Vec2::new(x, -y));
         }
         cam.fitted_to = size;
     }
@@ -276,10 +402,11 @@ pub fn handle_input(
                 let prev_d = pa.distance(*pb).max(1.0);
                 let cur_d = a.1.distance(b.1).max(1.0);
                 let anchor = cam.screen_to_world(prev_c);
-                let max = cam.max_scale();
-                cam.scale = (cam.scale * prev_d / cur_d).clamp(MIN_SCALE, max);
+                cam.scale = cam.soft_zoom(prev_d / cur_d);
                 let d = cur_c - cam.viewport / 2.0;
-                cam.center = anchor - Vec2::new(d.x, -d.y) * cam.scale;
+                let to = anchor - Vec2::new(d.x, -d.y) * cam.scale;
+                let from = cam.center;
+                cam.drag_by(to - from);
                 cam.velocity = Vec2::ZERO;
             }
         }
@@ -306,23 +433,17 @@ pub fn handle_input(
 
     if let Some(d) = drag {
         let world_delta = Vec2::new(-d.x, d.y) * cam.scale;
-        cam.center += world_delta;
-        let v = world_delta / dt;
+        let before = cam.center;
+        cam.drag_by(world_delta);
+        let v = (cam.center - before) / dt;
         cam.velocity = cam.velocity.lerp(v, 0.4);
         cam.moving = true;
     } else if mem.touches.len() >= 2 {
         cam.moving = true;
     } else {
-        // inertia after release
-        let v = cam.velocity;
-        cam.center += v * dt;
-        cam.velocity *= (-dt * 6.0).exp();
-        cam.moving = cam.velocity.length() > cam.scale * 20.0;
-        if !cam.moving {
-            cam.velocity = Vec2::ZERO;
-        }
+        // inertia and overscroll after release
+        cam.moving = cam.settle(dt);
     }
-    cam.clamp();
 }
 
 /// Scripted camera for `?bench=N`: a Lissajous path over the town while zooming

@@ -150,7 +150,7 @@ pub fn collect(
     };
     send_stats(&format!(
         "{{\"fps\":{fps_now:.1},\"all\":{},\"moving\":{},\"n\":{n},\"backend\":\"{BACKEND}\",\"adapter\":\"{adapter_name}\",\
-         \"z\":{},\"scale\":{:.3},\"tiles\":{{\"cache\":{},\"wanted\":{},\"loaded\":{},\"visible\":{},\"requested\":{},\"evicted\":{}}},\
+         \"z\":{},\"scale\":{:.3},\"tiles\":{{\"cache\":{},\"wanted\":{},\"loaded\":{},\"visible\":{},\"requested\":{},\"evicted\":{},\"pending\":{},\"uploaded_mb\":{:.1}}},\"blank\":{{\"frames\":{},\"total\":{},\"after_full\":{}}},\
          \"canvas\":[{:.0},{:.0}],\"dpr\":{:.2},\"depth\":[{},{}],\"occlusion\":{},\"uptime\":{now:.1},\"bench\":{bench}}}",
         pct_json(all),
         pct_json(moving),
@@ -162,6 +162,11 @@ pub fn collect(
         tiles.visible,
         tiles.requested_total,
         tiles.evicted_total,
+        tiles.pending,
+        tiles.uploaded_bytes as f64 / 1048576.0,
+        tiles.blank_frames,
+        tiles.blank_frames_total,
+        tiles.frames_after_full,
         cam.viewport.x * cam.dpr,
         cam.viewport.y * cam.dpr,
         cam.dpr,

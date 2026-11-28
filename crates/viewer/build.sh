@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds the full static site into ./dist (or $OUT):
 #   dist/index.html, loader.js       tiny JS loader + stats overlay
+#   dist/tiles.js, tile-worker.js    tile fetch queue + browser-native WebP decode (#135)
 #   dist/webgpu/viewer{.js,_bg.wasm} Bevy built with the `webgpu` feature
 #   dist/webgl2/viewer{.js,_bg.wasm} Bevy built with the `webgl2` feature
 #   dist/assets/tiles/               the map pyramid built by crates/tiler (#36): z/x/y.webp,
@@ -51,7 +52,7 @@ cargo run --quiet --release -p itaverso-gen-tiles -- "$gen"
 cp "$gen/sprites.png" "$OUT/assets/"
 rm -rf "$gen"
 cp -R web/assets/shaders "$OUT/assets/"
-cp web/index.html web/loader.js "$OUT/"
+cp web/index.html web/loader.js web/tiles.js web/tile-worker.js "$OUT/"
 # Site metadata: favicons, app icons, web manifest and the social preview image (og-image.jpg,
 # made from stylized tiles only).
 cp -R web/meta/. "$OUT/"

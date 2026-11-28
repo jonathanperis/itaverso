@@ -37,6 +37,7 @@ function linkFor(changes) {
 function buildBar() {
   const n = q.get('n') || '0';
   const items = [
+    ['progress', null, false],
     ['auto', { backend: null }, !forced],
     ['WebGPU', { backend: 'webgpu' }, forced === 'webgpu'],
     ['WebGL2', { backend: 'webgl2' }, forced === 'webgl2'],
@@ -51,7 +52,7 @@ function buildBar() {
   for (const [label, ch, on] of items) {
     const a = document.createElement('a');
     a.textContent = label;
-    a.href = linkFor(ch);
+    a.href = ch ? linkFor(ch) : './progress/';
     if (on) a.className = 'on';
     bar.appendChild(a);
   }

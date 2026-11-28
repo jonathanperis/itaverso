@@ -7,7 +7,9 @@
 //! * the view stays over the drawn extent: a drag past the edge gives a little (a rubber band
 //!   of up to [`OVERSCROLL`] of the screen) and eases back on release, a fling decelerates
 //!   into the edge, and wheel / pinch slow down near the zoom limits instead of hitting a
-//!   wall. Under `prefers-reduced-motion` the view snaps back instead.
+//!   wall. The drawn extent is a rectangle around a coastline, so a view left mostly over
+//!   paper in one of its emptier corners drifts back towards the drawing. Under
+//!   `prefers-reduced-motion` the view snaps back instead.
 
 use std::collections::HashMap;
 
@@ -65,6 +67,8 @@ pub const MAX_VIEW_CELLS: f32 = 32.0;
 pub const OVERSCROLL: f32 = 0.12;
 /// Fling deceleration rate (1/s): a fling at speed v travels v / FLING_DECAY.
 const FLING_DECAY: f32 = 6.0;
+/// After release, a view that is less than this share drawn drifts towards the drawing.
+const MIN_DRAWN: f32 = 0.6;
 /// Zoom slows down over the last ln(1.3) before a limit.
 const SOFT_ZOOM: f32 = 0.26;
 
@@ -197,10 +201,29 @@ impl CamState {
     }
     /// No finger down: glide (fling inertia that decelerates into the edge instead of past
     /// it) and ease any overscroll back. Returns whether the view is still moving.
-    fn settle(&mut self, dt: f32) -> bool {
+    fn settle(&mut self, dt: f32, set: &TileSet) -> bool {
         let l = self.limits_at(self.scale);
         let instant = reduced_motion();
         let mut springing = false;
+        // the drawn extent is a rectangle around a coastline: in its emptier corners, drift
+        // towards the drawing until at least MIN_DRAWN of the view is drawn
+        if self.velocity.length() <= self.scale * 20.0 {
+            let view = self.view_rect();
+            if let (share, Some(c)) = set.drawn_in(view)
+                && share < MIN_DRAWN
+            {
+                let k = if instant {
+                    1.0
+                } else {
+                    1.0 - (-dt * 6.0).exp()
+                };
+                let step = (c - self.center) * k;
+                if step.length() > self.scale * 0.5 {
+                    self.center = self.clamped(self.center + step);
+                    springing = true;
+                }
+            }
+        }
         for i in 0..2 {
             let (lo, hi) = (l.min[i], l.max[i]);
             let c = self.center[i];
@@ -343,6 +366,7 @@ pub fn handle_input(
     touches: Res<Touches>,
     time: Res<Time<Real>>,
     params: Res<Params>,
+    set: Res<TileSet>,
     mut cam: ResMut<CamState>,
     mut mem: Local<InputMem>,
 ) {
@@ -442,7 +466,7 @@ pub fn handle_input(
         cam.moving = true;
     } else {
         // inertia and overscroll after release
-        cam.moving = cam.settle(dt);
+        cam.moving = cam.settle(dt, &set);
     }
 }
 

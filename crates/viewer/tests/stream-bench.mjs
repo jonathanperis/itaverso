@@ -165,17 +165,19 @@ async function run(name) {
     }
   }
 
+  // The drawn map is a strip along the coast (east-west), so the pans and flings run mostly
+  // along it: what shows on screen should be drawing, not undrawn paper.
   const script = [
-    ['slow pan left', () => drag(W * 0.8, H * 0.5, -W * 0.6, 0, 1200)],
-    ['slow pan up', () => drag(W * 0.5, H * 0.3, 0, H * 0.4, 1000)],
-    ['fling right', () => drag(W * 0.3, H * 0.5, W * 0.35, 0, 110), 1600],
-    ['fling down-left', () => drag(W * 0.7, H * 0.7, -W * 0.3, -H * 0.25, 110), 1600],
+    ['slow pan east', () => drag(W * 0.8, H * 0.5, -W * 0.6, H * 0.03, 1200)],
+    ['slow pan west', () => drag(W * 0.2, H * 0.5, W * 0.6, -H * 0.03, 1200)],
+    ['fling east', () => drag(W * 0.7, H * 0.5, -W * 0.35, 0, 110), 1600],
+    ['fling west', () => drag(W * 0.3, H * 0.5, W * 0.35, H * 0.02, 110), 1600],
     ['zoom out x2.5', () => zoom(2.5, 1000), 600],
-    ['pan zoomed out', () => drag(W * 0.2, H * 0.5, W * 0.6, H * 0.1, 1200)],
-    ['fling left', () => drag(W * 0.7, H * 0.4, -W * 0.4, 0, 110), 1600],
+    ['pan zoomed out', () => drag(W * 0.8, H * 0.5, -W * 0.6, H * 0.05, 1200)],
+    ['fling zoomed out', () => drag(W * 0.7, H * 0.5, -W * 0.4, 0, 110), 1600],
     ['zoom in x6', () => zoom(1 / 6, 1400), 600],
-    ['pan zoomed in', () => drag(W * 0.5, H * 0.8, -W * 0.2, -H * 0.5, 1200)],
-    ['fling up', () => drag(W * 0.5, H * 0.3, 0, H * 0.35, 110), 1600],
+    ['pan zoomed in', () => drag(W * 0.2, H * 0.5, W * 0.6, -H * 0.05, 1200)],
+    ['fling zoomed in', () => drag(W * 0.3, H * 0.5, W * 0.4, 0, 110), 1600],
     ['zoom out to the limit', () => zoom(40, 1600), 1500],
   ];
   const segments = [];
@@ -201,7 +203,7 @@ async function run(name) {
       const [a, b] = [m[i][1], m[i + 1][1]];
       for (let j = 1; j < f.length; j++) if (f[j - 1] >= a && f[j] <= b) dts.push(f[j] - f[j - 1]);
     }
-    return { dts };
+    return { dts, marks: m.map(([on, t]) => Math.round(t)) };
   });
   // the wasm's own counters come through the debug stats (`?debug=1`)
   const stats = await page.evaluate(() => new Promise((resolve) => {
@@ -227,7 +229,8 @@ async function run(name) {
     tile_requests_cancelled: net.cancelled,
     tile_mb: +(net.bytes / 1048576).toFixed(2),
     tiles: stats.tiles,
-    segments,
+    // [start, end] of each segment, ms from navigation start (about the start of a --video)
+    segments: segments.map((what, i) => [what, res.marks[2 * i], res.marks[2 * i + 1]]),
     problems,
   };
   const pageVideo = page.video();

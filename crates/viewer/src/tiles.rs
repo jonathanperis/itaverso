@@ -92,6 +92,36 @@ impl TileSet {
         (y0..=y1).all(|y| (x0..=x1).all(|x| self.cell_drawn(x, y)))
     }
 
+    /// Share of `r` covered by drawn deepest-level tiles, and the centre of that drawn part
+    /// (`None` if nothing in `r` is drawn).
+    pub fn drawn_in(&self, r: Rect) -> (f32, Option<Vec2>) {
+        let t = TILE as f32;
+        let (x0, x1) = (
+            (r.min.x / t).floor().max(0.0) as u32,
+            (r.max.x / t).ceil().max(0.0) as u32,
+        );
+        let (y0, y1) = (
+            (-r.max.y / t).floor().max(0.0) as u32,
+            (-r.min.y / t).ceil().max(0.0) as u32,
+        );
+        let (mut area, mut sum) = (0.0, Vec2::ZERO);
+        for y in y0..y1 {
+            for x in x0..x1 {
+                if !self.has(MAX_Z, x, y) {
+                    continue;
+                }
+                let o = TileKey { z: MAX_Z, x, y }.rect().intersect(r);
+                let s = o.size();
+                if s.x > 0.0 && s.y > 0.0 {
+                    area += s.x * s.y;
+                    sum += o.center() * s.x * s.y;
+                }
+            }
+        }
+        let total = (r.width() * r.height()).max(1.0);
+        (area / total, (area > 0.0).then(|| sum / area))
+    }
+
     pub fn parse(text: &str) -> Self {
         let mut have = HashSet::new();
         let mut bounds: Option<Rect> = None;

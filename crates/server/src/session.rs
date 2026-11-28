@@ -44,6 +44,8 @@ use crate::{
     world::Change,
 };
 
+/// Deadline for each send once shutdown has started (see `Session::send_frame`).
+const SHUTDOWN_SEND_TIMEOUT: Duration = Duration::from_secs(1);
 struct Subscription {
     area: Area,
     known: HashSet<u64>,
@@ -277,8 +279,31 @@ impl Session {
         Ok(())
     }
 
+    /// Sends one frame. Normally a send may take up to `Config::send_timeout`; once shutdown has
+    /// started, every send (the `Closing` error included) gets [`SHUTDOWN_SEND_TIMEOUT`], so the
+    /// goodbye fits well inside `Config::shutdown_grace`. A send already in flight when shutdown
+    /// starts is abandoned at once: that client is backed up and would not read `Closing` anyway.
     async fn send_frame(&mut self, frame: Message) -> Result<(), Closed> {
-        match tokio::time::timeout(self.state.cfg.send_timeout, self.sink.send(frame)).await {
+        let mut shutdown = self.state.shutdown_rx();
+        let going = *shutdown.borrow();
+        let limit = if going {
+            SHUTDOWN_SEND_TIMEOUT
+        } else {
+            self.state.cfg.send_timeout
+        };
+        let send = tokio::time::timeout(limit, self.sink.send(frame));
+        let r = if going {
+            send.await
+        } else {
+            tokio::select! {
+                r = send => r,
+                _ = shutdown.wait_for(|v| *v) => {
+                    info!("shutdown during a send, ending the session");
+                    return Err(Closed);
+                }
+            }
+        };
+        match r {
             Ok(Ok(())) => Ok(()),
             Ok(Err(_)) => Err(Closed),
             Err(_) => {
@@ -296,7 +321,7 @@ impl Session {
             reason: "server shutting down".into(),
         }));
         // Best effort, with a short deadline: the process is exiting.
-        let _ = tokio::time::timeout(Duration::from_secs(1), self.sink.send(frame)).await;
+        let _ = tokio::time::timeout(SHUTDOWN_SEND_TIMEOUT, self.sink.send(frame)).await;
         Ok(())
     }
 }

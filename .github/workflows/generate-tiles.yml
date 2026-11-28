@@ -38,6 +38,7 @@ on:
 
 permissions:
   contents: write
+  actions: write # dispatch Viewer after a push to `tiles`
 
 concurrency:
   group: generate-tiles
@@ -148,3 +149,18 @@ jobs:
       - name: Delete raw renders
         if: always()
         run: rm -rf "$RUNNER_TEMP/work" && echo "raw renders deleted"
+
+      # Redeploy the public site when this run pushed to `tiles` (pushes made with
+      # GITHUB_TOKEN do not trigger workflows, so dispatch Viewer explicitly). Free; the
+      # Viewer job only re-encodes the pyramid tiles whose inputs changed.
+      - name: Redeploy the map (dispatch Viewer)
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$TILES_DIR" 2>/dev/null || { echo "no tiles checkout; skipping"; exit 0; }
+          git log -1 --format=%B HEAD | grep -q "$GITHUB_RUN_ID" || { echo "nothing pushed by this run; skipping"; exit 0; }
+          git fetch -q origin tiles
+          git merge-base --is-ancestor HEAD FETCH_HEAD || { echo "push did not land; skipping"; exit 0; }
+          gh workflow run viewer.yml --repo "$GITHUB_REPOSITORY" --ref main
+          echo "Viewer dispatched on main"

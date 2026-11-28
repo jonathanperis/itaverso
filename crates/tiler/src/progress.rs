@@ -280,6 +280,7 @@ const TEMPLATE: &str = r##"<!doctype html>
     </div>
   </section>
   <footer>
+    <p><span data-en="Made by">Feito por</span> <a href="https://jonathanperis.dev" target="_blank" rel="noopener">Jonathan Peris</a>.</p>
     <p data-en="3D base: Google · Illustration: xAI Grok Imagine · Map data © OpenStreetMap contributors.">Base 3D: Google · Ilustração: xAI Grok Imagine · Dados de mapa © colaboradores do OpenStreetMap.</p>
     <p data-en="Area boundaries are the project's own cut lines, not official limits.">Os limites das áreas são linhas de corte do projeto, não limites oficiais.</p>
   </footer>

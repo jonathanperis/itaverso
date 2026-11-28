@@ -11,7 +11,7 @@
 //   MAX_XAI_IMAGES        xAI image calls per run, every HTTP attempt counts  (<= 40)
 //   MAX_GOOGLE_REQUESTS   tile.googleapis.com requests per run                (<= 15000)
 //   GOOGLE_TASK_BUDGET_USD cumulative Google worst case over all runs logged in
-//                         tiles/runs/*.json; the run cap shrinks to fit it      (<= 300)
+//                         tiles/runs/*.json; the run cap shrinks to fit it      (<= 325)
 //   RUN_DEADLINE_MIN      stop starting new renders after this many minutes, so
 //                         the job ends well inside its timeout                (<= 40)
 // Spend is written to disk as it happens (ledger line per xAI call, run record after
@@ -45,7 +45,7 @@ const CELLS_INPUT = (process.env.CELLS || "").split(/[\s,]+/).filter(Boolean);
 const PROMPT_VERSION = process.env.PROMPT_VERSION || "tile-v1";
 const MAX_XAI_IMAGES = Math.floor(num("MAX_XAI_IMAGES", 40, 40));
 const MAX_GOOGLE_REQUESTS = Math.floor(num("MAX_GOOGLE_REQUESTS", 15000, 15000));
-const GOOGLE_TASK_BUDGET_USD = num("GOOGLE_TASK_BUDGET_USD", 300, 300); // owner raised from $150 on 2026-11-28 (trial credit ~US$330)
+const GOOGLE_TASK_BUDGET_USD = num("GOOGLE_TASK_BUDGET_USD", 325, 325); // owner: $150 -> $300 -> $325 on 2026-11-28 (trial credit ~US$330, no auto top-up)
 // Worst case: every tile request billed at the first paid tier (cost model #17).
 const GOOGLE_USD_PER_1K_WORST = num("GOOGLE_USD_PER_1K_WORST", 6.0);
 const MIN_REQUESTS_PER_CELL = Math.floor(num("MIN_REQUESTS_PER_CELL", 600));
@@ -285,7 +285,14 @@ try {
     renders.set(c.id, r);
     log(`${c.id} (${c.area}, ring ${c.dist}): render ${r.seconds} s, ${r.googleRequests} requests, min geometric error ${r.minGeometricErrorM} m, empty background ${r.backgroundShare}` +
       `${r.incomplete ? " INCOMPLETE" : ""}`);
-    if (r.incomplete) { outcome.notRendered.push(c.id); if (r.overCap) { stopReason = "Google request cap"; break; } continue; }
+    if (r.incomplete) {
+      outcome.notRendered.push(c.id);
+      if (r.overCap) { stopReason = "Google request cap"; break; }
+      // Failed tile loads mean Google is refusing requests (for example, the trial credit
+      // is used up): stop cleanly instead of rendering holes.
+      if (r.tilesFailed > 0) { stopReason = `Google refused ${r.tilesFailed} tile request(s)`; break; }
+      continue;
+    }
     waitingFirst++;
     jobs.push(run(() => stylizeCell(c, file)));
   }

@@ -63,7 +63,7 @@ export async function startRenderer({ key, maxSse, requestCap, timeoutMs = 12000
   await page.goto(`http://127.0.0.1:${server.address().port}/`, { waitUntil: "load" });
   await page.evaluate(([k, s, b]) => window.setup(k, s, b), [key, maxSse, BACKGROUND]);
 
-  let closed = false;
+  let closed = false, lastFailed = 0;
   return {
     counts,
     /** Render cell (i, j) to `file` (JPEG q92). Returns metadata; never the pixels. */
@@ -73,12 +73,15 @@ export async function startRenderer({ key, maxSse, requestCap, timeoutMs = 12000
       // so move the camera down the screen by half the margin to centre the cell there.
       const shift = enuVecToEcef(UP).map((v) => -v * (CREDIT_MARGIN / 2) * MPP);
       const position = cam.position.map((v, k) => v + shift[k]);
-      const before = counts.requests;
+      const before = counts.requests, failedBefore = lastFailed;
       const r = await page.evaluate((c) => window.renderCell(c), { ...cam, position, timeoutMs });
       await page.screenshot({ path: file, type: "jpeg", quality: 92, clip: { x: 0, y: 0, width: FRAME_PX, height: FRAME_PX }, timeout: 120000 });
       r.googleRequests = counts.requests - before;
       r.backgroundShare = await backgroundShare(file);
-      r.incomplete = overCap || r.timedOut || Math.abs(r.dirDot - 1) > 1e-6 || Math.abs(r.upDot - 1) > 1e-6;
+      // tiles Google refused or failed in this frame (e.g. the trial credit ran out)
+      r.tilesFailed = r.tilesFailedTotal - failedBefore;
+      lastFailed = r.tilesFailedTotal;
+      r.incomplete = r.tilesFailed > 0 || overCap || r.timedOut || Math.abs(r.dirDot - 1) > 1e-6 || Math.abs(r.upDot - 1) > 1e-6;
       r.overCap = overCap;
       return r;
     },

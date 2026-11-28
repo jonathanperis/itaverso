@@ -416,7 +416,8 @@ async function finalizeCell(c, t) {
     const prev = state.cells[c.id];
     if (prev?.file && fs.existsSync(path.join(T, prev.file))) {
       // keep the earlier version of a re-rolled cell
-      const hist = path.join(T, c.area, "history", `${c.id}__${prev.prompt_version}__${prev.run_id}${prev.attempt ? `__a${prev.attempt}` : ""}.webp`);
+      let hist = path.join(T, c.area, "history", `${c.id}__${prev.prompt_version}__${prev.run_id}${prev.attempt ? `__a${prev.attempt}` : ""}.webp`);
+      if (fs.existsSync(hist)) hist = path.join(T, c.area, "history", `${c.id}__${prev.prompt_version}__${prev.run_id}-r${Date.now()}.webp`); // never overwrite a kept candidate
       fs.mkdirSync(path.dirname(hist), { recursive: true });
       fs.renameSync(path.join(T, prev.file), hist);
     }

@@ -1,4 +1,4 @@
-# smallita
+# Itaverso
 
 An illustrated, live, isometric map of **Itanhaém, SP, Brazil**, drawn one tile at a time and brought to life with real ships, planes, weather, tides, and a simulated city.
 

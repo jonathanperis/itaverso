@@ -1,13 +1,13 @@
 {
   "runs": [
     {
-      "run": "https://github.com/jonathanperis/smallita/actions/runs/46077542294",
+      "run": "https://github.com/jonathanperis/itaverso/actions/runs/46077542294",
       "googleRequests": 5411,
       "rootRequests": 1,
       "note": "Paulista render in this run failed at screenshot (timeout); its ~2,040 tile requests are included"
     },
     {
-      "run": "https://github.com/jonathanperis/smallita/actions/runs/46078714938",
+      "run": "https://github.com/jonathanperis/itaverso/actions/runs/46078714938",
       "googleRequests": 2089,
       "rootRequests": 1
     }

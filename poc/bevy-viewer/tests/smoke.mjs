@@ -46,7 +46,7 @@ const url = `http://127.0.0.1:${port}/${query}`;
 console.log('opening', url);
 await page.goto(url);
 try {
-  await page.waitForFunction(() => window.smallita && document.getElementById('hud').textContent.includes('first tile') && /first tile \d+ ms/.test(document.getElementById('hud').textContent), null, { timeout: 90_000 });
+  await page.waitForFunction(() => window.itaverso && document.getElementById('hud').textContent.includes('first tile') && /first tile \d+ ms/.test(document.getElementById('hud').textContent), null, { timeout: 90_000 });
   await page.waitForTimeout(5000);
 } catch (e) {
   problems.push(`timeout waiting for first tile: ${e.message}`);

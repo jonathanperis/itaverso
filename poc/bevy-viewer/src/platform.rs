@@ -1,7 +1,7 @@
 //! URL parameters and the tiny JS bridge used by the stats overlay.
 //!
-//! Rust never touches the DOM: it hands a JSON string to `window.smallita.stats()` /
-//! `window.smallita.event()`, which `web/loader.js` defines before the wasm starts.
+//! Rust never touches the DOM: it hands a JSON string to `window.itaverso.stats()` /
+//! `window.itaverso.event()`, which `web/loader.js` defines before the wasm starts.
 //! That keeps Bevy's UI/text stack (and its font) out of the bundle.
 
 use bevy::prelude::Resource;
@@ -109,9 +109,9 @@ mod js {
     use wasm_bindgen::prelude::*;
     #[wasm_bindgen]
     extern "C" {
-        #[wasm_bindgen(js_namespace = smallita, js_name = stats)]
+        #[wasm_bindgen(js_namespace = itaverso, js_name = stats)]
         pub fn stats(json: &str);
-        #[wasm_bindgen(js_namespace = smallita, js_name = event)]
+        #[wasm_bindgen(js_namespace = itaverso, js_name = event)]
         pub fn event(name: &str, json: &str);
     }
 }

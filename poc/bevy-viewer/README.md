@@ -5,7 +5,7 @@ sprites hidden behind buildings by a per-tile depth texture (#10), one build for
 and one for WebGL2 (#8), and an on-screen stats overlay for the benchmark protocol in
 [`docs/research/viewer-poc-protocol.md`](../../docs/research/viewer-poc-protocol.md) (#7).
 
-Live build: https://jonathanperis.dev/smallita/ (the account's Pages custom domain)
+Live build: https://jonathanperis.dev/itaverso/ (the account's Pages custom domain)
 
 ## Layout
 

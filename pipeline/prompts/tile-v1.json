@@ -1,0 +1,14 @@
+{
+  "id": "tile",
+  "version": "v1",
+  "prompt": "tile-v1.txt",
+  "source": "Variant R-reference of the style bake-off (tools/style-bakeoff/run.json, #15/#16); ADR-003 section 6",
+  "model": "grok-imagine-image-2.0",
+  "endpoint": "/v1/images/edits",
+  "resolution": "1k",
+  "inputs": ["base render (IMAGE_0)", "style reference (IMAGE_1)"],
+  "reference": {
+    "path": "docs/research/style/reference-tile.png",
+    "sha256": "643272c2364ca585116d3ef0fa056fa747c4ea77d8c97b2380f272e4bdf516b6"
+  }
+}

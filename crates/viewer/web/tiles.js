@@ -13,6 +13,7 @@ export function createTileLoader({ base, concurrency = 6, onTile }) {
   // delivered or failed: not fetched again while it stays in the list (the wasm drops a tile
   // from its list once it has it; a later eviction puts it back and it is fetched again)
   const done = new Set();
+  const failures = new Map(); // key -> failed attempts; retried with backoff, at most 3 times
   let canvas = null;
   let ctx = null;
 
@@ -42,9 +43,17 @@ export function createTileLoader({ base, concurrency = 6, onTile }) {
       const { w, h, data } = pixels(bitmap);
       const [z, x, y] = key.split('/').map(Number);
       done.add(key);
+      failures.delete(key);
       onTile({ z, x, y, w, h, buffer: data.buffer });
     } catch (e) {
-      if (!ac.signal.aborted) done.add(key); // a broken tile is not retried in a loop
+      if (!ac.signal.aborted) {
+        // a dropped connection should not leave a hole: retry after 1 s, 2 s, 4 s, then give up
+        // while the tile stays in the list (a broken tile is not retried in a loop)
+        const n = (failures.get(key) || 0) + 1;
+        failures.set(key, n);
+        done.add(key);
+        if (n <= 3) setTimeout(() => { done.delete(key); pump(); }, 1000 * 2 ** (n - 1));
+      }
     } finally {
       if (inflight.get(key) === ac) inflight.delete(key);
       pump();
@@ -67,7 +76,7 @@ export function createTileLoader({ base, concurrency = 6, onTile }) {
       for (const [key, ac] of inflight) {
         if (!wantSet.has(key)) { ac.abort(); inflight.delete(key); }
       }
-      for (const key of done) if (!wantSet.has(key)) done.delete(key);
+      for (const key of done) if (!wantSet.has(key)) { done.delete(key); failures.delete(key); }
       pump();
     },
     stats() { return { inflight: inflight.size, queued: want.length }; },

@@ -18,16 +18,17 @@ Live build: https://jonathanperis.dev/itaverso/ (the account's Pages custom doma
 
 ## Interface (#129)
 
-Map first. By default only three things sit on the map: the wordmark (top left), zoom in / zoom
-out / back to Centro (bottom right) and the credit line with an ⓘ button that opens the About
-sheet (bottom left; a bottom sheet on phones, a card on desktop). A splash with a thin progress
+Map first. By default only three things sit on the map: the wordmark (top left), the compass
+above zoom in / zoom out / back to Centro (bottom right) and the credit line with an ⓘ button
+that opens the About sheet (bottom left; a bottom sheet on phones, a card on desktop). The
+credit line collapses to the ⓘ after 5 s or at the first interaction. A splash with a thin progress
 line covers the page until the first tiles are drawn, then fades to the map; if neither WebGPU
 nor WebGL2 can start it says so instead. Where nothing is drawn yet, the map shows paper with a
 faint cell grid and an "em desenho" note (one per 2 x 2 cells, never cut by the screen
 edge), and the drawing fades into the paper over ~16 px with a slightly deckled edge
 (`src/paper.rs`, `web/assets/shaders/paper.wesl`, `feather.wesl`). The starting view is
 moved, or zoomed in a step, until the whole screen lies on drawn cells, on any aspect ratio.
-Screenshots: [`docs/ui/`](../../docs/ui/).
+Screenshots: [`docs/ui/`](../../docs/ui/) (`controls-*` for the compass, share action and toast of #41).
 
 Zoom and pan stay inside the drawing (#135): zooming out stops where the drawn extent still
 fills the screen and at most about 32 cells (~1.6 km²) are in view, so the map never shrinks to
@@ -35,6 +36,31 @@ a thumbnail; the view stays over the drawn extent, with a small rubber band past
 eases back on release, flings that decelerate into the edge, and wheel / pinch that slow down
 near the limits. Both limits follow the viewport (resize, rotation) and the drawn extent in
 `manifest.txt`. Under `prefers-reduced-motion` the view snaps back instead of easing.
+
+## Controls, compass and share links (#41)
+
+* **Touch:** drag to pan (with fling), pinch to zoom, double tap to zoom in x2 about the tap.
+* **Mouse / trackpad:** drag, wheel or trackpad zoom about the cursor, double click to zoom in
+  x2 about the cursor. A double tap only counts as two presses under 0.3 s each, at most 10 px
+  of movement and 0.35 s / 32 px apart, with one finger, so it never fires on a drag, a fling
+  or a pinch (`camera.rs`, `Taps`). It is eased unless `prefers-reduced-motion`, and the point
+  under the finger stays put while it eases.
+* **Keys:** `+` / `-` zoom, `0` back to Centro, arrows pan.
+* **Compass:** a small N above the zoom buttons. The map never rotates, so it is an image
+  (`role="img"`, labelled with the angle), not a button. Its angle comes from the grid's camera
+  (heading 330°, pitch −45°, `tools/grid/params.json`) through
+  `itaverso_shared::grid::north_on_screen_deg`: north is 30° clockwise of the view direction on
+  the ground, which the 45° tilt foreshortens to about 39° on screen.
+* **URL state:** once the visitor moves the map, the address bar keeps the view as
+  `?view=x,y,scale` (pyramid px of the centre, rounded to whole px, and world px per CSS px, at
+  most 3 decimals), with `history.replaceState` 400 ms after the map stops: no history entries.
+  Only `view` is edited in the raw query string, so `lang` and the other params stay, and the
+  commas are not encoded. A load with `?view=` keeps its URL exactly until the map moves.
+  `web/viewurl.js` does the formatting; `tests/smoke.mjs` tests it.
+* **Share:** "Compartilhar esta vista" / "Share this view" in the About sheet. On phones it
+  opens the system share sheet (`navigator.share`); elsewhere it copies the link (the view and
+  `lang`, if set) and closes the sheet, and a toast says "Link copiado" / "Link copied"
+  (`role="status"`, `aria-live`). There is no share button on the map itself.
 
 ## Tile streaming (#135)
 
@@ -63,15 +89,16 @@ the top of that file. The bridge to the wasm is small:
 | Direction | Call | What |
 |---|---|---|
 | JS → wasm | `zoom_by(factor, animate)`, `pan_by(dx, dy, animate)`, `go_home(animate)` | exported by `src/platform.rs`; queued and applied by `camera::handle_input`, eased unless `prefers-reduced-motion` |
-| JS → wasm | `set_reduced_motion(on)` | `prefers-reduced-motion`, sent at the first frame and on change (no tile fade, no eased overscroll) |
+| JS → wasm | `set_reduced_motion(on)` | `prefers-reduced-motion`, sent at the first frame and on change (no tile fade, no eased overscroll, no eased double-tap zoom) |
+| JS → wasm | `north_deg()` | where north points, degrees clockwise from screen-up, for the compass |
 | wasm → JS | `itaverso.tileWant(Uint32Array)` | tiles still needed, flat `[z, x, y, ...]`, most urgent first; the rest are cancelled |
 | JS → wasm | `itaverso.tileTake()`, `itaverso.tilePixels()` | the next decoded tile: `[z, x, y, w, h]`, then its RGBA8 pixels |
-| wasm → JS | `itaverso.view(x, y, scale, min, max)` | the view when it changes (zoom buttons dim at the limits) |
+| wasm → JS | `itaverso.view(x, y, scale, min, max)` | the view when it changes (zoom buttons dim at the limits; `?view=` in the address bar follows it, debounced) |
 | wasm → JS | `itaverso.event(name, json)`, `itaverso.stats(json)` | load marks (`first_frame`, `first_tile`, `viewport_complete`) and the debug stats |
 | JS → wasm | `itaverso.manifest()`, `itaverso.labelSize()`, `itaverso.labelPixels()` | tile list; the "em desenho" note rendered with the system font |
 
-Keys: `+` / `-` zoom, `0` back to Centro, arrows pan. Copy is PT-BR, or English when
-`navigator.language` is not Portuguese. The About sheet reads the drawn percentage from
+Copy is PT-BR, with English through the PT | EN switch in the About sheet (`?lang=en`, saved
+for the next visit). The About sheet reads the drawn percentage from
 `progress/progress.json` (counts only).
 
 ## Layout
@@ -79,11 +106,11 @@ Keys: `+` / `-` zoom, `0` back to Centro, arrows pan. Copy is PT-BR, or English 
 | Path | What |
 |---|---|
 | `src/` | the Bevy app (`tiles.rs` streaming + LRU, `paper.rs` undrawn paper + grid, `vehicles.rs` sprites + occlusion, `camera.rs` input and commands, `stats.rs` overlay data) |
-| `web/` | `index.html` (chrome), `loader.js` (backend pick, splash, controls, About, debug overlay), `tiles.js` + `tile-worker.js` (tile queue and decode), `assets/shaders/` |
+| `web/` | `index.html` (chrome), `loader.js` (backend pick, splash, controls, About, share, URL state, debug overlay), `viewurl.js` (`?view=` format), `tiles.js` + `tile-worker.js` (tile queue and decode), `assets/shaders/` |
 | `../tiler/` (crate `itaverso-tiler`) | builds the map pyramid (`PYRAMID`) and the progress page (`PROGRESS`) that `build.sh` copies in; see `docs/dev.md` |
 | `../gen-tiles/` (crate `itaverso-gen-tiles`) | the benchmark sprite atlas (it also still makes the POC's placeholder pyramids, which the viewer no longer uses) |
 | `build.sh` | builds everything into `dist/` and writes `dist/sizes.json` |
-| `tests/smoke.mjs` | headless Chromium smoke test used by CI |
+| `tests/smoke.mjs` | headless Chromium smoke test used by CI (also the `?view=` URL state) |
 | `tests/stream-bench.mjs` | tile-streaming benchmark, run by hand (`docs/perf/`) |
 
 ## Run locally
@@ -102,4 +129,4 @@ context, so plain-HTTP LAN addresses get the WebGL2 build; use the Pages URL to 
 ## URL parameters
 
 `?debug=1` stats HUD and benchmark links · `?n=1000` sprites (default 0) · `?backend=webgpu|webgl2` · `?bench=30` (scripted pan/zoom,
-seconds) · `?cache=0` (LRU cap in tiles, 0 = 64 on phones / 96) · `?uploads=3` (texture uploads per frame) · `?dpr=2` · `?depthscale=0.5` · `?lodbias=0` · `?seed=7` · `?view=57792,15680,2` (start at pyramid px X,Y and zoom; that one is the Matriz)
+seconds) · `?cache=0` (LRU cap in tiles, 0 = 64 on phones / 96) · `?uploads=3` (texture uploads per frame) · `?dpr=2` · `?depthscale=0.5` · `?lodbias=0` · `?seed=7` · `?view=57792,15680,2` (start at pyramid px X,Y and zoom; that one is the Matriz; kept up to date while you move the map) · `?lang=en`

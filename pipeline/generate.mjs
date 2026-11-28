@@ -269,7 +269,7 @@ try {
       outcome.notRendered.push(c.id); stopReason = "render error"; break;
     } finally { saveRun(); }
     renders.set(c.id, r);
-    log(`${c.id} (${c.area}, ring ${c.dist}): render ${r.seconds} s, ${r.googleRequests} requests, min geometric error ${r.minGeometricErrorM} m` +
+    log(`${c.id} (${c.area}, ring ${c.dist}): render ${r.seconds} s, ${r.googleRequests} requests, min geometric error ${r.minGeometricErrorM} m, empty background ${r.backgroundShare}` +
       `${r.incomplete ? " INCOMPLETE" : ""}`);
     if (r.incomplete) { outcome.notRendered.push(c.id); if (r.overCap) { stopReason = "Google request cap"; break; } continue; }
     waitingFirst++;
@@ -374,7 +374,8 @@ async function finalizeCell(c, t) {
       request_id: row.request_id, cost_usd: round((candidates.get(c.id) || []).reduce((s, x) => s + (x.row.cost_usd || 0), 0)),
       attempts: (candidates.get(c.id) || []).length, reasons: row.reasons,
       checks: row.checks, seam: row.seam, tone: best.corrections,
-      render: { seconds: r.seconds, google_requests: r.googleRequests, min_geometric_error_m: r.minGeometricErrorM, max_sse: MAX_SSE },
+      render: { seconds: r.seconds, google_requests: r.googleRequests, min_geometric_error_m: r.minGeometricErrorM, max_sse: MAX_SSE,
+        background_share: r.backgroundShare ?? null },
       zdr_confirmed: ZDR, run_id: RUN_ID, updated: new Date().toISOString(),
     };
     outcome[status].push(c.id);

@@ -1,4 +1,5 @@
-//! Camera state, touch / mouse / trackpad input, and the scripted benchmark path.
+//! Camera state, touch / mouse / trackpad input, commands from the HTML chrome (zoom
+//! buttons, home, keyboard), and the scripted benchmark path.
 
 use std::collections::HashMap;
 
@@ -8,7 +9,7 @@ use bevy::input::touch::Touches;
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 
-use crate::platform::Params;
+use crate::platform::{Command, Params, send_view, take_commands};
 use crate::world::*;
 
 /// Marks the camera that draws the map and sprites to the canvas.
@@ -38,6 +39,35 @@ pub struct CamState {
     touched: bool,
     /// The drawn area (world coordinates): panning stops at its edges, zooming out at its size.
     pub bounds: Rect,
+    /// The starting view (Centro), kept so the home button can go back to it.
+    home: (Vec2, f32),
+    /// World y range drawn around the Matriz (bottom, top), from the tile manifest: the
+    /// starting view is nudged to stay inside it.
+    pub home_y: Option<(f32, f32)>,
+    /// An eased camera move started by a command (zoom / pan / home button).
+    anim: Option<Anim>,
+}
+
+/// Smallest scale (world px per CSS px): about 5 screen px per map px at the deepest level.
+pub const MIN_SCALE: f32 = 0.2;
+
+#[derive(Clone, Copy, Debug)]
+struct Anim {
+    from: (Vec2, f32),
+    to: (Vec2, f32),
+    t0: f64,
+    secs: f32,
+}
+
+impl Anim {
+    /// Position at time `t`, and whether the move is over. Scale is eased in log space so a
+    /// zoom feels even, and the centre follows the same curve.
+    fn at(&self, t: f64) -> ((Vec2, f32), bool) {
+        let k = (((t - self.t0) as f32) / self.secs).clamp(0.0, 1.0);
+        let e = 1.0 - (1.0 - k).powi(3); // ease-out cubic
+        let s = (self.from.1.ln() + (self.to.1.ln() - self.from.1.ln()) * e).exp();
+        ((self.from.0.lerp(self.to.0, e), s), k >= 1.0)
+    }
 }
 
 impl CamState {
@@ -52,6 +82,9 @@ impl CamState {
             fitted_to: Vec2::ZERO,
             touched: false,
             bounds,
+            home: (MATRIZ, 4.0),
+            home_y: None,
+            anim: None,
         }
     }
 
@@ -66,20 +99,55 @@ impl CamState {
         let d = p - self.viewport / 2.0;
         self.center + Vec2::new(d.x, -d.y) * self.scale
     }
-    fn max_scale(&self) -> f32 {
+    pub fn max_scale(&self) -> f32 {
         let s = self.bounds.size();
         (s.x / self.viewport.x).max(s.y / self.viewport.y) * 1.05
     }
     fn zoom_about(&mut self, screen: Vec2, factor: f32) {
         let anchor = self.screen_to_world(screen);
-        self.scale = (self.scale * factor).clamp(0.2, self.max_scale());
+        self.scale = (self.scale * factor).clamp(MIN_SCALE, self.max_scale());
         let d = screen - self.viewport / 2.0;
         self.center = anchor - Vec2::new(d.x, -d.y) * self.scale;
     }
     fn clamp(&mut self) {
+        self.center = self.clamped(self.center);
+    }
+    fn clamped(&self, c: Vec2) -> Vec2 {
         let b = self.bounds;
-        self.center.x = self.center.x.clamp(b.min.x, b.max.x);
-        self.center.y = self.center.y.clamp(b.min.y, b.max.y);
+        Vec2::new(c.x.clamp(b.min.x, b.max.x), c.y.clamp(b.min.y, b.max.y))
+    }
+
+    /// Starts an eased move to `to` (or jumps there when `animate` is off, for
+    /// `prefers-reduced-motion`). Moves chain: a second click starts from the current target.
+    fn move_to(&mut self, to: (Vec2, f32), animate: bool, now: f64) {
+        let to = (self.clamped(to.0), to.1.clamp(MIN_SCALE, self.max_scale()));
+        self.velocity = Vec2::ZERO;
+        self.touched = true;
+        if animate {
+            self.anim = Some(Anim {
+                from: (self.center, self.scale),
+                to,
+                t0: now,
+                secs: 0.32,
+            });
+        } else {
+            self.anim = None;
+            (self.center, self.scale) = to;
+        }
+    }
+
+    fn apply(&mut self, c: Command, now: f64) {
+        // a new command continues from where the running move was heading
+        let (center, scale) = self.anim.map_or((self.center, self.scale), |a| a.to);
+        match c {
+            Command::Zoom { factor, animate } => {
+                self.move_to((center, scale * factor), animate, now)
+            }
+            Command::Pan { dx, dy, animate } => {
+                self.move_to((center + Vec2::new(dx, -dy) * scale, scale), animate, now)
+            }
+            Command::Home { animate } => self.move_to(self.home, animate, now),
+        }
     }
 }
 
@@ -103,10 +171,24 @@ pub fn update_viewport(
     cam.dpr = win.scale_factor();
     // Fit the initial view, and re-fit while the canvas settles to its final size
     // (the first frames can still report winit's default window size).
+    // start at the Matriz with about 3 x 2 cells (670 m x 630 m of ground) in view
+    let scale = (2688.0 / size.x).max(1792.0 / size.y);
+    let mut center = MATRIZ;
+    // On a tall phone the view reaches past the beach into the undrawn sea: slide it north
+    // (or south) just enough to stay on the drawing.
+    if let Some((bottom, top)) = cam.home_y {
+        // the last drawn tile row is only partly drawn (the sea fades out in it)
+        let half = size.y * scale / 2.0 + TILE as f32 / 4.0;
+        if top - bottom >= 2.0 * half {
+            center.y = center.y.clamp(bottom + half, top - half);
+        } else {
+            // not enough room for both: keep the sea edge clean, the top is under the wordmark
+            center.y = center.y.max(bottom + half);
+        }
+    }
+    cam.home = (center, scale);
     if !cam.touched && cam.fitted_to != size {
-        // start at the Matriz with about 3 x 2 cells (670 m x 630 m of ground) in view
-        cam.center = MATRIZ;
-        cam.scale = (2688.0 / size.x).max(1792.0 / size.y);
+        (cam.center, cam.scale) = cam.home;
         if let Some([x, y, scale]) = params.view {
             cam.center = Vec2::new(x, -y);
             cam.scale = scale;
@@ -128,10 +210,15 @@ pub fn handle_input(
 ) {
     if params.bench_secs > 0.0 {
         wheel.clear();
+        take_commands();
         return;
     }
     let Ok(win) = windows.single() else { return };
     let dt = time.delta_secs().max(1e-4);
+    let t = time.elapsed_secs_f64();
+    for c in take_commands() {
+        cam.apply(c, t);
+    }
     let mut drag: Option<Vec2> = None; // screen-space delta this frame
 
     // mouse drag
@@ -147,6 +234,10 @@ pub fn handle_input(
 
     // wheel / trackpad: zoom about the cursor
     for ev in wheel.read() {
+        if let Some(a) = cam.anim.take() {
+            // land the button move first, so the wheel zooms from where it was going
+            (cam.center, cam.scale) = a.to;
+        }
         let dy = match ev.unit {
             MouseScrollUnit::Line => ev.y * 40.0,
             MouseScrollUnit::Pixel => ev.y,
@@ -174,7 +265,7 @@ pub fn handle_input(
                 let cur_d = a.1.distance(b.1).max(1.0);
                 let anchor = cam.screen_to_world(prev_c);
                 let max = cam.max_scale();
-                cam.scale = (cam.scale * prev_d / cur_d).clamp(0.2, max);
+                cam.scale = (cam.scale * prev_d / cur_d).clamp(MIN_SCALE, max);
                 let d = cur_c - cam.viewport / 2.0;
                 cam.center = anchor - Vec2::new(d.x, -d.y) * cam.scale;
                 cam.velocity = Vec2::ZERO;
@@ -185,6 +276,20 @@ pub fn handle_input(
     mem.touches = now.iter().copied().collect();
     if drag.is_some() || !mem.touches.is_empty() || mem.mouse.is_some() {
         cam.touched = true;
+    }
+    // any direct input takes over from a button move
+    if drag.is_some() || !mem.touches.is_empty() {
+        cam.anim = None;
+    }
+    if let Some(a) = cam.anim {
+        let ((c, s), done) = a.at(t);
+        (cam.center, cam.scale) = (c, s);
+        cam.moving = !done;
+        if done {
+            cam.anim = None;
+        }
+        cam.clamp();
+        return;
     }
 
     if let Some(d) = drag {
@@ -239,6 +344,15 @@ pub fn bench_path(
 }
 
 type AnyCam = Or<(With<MainCam>, With<DepthCam>)>;
+
+/// Reports the view to the shell when it changes (zoom buttons' limits, `?debug=1` HUD).
+pub fn report_view(cam: Res<CamState>, mut last: Local<[f32; 4]>) {
+    let now = [cam.center.x, cam.center.y, cam.scale, cam.max_scale()];
+    if now != *last {
+        *last = now;
+        send_view(now[0], -now[1], now[2], MIN_SCALE, now[3]);
+    }
+}
 
 pub fn sync_cameras(cam: Res<CamState>, mut q: Query<(&mut Transform, &mut Projection), AnyCam>) {
     for (mut tf, mut proj) in &mut q {

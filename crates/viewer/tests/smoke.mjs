@@ -1,6 +1,7 @@
 // Headless smoke test: serves ./dist, opens the viewer, waits until the first
 // tiles are on screen and the sprites have run for a few seconds, fails on any
-// page error / console error, and saves a screenshot.
+// page error / console error, checks that the HUD shows only with ?debug=1, and
+// saves a screenshot.
 //
 //   node tests/smoke.mjs [dist] [query] [screenshot.png]
 //
@@ -46,12 +47,19 @@ const url = `http://127.0.0.1:${port}/${query}`;
 console.log('opening', url);
 await page.goto(url);
 try {
-  await page.waitForFunction(() => window.itaverso && document.getElementById('hud').textContent.includes('first tile') && /first tile \d+ ms/.test(document.getElementById('hud').textContent), null, { timeout: 90_000 });
+  // the splash has faded to the map: the first tiles are on screen
+  await page.waitForFunction(() => window.itaverso?.marks?.first_tile && document.documentElement.dataset.phase === 'map', null, { timeout: 90_000 });
   await page.waitForTimeout(5000);
 } catch (e) {
-  problems.push(`timeout waiting for first tile: ${e.message}`);
+  problems.push(`timeout waiting for first tile: ${e.message} (phase ${await page.evaluate(() => document.documentElement.dataset.phase)})`);
 }
-const hud = await page.textContent('#hud');
+// map first (#129): the stats HUD and benchmark links only with ?debug=1
+const debug = new URLSearchParams(query).get('debug') === '1';
+if ((await page.isVisible('#hud')) !== debug) problems.push(`#hud visible should be ${debug}`);
+for (const id of ['zoom-in', 'zoom-out', 'home', 'about-btn']) {
+  if (!(await page.isVisible(`#${id}`))) problems.push(`#${id} not visible`);
+}
+const hud = debug ? await page.textContent('#hud') : JSON.stringify(await page.evaluate(() => window.itaverso.marks));
 await page.screenshot({ path: shot });
 console.log(hud);
 await browser.close();

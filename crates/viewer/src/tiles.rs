@@ -44,6 +44,36 @@ pub struct TileSet {
 }
 
 impl TileSet {
+    pub fn has(&self, z: u32, x: u32, y: u32) -> bool {
+        self.have.contains(&TileKey { z, x, y })
+    }
+
+    /// World y range (bottom, top) that is drawn in *every* deepest-level tile column touching
+    /// `x0..x1` (world x), or `None` if one of them has nothing drawn. Used to keep the starting
+    /// view inside the drawing on tall phone screens.
+    pub fn drawn_y_range(&self, x0: f32, x1: f32) -> Option<(f32, f32)> {
+        let s = TILE as f32;
+        let (c0, c1) = (
+            (x0 / s).floor().max(0.0) as u32,
+            (x1 / s).ceil().max(0.0) as u32,
+        );
+        let (mut top, mut bottom) = (u32::MIN, u32::MAX);
+        for x in c0..c1 {
+            let ys = self
+                .have
+                .iter()
+                .filter(|k| k.z == MAX_Z && k.x == x)
+                .map(|k| k.y);
+            let (lo, hi) = ys.fold((u32::MAX, 0), |(lo, hi), y| (lo.min(y), hi.max(y)));
+            if lo == u32::MAX {
+                return None;
+            }
+            top = top.max(lo);
+            bottom = bottom.min(hi + 1);
+        }
+        (top < bottom).then(|| (-(bottom as f32) * s, -(top as f32) * s))
+    }
+
     /// Parses `z x y [hash]` lines; `#` lines and junk are skipped.
     pub fn parse(text: &str) -> Self {
         let mut have = HashSet::new();
@@ -246,7 +276,9 @@ pub fn stream_tiles(
             &format!("{{\"t\":{:.3}}}", time.elapsed_secs_f64()),
         );
     }
-    if !cache.first_full_sent && all_loaded && !wanted.is_empty() {
+    // also sent when the view starts over undrawn paper only (no tiles wanted), so the
+    // shell's splash still fades to the map
+    if !cache.first_full_sent && all_loaded {
         cache.first_full_sent = true;
         send_event(
             "viewport_complete",

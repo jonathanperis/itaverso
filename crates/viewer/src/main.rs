@@ -4,6 +4,7 @@
 //! See `README.md` in this directory and `docs/research/viewer-poc-protocol.md`.
 
 mod camera;
+mod paper;
 mod platform;
 mod stats;
 mod tiles;
@@ -22,7 +23,9 @@ use platform::Params;
 fn main() {
     let params = Params::load();
     let tile_set = tiles::TileSet::parse(&platform::tile_manifest());
-    let cam = CamState::new(tile_set.bounds);
+    let mut cam = CamState::new(tile_set.bounds);
+    // columns within ~1.5 cells of the Matriz: about what a phone's starting view spans
+    cam.home_y = tile_set.drawn_y_range(world::MATRIZ.x - 1400.0, world::MATRIZ.x + 1400.0);
     let mut resolution = WindowResolution::default();
     if let Some(dpr) = params.dpr {
         resolution = resolution.with_scale_factor_override(dpr);
@@ -58,12 +61,13 @@ fn main() {
                 }),
         )
         .add_plugins(Material2dPlugin::<vehicles::VehicleMaterial>::default())
+        .add_plugins(Material2dPlugin::<paper::PaperMaterial>::default())
         .insert_resource(params)
         .insert_resource(cam)
         .insert_resource(tile_set)
         .init_resource::<tiles::TileCache>()
         .init_resource::<stats::Startup>()
-        .add_systems(Startup, (setup, vehicles::setup_fleet))
+        .add_systems(Startup, (setup, paper::setup, vehicles::setup_fleet))
         .add_systems(
             Update,
             (
@@ -71,7 +75,9 @@ fn main() {
                 camera::handle_input,
                 camera::bench_path,
                 camera::sync_cameras,
+                camera::report_view,
                 tiles::stream_tiles,
+                paper::toggle,
                 vehicles::resize_depth_target,
                 vehicles::simulate,
                 stats::collect,

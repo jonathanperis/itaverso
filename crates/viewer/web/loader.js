@@ -1,13 +1,24 @@
-// Itaverso viewer loader.
-// Picks the WebGPU build when `navigator.gpu` gives us an adapter, otherwise the
-// WebGL2 build; `?backend=webgpu|webgl2` forces one. Also hosts the stats overlay:
-// the wasm calls `itaverso.stats(json)` twice a second and `itaverso.event(name, json)`.
+// Itaverso viewer shell (#129).
+//
+// * Picks the WebGPU build when `navigator.gpu` gives us an adapter, otherwise the WebGL2
+//   build; `?backend=webgpu|webgl2` forces one.
+// * Splash with a thin progress line until the first tiles are on screen, then fades to the
+//   map; a friendly message if neither backend can start.
+// * The chrome (zoom / home buttons, keys, About sheet) is HTML. It drives the camera through
+//   the wasm's exported `zoom_by`, `pan_by` and `go_home`; the wasm reports the view back
+//   with `itaverso.view()`.
+// * `?debug=1` adds the stats HUD and the benchmark links (the wasm calls
+//   `itaverso.stats(json)` twice a second and `itaverso.event(name, json)`).
 
 const q = new URLSearchParams(location.search);
 const forced = q.get('backend');
-const hud = document.getElementById('hud');
-const bar = document.getElementById('bar');
-const resultEl = document.getElementById('result');
+const debug = q.get('debug') === '1';
+const root = document.documentElement;
+const $ = (id) => document.getElementById(id);
+const hud = $('hud');
+const bar = $('bar');
+const resultEl = $('result');
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
 const state = {
   backend: null,
@@ -16,11 +27,86 @@ const state = {
   stats: null,
   sizes: null,
   wasm: null,
+  mod: null,
   errors: [],
   contextLost: 0,
   bench: null,
+  view: null,
 };
 
+// ---------------------------------------------------------------- language
+// PT-BR by default; English when the browser's first language is not Portuguese.
+const EN = {
+  map: 'Illustrated map of Itanhaém',
+  zoom: 'Zoom',
+  in: 'Zoom in',
+  out: 'Zoom out',
+  home: 'Back to Centro',
+  about: 'About Itaverso',
+  close: 'Close',
+  lede: 'An illustrated map of Itanhaém, drawn cell by cell. Still a work in progress.',
+  see: 'See progress →',
+  'see-short': 'See progress',
+  ofcity: 'of the city drawn',
+  'how-h': 'How it is made',
+  how: 'Each cell covers 224 m of ground. It starts from a 3D view of the city, which an image model redraws as an illustration; the cells are then stitched to their neighbours and cut into zoom levels, like any web map.',
+  'credits-h': 'Credits',
+  'c-base': '3D base',
+  'c-art': 'Illustration',
+  'c-map': 'Map',
+  'c-osm': '© OpenStreetMap contributors',
+  'insp-h': 'Inspiration',
+  and: 'and',
+  hint: 'Drag to move. Zoom with the mouse wheel or the <kbd>+</kbd> <kbd>−</kbd> keys; <kbd>0</kbd> goes back to Centro.',
+  'hint-touch': 'Drag to move, and pinch with two fingers to zoom.',
+  loading: 'Opening the map…',
+  'fail-h': 'The map could not open in this browser.',
+  fail: 'It needs WebGPU or WebGL2. Try reloading the page, or open it in an up-to-date browser.',
+  retry: 'Try again',
+  undrawn: 'being drawn',
+};
+const lang = (navigator.languages?.[0] || navigator.language || 'pt-BR').toLowerCase();
+const en = !lang.startsWith('pt');
+const t = (key, pt) => (en ? EN[key] : pt);
+if (en) {
+  root.lang = 'en';
+  document.title = 'Itaverso · Itanhaém';
+  for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = EN[el.dataset.i18n];
+  for (const el of document.querySelectorAll('[data-i18n-html]')) el.innerHTML = EN[el.dataset.i18nHtml];
+  for (const el of document.querySelectorAll('[data-i18n-aria]')) {
+    el.setAttribute('aria-label', EN[el.dataset.i18nAria]);
+    if (el.title) el.title = `${EN[el.dataset.i18nAria]} ${el.title.replace(/^[^(]*/, '')}`;
+  }
+}
+
+// ---------------------------------------------------------------- splash
+let shown = 0.04;
+function progress(p) {
+  shown = Math.max(shown, Math.min(p, 1));
+  $('splash-line').style.transform = `scaleX(${shown})`;
+}
+function setPhase(p) {
+  if (root.dataset.phase === 'failed' && p !== 'failed') return;
+  root.dataset.phase = p;
+}
+let revealTimer = 0;
+function reveal() {
+  if (root.dataset.phase !== 'loading') return;
+  progress(1);
+  setTimeout(() => {
+    setPhase('map');
+    $('splash').removeAttribute('role');
+  }, reduceMotion.matches ? 0 : 250);
+}
+function fail(why) {
+  state.errors.push(String(why));
+  if (root.dataset.phase === 'map') return;
+  setPhase('failed');
+  render();
+}
+$('retry').onclick = () => location.reload();
+
+// ---------------------------------------------------------------- debug HUD
 const ms = (v) => (v == null ? '–' : `${Math.round(v)} ms`);
 const mb = (b) => (b == null ? '–' : `${(b / 1048576).toFixed(1)} MB`);
 const fmtPct = (p) => (p ? `p50 ${p.p50.toFixed(0)} / p5 ${p.p5.toFixed(0)}` : '–');
@@ -62,14 +148,14 @@ function buildBar() {
   bar.appendChild(copy);
   const hide = document.createElement('button');
   hide.textContent = 'hide';
-  hide.onclick = () => document.body.classList.toggle('hidden');
+  hide.onclick = () => root.classList.toggle('hidden');
   bar.appendChild(hide);
 }
 
-function copyText(t) {
-  (navigator.clipboard?.writeText(t) ?? Promise.reject()).catch(() => {
+function copyText(text) {
+  (navigator.clipboard?.writeText(text) ?? Promise.reject()).catch(() => {
     const ta = document.createElement('textarea');
-    ta.value = t;
+    ta.value = text;
     document.body.appendChild(ta);
     ta.select();
     document.execCommand('copy');
@@ -96,22 +182,25 @@ function report() {
     errors: state.errors.slice(-5),
     stats: state.stats,
     bench: state.bench,
+    view: state.view,
   };
 }
 
 function render() {
+  if (!debug) return;
   const s = state.stats;
   const m = state.marks;
   const size = state.sizes?.[state.backend];
   const lines = [];
-  lines.push(`<b>Itaverso</b> · <b>${state.backend ?? '?'}</b>${s?.adapter ? ` · ${s.adapter}` : ''}`);
+  lines.push(`<b>Itaverso</b> · <b>${state.backend ?? '?'}</b>${s?.adapter ? ` · ${escapeHtml(s.adapter)}` : ''}`);
   if (s) {
     lines.push(`fps <b>${s.fps.toFixed(0)}</b> · 10 s ${fmtPct(s.all)} · panning ${fmtPct(s.moving)}`);
     lines.push(`sprites <b>${s.n}</b> · occlusion ${s.occlusion ? 'on' : 'off'} · level z${s.z}`);
-    const t = s.tiles;
-    lines.push(`tiles ${t.loaded}/${t.wanted} · shown ${t.visible} · cache ${t.cache} · req ${t.requested} · evict ${t.evicted}`);
+    const tl = s.tiles;
+    lines.push(`tiles ${tl.loaded}/${tl.wanted} · shown ${tl.visible} · cache ${tl.cache} · req ${tl.requested} · evict ${tl.evicted}`);
     lines.push(`canvas ${s.canvas[0]}×${s.canvas[1]} @${s.dpr}x · depth ${s.depth[0]}×${s.depth[1]}`);
   }
+  if (state.view) lines.push(`view ${state.view.map((v) => +v.toFixed(2)).join(',')}`);
   lines.push(`bundle ${size ? `${mb(size.br)} br / ${mb(size.gz)} gz (wasm+js)` : '–'}`);
   const jsHeap = performance.memory?.usedJSHeapSize;
   lines.push(`mem wasm ${mb(wasmHeap())}${jsHeap ? ` · js ${mb(jsHeap)}` : ''}`);
@@ -161,38 +250,102 @@ function showBench(b) {
   resultEl.append(btn, close);
 }
 
+// ---------------------------------------------------------------- "em desenho" note
+// Rendered here with the system font at the device pixel ratio and handed to the wasm as
+// RGBA pixels (only alpha is used), so the wasm carries no font.
+function makeLabel() {
+  const dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1), 4);
+  const text = t('undrawn', 'em desenho');
+  const c = document.createElement('canvas');
+  const g = c.getContext('2d');
+  if (!g) return null;
+  const font = `italic ${Math.round(13.5 * dpr)}px "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif`;
+  g.font = font;
+  const tw = Math.ceil(g.measureText(text).width);
+  const rule = Math.round(18 * dpr);
+  const gap = Math.round(8 * dpr);
+  const w = tw + 2 * (rule + gap) + 4;
+  const h = Math.round(24 * dpr);
+  c.width = w;
+  c.height = h;
+  g.font = font;
+  g.fillStyle = '#000';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(text, w / 2, h / 2);
+  // short rules either side, like a note on a drawing board
+  const y = Math.round(h / 2) + 0.5;
+  g.globalAlpha = 0.55;
+  g.fillRect(2, y - dpr / 2, rule, Math.max(1, Math.round(dpr * 0.75)));
+  g.fillRect(w - 2 - rule, y - dpr / 2, rule, Math.max(1, Math.round(dpr * 0.75)));
+  return { w, h, px: new Uint8Array(g.getImageData(0, 0, w, h).data.buffer) };
+}
+let label = null;
+try { label = makeLabel(); } catch { label = null; }
+
+// ---------------------------------------------------------------- wasm bridge
+let first = { tile: false };
 window.itaverso = {
   // pyramid tile list (tiles/manifest.txt from crates/tiler), read once by the wasm at start
   manifestText: '',
   manifest() { return window.itaverso.manifestText; },
+  labelSize() { return new Uint32Array(label ? [label.w, label.h] : [0, 0]); },
+  labelPixels() { return label ? label.px : new Uint8Array(0); },
+  marks: state.marks,
   stats(json) {
+    if (!debug) return;
     try { state.stats = JSON.parse(json); } catch (e) { state.errors.push(`bad stats json: ${e}`); }
     render();
   },
   event(name, json) {
     state.marks[name] = Math.round(performance.now());
+    if (name === 'first_frame') progress(0.9);
+    if (name === 'first_tile' && !first.tile) {
+      first.tile = true;
+      progress(0.96);
+      // fade once the view is complete, or soon after the first tile at the latest
+      revealTimer = setTimeout(reveal, 1200);
+    }
+    if (name === 'viewport_complete') { clearTimeout(revealTimer); reveal(); }
     if (name === 'bench_done') {
       try { showBench(JSON.parse(json)); } catch (e) { state.errors.push(String(e)); }
     }
     render();
+  },
+  view(x, y, scale, min, max) {
+    state.view = [x, y, scale];
+    // called every frame while the camera moves: touch the DOM only when a limit flips
+    const lim = `${scale <= min * 1.001}${scale >= max * 0.999}`;
+    if (lim !== state.limits) {
+      state.limits = lim;
+      $('zoom-in').setAttribute('aria-disabled', String(scale <= min * 1.001));
+      $('zoom-out').setAttribute('aria-disabled', String(scale >= max * 0.999));
+    }
   },
 };
 
 function onError(msg) {
   state.errors.push(String(msg));
   render();
+  if (state.marks.first_frame) return;
   // Some WebGPU implementations expose an adapter Bevy can't use (missing limits / features).
   // If the auto-picked WebGPU build dies before its first frame, retry once with WebGL2.
-  if (!forced && state.backend === 'webgpu' && !state.marks.first_frame) {
+  if (!forced && state.backend === 'webgpu') {
     location.replace(linkFor({ backend: 'webgl2', fallback: 'webgpu-failed' }));
+    return;
   }
+  if (state.backend) fail(msg);
 }
-window.addEventListener('error', (e) => onError(e.message || e.error));
-window.addEventListener('unhandledrejection', (e) => onError(e.reason?.message ?? e.reason));
+const controlFlow = (m) => String(m).includes('Using exceptions for control flow');
+window.addEventListener('error', (e) => { if (!controlFlow(e.message)) onError(e.message || e.error); });
+window.addEventListener('unhandledrejection', (e) => {
+  const m = e.reason?.message ?? e.reason;
+  if (!controlFlow(m)) onError(m);
+});
 const origError = console.error.bind(console);
 console.error = (...args) => { state.errors.push(args.map(String).join(' ')); origError(...args); };
 
-const canvas = document.getElementById('bevy');
+const canvas = $('bevy');
 canvas.addEventListener('webglcontextlost', () => { state.contextLost++; render(); });
 // WebGPU reports device loss on the GPUDevice, which wgpu owns: wrap requestDevice so the
 // overlay sees it too (M6 in the protocol).
@@ -211,7 +364,89 @@ if (window.GPUAdapter?.prototype?.requestDevice) {
   };
 }
 document.addEventListener('gesturestart', (e) => e.preventDefault()); // iOS page pinch
-document.addEventListener('contextmenu', (e) => e.preventDefault());
+document.addEventListener('contextmenu', (e) => { if (e.target === canvas) e.preventDefault(); });
+
+// ---------------------------------------------------------------- controls
+const STEP = 1.6;
+const animate = () => !reduceMotion.matches;
+const cmd = (name, ...args) => {
+  if (root.dataset.phase === 'map') state.mod?.[name]?.(...args, animate());
+};
+const zoomIn = () => cmd('zoom_by', 1 / STEP);
+const zoomOut = () => cmd('zoom_by', STEP);
+const home = () => cmd('go_home');
+const disabled = (el) => el.getAttribute('aria-disabled') === 'true';
+$('zoom-in').onclick = (e) => { if (!disabled(e.currentTarget)) zoomIn(); };
+$('zoom-out').onclick = (e) => { if (!disabled(e.currentTarget)) zoomOut(); };
+$('home').onclick = home;
+
+const about = $('about');
+const aboutBtn = $('about-btn');
+function openAbout() {
+  if (about.open) return;
+  about.showModal();
+  loadProgress();
+}
+function closeAbout() {
+  if (about.open) about.close();
+}
+aboutBtn.onclick = openAbout;
+$('about-close').onclick = closeAbout;
+// a tap on the backdrop (outside the sheet) closes it; Esc is native to <dialog>
+about.addEventListener('click', (e) => {
+  const r = about.getBoundingClientRect();
+  const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+  if (!inside) closeAbout();
+});
+about.addEventListener('close', () => aboutBtn.focus({ preventScroll: true }));
+// keep Tab inside the sheet (showModal makes the page inert; this also stops focus
+// leaving to the browser chrome and back in at the top of the page)
+about.addEventListener('keydown', (e) => {
+  if (e.key !== 'Tab') return;
+  const f = [...about.querySelectorAll('a[href], button:not([disabled])')].filter((el) => !el.closest('[hidden]'));
+  if (!f.length) return;
+  const [a, z] = [f[0], f.at(-1)];
+  if (e.shiftKey && document.activeElement === a) { e.preventDefault(); z.focus(); }
+  else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); }
+});
+
+window.addEventListener('keydown', (e) => {
+  if (about.open || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.target instanceof HTMLElement && e.target.closest('input, textarea, select')) return;
+  const pan = Math.round(Math.min(innerWidth, innerHeight) * 0.25);
+  const act = {
+    '+': zoomIn, '=': zoomIn, '-': zoomOut, '_': zoomOut, '−': zoomOut, 0: home,
+    ArrowLeft: () => cmd('pan_by', -pan, 0), ArrowRight: () => cmd('pan_by', pan, 0),
+    ArrowUp: () => cmd('pan_by', 0, -pan), ArrowDown: () => cmd('pan_by', 0, pan),
+  }[e.key];
+  if (!act) return;
+  // arrows on a focused button keep their meaning for screen-reader users
+  if (e.key.startsWith('Arrow') && e.target instanceof HTMLButtonElement) return;
+  e.preventDefault();
+  act();
+});
+
+let progressLoaded = false;
+function loadProgress() {
+  if (progressLoaded) return;
+  progressLoaded = true;
+  fetch('./progress/progress.json')
+    .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`progress.json ${r.status}`))))
+    .then((p) => {
+      const pct = Number(p.percent);
+      if (!Number.isFinite(pct)) return;
+      const shownPct = pct >= 1 ? Math.floor(pct) : Math.round(pct * 10) / 10;
+      $('pct').textContent = new Intl.NumberFormat(en ? 'en' : 'pt-BR', { style: 'percent', maximumFractionDigits: 1 }).format(shownPct / 100);
+      $('progress').hidden = false;
+      requestAnimationFrame(() => requestAnimationFrame(() => { $('meter').style.width = `${Math.min(pct, 100)}%`; }));
+    })
+    .catch(() => { progressLoaded = false; });
+}
+
+// ---------------------------------------------------------------- start
+function hasWebGL2() {
+  try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; }
+}
 
 async function pickBackend() {
   if (forced === 'webgpu' || forced === 'webgl2') return [forced, 'forced by ?backend'];
@@ -225,24 +460,61 @@ async function pickBackend() {
   }
 }
 
+// Downloads the wasm with progress (decoded bytes against the raw size in sizes.json).
+async function fetchWasm(url, expected) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
+  if (!r.body || !expected) return r.arrayBuffer();
+  const reader = r.body.getReader();
+  const chunks = [];
+  let got = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    got += value.length;
+    progress(0.2 + 0.6 * Math.min(got / expected, 1));
+  }
+  const out = new Uint8Array(got);
+  let at = 0;
+  for (const c of chunks) { out.set(c, at); at += c.length; }
+  return out;
+}
+
 async function main() {
-  buildBar();
-  fetch('./sizes.json').then((r) => (r.ok ? r.json() : null)).then((s) => { state.sizes = s; render(); }).catch(() => {});
+  if (debug) {
+    root.classList.add('debug-on');
+    buildBar();
+    render();
+  }
+  const sizes = fetch('./sizes.json').then((r) => (r.ok ? r.json() : null)).catch(() => null);
   const manifest = fetch('./assets/tiles/manifest.txt')
     .then((r) => (r.ok ? r.text() : Promise.reject(new Error(`manifest.txt: HTTP ${r.status}`))));
   [state.backend, state.reason] = await pickBackend();
+  if (state.backend === 'webgl2' && !hasWebGL2()) {
+    fail('no WebGL2 context');
+    return;
+  }
+  progress(0.1);
   window.itaverso.manifestText = await manifest;
+  state.sizes = await sizes;
   state.marks.backend_picked = Math.round(performance.now());
   render();
-  const mod = await import(`./${state.backend}/viewer.js`);
+  const modP = import(`./${state.backend}/viewer.js`);
+  const size = state.sizes?.[state.backend];
+  // raw = wasm + js; the js is ~1 % of it
+  const bytes = await fetchWasm(`./${state.backend}/viewer_bg.wasm`, size ? size.raw * 0.99 : 0);
+  state.mod = await modP;
   state.marks.js_loaded = Math.round(performance.now());
-  state.wasm = await mod.default({ module_or_path: `./${state.backend}/viewer_bg.wasm` });
+  progress(0.85);
+  state.wasm = await state.mod.default({ module_or_path: bytes });
   state.marks.wasm_started = Math.round(performance.now());
   render();
 }
 
 main().catch((e) => {
   // winit uses an exception for control flow on some versions; ignore that one.
-  if (String(e).includes('Using exceptions for control flow')) return;
+  if (controlFlow(e)) return;
   onError(e);
+  if (!state.backend || state.backend === 'webgl2' || forced) fail(e);
 });

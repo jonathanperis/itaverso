@@ -1,5 +1,8 @@
 //! Public progress page (#37): which cells of the city are drawn, per area and overall.
 //!
+//! The page shares the map viewer's look (#129): paper, dark-brown ink, terracotta; Portuguese
+//! by default and English by `navigator.language`.
+//!
 //! Inputs: `pipeline/cells.json` (every planned cell, per area) and `tiles/coverage.json`
 //! (status of each generated cell). Output: `index.html` (self-contained, inline SVG map) and
 //! `progress.json`.
@@ -141,8 +144,8 @@ impl Progress {
             let p = pct(drawn, a.cells.len());
             rows.push_str(&format!(
                 "<tr><td>{}</td><td class=\"n\">{}</td><td class=\"n\">{drawn} / {}</td>\
-                 <td><div class=\"bar\" role=\"img\" aria-label=\"{p} % drawn\"><i style=\"width:{p}%\"></i></div></td>\
-                 <td class=\"n\">{p} %</td></tr>",
+                 <td><div class=\"bar\" aria-hidden=\"true\"><i style=\"width:{p}%\"></i></div></td>\
+                 <td class=\"p\"><span class=\"num\" data-v=\"{p}\">{p}</span>%</td></tr>",
                 esc(&a.name),
                 a.phase,
                 a.cells.len(),
@@ -181,65 +184,122 @@ fn esc(s: &str) -> String {
 }
 
 const TEMPLATE: &str = r##"<!doctype html>
-<html lang="en">
+<html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Itaverso progress</title>
-<meta name="description" content="How much of the Itaverso map of Itanhaém is drawn so far.">
-<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Itaverso · progresso</title>
+<meta name="description" content="Quanto do mapa ilustrado de Itanhaém já está desenhado.">
+<meta name="theme-color" content="#e8e4dc">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23e8e4dc'/%3E%3Cpath d='M16 6 26 11.5 16 17 6 11.5Z' fill='%23b4532e'/%3E%3Cpath d='M6 16.5 16 22l10-5.5M6 21.5 16 27l10-5.5' fill='none' stroke='%233b2a1e' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E">
 <style>
+  /* Same material as the map viewer (#129): paper, dark-brown ink, terracotta. */
   :root {
-    --bg: #f6f4ef; --fg: #1f2328; --muted: #5d636b; --line: #d9d4c9;
-    --drawn: #2f7d5b; --review: #d79a2b; --togo: #e4dfd4; --accent: #2a6df4;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg: #16181c; --fg: #e8e6e1; --muted: #a3a8ae; --line: #33373e;
-      --drawn: #4fb387; --review: #e0ac4a; --togo: #2a2e35; --accent: #7aa7ff; }
+    color-scheme: light;
+    --paper: #e8e4dc; --card: #faf6ee; --ink: #3b2a1e; --ink-2: #6b5545; --hair: rgba(59, 42, 30, .13);
+    --accent: #b4532e; --accent-ink: #9c4524;
+    --drawn: #b4532e; --review: #d9a54a; --togo: #d9d1c2;
+    --shadow: 0 1px 2px rgba(59, 42, 30, .06), 0 10px 30px -14px rgba(59, 42, 30, .28);
+    --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px; --s-6: 32px; --s-7: 48px;
+    --r-1: 8px; --r-2: 12px; --r-3: 20px;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  main { max-width: 960px; margin: 0 auto; padding: 24px 16px 48px; }
-  h1 { font-size: 1.5rem; margin: 0 0 4px; }
-  .lede { color: var(--muted); margin: 0 0 24px; }
-  .big { font-size: 2.5rem; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
-  .sub { color: var(--muted); }
-  figure { margin: 24px 0; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 15px/1.55 var(--sans); -webkit-font-smoothing: antialiased; }
+  a { color: var(--accent-ink); text-underline-offset: 2px; text-decoration-thickness: 1px; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+  main { max-width: 880px; margin: 0 auto; padding: max(var(--s-4), env(safe-area-inset-top)) max(var(--s-4), env(safe-area-inset-right)) var(--s-7) max(var(--s-4), env(safe-area-inset-left)); }
+  header { display: flex; align-items: center; justify-content: space-between; gap: var(--s-4); padding: var(--s-2) 0 var(--s-6); }
+  .mark { color: inherit; text-decoration: none; }
+  .mark b { display: block; font: 600 21px/1.1 var(--serif); }
+  .mark small { display: block; margin-top: 2px; font-size: 10.5px; letter-spacing: .09em; text-transform: uppercase; color: var(--ink-2); }
+  .open { display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--s-4); border-radius: 999px; background: var(--ink); color: var(--card); font-weight: 600; font-size: 14px; text-decoration: none; }
+  .open:hover { background: #2b1e15; }
+  .hero { display: grid; gap: var(--s-2); }
+  .eyebrow { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: .09em; text-transform: uppercase; color: var(--ink-2); }
+  h1 { margin: 0; font: 600 clamp(44px, 11vw, 64px)/1 var(--serif); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  h1 .pc { font-size: .5em; letter-spacing: 0; }
+  .of { font: 400 19px/1.3 var(--serif); }
+  .meter { height: 6px; margin: var(--s-3) 0 var(--s-1); border-radius: 3px; background: rgba(59, 42, 30, .1); overflow: hidden; }
+  .meter i { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
+  .sub { margin: 0; color: var(--ink-2); font-size: 14px; }
+  .card { margin-top: var(--s-6); padding: var(--s-5); background: var(--card); border: 1px solid var(--hair); border-radius: var(--r-3); box-shadow: var(--shadow); }
+  @media (max-width: 560px) { .card { padding: var(--s-4); border-radius: var(--r-2); } }
+  h2 { margin: 0 0 var(--s-4); font-size: 11px; font-weight: 600; letter-spacing: .09em; text-transform: uppercase; color: var(--ink-2); }
+  figure { margin: 0; }
   svg { width: 100%; height: auto; display: block; }
   svg .d { fill: var(--drawn); } svg .r { fill: var(--review); } svg .t { fill: var(--togo); }
-  svg rect { stroke: var(--bg); stroke-width: .08; }
-  svg circle { fill: none; stroke: var(--fg); stroke-width: .18; }
-  figcaption { color: var(--muted); font-size: .875rem; display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 8px; }
-  .k { display: inline-block; width: .8em; height: .8em; border-radius: 2px; vertical-align: -.05em; margin-right: 4px; }
-  table { width: 100%; border-collapse: collapse; font-size: .95rem; }
-  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: middle; }
-  th { color: var(--muted); font-weight: 600; font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; }
-  td.n { font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .bar { width: 100%; min-width: 60px; height: 8px; background: var(--togo); border-radius: 4px; overflow: hidden; }
-  .bar i { display: block; height: 100%; background: var(--drawn); }
+  svg rect { stroke: var(--card); stroke-width: .1; }
+  svg circle { fill: none; stroke: var(--ink); stroke-width: .16; }
+  figcaption { color: var(--ink-2); font-size: 13px; display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-4); margin-top: var(--s-4); }
+  .k { display: inline-block; width: 10px; height: 10px; border-radius: 3px; vertical-align: -1px; margin-right: 6px; }
+  .note { flex-basis: 100%; }
   .scroll { overflow-x: auto; }
-  a { color: var(--accent); }
-  footer { margin-top: 32px; color: var(--muted); font-size: .85rem; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--hair); vertical-align: middle; }
+  th:first-child, td:first-child { padding-left: 0; } th:last-child, td:last-child { padding-right: 0; }
+  tr:last-child td { border-bottom: 0; }
+  th { color: var(--ink-2); font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: .09em; }
+  td.n { font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--ink-2); }
+  td.p { font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; font-weight: 600; }
+  @media (max-width: 560px) { th:nth-child(2), td:nth-child(2), th:nth-child(3), td:nth-child(3) { display: none; } }
+  .bar { width: 100%; min-width: 64px; height: 6px; background: rgba(59, 42, 30, .1); border-radius: 3px; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
+  footer { margin-top: var(--s-6); color: var(--ink-2); font-size: 13px; }
+  footer p { margin: 0 0 var(--s-2); }
 </style>
 </head>
 <body>
 <main>
-  <h1>Itaverso progress</h1>
-  <p class="lede">An illustrated map of Itanhaém, drawn cell by cell. Each square below is one cell of 224 m across. <a href="../">Open the map</a></p>
-  <div class="big">{PCT} %</div>
-  <div class="sub">{DRAWN} of {TOTAL} cells drawn, {TOGO} to go ({REVIEW} drawn cells are waiting for a quality check). Updated {UPDATED}.</div>
-  <figure>
-    <svg viewBox="-0.5 -0.5 {W}.0 {H}.0" role="img" aria-label="Map of cells: drawn, waiting for a check, and to go. West is left, the sea is at the bottom.">{RECTS}<circle cx="{MX}" cy="{MY}" r="0.9"/></svg>
-    <figcaption><span><span class="k" style="background:var(--drawn)"></span>drawn</span><span><span class="k" style="background:var(--review)"></span>drawn, waiting for a check</span><span><span class="k" style="background:var(--togo)"></span>to go</span><span>Circle: Igreja Matriz de Sant'Ana, where drawing started. West (Peruíbe) is left, the sea is at the bottom.</span></figcaption>
-  </figure>
-  <div class="scroll">
-  <table>
-    <thead><tr><th>Area</th><th>Phase</th><th>Cells drawn</th><th style="width:30%">Progress</th><th></th></tr></thead>
-    <tbody>{ROWS}</tbody>
-  </table>
-  </div>
-  <footer>3D base data: Google · Image: xAI Grok Imagine · Map data © OpenStreetMap contributors. Area boundaries are the project's own cut lines, not official limits.</footer>
+  <header>
+    <a class="mark" href="../"><b>Itaverso</b><small>Itanhaém · SP</small></a>
+    <a class="open" href="../" data-en="Open the map">Abrir o mapa</a>
+  </header>
+  <section class="hero" aria-labelledby="pct">
+    <p class="eyebrow" data-en="Progress">Progresso</p>
+    <h1 id="pct"><span class="num" data-v="{PCT}">{PCT}</span><span class="pc">%</span></h1>
+    <div class="of" data-en="of the city drawn">da cidade desenhada</div>
+    <div class="meter" aria-hidden="true"><i style="width:{PCT}%"></i></div>
+    <p class="sub" data-en="{DRAWN} of {TOTAL} cells drawn, {TOGO} to go ({REVIEW} drawn cells are waiting for a quality check). Updated {UPDATED}.">{DRAWN} de {TOTAL} células desenhadas, faltam {TOGO} ({REVIEW} aguardam uma revisão de qualidade). Atualizado em {UPDATED}.</p>
+  </section>
+  <section class="card">
+    <h2 data-en="Cells of 224 m">Células de 224 m</h2>
+    <figure>
+      <svg viewBox="-0.5 -0.5 {W}.0 {H}.0" role="img" aria-label="Mapa das células: desenhadas, aguardando revisão e a desenhar. O oeste fica à esquerda e o mar embaixo." data-en-aria="Map of cells: drawn, waiting for a check, and to go. West is left, the sea is at the bottom.">{RECTS}<circle cx="{MX}" cy="{MY}" r="0.9"/></svg>
+      <figcaption><span><span class="k" style="background:var(--drawn)"></span><span data-en="drawn">desenhada</span></span><span><span class="k" style="background:var(--review)"></span><span data-en="drawn, waiting for a check">desenhada, aguardando revisão</span></span><span><span class="k" style="background:var(--togo)"></span><span data-en="to go">a desenhar</span></span><span class="note" data-en="Circle: Igreja Matriz de Sant'Ana, where drawing started. West (Peruíbe) is left, the sea is at the bottom.">Círculo: Igreja Matriz de Sant'Ana, onde o desenho começou. O oeste (Peruíbe) fica à esquerda e o mar embaixo.</span></figcaption>
+    </figure>
+  </section>
+  <section class="card">
+    <h2 data-en="By area">Por área</h2>
+    <div class="scroll">
+    <table>
+      <thead><tr><th data-en="Area">Área</th><th data-en="Phase">Fase</th><th data-en="Cells">Células</th><th style="width:28%"><span class="sr" data-en="Progress">Progresso</span></th><th></th></tr></thead>
+      <tbody>{ROWS}</tbody>
+    </table>
+    </div>
+  </section>
+  <footer>
+    <p data-en="3D base: Google · Illustration: xAI Grok Imagine · Map data © OpenStreetMap contributors.">Base 3D: Google · Ilustração: xAI Grok Imagine · Dados de mapa © colaboradores do OpenStreetMap.</p>
+    <p data-en="Area boundaries are the project's own cut lines, not official limits.">Os limites das áreas são linhas de corte do projeto, não limites oficiais.</p>
+  </footer>
 </main>
+<style>.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }</style>
+<script>
+  // Portuguese by default; English when the browser's first language is not Portuguese.
+  (function () {
+    var l = ((navigator.languages && navigator.languages[0]) || navigator.language || 'pt-BR').toLowerCase();
+    var en = l.indexOf('pt') !== 0;
+    if (en) {
+      document.documentElement.lang = 'en';
+      document.title = 'Itaverso · progress';
+      document.querySelectorAll('[data-en]').forEach(function (el) { el.textContent = el.getAttribute('data-en'); });
+      document.querySelectorAll('[data-en-aria]').forEach(function (el) { el.setAttribute('aria-label', el.getAttribute('data-en-aria')); });
+    }
+    var fmt = new Intl.NumberFormat(en ? 'en' : 'pt-BR', { maximumFractionDigits: 1 });
+    document.querySelectorAll('.num').forEach(function (el) { el.textContent = fmt.format(+el.getAttribute('data-v')); });
+  })();
+</script>
 </body>
 </html>
 "##;

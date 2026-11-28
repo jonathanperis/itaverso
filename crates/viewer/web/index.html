@@ -1,50 +1,270 @@
 <!doctype html>
-<html lang="en">
+<html lang="pt-BR" data-phase="loading">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>Itaverso</title>
-<meta name="description" content="An illustrated map of Itanhaém, SP, drawn cell by cell.">
-<link rel="icon" href="data:,">
+<title>Itaverso · Itanhaém</title>
+<meta name="description" content="Um mapa ilustrado de Itanhaém, SP, desenhado célula por célula.">
+<meta name="theme-color" content="#e8e4dc">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23e8e4dc'/%3E%3Cpath d='M16 6 26 11.5 16 17 6 11.5Z' fill='%23b4532e'/%3E%3Cpath d='M6 16.5 16 22l10-5.5M6 21.5 16 27l10-5.5' fill='none' stroke='%233b2a1e' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E">
 <style>
-  :root { color-scheme: dark; }
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #e8e4dc; overscroll-behavior: none; }
+  /* Itaverso viewer chrome (#129). Map first: by default only the wordmark, the zoom
+     controls and the credit line sit on the map. Colours come from the tiles: the paper
+     the map is drawn on, the dark-brown ink of its outlines, the terracotta of its roofs. */
+  :root {
+    color-scheme: light;
+    --paper: #e8e4dc;              /* = the tiler's background and the canvas clear colour */
+    --panel: rgba(250, 246, 238, .9);
+    --panel-solid: #faf6ee;
+    --ink: #3b2a1e;                /* 12.7:1 on the panel */
+    --ink-2: #6b5545;              /* 6.4:1 on the panel */
+    --accent: #b4532e;             /* terracotta, for marks and lines */
+    --accent-ink: #9c4524;         /* terracotta for text, 5.9:1 on the panel */
+    --hair: rgba(59, 42, 30, .13);
+    --shadow: 0 1px 2px rgba(59, 42, 30, .08), 0 6px 18px -4px rgba(59, 42, 30, .22);
+    --shadow-lg: 0 2px 6px rgba(59, 42, 30, .08), 0 18px 48px -12px rgba(59, 42, 30, .35);
+    --focus: 0 0 0 2px var(--panel-solid), 0 0 0 4px var(--accent);
+
+    --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px; --s-6: 32px;
+    --r-1: 8px; --r-2: 12px; --r-3: 20px;
+    --tap: 44px;
+    --edge: 12px;
+    --top: max(var(--edge), env(safe-area-inset-top));
+    --left: max(var(--edge), env(safe-area-inset-left));
+    --right: max(var(--edge), env(safe-area-inset-right));
+    --bottom: max(var(--edge), env(safe-area-inset-bottom));
+
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+    --ease: cubic-bezier(.2, .7, .2, 1);
+    --t: 220ms;
+  }
+  @media (min-width: 720px) { :root { --edge: 20px; } }
+  @media (prefers-reduced-motion: reduce) { :root { --t: 1ms; } }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; }
+  body {
+    background: var(--paper); color: var(--ink);
+    font: 15px/1.5 var(--sans); -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent;
+  }
+  button { font: inherit; color: inherit; }
+  a { color: var(--accent-ink); text-underline-offset: 2px; text-decoration-thickness: 1px; }
+  :focus-visible { outline: none; box-shadow: var(--focus); }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
   #wrap { position: fixed; inset: 0; }
   #bevy { display: block; width: 100%; height: 100%; touch-action: none; outline: none; }
+  #bevy:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
+
+  /* ---- panels ---- */
+  /* No backdrop-filter: a blur over a canvas that redraws every frame cost about 40 % of the
+     frame rate in the benchmark (#129). A dense, warm translucent paper reads the same. */
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--hair); border-radius: var(--r-2); box-shadow: var(--shadow);
+  }
+  .chrome { position: fixed; z-index: 2; transition: opacity 500ms var(--ease) 150ms; }
+  html:not([data-phase="map"]) .chrome { opacity: 0; pointer-events: none; }
+
+  .wordmark { top: var(--top); left: var(--left); padding: 7px 14px 8px; margin: 0; font-weight: inherit; user-select: none; }
+  .wordmark b { display: block; font: 600 19px/1.15 var(--serif); letter-spacing: -.005em; }
+  .wordmark small { display: block; margin-top: 1px; font-size: 10.5px; line-height: 1.3; letter-spacing: .09em; text-transform: uppercase; color: var(--ink-2); }
+
+  .zoom { right: var(--right); bottom: var(--bottom); display: flex; flex-direction: column; overflow: hidden; }
+  .btn {
+    display: grid; place-items: center; width: var(--tap); height: var(--tap); padding: 0; margin: 0;
+    border: 0; background: transparent; cursor: pointer; color: var(--ink); border-radius: 0;
+    transition: background-color 120ms;
+  }
+  .btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+  .btn:hover { background: rgba(59, 42, 30, .06); }
+  .btn:active { background: rgba(59, 42, 30, .11); }
+  .btn[aria-disabled="true"] { color: rgba(59, 42, 30, .32); cursor: default; background: transparent; }
+  .zoom .btn + .btn { border-top: 1px solid var(--hair); }
+  .zoom .btn:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
+
+  .credit {
+    left: var(--left); bottom: var(--bottom); display: flex; align-items: center;
+    max-width: calc(100vw - var(--left) - var(--right) - var(--tap) - var(--s-3));
+    padding-right: var(--s-4); font-size: 11.5px; line-height: 1.25; color: var(--ink-2);
+  }
+  .credit .btn { border-radius: var(--r-2) 0 0 var(--r-2); flex: none; }
+  .credit .btn:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
+  .credit a { color: inherit; text-decoration: none; }
+  .credit a:hover { text-decoration: underline; }
+  .credit a:focus-visible { border-radius: 3px; }
+  .credit span { padding: var(--s-2) 0; }
+
+  /* ---- About ---- */
+  dialog.about {
+    position: fixed; margin: 0; padding: 0; border: 0; color: var(--ink);
+    background: var(--panel-solid); box-shadow: var(--shadow-lg); overflow: hidden;
+    inset: auto 0 0 0; width: 100%; max-width: 100%; max-height: min(86dvh, 720px);
+    border-radius: var(--r-3) var(--r-3) 0 0;
+    opacity: 0; transform: translateY(24px);
+    transition: opacity var(--t) var(--ease), transform var(--t) var(--ease), overlay var(--t) allow-discrete, display var(--t) allow-discrete;
+  }
+  dialog.about[open] { opacity: 1; transform: none; }
+  @starting-style { dialog.about[open] { opacity: 0; transform: translateY(24px); } }
+  dialog.about::backdrop { background: rgba(40, 28, 20, .18); opacity: 0; transition: opacity var(--t), overlay var(--t) allow-discrete, display var(--t) allow-discrete; }
+  dialog.about[open]::backdrop { opacity: 1; }
+  @starting-style { dialog.about[open]::backdrop { opacity: 0; } }
+  @media (min-width: 720px) {
+    dialog.about {
+      inset: auto auto calc(var(--bottom) + var(--tap) + var(--s-3)) var(--left);
+      width: 392px; max-height: calc(100dvh - var(--top) - var(--bottom) - var(--tap) - var(--s-3) - 64px);
+      border-radius: var(--r-3); border: 1px solid var(--hair);
+      transform: translateY(8px) scale(.985); transform-origin: 0 100%;
+    }
+    dialog.about[open] { transform: none; }
+    @starting-style { dialog.about[open] { transform: translateY(8px) scale(.985); } }
+    dialog.about::backdrop { background: rgba(40, 28, 20, .06); }
+  }
+  .about .scroll { max-height: inherit; overflow-y: auto; overscroll-behavior: contain; padding: var(--s-5) var(--s-5) calc(var(--s-5) + env(safe-area-inset-bottom)); }
+  @media (min-width: 720px) { .about .scroll { padding-bottom: var(--s-5); } }
+  .about .grab { display: block; width: 36px; height: 4px; border-radius: 2px; background: var(--hair); margin: calc(-1 * var(--s-3)) auto var(--s-3); }
+  @media (min-width: 720px) { .about .grab { display: none; } }
+  .about header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s-3); }
+  .about h2 { margin: 2px 0 0; font: 600 26px/1.1 var(--serif); letter-spacing: -.01em; }
+  .about header small { display: block; margin-top: 3px; font-size: 11px; letter-spacing: .09em; text-transform: uppercase; color: var(--ink-2); }
+  .about .close { margin: -10px -12px 0 0; border-radius: 50%; }
+  .about .close:focus-visible { box-shadow: var(--focus); }
+  .about .lede { margin: var(--s-4) 0 0; font-size: 16px; line-height: 1.5; }
+  .about h3 { margin: var(--s-5) 0 var(--s-1); font-size: 11px; font-weight: 600; letter-spacing: .09em; text-transform: uppercase; color: var(--ink-2); }
+  .about p { margin: 0; }
+  .about .body { color: var(--ink); font-size: 14.5px; line-height: 1.55; }
+  .about ul { list-style: none; margin: 0; padding: 0; font-size: 14px; line-height: 1.45; }
+  .about li { display: grid; grid-template-columns: 5.75em 1fr; gap: var(--s-3); padding: 7px 0; border-bottom: 1px solid var(--hair); }
+  .about li:last-child { border-bottom: 0; }
+  .about li span:first-child { color: var(--ink-2); }
+
+  .progress { display: block; margin-top: var(--s-4); padding: var(--s-3) var(--s-4) var(--s-4); border-radius: var(--r-2); background: rgba(232, 228, 220, .55); border: 1px solid var(--hair); text-decoration: none; color: var(--ink); }
+  .progress:hover { background: rgba(232, 228, 220, .85); }
+  .progress .row { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-3); }
+  .progress strong { font: 600 28px/1.1 var(--serif); font-variant-numeric: tabular-nums; }
+  .progress .of { font-size: 13.5px; color: var(--ink-2); }
+  .progress .go { font-size: 13px; color: var(--accent-ink); white-space: nowrap; }
+  .meter { height: 4px; margin-top: var(--s-2); border-radius: 2px; background: rgba(59, 42, 30, .1); overflow: hidden; }
+  .meter i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 2px; transition: width 600ms var(--ease); }
+  .about .hint { margin-top: var(--s-5); font-size: 12.5px; color: var(--ink-2); }
+  .about .hint .touch { display: none; }
+  @media (hover: none) and (pointer: coarse) { .about .hint .touch { display: inline; } .about .hint .fine { display: none; } }
+  .about .hint kbd { font: inherit; padding: 0 5px; border: 1px solid var(--hair); border-bottom-width: 2px; border-radius: 4px; background: #fff8; }
+
+  /* ---- splash ---- */
+  .splash {
+    position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; padding: var(--s-5);
+    background: var(--paper); text-align: center;
+    transition: opacity 600ms var(--ease), visibility 0s linear 600ms;
+  }
+  html[data-phase="map"] .splash { opacity: 0; visibility: hidden; }
+  @media (prefers-reduced-motion: reduce) { .splash { transition-duration: 150ms, 0s; transition-delay: 0s, 150ms; } }
+  .splash .mark b { display: block; font: 600 40px/1.05 var(--serif); letter-spacing: -.015em; }
+  .splash .mark small { display: block; margin-top: 6px; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-2); }
+  .splash .line { width: 168px; height: 2px; margin: 28px auto 0; border-radius: 1px; background: rgba(59, 42, 30, .12); overflow: hidden; }
+  .splash .line i { display: block; height: 100%; width: 100%; background: var(--accent); transform-origin: 0 50%; transform: scaleX(.04); transition: transform 400ms var(--ease); }
+  .splash .fail { display: none; max-width: 340px; margin: 28px auto 0; }
+  .splash .fail p { margin: 0 0 var(--s-2); color: var(--ink-2); font-size: 14.5px; }
+  .splash .fail p:first-child { color: var(--ink); font-weight: 600; font-size: 16px; }
+  .splash .fail .acts { display: flex; gap: var(--s-4); justify-content: center; align-items: center; margin-top: var(--s-4); }
+  .splash .fail button { min-height: var(--tap); padding: 0 var(--s-5); border: 0; border-radius: 999px; background: var(--ink); color: var(--panel-solid); font-weight: 600; cursor: pointer; }
+  .splash .fail a { min-height: var(--tap); display: inline-flex; align-items: center; }
+  html[data-phase="failed"] .splash .line { display: none; }
+  html[data-phase="failed"] .splash .fail { display: block; }
+
+  /* ---- ?debug=1 only ---- */
+  #dbg { display: none; }
+  html.debug-on #dbg { display: flex; }
+  #dbg { position: fixed; z-index: 3; top: calc(var(--top) + 60px); left: var(--left); right: var(--right); flex-direction: column; align-items: flex-start; gap: 6px; pointer-events: none; }
   #hud {
-    position: fixed; top: max(8px, env(safe-area-inset-top)); left: max(8px, env(safe-area-inset-left));
-    max-width: calc(100vw - 16px); box-sizing: border-box;
-    font: 11px/1.35 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #f2f2f2;
-    background: rgba(10, 12, 20, .72); border-radius: 6px; padding: 6px 8px; white-space: pre-wrap;
-    pointer-events: none; z-index: 2;
+    max-width: 100%; font: 11px/1.35 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #f4efe6;
+    background: rgba(40, 28, 20, .78); border-radius: var(--r-1); padding: 6px 8px; white-space: pre-wrap;
   }
-  #hud b { color: #ffd166; font-weight: 600; }
-  #hud .bad { color: #ff6b6b; }
-  #bar { position: fixed; bottom: calc(max(8px, env(safe-area-inset-bottom)) + 26px); left: 8px; right: 8px; display: flex; flex-wrap: wrap; gap: 6px; z-index: 2; }
+  #hud b { color: #f2b28f; font-weight: 600; }
+  #hud .bad { color: #ff8a7a; }
+  #bar { display: flex; flex-wrap: wrap; gap: 6px; pointer-events: auto; }
   #bar a, #bar button {
-    font: 12px system-ui, sans-serif; color: #fff; background: rgba(10, 12, 20, .72); border: 1px solid rgba(255,255,255,.25);
-    border-radius: 14px; padding: 6px 10px; text-decoration: none; cursor: pointer;
+    font: 12px var(--sans); color: #f4efe6; background: rgba(40, 28, 20, .78); border: 1px solid rgba(255, 255, 255, .2);
+    border-radius: 14px; padding: 5px 10px; text-decoration: none; cursor: pointer;
   }
-  #bar a.on { background: #2a6df4; border-color: #2a6df4; }
+  #bar a.on { background: var(--accent); border-color: var(--accent); }
   #result {
-    position: fixed; left: 8px; right: 8px; top: 30%; z-index: 3; display: none; background: rgba(10, 12, 20, .92); color: #fff;
-    font: 12px/1.4 ui-monospace, Menlo, monospace; padding: 12px; border-radius: 8px; white-space: pre-wrap; word-break: break-word;
+    position: fixed; left: 8px; right: 8px; top: 30%; z-index: 4; display: none; background: rgba(40, 28, 20, .94); color: #fff;
+    font: 12px/1.4 ui-monospace, Menlo, monospace; padding: 12px; border-radius: var(--r-1); white-space: pre-wrap; word-break: break-word;
   }
-  #result button { margin-top: 8px; font: 13px system-ui; padding: 6px 12px; }
-  .hidden #hud, .hidden #bar a { display: none; }
-  #credit {
-    position: fixed; right: 0; bottom: 0; left: 0; z-index: 2; padding: 4px max(8px, env(safe-area-inset-right)) max(4px, env(safe-area-inset-bottom)) 8px;
-    font: 11px/1.4 system-ui, sans-serif; color: #2b2b2b; background: rgba(246, 244, 239, .85); text-align: right;
-  }
-  #credit a { color: inherit; }
+  #result button { margin-top: 8px; font: 13px var(--sans); padding: 6px 12px; }
+  html.debug-on.hidden #hud, html.debug-on.hidden #bar a { display: none; }
 </style>
 </head>
 <body>
-<div id="wrap"><canvas id="bevy" tabindex="0"></canvas></div>
-<div id="hud">loading…</div>
+<div id="wrap"><canvas id="bevy" tabindex="0" role="img" aria-label="Mapa ilustrado de Itanhaém" data-i18n-aria="map"></canvas></div>
+
+<h1 class="chrome panel wordmark"><b>Itaverso</b><small>Itanhaém · SP</small></h1>
+
+<div class="chrome panel zoom" role="group" aria-label="Zoom" data-i18n-aria="zoom">
+  <button class="btn" id="zoom-in" type="button" aria-label="Aproximar" data-i18n-aria="in" title="Aproximar (+)">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+  </button>
+  <button class="btn" id="zoom-out" type="button" aria-label="Afastar" data-i18n-aria="out" title="Afastar (−)">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>
+  </button>
+  <button class="btn" id="home" type="button" aria-label="Voltar ao Centro" data-i18n-aria="home" title="Voltar ao Centro (0)">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5"/><path d="M6 9v10h12V9"/><path d="M10 19v-5h4v5"/></svg>
+  </button>
+</div>
+
+<div class="chrome panel credit">
+  <button class="btn" id="about-btn" type="button" aria-label="Sobre o Itaverso" data-i18n-aria="about" aria-haspopup="dialog" aria-controls="about">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.25"/><path d="M12 11v5"/><path d="M12 7.6v.1" stroke-width="2.4"/></svg>
+  </button>
+  <span>Google · xAI · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a></span>
+</div>
+
+<dialog class="about" id="about" aria-labelledby="about-title">
+  <div class="scroll">
+    <span class="grab" aria-hidden="true"></span>
+    <header>
+      <div><h2 id="about-title">Itaverso</h2><small>Itanhaém · SP</small></div>
+      <button class="btn close" id="about-close" type="button" aria-label="Fechar" data-i18n-aria="close">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </header>
+    <p class="lede" data-i18n="lede">Um mapa ilustrado de Itanhaém, desenhado célula por célula. Ainda em construção.</p>
+    <a class="progress" id="progress" href="./progress/" hidden>
+      <span class="row"><strong id="pct">–</strong><span class="go" data-i18n="see">Ver o progresso →</span></span>
+      <span class="of" data-i18n="ofcity">da cidade desenhada</span>
+      <span class="meter" aria-hidden="true"><i id="meter"></i></span>
+    </a>
+    <h3 data-i18n="how-h">Como é feito</h3>
+    <p class="body" data-i18n="how">Cada célula cobre 224 m de chão. Ela parte de uma vista 3D da cidade, que um modelo de imagem redesenha como ilustração; depois as células são costuradas umas às outras e cortadas em camadas de zoom, como num mapa digital.</p>
+    <h3 data-i18n="credits-h">Créditos</h3>
+    <ul>
+      <li><span data-i18n="c-base">Base 3D</span><span>Google Photorealistic 3D Tiles</span></li>
+      <li><span data-i18n="c-art">Ilustração</span><span>xAI Grok Imagine</span></li>
+      <li><span data-i18n="c-map">Mapa</span><span><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" data-i18n="c-osm">© colaboradores do OpenStreetMap</a></span></li>
+    </ul>
+    <h3 data-i18n="insp-h">Inspiração</h3>
+    <p class="body"><a href="https://smallsf.com/about" target="_blank" rel="noopener">Small SF</a> <span data-i18n="and">e</span> <a href="https://isometricseattle.fun" target="_blank" rel="noopener">Isometric Seattle</a>.</p>
+    <p class="hint"><span class="fine" data-i18n-html="hint">Arraste para mover. Aproxime com a roda do mouse ou as teclas <kbd>+</kbd> <kbd>−</kbd>; <kbd>0</kbd> volta ao Centro.</span><span class="touch" data-i18n="hint-touch">Arraste para mover e use dois dedos para aproximar.</span></p>
+  </div>
+</dialog>
+
+<div class="splash" id="splash" role="status" aria-live="polite">
+  <div>
+    <div class="mark" aria-hidden="true"><b>Itaverso</b><small>Itanhaém · SP</small></div>
+    <span class="sr" id="splash-status" data-i18n="loading">Abrindo o mapa…</span>
+    <div class="line" aria-hidden="true"><i id="splash-line"></i></div>
+    <div class="fail">
+      <p data-i18n="fail-h">O mapa não abriu neste navegador.</p>
+      <p data-i18n="fail">Ele precisa de WebGPU ou WebGL2. Tente recarregar a página ou abrir num navegador atualizado.</p>
+      <div class="acts"><button type="button" id="retry" data-i18n="retry">Tentar de novo</button><a href="./progress/" data-i18n="see-short">Ver o progresso</a></div>
+    </div>
+  </div>
+</div>
+
+<div id="dbg"><div id="hud">loading…</div><div id="bar"></div></div>
 <div id="result"></div>
-<div id="bar"></div>
-<div id="credit">3D base data: Google · Image: xAI Grok Imagine · Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors</div>
 <script type="module" src="./loader.js"></script>
 </body>
 </html>

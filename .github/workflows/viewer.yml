@@ -19,6 +19,11 @@ name: Viewer
 # code). On a hit the tiler is not even compiled; on a miss the previous pyramid is restored and
 # only tiles whose inputs changed are re-encoded. The `tiles` branch is not a trigger (it holds
 # no workflows): after a generation run, run this workflow by hand to redeploy.
+#
+# The clickable places (#42) are built from OSM, Wikidata, Commons and Wikipedia by
+# tools/places/build_places.py on every run. Their raw API responses are cached per month, so
+# those free APIs see about one batch of requests a month; if one is down, the last cached
+# response is used.
 
 on:
   push:
@@ -29,6 +34,9 @@ on:
       - crates/tiler/**
       - crates/shared/**
       - pipeline/cells.json
+      - tools/places/**
+      - tools/grid/itaverso_grid.py
+      - tools/grid/params.json
       - Cargo.toml
       - Cargo.lock
       - rust-toolchain.toml
@@ -40,6 +48,9 @@ on:
       - crates/tiler/**
       - crates/shared/**
       - pipeline/cells.json
+      - tools/places/**
+      - tools/grid/itaverso_grid.py
+      - tools/grid/params.json
       - Cargo.toml
       - Cargo.lock
       - rust-toolchain.toml
@@ -135,10 +146,33 @@ jobs:
           path: site-data
           key: ${{ steps.pyramid.outputs.cache-primary-key }}
 
-      - name: Build site (both backends + map pyramid + progress page)
+      - name: Month stamp for the places cache
+        run: echo "PLACES_MONTH=$(date -u +%Y-%m)" >> "$GITHUB_ENV"
+
+      - name: Restore places source data (Overpass, Wikidata, Commons, Wikipedia responses)
+        id: places
+        uses: actions/cache/restore@v4
+        with:
+          path: tools/places/cache
+          key: places-src-v1-${{ env.PLACES_MONTH }}-${{ hashFiles('tools/places/*.py', 'tools/places/*.json') }}
+          restore-keys: places-src-v1-
+
+      - name: Build places data (clickable buildings)
+        working-directory: .
+        run: python3 -I tools/places/build_places.py --out site-data/places
+
+      - name: Save places source data
+        if: steps.places.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: tools/places/cache
+          key: ${{ steps.places.outputs.cache-primary-key }}
+
+      - name: Build site (both backends + map pyramid + progress page + places)
         env:
           PYRAMID: ${{ github.workspace }}/site-data/tiles
           PROGRESS: ${{ github.workspace }}/site-data/progress
+          PLACES: ${{ github.workspace }}/site-data/places
         run: ./build.sh | tee build.log
 
       - name: Bundle sizes
@@ -150,7 +184,7 @@ jobs:
             echo "|---|---:|---:|---:|"
             jq -r 'to_entries[] | "| \(.key) | \(.value.raw / 1048576 * 100 | round / 100) MiB | \(.value.gz / 1048576 * 100 | round / 100) MiB | \(.value.br / 1048576 * 100 | round / 100) MiB |"' dist/sizes.json
             echo
-            echo "Site total: $(du -sh dist | cut -f1); map pyramid $(du -sh dist/assets/tiles | cut -f1) ($(find dist/assets/tiles -name '*.webp' | wc -l) WebP tiles); pyramid cache hit: ${{ steps.pyramid.outputs.cache-hit || 'false' }}"
+            echo "Site total: $(du -sh dist | cut -f1); map pyramid $(du -sh dist/assets/tiles | cut -f1) ($(find dist/assets/tiles -name '*.webp' | wc -l) WebP tiles); pyramid cache hit: ${{ steps.pyramid.outputs.cache-hit || 'false' }}; places $(du -sh dist/assets/places | cut -f1) ($(find dist/assets/places/c -name '*.json' 2>/dev/null | wc -l) regions)"
             echo
             echo "Budget: 8 MB (8,000,000 B) gzip per build, ADR-002"
             echo '```'

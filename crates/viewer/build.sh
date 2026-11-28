@@ -3,17 +3,21 @@
 #   dist/index.html, loader.js       tiny JS loader + stats overlay
 #   dist/tiles.js, tile-worker.js    tile fetch queue + browser-native WebP decode (#135)
 #   dist/viewurl.js                  ?view= formatting for the live URL and share links (#41)
+#   dist/places.js                   building hit test, highlight and info panel (#42)
 #   dist/webgpu/viewer{.js,_bg.wasm} Bevy built with the `webgpu` feature
 #   dist/webgl2/viewer{.js,_bg.wasm} Bevy built with the `webgl2` feature
 #   dist/assets/tiles/               the map pyramid built by crates/tiler (#36): z/x/y.webp,
 #                                    manifest.txt, pyramid.json
 #   dist/assets/sprites.png, shaders benchmark sprite atlas (crates/gen-tiles) and shader
 #   dist/progress/                   public progress page (#37), if $PROGRESS is set
+#   dist/assets/places/              clickable buildings (#42) from tools/places, if $PLACES is set
+#                                    (otherwise an empty index, so the map just has none)
 #   dist/sizes.json                  raw / gzip / brotli size of each build
 #
 # Inputs:
 #   PYRAMID=<dir>   output of `itaverso-tiler build` (required)
 #   PROGRESS=<dir>  output of `itaverso-tiler progress` (optional)
+#   PLACES=<dir>    output of `tools/places/build_places.py` (optional)
 # See README.md for how to build both from the `tiles` branch.
 #
 # Needs: rustup target wasm32-unknown-unknown, wasm-bindgen-cli (same version as the
@@ -31,6 +35,7 @@ BACKENDS="${BACKENDS:-webgpu webgl2}"
 
 PYRAMID="${PYRAMID:-}"
 PROGRESS="${PROGRESS:-}"
+PLACES="${PLACES:-}"
 [[ -n "$PYRAMID" && -f "$PYRAMID/manifest.txt" ]] || {
   echo "PYRAMID must point at a pyramid built by itaverso-tiler (dir with manifest.txt); see README.md" >&2
   exit 1
@@ -47,13 +52,22 @@ if [[ -n "$PROGRESS" ]]; then
   cp -R "$PROGRESS"/. "$OUT/progress/"
 fi
 
+mkdir -p "$OUT/assets/places"
+if [[ -n "$PLACES" ]]; then
+  [[ -f "$PLACES/index.json" ]] || { echo "PLACES=$PLACES has no index.json" >&2; exit 1; }
+  echo "==> places from $PLACES"
+  cp -R "$PLACES"/. "$OUT/assets/places/"
+else
+  echo '{"v":1,"region":2048,"regions":[]}' > "$OUT/assets/places/index.json"
+fi
+
 echo "==> benchmark sprite atlas"
 gen="$(mktemp -d)"
 cargo run --quiet --release -p itaverso-gen-tiles -- "$gen"
 cp "$gen/sprites.png" "$OUT/assets/"
 rm -rf "$gen"
 cp -R web/assets/shaders "$OUT/assets/"
-cp web/index.html web/loader.js web/viewurl.js web/tiles.js web/tile-worker.js "$OUT/"
+cp web/index.html web/loader.js web/viewurl.js web/places.js web/tiles.js web/tile-worker.js "$OUT/"
 # Site metadata: favicons, app icons, web manifest and the social preview image (og-image.jpg,
 # made from stylized tiles only).
 cp -R web/meta/. "$OUT/"

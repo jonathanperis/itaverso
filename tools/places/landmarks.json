@@ -1,0 +1,7 @@
+{
+  "_comment": "Wikidata items for OSM features that have no wikidata tag yet (#98 will add the tags upstream). Key: OSM id as n/w/r + number. Checked by point-in-polygon against the item's P625 coordinate on 2026-11-28.",
+  "w444654386": "Q55788863",
+  "w444654381": "Q55788609",
+  "w444654383": "Q67103156",
+  "n1655479651": "Q140371110"
+}

@@ -8,6 +8,8 @@
 //! The other direction is three exported functions (`zoom_by`, `pan_by`, `go_home`) that
 //! queue a [`Command`] for [`crate::camera::handle_input`] to apply on the next frame, plus
 //! `set_reduced_motion` for `prefers-reduced-motion`, and `north_deg` for the compass (#41).
+//! A single tap on the map goes out as `itaverso.tap(x, y, scale)` for the building info
+//! panel (#42); the hit test and the highlight live in the shell (`web/places.js`).
 //!
 //! Map tiles (#135) are fetched and decoded by the shell (`web/tiles.js`, in a worker): the
 //! wasm sends the tiles it wants in priority order with `itaverso.tileWant()` and takes
@@ -218,6 +220,8 @@ mod js {
         pub fn manifest() -> String;
         #[wasm_bindgen(js_namespace = itaverso, js_name = view)]
         pub fn view(x: f32, y: f32, scale: f32, min: f32, max: f32);
+        #[wasm_bindgen(js_namespace = itaverso, js_name = tap)]
+        pub fn tap(x: f32, y: f32, scale: f32);
         #[wasm_bindgen(js_namespace = itaverso, js_name = labelSize)]
         pub fn label_size() -> Vec<u32>;
         #[wasm_bindgen(js_namespace = itaverso, js_name = labelPixels)]
@@ -262,6 +266,15 @@ pub fn send_view(x: f32, y: f32, scale: f32, min: f32, max: f32) {
     js::view(x, y, scale, min, max);
     #[cfg(not(target_arch = "wasm32"))]
     let _ = (x, y, scale, min, max);
+}
+
+/// A single tap or click on the map (#42), once the double-tap window has passed: the point
+/// in pyramid px (x right, y down) and the scale, for the shell's building hit test.
+pub fn send_tap(x: f32, y: f32, scale: f32) {
+    #[cfg(target_arch = "wasm32")]
+    js::tap(x, y, scale);
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = (x, y, scale);
 }
 
 /// The "em desenho" label drawn in undrawn cells: RGBA8 pixels rendered by the shell with the

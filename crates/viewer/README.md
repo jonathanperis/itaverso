@@ -28,7 +28,7 @@ faint cell grid and an "em desenho" note (one per 2 x 2 cells, never cut by the 
 edge), and the drawing fades into the paper over ~16 px with a slightly deckled edge
 (`src/paper.rs`, `web/assets/shaders/paper.wesl`, `feather.wesl`). The starting view is
 moved, or zoomed in a step, until the whole screen lies on drawn cells, on any aspect ratio.
-Screenshots: [`docs/ui/`](../../docs/ui/) (`controls-*` for the compass, share action and toast of #41).
+Screenshots: [`docs/ui/`](../../docs/ui/) (`controls-*` for the compass, share action and toast of #41; `place-*` for the place panel of #42).
 
 Zoom and pan stay inside the drawing (#135): zooming out stops where the drawn extent still
 fills the screen and at most about 32 cells (~1.6 km²) are in view, so the map never shrinks to
@@ -39,7 +39,8 @@ near the limits. Both limits follow the viewport (resize, rotation) and the draw
 
 ## Controls, compass and share links (#41)
 
-* **Touch:** drag to pan (with fling), pinch to zoom, double tap to zoom in x2 about the tap.
+* **Touch:** drag to pan (with fling), pinch to zoom, double tap to zoom in x2 about the tap,
+  single tap on a building for its info panel (#42, below).
 * **Mouse / trackpad:** drag, wheel or trackpad zoom about the cursor, double click to zoom in
   x2 about the cursor. A double tap only counts as two presses under 0.3 s each, at most 10 px
   of movement and 0.35 s / 32 px apart, with one finger, so it never fires on a drag, a fling
@@ -61,6 +62,52 @@ near the limits. Both limits follow the viewport (resize, rotation) and the draw
   opens the system share sheet (`navigator.share`); elsewhere it copies the link (the view and
   `lang`, if set) and closes the sheet, and a toast says "Link copiado" / "Link copied"
   (`role="status"`, `aria-live`). There is no share button on the map itself.
+
+## Clickable buildings (#42)
+
+A single tap or click on a building highlights it (a terracotta outline drawn just outside it
+and a light wash, an SVG over the canvas that follows the camera) and opens the place panel:
+the About sheet pattern, a bottom sheet on phones and a card under the wordmark on desktop,
+non-modal so the map stays usable. It shows the name (the Wikidata label for landmarks, else the
+OSM name, else the type: "Casa", "Comércio", ...), the type, address, neighbourhood and floors,
+a link to the feature on OpenStreetMap, and for landmarks the Commons photo (hotlinked, with
+author and licence), heritage badges (IPHAN, CONDEPHAAT, from P1435) and the Wikipedia extract
+and link. Credits sit at the bottom of the panel: "© colaboradores do OpenStreetMap", plus
+Wikidata, Wikimedia Commons and Wikipedia (CC BY-SA) where used. Esc, the × or a tap on empty
+map closes it; if the panel would hide the building, the map pans it into view. Nothing new is
+on screen until a tap.
+
+* **Tap vs double tap.** `camera.rs` (`Taps`) keeps a lone tap until the double-tap window
+  (0.35 s) has passed with no second press, then sends `itaverso.tap(x, y, scale)`, so a
+  double tap only zooms. A press that stops a fling selects nothing.
+* **Hit test** (`web/places.js`, in the shell; the wasm only reports the point). A building is
+  its OSM footprint projected at h = 0 with the `docs/grid.md` maths, swept up the screen by
+  its roof offset (`height`, else `building:levels` x 3 m, else one storey, x 2.83 px/m), which
+  is how the drawing shows it: the point hits when the vertical segment from it down by the
+  offset meets the footprint. POI points win within 14 CSS px, then the frontmost building
+  (lowest on screen), then the smallest open area (praça, quadra). Taps on undrawn paper
+  select nothing.
+  Known limit: there is no terrain height, so a building on a hill (the Convento on the Morro do
+  Itaguaçu, ~20 m) is drawn a little higher than its h = 0 footprint; a per-feature ground
+  height from a DEM would fix it.
+* **Data** (`assets/places/`, made by [`tools/places/build_places.py`](../../tools/places/build_places.py)
+  in the Viewer workflow, not committed). `index.json` lists the 2048 px regions of the pyramid
+  that have features; `c/<cx>_<cy>.json` holds the features whose footprint and roof touch that
+  region, fetched the first time the view comes within a quarter screen of it; `ids.json` maps
+  OSM ids to regions and is only read for a `?b=` link outside the view. On 2026-11-28: 1,430
+  buildings, 222 open areas and 138 POI points (POI nodes inside a building are merged into it),
+  4 Wikidata landmarks, 120 regions, 288 KiB in all (regions average 2.2 KiB, about 0.7 KiB
+  gzipped). Feature keys: `id` (OSM `n|w|r` + id), `g` footprint rings or `p` point (pyramid px),
+  `h` roof offset (px), `b` building tag, `t` POI tag (`amenity=cafe`), `n` name, `a` address,
+  `s` neighbourhood, `l` floors, `m` merged POI node ids, `lm` landmark (`q` QID, `n` pt/en
+  labels, `img` Commons thumbnail with `by`, `lic`, `licUrl`, `page`, `her` heritage, `wp` pt/en
+  Wikipedia `url` and extract `x`).
+* **Landmarks** come from the OSM `wikidata` tag, or from
+  [`tools/places/landmarks.json`](../../tools/places/landmarks.json) where OSM lacks it (the
+  Matriz, the Convento, the Casa de Câmara e Cadeia and the CineMar, until #98 adds the tags).
+* **Share links.** While the panel is open the address bar carries `?b=<osm id>`
+  (`?b=w444654386` is the Matriz), and "Compartilhar" in the panel shares the view with it. A
+  link with `?b=` opens the panel on load and, without `?view=`, centres the map on it.
 
 ## Tile streaming (#135)
 
@@ -101,7 +148,8 @@ the top of that file. The bridge to the wasm is small:
 | JS → wasm | `north_deg()` | where north points, degrees clockwise from screen-up, for the compass |
 | wasm → JS | `itaverso.tileWant(Uint32Array)` | tiles still needed, flat `[z, x, y, ...]`, most urgent first; the rest are cancelled |
 | JS → wasm | `itaverso.tileTake()`, `itaverso.tilePixels()` | the next decoded tile: `[z, x, y, w, h]`, then its RGBA8 pixels |
-| wasm → JS | `itaverso.view(x, y, scale, min, max)` | the view when it changes (zoom buttons dim at the limits; `?view=` in the address bar follows it, debounced) |
+| wasm → JS | `itaverso.view(x, y, scale, min, max)` | the view when it changes (zoom buttons dim at the limits; `?view=` in the address bar follows it, debounced; the place highlight follows it) |
+| wasm → JS | `itaverso.tap(x, y, scale)` | a single tap or click, in pyramid px, once the double-tap window has passed (#42) |
 | wasm → JS | `itaverso.event(name, json)`, `itaverso.stats(json)` | load marks (`first_frame`, `first_tile`, `viewport_complete`) and the debug stats |
 | JS → wasm | `itaverso.manifest()`, `itaverso.labelSize()`, `itaverso.labelPixels()` | tile list; the "em desenho" note rendered with the system font |
 
@@ -114,11 +162,11 @@ for the next visit). The About sheet reads the drawn percentage from
 | Path | What |
 |---|---|
 | `src/` | the Bevy app (`tiles.rs` streaming + LRU, `paper.rs` undrawn paper + grid, `vehicles.rs` sprites + occlusion, `camera.rs` input and commands, `stats.rs` overlay data) |
-| `web/` | `index.html` (chrome), `loader.js` (backend pick, splash, controls, About, share, URL state, debug overlay), `viewurl.js` (`?view=` format), `tiles.js` + `tile-worker.js` (tile queue and decode), `assets/shaders/` |
+| `web/` | `index.html` (chrome), `loader.js` (backend pick, splash, controls, About, share, URL state, debug overlay), `viewurl.js` (`?view=` format), `places.js` (building hit test, highlight, place panel), `tiles.js` + `tile-worker.js` (tile queue and decode), `assets/shaders/` |
 | `../tiler/` (crate `itaverso-tiler`) | builds the map pyramid (`PYRAMID`) and the progress page (`PROGRESS`) that `build.sh` copies in; see `docs/dev.md` |
 | `../gen-tiles/` (crate `itaverso-gen-tiles`) | the benchmark sprite atlas (it also still makes the POC's placeholder pyramids, which the viewer no longer uses) |
 | `build.sh` | builds everything into `dist/` and writes `dist/sizes.json` |
-| `tests/smoke.mjs` | headless Chromium smoke test used by CI (also the `?view=` URL state) |
+| `tests/smoke.mjs` | headless Chromium smoke test used by CI (also the `?view=` URL state and the place panel) |
 | `tests/stream-bench.mjs` | tile-streaming benchmark, run by hand (`docs/perf/`) |
 
 ## Run locally
@@ -127,7 +175,7 @@ for the next visit). The About sheet reads the drawn percentage from
 # toolchain + wasm32 target come from rust-toolchain.toml at the repo root
 cargo install wasm-bindgen-cli --version =0.2.130 --locked   # must match Cargo.lock
 cargo install wasm-opt --locked                               # or binaryen from your package manager
-PYRAMID=... PROGRESS=... ./build.sh                           # from crates/viewer; see docs/dev.md for the inputs
+PYRAMID=... PROGRESS=... PLACES=... ./build.sh                # from crates/viewer; see docs/dev.md for the inputs
 python3 -m http.server -d dist 8080                           # open http://localhost:8080/
 ```
 
@@ -137,4 +185,4 @@ context, so plain-HTTP LAN addresses get the WebGL2 build; use the Pages URL to 
 ## URL parameters
 
 `?debug=1` stats HUD and benchmark links · `?n=1000` sprites (default 0) · `?backend=webgpu|webgl2` · `?bench=30` (scripted pan/zoom,
-seconds) · `?cache=0` (LRU cap in tiles, 0 = 64 on phones / 96) · `?uploads=3` (texture uploads per frame) · `?dpr=2` · `?depthscale=0.5` · `?lodbias=0` · `?seed=7` · `?view=57792,15680,2` (start at pyramid px X,Y and zoom; that one is the Matriz; kept up to date while you move the map) · `?lang=en`
+seconds) · `?cache=0` (LRU cap in tiles, 0 = 64 on phones / 96) · `?uploads=3` (texture uploads per frame) · `?dpr=2` · `?depthscale=0.5` · `?lodbias=0` · `?seed=7` · `?view=57792,15680,2` (start at pyramid px X,Y and zoom; that one is the Matriz; kept up to date while you move the map) · `?b=w444654386` (open that building's panel; kept while it is open) · `?lang=en`

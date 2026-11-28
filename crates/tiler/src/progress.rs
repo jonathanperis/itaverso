@@ -189,8 +189,6 @@ const TEMPLATE: &str = r##"<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Itaverso · progresso</title>
-<meta name="description" content="Quanto do mapa ilustrado de Itanhaém já está desenhado.">
-<meta name="theme-color" content="#e8e4dc">
 <meta name="description" content="Quanto do mapa ilustrado de Itanhaém já foi desenhado, área por área. Itaverso, um projeto de Jonathan Peris.">
 <meta name="author" content="Jonathan Peris">
 <meta name="theme-color" content="#e8e4dc">

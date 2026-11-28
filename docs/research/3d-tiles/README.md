@@ -119,4 +119,4 @@ Read on 2026-11-27. ⚠ marks things that are uncertain or that we could not ver
     - ask Google,
     - restrict use to live, attributed rendering,
     - or use the fallback base imagery (#3: satellite + extruded footprints). The decision belongs in ADR-001 (#5).
-  - **Decided (2026-11-27):** smallita will not derive any tiles, models or style references from Google content. The base comes from open data (#3). Google 3D Tiles may only be shown live, with attribution, or used for internal spot checks like this one. See ADR-001 (#5).
+  - **Decided (2026-11-27):** use Google 3D Tiles as the base, accepting the terms risk. Google renders are never stored or exposed, and the open-data render (#3) is kept as plan B. See ADR-001 (#5).

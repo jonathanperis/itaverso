@@ -42,7 +42,7 @@ const EN = {
   in: 'Zoom in',
   out: 'Zoom out',
   home: 'Back to Centro',
-  about: 'About Itaverso',
+  about: 'About Itaverso and credits',
   close: 'Close',
   lede: 'An illustrated map of Itanhaém, drawn cell by cell. Still a work in progress.',
   see: 'See progress →',
@@ -52,7 +52,6 @@ const EN = {
   how: 'Each cell covers 224 m of ground. It starts from a 3D view of the city, which an image model redraws as an illustration; the cells are then stitched to their neighbours and cut into zoom levels, like any web map.',
   'credits-h': 'Credits',
   'c-author': 'Made by',
-  by: 'by',
   'c-base': '3D base',
   'c-art': 'Illustration',
   'c-map': 'Map',
@@ -92,12 +91,33 @@ function setPhase(p) {
   root.dataset.phase = p;
 }
 let revealTimer = 0;
+
+// ---------------------------------------------------------------- credit line
+// Shown when the map appears, then collapsed to the ⓘ button after 5 s or at the first interaction.
+function collapseCredit() {
+  const box = document.querySelector('.credit');
+  if (!box || box.classList.contains('min')) return;
+  box.classList.add('min');
+  $('credit-line')?.setAttribute('inert', '');
+}
+const COLLAPSE_EVENTS = ['pointerdown', 'wheel', 'keydown'];
+function onFirstInteraction(e) {
+  // Interacting with the credit line itself (e.g. following the © OpenStreetMap link) must not hide it.
+  if (e.target instanceof Element && e.target.closest('.credit')) return;
+  for (const ev of COLLAPSE_EVENTS) window.removeEventListener(ev, onFirstInteraction);
+  collapseCredit();
+}
+function scheduleCreditCollapse() {
+  setTimeout(collapseCredit, 5000);
+  for (const ev of COLLAPSE_EVENTS) window.addEventListener(ev, onFirstInteraction, { passive: true });
+}
 function reveal() {
   if (root.dataset.phase !== 'loading') return;
   progress(1);
   setTimeout(() => {
     setPhase('map');
     $('splash').removeAttribute('role');
+    scheduleCreditCollapse();
   }, reduceMotion.matches ? 0 : 250);
 }
 function fail(why) {

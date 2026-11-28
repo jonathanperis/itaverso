@@ -80,7 +80,8 @@ python3 -m http.server -d crates/viewer/dist 8080
 listed in `coverage.json` (status `done` or `flagged`) with the v0 rule of `pipeline/seams.mjs`
 (14 px feather each side of the core edge). `--source stitched|frames` forces one. It cuts the 512 px pyramid of [`grid.md`](grid.md) (z 0 to 8, fixed origin) and writes lossy WebP
 (quality 70) only where something is drawn, plus `manifest.txt` (one line per tile with a hash
-of its inputs). Run it again into the same directory and it only re-encodes tiles whose inputs
+of its inputs; with a base layer, `# rect` / `# base` comment lines first, see
+[`stitched-tiles.md`](stitched-tiles.md#complete-map-open-sea-and-the-base-layer-137)). Run it again into the same directory and it only re-encodes tiles whose inputs
 changed. The viewer reads `manifest.txt` so it never requests an empty tile, and clears to the
 same background colour (232, 228, 220).
 

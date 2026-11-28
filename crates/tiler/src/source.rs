@@ -58,6 +58,19 @@ pub trait Source: Sync {
     fn tile_base_cells(&self, _t: TileId) -> Vec<String> {
         Vec::new()
     }
+    /// The map rectangle and the base frames that are in the map (#137), for the viewer:
+    /// written as comment lines at the top of `manifest.txt` (`build.rs`). `None`: no base.
+    fn coverage(&self) -> Option<Coverage> {
+        None
+    }
+}
+
+/// Map rectangle and base-frame rectangles, in grid cells from the pyramid origin (cell
+/// (0, 0) is the cell whose top-left corner is pyramid px (0, 0); half-open `[x0, x1)`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Coverage {
+    pub rect: [i64; 4],
+    pub base: Vec<[i64; 4]>,
 }
 
 /// Bump when the stitching rule changes, so every tile is rebuilt.

@@ -1,5 +1,6 @@
-// The paper under the map (#129): faint cell grid, registration ticks and the
-// "em desenho" note where nothing is drawn yet. See src/paper.rs.
+// The paper of the map (#129, #137): faint cell grid, registration ticks and the
+// "em desenho" note in cells of the map rectangle where nothing is drawn yet (neither detail
+// nor base). See src/paper.rs.
 
 import bevy_sprite_render::mesh2d::{vertex_output::VertexOutput, view_bindings::view};
 
@@ -21,10 +22,11 @@ struct PaperParams {
 const PAPER_LINEAR: vec3<f32> = vec3<f32>(0.80695, 0.77582, 0.71569);
 const INK_LINEAR: vec3<f32> = vec3<f32>(0.04374, 0.02315, 0.01298);
 
-// 1 where no tile is drawn, fading to 0 well before a drawn tile's edge
+// 1 where no cell is drawn, fading to 0 before a drawn cell's edge (one mask texel per cell,
+// bilinear: 0.5 on the edge itself)
 fn free_at(pyr: vec2<f32>) -> f32 {
     let m = textureSampleLevel(mask_tex, mask_sampler, pyr * p.grid.xy, 0.0).r;
-    return 1.0 - smoothstep(0.0, 0.3, m);
+    return 1.0 - smoothstep(0.12, 0.45, m);
 }
 
 @fragment

@@ -23,19 +23,32 @@ above zoom in / zoom out / back to Centro (bottom right) and the credit line wit
 that opens the About sheet (bottom left; a bottom sheet on phones, a card on desktop). The
 credit line collapses to the ⓘ after 5 s or at the first interaction. A splash with a thin progress
 line covers the page until the first tiles are drawn, then fades to the map; if neither WebGPU
-nor WebGL2 can start it says so instead. Where nothing is drawn yet, the map shows paper with a
-faint cell grid and an "em desenho" note (one per 2 x 2 cells, never cut by the screen
-edge), and the drawing fades into the paper over ~16 px with a slightly deckled edge
-(`src/paper.rs`, `web/assets/shaders/paper.wesl`, `feather.wesl`). The starting view is
+nor WebGL2 can start it says so instead. A cell counts as drawn when it has detail or the
+low-zoom base layer under it (#137; the base cover comes from comment lines in `manifest.txt`,
+below). Where a cell of the map rectangle is not drawn yet, the map shows paper with a faint
+cell grid and an "em desenho" note (one per 2 x 2 cells, never cut by the screen edge), and the
+drawing fades into the paper over ~16 px with a slightly deckled edge. Where detail meets base
+there is no such edge: the tiler blends the detail into the base over 48 m. Over cells the base
+covers, zoomed in past z 5, the viewer draws the deepest tile the pyramid has there (the base
+z 5 tile, upscaled) instead of paper. At the outer edge of the map rectangle the drawing fades
+over about a cell (48 to 200 CSS px on screen) onto a dark, warm "map table" with a faint cell
+grid (`src/paper.rs`, `web/assets/shaders/paper.wesl`, `feather.wesl`, `frame.wesl`). The starting view is
 moved, or zoomed in a step, until the whole screen lies on drawn cells, on any aspect ratio.
 Screenshots: [`docs/ui/`](../../docs/ui/) (`controls-*` for the compass, share action and toast of #41; `place-*` for the place panel of #42).
 
-Zoom and pan stay inside the drawing (#135): zooming out stops where the drawn extent still
-fills the screen and at most about 32 cells (~1.6 km²) are in view, so the map never shrinks to
-a thumbnail; the view stays over the drawn extent, with a small rubber band past the edge that
-eases back on release, flings that decelerate into the edge, and wheel / pinch that slow down
-near the limits. Both limits follow the viewport (resize, rotation) and the drawn extent in
-`manifest.txt`. Under `prefers-reduced-motion` the view snaps back instead of easing.
+Zoom and pan stay on the map (#135, #137): zooming out stops where the map rectangle still
+fills the screen and at most `MAX_VIEW_CELLS` cells are in view, so the map never shrinks to
+a thumbnail; the view stays over the rectangle, give or take 8 % of the screen so the frame
+shows at its edge, with a small rubber band past that which eases back on release, flings that
+decelerate into the edge, and wheel / pinch that slow down near the limits. A view left mostly
+over paper drifts back towards the drawing. The limits follow the viewport (resize, rotation)
+and the `# rect` line of `manifest.txt` (the whole pyramid without one). Under
+`prefers-reduced-motion` the view snaps back instead of easing.
+
+`manifest.txt` (from `crates/tiler`) is one `z x y hash` line per tile. With a base layer it
+starts with comment lines that every tile reader skips: `# rect x0 y0 x1 y1`, the map rectangle,
+and `# base x0 y0 x1 y1` for every base frame in the map (status `done`), in grid cells from the
+pyramid origin, half-open.
 
 ## Controls, compass and share links (#41)
 
@@ -113,6 +126,10 @@ on screen until a tap.
 
 The map never shows blank paper where something is drawn, and tiles do not pop in:
 
+* the tiles drawn for a view are the existing tiles at the chosen level plus, where the
+  pyramid stops above that level over drawn cells (the base layer has tiles up to z 5 only),
+  the deepest existing tile there, upscaled under its children; those are requested too;
+
 * levels 0 to 3 (18 tiles) load first and stay, so every tile has an ancestor to draw,
   upscaled, until it arrives; loaded children are drawn too when zooming out;
 * an arriving tile cross-fades over its fallback in 150 ms (instant under reduced motion);
@@ -161,12 +178,13 @@ for the next visit). The About sheet reads the drawn percentage from
 
 | Path | What |
 |---|---|
-| `src/` | the Bevy app (`tiles.rs` streaming + LRU, `paper.rs` undrawn paper + grid, `vehicles.rs` sprites + occlusion, `camera.rs` input and commands, `stats.rs` overlay data) |
+| `src/` | the Bevy app (`tiles.rs` streaming + LRU and drawn cells, `paper.rs` undrawn paper + grid, feather and frame, `vehicles.rs` sprites + occlusion, `camera.rs` input and commands, `stats.rs` overlay data) |
 | `web/` | `index.html` (chrome), `loader.js` (backend pick, splash, controls, About, share, URL state, debug overlay), `viewurl.js` (`?view=` format), `places.js` (building hit test, highlight, place panel), `tiles.js` + `tile-worker.js` (tile queue and decode), `assets/shaders/` |
 | `../tiler/` (crate `itaverso-tiler`) | builds the map pyramid (`PYRAMID`) and the progress page (`PROGRESS`) that `build.sh` copies in; see `docs/dev.md` |
 | `../gen-tiles/` (crate `itaverso-gen-tiles`) | the benchmark sprite atlas (it also still makes the POC's placeholder pyramids, which the viewer no longer uses) |
 | `build.sh` | builds everything into `dist/` and writes `dist/sizes.json` |
 | `tests/smoke.mjs` | headless Chromium smoke test used by CI (also the `?view=` URL state and the place panel) |
+| `tests/sweep.mjs` | whole-map sweep, run by hand: a grid of views over the rectangle, paper share and failed tiles per view, and an overview image |
 | `tests/stream-bench.mjs` | tile-streaming benchmark, run by hand (`docs/perf/`) |
 
 ## Run locally

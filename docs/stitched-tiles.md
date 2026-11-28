@@ -86,7 +86,8 @@ The coverage's bounding rectangle (i −64..41, j −17..4, the pyramid's extent
 }
 ```
 
-- **Pyramid** (`crates/tiler`, `--base auto|on|off`, default `auto`). Every z 8 tile with detail starts from the base, upsampled bilinearly, and the detail cores go over it. Where a drawn cell meets an undrawn cell that the base covers, the detail fades into the base over 192 canvas px (48 m), inside the drawn cell. Levels z 5 and up are written over the whole rectangle; z 6 and z 7 only where detail exists, with the base under quadrants that have no child.
+- **Pyramid** (`crates/tiler`, `--base auto|on|off`, default `auto`). Every z 8 tile with detail starts from the base, upsampled bilinearly, and the detail cores go over it. Where a drawn cell meets an undrawn cell that the base covers, the detail fades into the base over 192 canvas px (48 m), inside the drawn cell. Levels z 5 and up are written over the whole rectangle; z 6 and z 7 only where detail exists, with the base under quadrants that have no child. `manifest.txt` starts with `# rect` and `# base` comment lines (the rectangle and every `done` base frame, in cells from the pyramid origin) so the viewer knows which cells the base covers.
+- **Viewer** (`crates/viewer`). A cell with detail or base counts as drawn: no paper, no feather and no "em desenho" note there, and zoomed in past z 5 the viewer draws the base's z 5 tile upscaled. Paper shows only in cells of the rectangle with neither. At the rectangle's outer edge the map fades onto a dark map table with a faint grid, and pan and zoom limits follow the rectangle.
 
 ## Land/water audit
 

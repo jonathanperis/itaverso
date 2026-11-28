@@ -2,14 +2,16 @@
 //! buttons, home, keyboard), and the scripted benchmark path.
 //!
 //! Limits (#135, "no zoom-out that breaks the immersion"):
-//! * zoom out stops where the drawn extent still fills the screen, and never shows more than
-//!   about a neighbourhood ([`MAX_VIEW_CELLS`] cells of ground), whatever the aspect ratio;
-//! * the view stays over the drawn extent: a drag past the edge gives a little (a rubber band
-//!   of up to [`OVERSCROLL`] of the screen) and eases back on release, a fling decelerates
-//!   into the edge, and wheel / pinch slow down near the zoom limits instead of hitting a
-//!   wall. The drawn extent is a rectangle around a coastline, so a view left mostly over
-//!   paper in one of its emptier corners drifts back towards the drawing. Under
-//!   `prefers-reduced-motion` the view snaps back instead.
+//! * zoom out stops where the map rectangle (#137, from `manifest.txt`) still fills the screen,
+//!   and never shows more than about a neighbourhood ([`MAX_VIEW_CELLS`] cells of ground),
+//!   whatever the aspect ratio;
+//! * the view stays over the map rectangle, give or take [`FRAME_MARGIN`] of the screen so
+//!   its frame shows at the edge: a drag past that gives a little more (a rubber band of up
+//!   to [`OVERSCROLL`] of the screen) and eases back on release, a fling decelerates into the
+//!   edge, and wheel / pinch slow down near the zoom limits instead of hitting a wall. Some
+//!   of the rectangle is still paper, so a view left mostly over paper drifts back towards
+//!   the drawing (detail or base). Under `prefers-reduced-motion` the view snaps back
+//!   instead.
 //!
 //! A double tap (touch) or double click (mouse) zooms in x2 about that point (#41). Only two
 //! quick presses with little movement count, so it never fires on a drag, a fling or a pinch.
@@ -54,7 +56,8 @@ pub struct CamState {
     fitted_to: Vec2,
     /// Set on the first user input; after that the view is never re-fitted.
     touched: bool,
-    /// The drawn area (world coordinates): panning stops at its edges, zooming out at its size.
+    /// The map rectangle (world coordinates): panning stops near its edges, zooming out at its
+    /// size.
     pub bounds: Rect,
     /// The starting view (Centro), kept so the home button can go back to it.
     home: (Vec2, f32),
@@ -69,7 +72,10 @@ pub const MIN_SCALE: f32 = 0.2;
 /// Most ground in view, in grid cells (224 m square): 32 cells is about 1.6 km², e.g.
 /// 7 x 4.5 cells on a 16:10 desktop or 3.8 x 8.3 on a phone held upright.
 pub const MAX_VIEW_CELLS: f32 = 32.0;
-/// Largest rubber-band overscroll past the drawn extent, as a fraction of the screen.
+/// How far the view may go past the map rectangle, as a fraction of the screen, so the
+/// frame around it (`paper.rs`) shows at the edge.
+pub const FRAME_MARGIN: f32 = 0.08;
+/// Largest rubber-band overscroll past the pan limits, as a fraction of the screen.
 pub const OVERSCROLL: f32 = 0.12;
 /// Fling deceleration rate (1/s): a fling at speed v travels v / FLING_DECAY.
 const FLING_DECAY: f32 = 6.0;
@@ -159,7 +165,7 @@ impl CamState {
         let d = p - self.viewport / 2.0;
         self.center + Vec2::new(d.x, -d.y) * self.scale
     }
-    /// Most zoomed-out scale: the drawn extent fills the screen, and at most about
+    /// Most zoomed-out scale: the map rectangle fills the screen, and at most about
     /// [`MAX_VIEW_CELLS`] cells are in view. Recomputed from the viewport every frame.
     pub fn max_scale(&self) -> f32 {
         let s = self.bounds.size();
@@ -185,12 +191,14 @@ impl CamState {
         // nothing eases back while the user is only scrolling
         self.center = self.clamped(anchor - Vec2::new(d.x, -d.y) * self.scale);
     }
-    /// Where the view centre may be at `scale` so the view stays over the drawn extent (the
-    /// extent's centre on an axis where the view is larger than it).
+    /// Where the view centre may be at `scale` so the view stays over the map rectangle, give
+    /// or take [`FRAME_MARGIN`] (the rectangle's centre on an axis where the view is larger
+    /// than it).
     fn limits_at(&self, scale: f32) -> Rect {
-        let half = self.viewport * scale / 2.0;
+        let view = self.viewport * scale;
+        let (half, margin) = (view / 2.0, view * FRAME_MARGIN);
         let b = self.bounds;
-        let (mut min, mut max) = (b.min + half, b.max - half);
+        let (mut min, mut max) = (b.min + half - margin, b.max - half + margin);
         for i in 0..2 {
             if min[i] > max[i] {
                 let m = (b.min[i] + b.max[i]) / 2.0;
@@ -229,13 +237,14 @@ impl CamState {
         let l = self.limits_at(self.scale);
         let instant = reduced_motion();
         let mut springing = false;
-        // the drawn extent is a rectangle around a coastline: in its emptier corners, drift
-        // towards the drawing until at least MIN_DRAWN of the view is drawn
+        // some of the rectangle is still paper: there, drift towards the drawing until at
+        // least MIN_DRAWN of the view's part of the rectangle is drawn (the frame margin
+        // outside it does not count)
         // (only once any rubber-band overscroll has eased back: the clamp below cannot
         // represent overscroll and would snap it)
         let inside = self.center.cmpge(l.min).all() && self.center.cmple(l.max).all();
         if inside && self.velocity.length() <= self.scale * 20.0 {
-            let view = self.view_rect();
+            let view = self.view_rect().intersect(self.bounds);
             if let (share, Some(c)) = set.drawn_in(view)
                 && share < MIN_DRAWN
             {

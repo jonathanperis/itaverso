@@ -18,11 +18,11 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use itaverso_shared::grid::{CELL_PX, Cell, PxRect, cell_core_px};
-use itaverso_shared::pyramid::{MAX_LEVEL, TILE_PX, TileId, tiles_touching};
+use itaverso_shared::pyramid::{MAX_LEVEL, ORIGIN_PX, TILE_PX, TileId, tiles_touching};
 
 use crate::hash::Fnv;
 use crate::img::Rgb;
-use crate::source::Source;
+use crate::source::{Coverage, Source};
 
 /// Canvas px per base px.
 pub const BASE_SCALE: f64 = 8.0;
@@ -119,6 +119,36 @@ impl BaseLayer {
 
     pub fn len(&self) -> usize {
         self.cores.len()
+    }
+
+    /// The rectangle and the base cells in the map, in cells from the pyramid origin (see
+    /// [`Coverage`]); each base cell clipped to the rectangle.
+    pub fn coverage(&self) -> Coverage {
+        let (ox, oy) = (ORIGIN_PX.0 as f64, ORIGIN_PX.1 as f64);
+        let cells = |r: PxRect| {
+            [
+                ((r.x0 - ox) / CELL_PX).round() as i64,
+                ((r.y0 - oy) / CELL_PX).round() as i64,
+                ((r.x1 - ox) / CELL_PX).round() as i64,
+                ((r.y1 - oy) / CELL_PX).round() as i64,
+            ]
+        };
+        let rect = cells(self.rect);
+        let base = self
+            .cores
+            .keys()
+            .map(|&k| {
+                let c = cells(self.cell_rect(k));
+                [
+                    c[0].max(rect[0]),
+                    c[1].max(rect[1]),
+                    c[2].min(rect[2]),
+                    c[3].min(rect[3]),
+                ]
+            })
+            .filter(|c| c[0] < c[2] && c[1] < c[3])
+            .collect();
+        Coverage { rect, base }
     }
 
     /// Canvas px span of one base cell.
@@ -467,6 +497,10 @@ impl Source for WithBase {
         }
         self.base.render(t, bg)
     }
+
+    fn coverage(&self) -> Option<Coverage> {
+        Some(self.base.coverage())
+    }
 }
 
 #[cfg(test)]
@@ -523,6 +557,21 @@ mod tests {
             b.render(TileId::new(5, 10, 0), [1, 2, 3])
                 .unwrap()
                 .is_none()
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn coverage_is_in_cells_from_the_pyramid_origin() {
+        let dir = std::env::temp_dir().join(format!("itaverso-base-cov-{}", std::process::id()));
+        let b = synthetic(&dir);
+        // the synthetic rectangle is 16 x 8 cells from the origin; base cells 0 and 1
+        assert_eq!(
+            b.coverage(),
+            Coverage {
+                rect: [0, 0, 16, 8],
+                base: vec![[0, 0, 8, 8], [8, 0, 16, 8]],
+            }
         );
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -626,6 +675,15 @@ mod tests {
         )
         .unwrap();
         assert_eq!(rep[5].tiles, 8, "z 5 everywhere in the rectangle");
+        // the manifest tells the viewer the rectangle and the base cover, as comment lines
+        // that the tile readers skip
+        let man = std::fs::read_to_string(out.join("manifest.txt")).unwrap();
+        assert!(man.contains("\n# rect 0 0 16 8\n# base 0 0 8 8\n# base 8 0 16 8\n"));
+        let n: usize = rep.iter().map(|r| r.tiles).sum();
+        assert_eq!(
+            crate::build::read_manifest(&out.join("manifest.txt")).len(),
+            n
+        );
         assert!(rep[8].tiles <= 9 && rep[6].tiles <= 4);
         // a z 5 tile with no detail below it is the plain base (right base cell: 180)
         let z5 = crate::img::decode_webp(&std::fs::read(out.join("5/3/0.webp")).unwrap()).unwrap();

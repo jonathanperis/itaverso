@@ -51,13 +51,22 @@ pub struct TileKey {
     pub y: u32,
 }
 
-/// Tiles that exist, from `manifest.txt` (handed over by `web/loader.js`).
+/// Tiles that exist, from `manifest.txt` (handed over by `web/loader.js`), and which grid
+/// cells have a drawing: detail (a z 8 tile) or the low-zoom base layer (#137, the `# base`
+/// comment lines the tiler writes at the top of the manifest).
 #[derive(Resource, Debug)]
 pub struct TileSet {
     have: HashSet<TileKey>,
-    /// World rectangle of the drawn area (union of the z 8 tiles), or the whole pyramid if
-    /// the manifest is empty.
+    /// The map rectangle (world coordinates; the manifest's `# rect` line, or the whole
+    /// pyramid): pan and zoom limits, and where the frame starts (`paper.rs`).
     pub bounds: Rect,
+    /// Grid cells over the pyramid, [`CELL_PX`] square from its origin.
+    pub cols: u32,
+    pub rows: u32,
+    /// Per cell: bit 0 detail, bit 1 base.
+    cells: Vec<u8>,
+    /// `sat[y * (cols + 1) + x]` = drawn cells in columns `< x`, rows `< y`.
+    sat: Vec<u32>,
 }
 
 impl TileSet {
@@ -65,17 +74,56 @@ impl TileSet {
         self.have.contains(&TileKey { z, x, y })
     }
 
-    /// Whether grid cell (`cx`, `cy`) is drawn. Cells are [`CELL_PX`] square from the pyramid
-    /// origin (`docs/grid.md`); 896 = 1.75 tiles, so every cell fully contains at least one
-    /// deepest-level tile that no other cell touches, and that tile exists only if the cell
+    /// Whether grid cell (`cx`, `cy`) has detail. Cells are [`CELL_PX`] square from the
+    /// pyramid origin (`docs/grid.md`); 896 = 1.75 tiles, so every cell fully contains at least
+    /// one deepest-level tile that no other cell touches, and that tile exists only if the cell
     /// has content.
-    pub fn cell_drawn(&self, cx: i32, cy: i32) -> bool {
-        if cx < 0 || cy < 0 {
-            return false;
-        }
+    fn cell_detail(&self, cx: u32, cy: u32) -> bool {
         let (c, t) = (CELL_PX as u32, TILE);
         let inside = |c0: u32| (c0 * c).div_ceil(t)..((c0 + 1) * c) / t;
-        inside(cx as u32).any(|x| inside(cy as u32).any(|y| self.has(MAX_Z, x, y)))
+        inside(cx).any(|x| inside(cy).any(|y| self.has(MAX_Z, x, y)))
+    }
+
+    /// Whether grid cell (`cx`, `cy`) is drawn: detail or base. The feather, the paper and the
+    /// drift back towards the drawing all go by this.
+    pub fn cell_drawn(&self, cx: i32, cy: i32) -> bool {
+        self.cell_bits(cx, cy) != 0
+    }
+
+    /// Whether cell (`cx`, `cy`) lies inside the map rectangle.
+    pub fn cell_in_rect(&self, cx: i32, cy: i32) -> bool {
+        let p = Vec2::new(cx as f32 + 0.5, -(cy as f32 + 0.5)) * CELL_PX;
+        self.bounds.contains(p)
+    }
+
+    fn cell_bits(&self, cx: i32, cy: i32) -> u8 {
+        if cx < 0 || cy < 0 || cx as u32 >= self.cols || cy as u32 >= self.rows {
+            return 0;
+        }
+        self.cells[(cy as u32 * self.cols + cx as u32) as usize]
+    }
+
+    /// Drawn cells in columns `x0..x1`, rows `y0..y1` (clamped to the grid), in O(1).
+    pub fn drawn_cells(&self, x0: i32, y0: i32, x1: i32, y1: i32) -> u32 {
+        let cx = |v: i32| v.clamp(0, self.cols as i32) as usize;
+        let cy = |v: i32| v.clamp(0, self.rows as i32) as usize;
+        let (x0, x1, y0, y1) = (cx(x0), cx(x1), cy(y0), cy(y1));
+        if x1 <= x0 || y1 <= y0 {
+            return 0;
+        }
+        let w = self.cols as usize + 1;
+        let at = |x: usize, y: usize| self.sat[y * w + x];
+        at(x1, y1) + at(x0, y0) - at(x0, y1) - at(x1, y0)
+    }
+
+    /// Whether any drawn cell touches a world rectangle (sharing more than an edge).
+    pub fn any_drawn(&self, r: Rect) -> bool {
+        let c = CELL_PX;
+        let x0 = (r.min.x / c).floor() as i32;
+        let x1 = (r.max.x / c).ceil() as i32;
+        let y0 = (-r.max.y / c).floor() as i32;
+        let y1 = (-r.min.y / c).ceil() as i32;
+        self.drawn_cells(x0, y0, x1, y1) > 0
     }
 
     /// Whether every cell under a world rectangle is drawn.
@@ -92,25 +140,31 @@ impl TileSet {
         (y0..=y1).all(|y| (x0..=x1).all(|x| self.cell_drawn(x, y)))
     }
 
-    /// Share of `r` covered by drawn deepest-level tiles, and the centre of that drawn part
-    /// (`None` if nothing in `r` is drawn).
+    /// Share of `r` covered by drawn cells (detail or base), and the centre of that drawn
+    /// part (`None` if nothing in `r` is drawn).
     pub fn drawn_in(&self, r: Rect) -> (f32, Option<Vec2>) {
-        let t = TILE as f32;
+        let c = CELL_PX;
         let (x0, x1) = (
-            (r.min.x / t).floor().max(0.0) as u32,
-            (r.max.x / t).ceil().max(0.0) as u32,
+            (r.min.x / c).floor().max(0.0) as i32,
+            ((r.max.x / c).ceil().max(0.0) as i32).min(self.cols as i32),
         );
         let (y0, y1) = (
-            (-r.max.y / t).floor().max(0.0) as u32,
-            (-r.min.y / t).ceil().max(0.0) as u32,
+            (-r.max.y / c).floor().max(0.0) as i32,
+            ((-r.min.y / c).ceil().max(0.0) as i32).min(self.rows as i32),
         );
         let (mut area, mut sum) = (0.0, Vec2::ZERO);
         for y in y0..y1 {
             for x in x0..x1 {
-                if !self.has(MAX_Z, x, y) {
+                if !self.cell_drawn(x, y) {
                     continue;
                 }
-                let o = TileKey { z: MAX_Z, x, y }.rect().intersect(r);
+                let cell = Rect::new(
+                    x as f32 * c,
+                    -(y as f32 + 1.0) * c,
+                    (x as f32 + 1.0) * c,
+                    -(y as f32) * c,
+                );
+                let o = cell.intersect(r);
                 let s = o.size();
                 if s.x > 0.0 && s.y > 0.0 {
                     area += s.x * s.y;
@@ -124,8 +178,23 @@ impl TileSet {
 
     pub fn parse(text: &str) -> Self {
         let mut have = HashSet::new();
-        let mut bounds: Option<Rect> = None;
+        let mut rect: Option<[i64; 4]> = None;
+        let mut base: Vec<[i64; 4]> = Vec::new();
         for line in text.lines() {
+            // coverage comment lines from the tiler (#137): `# rect|base x0 y0 x1 y1`, cells
+            if let Some(rest) = line.strip_prefix('#') {
+                let mut it = rest.split_whitespace();
+                let kind = it.next();
+                let v: Vec<i64> = it.filter_map(|v| v.parse().ok()).collect();
+                if let (Some(k @ ("rect" | "base")), &[x0, y0, x1, y1]) = (kind, v.as_slice()) {
+                    if k == "rect" {
+                        rect = Some([x0, y0, x1, y1]);
+                    } else {
+                        base.push([x0, y0, x1, y1]);
+                    }
+                }
+                continue;
+            }
             let mut it = line.split_whitespace().map(|v| v.parse::<u32>());
             let (Some(Ok(z)), Some(Ok(x)), Some(Ok(y))) = (it.next(), it.next(), it.next()) else {
                 continue;
@@ -133,17 +202,55 @@ impl TileSet {
             if z > MAX_Z {
                 continue;
             }
-            let key = TileKey { z, x, y };
-            have.insert(key);
-            if z == MAX_Z {
-                let r = key.rect();
-                bounds = Some(bounds.map_or(r, |b| b.union(r)));
+            have.insert(TileKey { z, x, y });
+        }
+        let (w, h) = itaverso_shared::pyramid::CANVAS_PX;
+        let (cols, rows) = (
+            (w as f32 / CELL_PX).ceil() as u32,
+            (h as f32 / CELL_PX).ceil() as u32,
+        );
+        let bounds = rect.map_or_else(pyramid_rect, |[x0, y0, x1, y1]| {
+            let c = CELL_PX;
+            Rect::new(
+                x0 as f32 * c,
+                -(y1 as f32) * c,
+                x1 as f32 * c,
+                -(y0 as f32) * c,
+            )
+        });
+        let mut set = Self {
+            have,
+            bounds,
+            cols,
+            rows,
+            cells: vec![0; (cols * rows) as usize],
+            sat: Vec::new(),
+        };
+        for cy in 0..rows {
+            for cx in 0..cols {
+                if set.cell_detail(cx, cy) {
+                    set.cells[(cy * cols + cx) as usize] |= 1;
+                }
             }
         }
-        Self {
-            have,
-            bounds: bounds.unwrap_or_else(pyramid_rect),
+        for [x0, y0, x1, y1] in base {
+            for cy in y0.max(0)..y1.min(rows as i64) {
+                for cx in x0.max(0)..x1.min(cols as i64) {
+                    set.cells[(cy as u32 * cols + cx as u32) as usize] |= 2;
+                }
+            }
         }
+        let w = cols as usize + 1;
+        let mut sat = vec![0u32; w * (rows as usize + 1)];
+        for y in 0..rows as usize {
+            for x in 0..cols as usize {
+                let d = (set.cells[y * cols as usize + x] != 0) as u32;
+                sat[(y + 1) * w + x + 1] =
+                    d + sat[y * w + x + 1] + sat[(y + 1) * w + x] - sat[y * w + x];
+            }
+        }
+        set.sat = sat;
+        set
     }
 }
 
@@ -258,6 +365,44 @@ fn tiles_in(set: &TileSet, z: u32, r: Rect, c: Vec2) -> Vec<TileKey> {
     out
 }
 
+/// Tiles to draw for a view at level `z`: the existing level-`z` tiles, plus, where the
+/// pyramid stops above `z` over drawn cells (the base layer exists only up to z 5, #137), the
+/// deepest existing tile there, drawn under its children. Nearest to `c` first.
+fn cover(set: &TileSet, z: u32, r: Rect, c: Vec2) -> Vec<TileKey> {
+    fn walk(set: &TileSet, t: TileKey, z: u32, r: Rect, out: &mut Vec<TileKey>) {
+        if t.z == z {
+            out.push(t);
+            return;
+        }
+        let mut gap = false;
+        for ch in t.children() {
+            let cr = ch.rect();
+            if !overlaps(cr, r) {
+                continue;
+            }
+            if set.have.contains(&ch) {
+                walk(set, ch, z, r, out);
+            } else if !gap && set.any_drawn(cr.intersect(r)) {
+                gap = true;
+            }
+        }
+        if gap {
+            out.push(t);
+        }
+    }
+    let mut out = Vec::new();
+    for t in tiles_in(set, 0, r, c) {
+        walk(set, t, z, r, &mut out);
+    }
+    out.sort_by(|a, b| {
+        a.rect()
+            .center()
+            .distance_squared(c)
+            .total_cmp(&b.rect().center().distance_squared(c))
+    });
+    out
+}
+
 /// Whether two rectangles share some area (not just an edge).
 fn overlaps(a: Rect, b: Rect) -> bool {
     a.min.x < b.max.x && b.min.x < a.max.x && a.min.y < b.max.y && b.min.y < a.max.y
@@ -358,7 +503,7 @@ pub fn stream_tiles(
     cache.level = z;
     let view = cam.view_rect();
     let c = cam.center;
-    let visible = tiles_in(&set, z, view, c);
+    let visible = cover(&set, z, view, c);
 
     // 3. request list, most urgent first
     let s = (TILE << (MAX_Z - z)) as f32;
@@ -366,14 +511,16 @@ pub fn stream_tiles(
     for cz in 0..=COARSE_Z.min(z) {
         order.extend(tiles_in(&set, cz, set.bounds, c));
     }
-    order.extend(tiles_in(&set, z, view.inflate(s), c));
+    order.extend(cover(&set, z, view.inflate(s), c));
     if cam.moving && cache.velocity.length() > cam.scale * 30.0 {
         let ahead =
             Rect::from_center_size(view.center() + cache.velocity * LOOKAHEAD_SECS, view.size());
-        order.extend(tiles_in(&set, z, ahead.inflate(s * 0.5), ahead.center()));
+        // cover(), not tiles_in(): over base-only cells the pyramid stops at z 5, so the
+        // look-ahead must ask for that deepest tile too (Bugbot on #159)
+        order.extend(cover(&set, z, ahead.inflate(s * 0.5), ahead.center()));
     }
     if cache.zoom_rate > 0.2 && z > 0 {
-        order.extend(tiles_in(&set, z - 1, view.inflate(s), c));
+        order.extend(cover(&set, z - 1, view.inflate(s), c));
     }
     let mut seen = HashSet::new();
     let mut want: Vec<u32> = Vec::new();

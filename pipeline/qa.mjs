@@ -7,7 +7,7 @@
 //                       an OpenStreetMap overlay, and its kept candidates; then the rest.
 //   node qa.mjs mark    record accept / reject marks in the ledger and the tracker.
 //                       Env: QA_CELLS ("x-7_y-1 x-8_y-1"), QA_MARK (accept | reject),
-//                       QA_NOTE (optional), QA_PICK (optional, one cell only: a file in
+//                       QA_NOTE (optional), QA_PICK (optional, one candidate per cell: files in
 //                       <area>/history/ that becomes the cell's tile; the current tile
 //                       moves to history, so nothing is lost).
 // Reads and writes TILES_DIR/tiles (a checkout of the `tiles` branch).
@@ -41,14 +41,25 @@ const readLedger = () => ledgerRows(T);
 export function mark({ cells, markValue, note = "", pick = "" }) {
   if (!["accept", "reject"].includes(markValue)) throw new Error("QA_MARK must be accept or reject");
   if (!cells.length) throw new Error("QA_CELLS is empty");
-  if (pick && cells.length !== 1) throw new Error("QA_PICK needs exactly one cell");
+  // QA_PICK: one candidate file per cell (space separated), each matched to its cell by the
+  // cell id in its name; a single name with a single cell works as before
+  const picks = new Map();
+  for (const f of String(pick).split(/[\s,]+/).filter(Boolean)) {
+    const p = parseCandidate(path.basename(f));
+    if (!p) throw new Error(`QA_PICK: ${f} is not a candidate file name`);
+    if (picks.has(p.cell)) throw new Error(`QA_PICK: two candidates for ${p.cell}`);
+    picks.set(p.cell, path.basename(f));
+  }
+  for (const c of picks.keys()) if (!cells.includes(c)) throw new Error(`QA_PICK: ${c} is not in QA_CELLS`);
   const cov = JSON.parse(fs.readFileSync(covPath, "utf8"));
   const ledger = readLedger();
   for (const id of cells) {
     const s = cov.cells[id];
     if (!s?.file) throw new Error(`${id}: no tile to review`);
     let picked = null;
-    if (pick) {
+    const pickOne = picks.get(id);
+    if (pickOne) {
+      const pick = pickOne;
       const p = parseCandidate(path.basename(pick));
       const src = path.join(T, s.area, "history", path.basename(pick));
       if (!p || p.cell !== id || !fs.existsSync(src)) throw new Error(`${id}: ${pick} is not a kept candidate of this cell`);

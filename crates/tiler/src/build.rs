@@ -18,7 +18,7 @@ use rayon::prelude::*;
 
 use crate::hash::Fnv;
 use crate::img::{Rgb, decode_webp, encode_webp};
-use crate::source::Source;
+use crate::source::{Coverage, Source};
 
 pub struct Options {
     pub out: PathBuf,
@@ -100,8 +100,20 @@ pub fn read_manifest(path: &Path) -> Hashes {
         .collect()
 }
 
-fn write_manifest(path: &Path, hashes: &Hashes) -> std::io::Result<()> {
+/// `manifest.txt`: one `z x y hash` line per tile. With a base layer (#137), comment lines at
+/// the top also tell the viewer the map rectangle and which cells the base covers, in grid
+/// cells from the pyramid origin (half-open `x0 y0 x1 y1`): `# rect ...` once and `# base ...`
+/// per base frame in the map. Every reader of the tile lines skips `#` lines.
+fn write_manifest(path: &Path, hashes: &Hashes, cov: Option<&Coverage>) -> std::io::Result<()> {
     let mut s = String::from("# z x y input-hash; one line per WebP tile at tiles/z/x/y.webp\n");
+    if let Some(c) = cov {
+        s.push_str("# coverage in grid cells from the pyramid origin: x0 y0 x1 y1, half-open\n");
+        let line = |k: &str, r: &[i64; 4]| format!("# {k} {} {} {} {}\n", r[0], r[1], r[2], r[3]);
+        s.push_str(&line("rect", &c.rect));
+        for b in &c.base {
+            s.push_str(&line("base", b));
+        }
+    }
     for (t, h) in hashes {
         s.push_str(&format!("{} {} {} {h:016x}\n", t.z, t.x, t.y));
     }
@@ -183,7 +195,7 @@ pub fn build(src: &dyn Source, opt: &Options) -> Result<Vec<LevelReport>, String
             .map(|t| std::fs::metadata(file(*t)).map_or(0, |m| m.len()))
             .sum();
     }
-    write_manifest(&manifest, &new).map_err(|e| e.to_string())?;
+    write_manifest(&manifest, &new, src.coverage().as_ref()).map_err(|e| e.to_string())?;
     Ok(reports)
 }
 

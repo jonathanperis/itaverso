@@ -61,6 +61,7 @@ fn main() {
         .add_plugins(Material2dPlugin::<vehicles::VehicleMaterial>::default())
         .add_plugins(Material2dPlugin::<paper::PaperMaterial>::default())
         .add_plugins(Material2dPlugin::<paper::FeatherMaterial>::default())
+        .add_plugins(Material2dPlugin::<paper::FrameMaterial>::default())
         .insert_resource(params)
         .insert_resource(cam)
         .insert_resource(tile_set)

@@ -374,6 +374,16 @@ window.itaverso = {
   // flat [z, x, y, ...], most urgent first; a view into wasm memory, so copy it
   tileWant(keys) {
     const k = Array.from(keys);
+    // decoded tiles that left the list are dropped, the rest are uploaded in priority order,
+    // so the per-frame upload budget goes to the current view first
+    if (readyTiles.length) {
+      const rank = new Map();
+      for (let i = 0; i + 2 < k.length; i += 3) rank.set(`${k[i]}/${k[i + 1]}/${k[i + 2]}`, i);
+      const keep = readyTiles.filter((t) => rank.has(`${t.z}/${t.x}/${t.y}`));
+      keep.sort((a, b) => rank.get(`${a.z}/${a.x}/${a.y}`) - rank.get(`${b.z}/${b.x}/${b.y}`));
+      readyTiles.length = 0;
+      readyTiles.push(...keep);
+    }
     if (tileLoader) tileLoader.want(k); else pendingWant = k;
   },
   tileTake() {

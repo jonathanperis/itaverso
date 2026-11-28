@@ -75,7 +75,14 @@ impl Params {
                         .map(|n: usize| n.min(200_000))
                         .unwrap_or(p.sprites)
                 }
-                "cache" => p.cache = v.parse().map(|n: usize| n.max(24)).unwrap_or(p.cache),
+                // 0 = automatic (64 on phones, 96 otherwise); an explicit size keeps room above the
+                // 18 pinned coarse tiles
+                "cache" => {
+                    p.cache = v
+                        .parse()
+                        .map(|n: usize| if n == 0 { 0 } else { n.max(24) })
+                        .unwrap_or(p.cache)
+                }
                 "uploads" => {
                     p.uploads = v
                         .parse()

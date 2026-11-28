@@ -159,7 +159,9 @@ impl CamState {
         let anchor = self.screen_to_world(screen);
         self.scale = self.soft_zoom(factor);
         let d = screen - self.viewport / 2.0;
-        self.center = anchor - Vec2::new(d.x, -d.y) * self.scale;
+        // wheel and trackpad zoom stop at the pan limits right away: no rubber band, so
+        // nothing eases back while the user is only scrolling
+        self.center = self.clamped(anchor - Vec2::new(d.x, -d.y) * self.scale);
     }
     /// Where the view centre may be at `scale` so the view stays over the drawn extent (the
     /// extent's centre on an axis where the view is larger than it).
@@ -207,7 +209,10 @@ impl CamState {
         let mut springing = false;
         // the drawn extent is a rectangle around a coastline: in its emptier corners, drift
         // towards the drawing until at least MIN_DRAWN of the view is drawn
-        if self.velocity.length() <= self.scale * 20.0 {
+        // (only once any rubber-band overscroll has eased back: the clamp below cannot
+        // represent overscroll and would snap it)
+        let inside = self.center.cmpge(l.min).all() && self.center.cmple(l.max).all();
+        if inside && self.velocity.length() <= self.scale * 20.0 {
             let view = self.view_rect();
             if let (share, Some(c)) = set.drawn_in(view)
                 && share < MIN_DRAWN
@@ -446,7 +451,8 @@ pub fn handle_input(
     }
     if let Some(a) = cam.anim {
         let ((c, s), done) = a.at(t);
-        (cam.center, cam.scale) = (c, s);
+        // a resize or rotation during the move can lower the zoom-out limit
+        (cam.center, cam.scale) = (c, s.min(cam.max_scale()));
         cam.moving = !done;
         if done {
             cam.anim = None;

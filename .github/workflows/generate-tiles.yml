@@ -73,7 +73,7 @@ jobs:
       RIVER_PROMPT_VERSION: ${{ inputs.river_prompt_version }}
       MAX_GOOGLE_REQUESTS: "15000"
       GOOGLE_TASK_BUDGET_USD: "325"
-      GOOGLE_USD_PER_1K_WORST: "6.0"
+      GOOGLE_USD_PER_ROOT: "0.006"
       XAI_ZDR_CONFIRMED: ${{ vars.XAI_ZDR_CONFIRMED || 'false' }}
       TILES_DIR: ${{ github.workspace }}/tiles-out
     steps:

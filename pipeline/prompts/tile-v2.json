@@ -1,0 +1,17 @@
+{
+  "id": "tile",
+  "version": "v2",
+  "prompt": "tile-v2.txt",
+  "source": "tile-v1 plus a stronger ban on copying content from the reference: in Phase 2 batch 2, two open-sea frames (x-1_y2, x0_y2) got the reference tile's rocky islet and beach drawn into the sea (#46)",
+  "model": "grok-imagine-image-2.0",
+  "endpoint": "/v1/images/edits",
+  "resolution": "1k",
+  "inputs": [
+    "base render (IMAGE_0)",
+    "style reference (IMAGE_1)"
+  ],
+  "reference": {
+    "path": "docs/research/style/reference-tile.png",
+    "sha256": "643272c2364ca585116d3ef0fa056fa747c4ea77d8c97b2380f272e4bdf516b6"
+  }
+}

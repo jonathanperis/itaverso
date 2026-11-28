@@ -32,8 +32,8 @@ bevy = { version = "=0.20.1", default-features = false, features = [
   "bevy_shader",
   "bevy_sprite",
   "bevy_sprite_render",
+  # sprite atlas only; map tiles are decoded by the browser (web/tiles.js, #135)
   "png",
-  "webp",
   "mouse",
   "touch",
 ] }

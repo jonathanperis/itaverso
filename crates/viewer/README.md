@@ -29,6 +29,33 @@ edge), and the drawing fades into the paper over ~16 px with a slightly deckled 
 moved, or zoomed in a step, until the whole screen lies on drawn cells, on any aspect ratio.
 Screenshots: [`docs/ui/`](../../docs/ui/).
 
+Zoom and pan stay inside the drawing (#135): zooming out stops where the drawn extent still
+fills the screen and at most about 32 cells (~1.6 km²) are in view, so the map never shrinks to
+a thumbnail; the view stays over the drawn extent, with a small rubber band past the edge that
+eases back on release, flings that decelerate into the edge, and wheel / pinch that slow down
+near the limits. Both limits follow the viewport (resize, rotation) and the drawn extent in
+`manifest.txt`. Under `prefers-reduced-motion` the view snaps back instead of easing.
+
+## Tile streaming (#135)
+
+The map never shows blank paper where something is drawn, and tiles do not pop in:
+
+* levels 0 to 3 (18 tiles) load first and stay, so every tile has an ancestor to draw,
+  upscaled, until it arrives; loaded children are drawn too when zooming out;
+* an arriving tile cross-fades over its fallback in 150 ms (instant under reduced motion);
+* the wasm sends the tiles it still needs in priority order: on screen (centre first), the
+  coarse levels, a one-tile ring, the view 0.6 s ahead of a pan or fling, and the next level
+  out while zooming out. `web/tiles.js` keeps 6 requests in flight and aborts the ones that
+  leave the list;
+* the browser decodes the WebP (`createImageBitmap` in a module worker, `web/tile-worker.js`;
+  on the main thread where workers can't), and the wasm turns at most 3 decoded tiles per
+  frame into GPU textures. The wasm has no WebP decoder;
+* an LRU cache caps GPU memory at 64 tiles (64 MiB) on phones and 96 on larger screens.
+
+`tests/stream-bench.mjs` measures it (blank-tile frames, frame times during scripted pans,
+flings and zooms, time to the first full view, requests and bytes over a throttled
+connection); results and recordings are in [`docs/perf/`](../../docs/perf/).
+
 The chrome is HTML/CSS in `web/index.html`, not Bevy UI: it stays crisp, accessible and out of
 the wasm. Design tokens (colours from the tiles, spacing, radii) are CSS custom properties at
 the top of that file. The bridge to the wasm is small:
@@ -36,6 +63,9 @@ the top of that file. The bridge to the wasm is small:
 | Direction | Call | What |
 |---|---|---|
 | JS → wasm | `zoom_by(factor, animate)`, `pan_by(dx, dy, animate)`, `go_home(animate)` | exported by `src/platform.rs`; queued and applied by `camera::handle_input`, eased unless `prefers-reduced-motion` |
+| JS → wasm | `set_reduced_motion(on)` | `prefers-reduced-motion`, sent at the first frame and on change (no tile fade, no eased overscroll) |
+| wasm → JS | `itaverso.tileWant(Uint32Array)` | tiles still needed, flat `[z, x, y, ...]`, most urgent first; the rest are cancelled |
+| JS → wasm | `itaverso.tileTake()`, `itaverso.tilePixels()` | the next decoded tile: `[z, x, y, w, h]`, then its RGBA8 pixels |
 | wasm → JS | `itaverso.view(x, y, scale, min, max)` | the view when it changes (zoom buttons dim at the limits) |
 | wasm → JS | `itaverso.event(name, json)`, `itaverso.stats(json)` | load marks (`first_frame`, `first_tile`, `viewport_complete`) and the debug stats |
 | JS → wasm | `itaverso.manifest()`, `itaverso.labelSize()`, `itaverso.labelPixels()` | tile list; the "em desenho" note rendered with the system font |
@@ -49,11 +79,12 @@ Keys: `+` / `-` zoom, `0` back to Centro, arrows pan. Copy is PT-BR, or English 
 | Path | What |
 |---|---|
 | `src/` | the Bevy app (`tiles.rs` streaming + LRU, `paper.rs` undrawn paper + grid, `vehicles.rs` sprites + occlusion, `camera.rs` input and commands, `stats.rs` overlay data) |
-| `web/` | `index.html` (chrome), `loader.js` (backend pick, splash, controls, About, debug overlay), `assets/shaders/` |
+| `web/` | `index.html` (chrome), `loader.js` (backend pick, splash, controls, About, debug overlay), `tiles.js` + `tile-worker.js` (tile queue and decode), `assets/shaders/` |
 | `../tiler/` (crate `itaverso-tiler`) | builds the map pyramid (`PYRAMID`) and the progress page (`PROGRESS`) that `build.sh` copies in; see `docs/dev.md` |
 | `../gen-tiles/` (crate `itaverso-gen-tiles`) | the benchmark sprite atlas (it also still makes the POC's placeholder pyramids, which the viewer no longer uses) |
 | `build.sh` | builds everything into `dist/` and writes `dist/sizes.json` |
 | `tests/smoke.mjs` | headless Chromium smoke test used by CI |
+| `tests/stream-bench.mjs` | tile-streaming benchmark, run by hand (`docs/perf/`) |
 
 ## Run locally
 
@@ -71,4 +102,4 @@ context, so plain-HTTP LAN addresses get the WebGL2 build; use the Pages URL to 
 ## URL parameters
 
 `?debug=1` stats HUD and benchmark links · `?n=1000` sprites (default 0) · `?backend=webgpu|webgl2` · `?bench=30` (scripted pan/zoom,
-seconds) · `?cache=64` (LRU tiles) · `?dpr=2` · `?depthscale=0.5` · `?lodbias=0` · `?seed=7` · `?view=57792,15680,2` (start at pyramid px X,Y and zoom; that one is the Matriz)
+seconds) · `?cache=0` (LRU cap in tiles, 0 = 64 on phones / 96) · `?uploads=3` (texture uploads per frame) · `?dpr=2` · `?depthscale=0.5` · `?lodbias=0` · `?seed=7` · `?view=57792,15680,2` (start at pyramid px X,Y and zoom; that one is the Matriz)

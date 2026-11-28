@@ -1,13 +1,20 @@
-//! Viewport-driven deep-zoom tile streaming with an LRU cache (issue #9).
+//! Viewport-driven deep-zoom tile streaming (issues #9, #135).
 //!
 //! Every frame:
-//! 1. pick the pyramid level whose texels best match the screen's physical pixels;
-//! 2. compute the set of tiles at that level covering the view (plus a small margin);
-//! 3. spawn missing tiles (colour sprite on render layer 0, depth sprite on layer 1);
-//! 4. while any wanted tile is still loading, keep already-loaded tiles from *other*
-//!    levels visible underneath it, so zooming never shows holes;
-//! 5. evict least-recently-wanted tiles beyond the cache capacity (drops the handles,
-//!    which frees the GPU textures).
+//! 1. take up to [`Params::uploads`] decoded tiles from the shell and turn them into GPU
+//!    textures (a per-frame upload budget, so arrivals never spike a frame);
+//! 2. pick the pyramid level whose texels best match the screen's physical pixels;
+//! 3. send the shell the tiles still missing, most urgent first: the tiles on screen (nearest
+//!    the centre first), the coarse levels (z <= [`COARSE_Z`], loaded at start and never
+//!    evicted, so there is always something to draw), a one-tile ring around the view, the
+//!    view ahead in the direction of a pan or fling, and the next level out while zooming
+//!    out. The shell fetches with bounded concurrency and cancels requests that drop out
+//!    of the list (`web/tiles.js`);
+//! 4. draw each on-screen tile; where one is missing or still fading in, draw its nearest
+//!    loaded ancestor (upscaled) underneath, and its loaded children above that, so the map
+//!    is never blank. New tiles cross-fade in over [`FADE_SECS`] (instant under
+//!    `prefers-reduced-motion`);
+//! 5. evict least-recently-used tiles beyond the cache cap (1 MiB of GPU memory per tile).
 //!
 //! Seams: tiles share exact edges, the pyramid is downsampled from one full-resolution
 //! image before slicing, samplers clamp to edge, and quads overlap by a hair.
@@ -20,12 +27,22 @@ use std::collections::{HashMap, HashSet};
 
 use bevy::asset::RenderAssetUsages;
 use bevy::camera::visibility::RenderLayers;
-use bevy::image::{ImageLoaderSettings, ImageSampler};
 use bevy::prelude::*;
+use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 
 use crate::camera::CamState;
-use crate::platform::{Params, send_event};
+use crate::platform::{Params, reduced_motion, send_event, tile_take, tile_want};
 use crate::world::*;
+
+/// Levels 0..=COARSE_Z are loaded at start and kept: 18 tiles (18 MiB) cover the whole map,
+/// so every on-screen tile always has an ancestor to fall back on.
+pub const COARSE_Z: u32 = 3;
+/// Cross-fade of a newly arrived tile over its fallback.
+pub const FADE_SECS: f32 = 0.15;
+/// How far ahead (seconds of the current pan velocity) to prefetch.
+const LOOKAHEAD_SECS: f32 = 0.6;
+/// At most this many tiles in one request list.
+const MAX_WANT: usize = 96;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct TileKey {
@@ -75,6 +92,36 @@ impl TileSet {
         (y0..=y1).all(|y| (x0..=x1).all(|x| self.cell_drawn(x, y)))
     }
 
+    /// Share of `r` covered by drawn deepest-level tiles, and the centre of that drawn part
+    /// (`None` if nothing in `r` is drawn).
+    pub fn drawn_in(&self, r: Rect) -> (f32, Option<Vec2>) {
+        let t = TILE as f32;
+        let (x0, x1) = (
+            (r.min.x / t).floor().max(0.0) as u32,
+            (r.max.x / t).ceil().max(0.0) as u32,
+        );
+        let (y0, y1) = (
+            (-r.max.y / t).floor().max(0.0) as u32,
+            (-r.min.y / t).ceil().max(0.0) as u32,
+        );
+        let (mut area, mut sum) = (0.0, Vec2::ZERO);
+        for y in y0..y1 {
+            for x in x0..x1 {
+                if !self.has(MAX_Z, x, y) {
+                    continue;
+                }
+                let o = TileKey { z: MAX_Z, x, y }.rect().intersect(r);
+                let s = o.size();
+                if s.x > 0.0 && s.y > 0.0 {
+                    area += s.x * s.y;
+                    sum += o.center() * s.x * s.y;
+                }
+            }
+        }
+        let total = (r.width() * r.height()).max(1.0);
+        (area / total, (area > 0.0).then(|| sum / area))
+    }
+
     pub fn parse(text: &str) -> Self {
         let mut have = HashSet::new();
         let mut bounds: Option<Rect> = None;
@@ -101,6 +148,22 @@ impl TileSet {
 }
 
 impl TileKey {
+    fn parent(self) -> Option<TileKey> {
+        (self.z > 0).then(|| TileKey {
+            z: self.z - 1,
+            x: self.x / 2,
+            y: self.y / 2,
+        })
+    }
+    fn children(self) -> impl Iterator<Item = TileKey> {
+        (0..4u32)
+            .filter(move |_| self.z < MAX_Z)
+            .map(move |i| TileKey {
+                z: self.z + 1,
+                x: self.x * 2 + i % 2,
+                y: self.y * 2 + i / 2,
+            })
+    }
     fn world_size(self) -> f32 {
         (TILE << (MAX_Z - self.z)) as f32
     }
@@ -116,30 +179,50 @@ impl TileKey {
 }
 
 struct Entry {
-    color: Handle<Image>,
-    depth: Option<Handle<Image>>,
-    color_entity: Entity,
-    depth_entity: Option<Entity>,
-    last_wanted: u64,
+    _image: Handle<Image>,
+    entity: Entity,
+    /// When the texture arrived (seconds), for the fade.
+    arrived: f64,
+    last_used: u64,
+    /// Coarse levels are never evicted.
+    pinned: bool,
 }
 
 #[derive(Resource, Default)]
 pub struct TileCache {
     entries: HashMap<TileKey, Entry>,
     frame: u64,
+    /// Request list last sent to the shell.
+    sent: Vec<u32>,
+    last_center: Option<Vec2>,
+    last_scale: f32,
+    /// Smoothed camera velocity (world px / s) and zoom rate (d ln scale / s).
+    velocity: Vec2,
+    zoom_rate: f32,
     pub level: u32,
     pub wanted: usize,
     pub loaded_wanted: usize,
     pub visible: usize,
     pub evicted_total: u64,
+    /// Tiles received from the shell and uploaded.
     pub requested_total: u64,
+    pub uploaded_bytes: u64,
     first_tile_sent: bool,
     first_full_sent: bool,
+    /// Bench metric (#135): frames with a blank tile, after the first full view / in total.
+    pub blank_frames: u64,
+    pub blank_frames_total: u64,
+    pub frames_after_full: u64,
+    /// Requests the shell still has to serve (last list length).
+    pub pending: usize,
 }
 
 impl TileCache {
     pub fn len(&self) -> usize {
         self.entries.len()
+    }
+    fn loaded(&self, k: &TileKey) -> bool {
+        self.entries.contains_key(k)
     }
 }
 
@@ -149,10 +232,10 @@ pub fn choose_level(cam: &CamState, bias: f32) -> u32 {
     (MAX_Z as i32 - k as i32).clamp(0, MAX_Z as i32) as u32
 }
 
-fn wanted_tiles(cam: &CamState, set: &TileSet, z: u32) -> Vec<TileKey> {
+/// Existing tiles at level `z` touching `r`, nearest to `c` first.
+fn tiles_in(set: &TileSet, z: u32, r: Rect, c: Vec2) -> Vec<TileKey> {
     let s = (TILE << (MAX_Z - z)) as f32;
     let (cols, rows) = itaverso_shared::pyramid::level_tiles(z as u8);
-    let r = cam.view_rect().inflate(s * 0.15);
     let x0 = (r.min.x / s).floor().max(0.0) as u32;
     let x1 = ((r.max.x / s).ceil().max(0.0) as u32).min(cols);
     let y0 = (-r.max.y / s).floor().max(0.0) as u32;
@@ -161,13 +244,11 @@ fn wanted_tiles(cam: &CamState, set: &TileSet, z: u32) -> Vec<TileKey> {
     for y in y0..y1 {
         for x in x0..x1 {
             let key = TileKey { z, x, y };
-            if set.have.contains(&key) {
+            if set.have.contains(&key) && overlaps(key.rect(), r) {
                 out.push(key);
             }
         }
     }
-    // load the centre first
-    let c = cam.center;
     out.sort_by(|a, b| {
         a.rect()
             .center()
@@ -177,12 +258,12 @@ fn wanted_tiles(cam: &CamState, set: &TileSet, z: u32) -> Vec<TileKey> {
     out
 }
 
-fn spawn_sprite(
-    commands: &mut Commands,
-    key: TileKey,
-    image: Handle<Image>,
-    layer: usize,
-) -> Entity {
+/// Whether two rectangles share some area (not just an edge).
+fn overlaps(a: Rect, b: Rect) -> bool {
+    a.min.x < b.max.x && b.min.x < a.max.x && a.min.y < b.max.y && b.min.y < a.max.y
+}
+
+fn spawn_sprite(commands: &mut Commands, key: TileKey, image: Handle<Image>) -> Entity {
     let s = key.world_size();
     // ~0.02% overlap hides any sub-pixel crack between neighbours without visible doubling
     let size = Vec2::splat(s * 1.0002);
@@ -191,13 +272,23 @@ fn spawn_sprite(
             Sprite {
                 image,
                 custom_size: Some(size),
+                color: Color::srgba(1.0, 1.0, 1.0, 0.0),
                 ..default()
             },
             Transform::from_translation(key.rect().center().extend(-100.0)),
             Visibility::Hidden,
-            RenderLayers::layer(layer),
+            RenderLayers::layer(0),
         ))
         .id()
+}
+
+/// Smoothstep fade-in for a tile that arrived at `arrived`.
+fn fade(now: f64, arrived: f64) -> f32 {
+    if reduced_motion() {
+        return 1.0;
+    }
+    let k = (((now - arrived) as f32) / FADE_SECS).clamp(0.0, 1.0);
+    k * k * (3.0 - 2.0 * k)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -206,75 +297,156 @@ pub fn stream_tiles(
     cam: Res<CamState>,
     params: Res<Params>,
     set: Res<TileSet>,
-    assets: Res<AssetServer>,
     time: Res<Time<Real>>,
+    mut images: ResMut<Assets<Image>>,
     mut cache: ResMut<TileCache>,
-    mut q: Query<(&mut Visibility, &mut Transform), With<Sprite>>,
+    mut q: Query<(&mut Visibility, &mut Transform, &mut Sprite)>,
 ) {
     cache.frame += 1;
     let frame = cache.frame;
-    let z = choose_level(&cam, params.lod_bias);
-    cache.level = z;
-    let wanted = wanted_tiles(&cam, &set, z);
-    let view = cam.view_rect();
+    let now = time.elapsed_secs_f64();
+    let dt = time.delta_secs().max(1e-4);
 
-    for &key in &wanted {
-        if let Some(e) = cache.entries.get_mut(&key) {
-            e.last_wanted = frame;
+    // 1. arrivals, within the per-frame upload budget
+    for _ in 0..params.uploads {
+        let Some(([z, x, y], w, h, px)) = tile_take() else {
+            break;
+        };
+        let key = TileKey { z, x, y };
+        if z > MAX_Z || cache.entries.contains_key(&key) {
             continue;
         }
-        let color: Handle<Image> = assets
-            .load_builder()
-            .with_settings(|s: &mut ImageLoaderSettings| {
-                s.asset_usage = RenderAssetUsages::RENDER_WORLD;
-            })
-            .load(format!("tiles/{}/{}/{}.webp", key.z, key.x, key.y));
-        let color_entity = spawn_sprite(&mut commands, key, color.clone(), 0);
-        let (depth, depth_entity) = if params.occlusion {
-            let d: Handle<Image> = assets
-                .load_builder()
-                .with_settings(|s: &mut ImageLoaderSettings| {
-                    s.asset_usage = RenderAssetUsages::RENDER_WORLD;
-                    // encoded data must never be filtered
-                    s.sampler = ImageSampler::nearest();
-                })
-                .load(format!("depth/{}/{}/{}.png", key.z, key.x, key.y));
-            let e = spawn_sprite(&mut commands, key, d.clone(), 1);
-            (Some(d), Some(e))
-        } else {
-            (None, None)
-        };
+        cache.uploaded_bytes += px.len() as u64;
+        let image = images.add(Image::new(
+            Extent3d {
+                width: w,
+                height: h,
+                depth_or_array_layers: 1,
+            },
+            TextureDimension::D2,
+            px,
+            TextureFormat::Rgba8UnormSrgb,
+            RenderAssetUsages::RENDER_WORLD,
+        ));
+        let entity = spawn_sprite(&mut commands, key, image.clone());
         cache.requested_total += 1;
         cache.entries.insert(
             key,
             Entry {
-                color,
-                depth,
-                color_entity,
-                depth_entity,
-                last_wanted: frame,
+                _image: image,
+                entity,
+                arrived: now,
+                last_used: frame,
+                pinned: z <= COARSE_Z,
             },
         );
     }
 
-    let loaded = |h: &Handle<Image>| assets.is_loaded(h.id());
-    let loaded_wanted = wanted
-        .iter()
-        .filter(|k| {
-            let e = &cache.entries[k];
-            loaded(&e.color) && e.depth.as_ref().is_none_or(loaded)
-        })
-        .count();
-    let all_loaded = loaded_wanted == wanted.len();
-    cache.wanted = wanted.len();
+    // camera motion, smoothed, for the look-ahead
+    if let Some(c) = cache.last_center {
+        let v = (cam.center - c) / dt;
+        let zr = (cam.scale / cache.last_scale.max(1e-6)).ln() / dt;
+        let a = (dt * 8.0).min(1.0);
+        cache.velocity = cache.velocity.lerp(v, a);
+        cache.zoom_rate += (zr - cache.zoom_rate) * a;
+    }
+    cache.last_center = Some(cam.center);
+    cache.last_scale = cam.scale;
+
+    // 2. level and on-screen tiles
+    let z = choose_level(&cam, params.lod_bias);
+    cache.level = z;
+    let view = cam.view_rect();
+    let c = cam.center;
+    let visible = tiles_in(&set, z, view, c);
+
+    // 3. request list, most urgent first
+    let s = (TILE << (MAX_Z - z)) as f32;
+    let mut order: Vec<TileKey> = visible.clone();
+    for cz in 0..=COARSE_Z.min(z) {
+        order.extend(tiles_in(&set, cz, set.bounds, c));
+    }
+    order.extend(tiles_in(&set, z, view.inflate(s), c));
+    if cam.moving && cache.velocity.length() > cam.scale * 30.0 {
+        let ahead =
+            Rect::from_center_size(view.center() + cache.velocity * LOOKAHEAD_SECS, view.size());
+        order.extend(tiles_in(&set, z, ahead.inflate(s * 0.5), ahead.center()));
+    }
+    if cache.zoom_rate > 0.2 && z > 0 {
+        order.extend(tiles_in(&set, z - 1, view.inflate(s), c));
+    }
+    let mut seen = HashSet::new();
+    let mut want: Vec<u32> = Vec::new();
+    for k in order {
+        if !seen.insert(k) {
+            continue;
+        }
+        if let Some(e) = cache.entries.get_mut(&k) {
+            e.last_used = frame;
+        } else if want.len() < MAX_WANT * 3 {
+            want.extend([k.z, k.x, k.y]);
+        }
+    }
+    if want != cache.sent {
+        tile_want(&want);
+        cache.pending = want.len() / 3;
+        cache.sent = want;
+    }
+
+    // 4. what to draw: on-screen tiles, plus fallbacks under the missing / fading ones
+    let mut show: HashMap<TileKey, f32> = HashMap::new(); // key -> alpha
+    let mut loaded_wanted = 0;
+    let mut blank = 0;
+    for k in &visible {
+        let mut covered = false;
+        if let Some(e) = cache.entries.get(k) {
+            loaded_wanted += 1;
+            let a = fade(now, e.arrived);
+            show.insert(*k, a);
+            if a >= 1.0 {
+                continue;
+            }
+            covered = true;
+        }
+        let mut a = k.parent();
+        let mut found = false;
+        while let Some(p) = a {
+            if cache.loaded(&p) {
+                show.insert(p, 1.0);
+                found = true;
+                break;
+            }
+            a = p.parent();
+        }
+        let mut kids = 0;
+        let mut kids_loaded = 0;
+        for ch in k.children().filter(|ch| set.has(ch.z, ch.x, ch.y)) {
+            kids += 1;
+            if let Some(e) = cache.entries.get(&ch) {
+                kids_loaded += 1;
+                show.entry(ch).or_insert(fade(now, e.arrived));
+            }
+        }
+        if !covered && !found && (kids == 0 || kids_loaded < kids) {
+            blank += 1;
+        }
+    }
+    let all_loaded = loaded_wanted == visible.len();
+    cache.wanted = visible.len();
     cache.loaded_wanted = loaded_wanted;
+    if blank > 0 {
+        cache.blank_frames_total += 1;
+    }
+    if cache.first_full_sent {
+        cache.frames_after_full += 1;
+        if blank > 0 {
+            cache.blank_frames += 1;
+        }
+    }
 
     if !cache.first_tile_sent && loaded_wanted > 0 {
         cache.first_tile_sent = true;
-        send_event(
-            "first_tile",
-            &format!("{{\"t\":{:.3}}}", time.elapsed_secs_f64()),
-        );
+        send_event("first_tile", &format!("{{\"t\":{now:.3}}}"));
     }
     // also sent when the view starts over undrawn paper only (no tiles wanted), so the
     // shell's splash still fades to the map
@@ -282,60 +454,62 @@ pub fn stream_tiles(
         cache.first_full_sent = true;
         send_event(
             "viewport_complete",
-            &format!(
-                "{{\"t\":{:.3},\"tiles\":{}}}",
-                time.elapsed_secs_f64(),
-                wanted.len()
-            ),
+            &format!("{{\"t\":{now:.3},\"tiles\":{}}}", visible.len()),
         );
     }
 
-    // visibility + draw order: current level on top, then nearest levels
-    let mut visible = 0;
-    for (key, e) in cache.entries.iter() {
-        let current = key.z == z && e.last_wanted == frame;
-        let fallback = !all_loaded
-            && key.z != z
-            && key.rect().intersect(view).width() > 0.0
-            && loaded(&e.color);
-        let show = current || fallback;
-        let order = -100.0 - (key.z as f32 - z as f32).abs() - if key.z > z { 0.5 } else { 0.0 };
-        for ent in std::iter::once(e.color_entity).chain(e.depth_entity) {
-            if let Ok((mut vis, mut tf)) = q.get_mut(ent) {
-                let v = if show {
-                    Visibility::Inherited
-                } else {
-                    Visibility::Hidden
-                };
-                if *vis != v {
-                    *vis = v;
-                }
-                if tf.translation.z != order {
-                    tf.translation.z = order;
-                }
+    // draw order: the current level on top, then its children, then ancestors nearest first
+    for (key, e) in cache.entries.iter_mut() {
+        let Ok((mut vis, mut tf, mut sprite)) = q.get_mut(e.entity) else {
+            continue;
+        };
+        let alpha = show.get(key).copied();
+        if alpha.is_some() {
+            e.last_used = frame;
+        }
+        let v = if alpha.is_some() {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        };
+        if *vis != v {
+            *vis = v;
+        }
+        if let Some(a) = alpha {
+            if sprite.color.alpha() != a {
+                sprite.color.set_alpha(a);
+            }
+            let order = match key.z.cmp(&z) {
+                std::cmp::Ordering::Equal => -100.0,
+                std::cmp::Ordering::Greater => -101.0,
+                std::cmp::Ordering::Less => -102.0 - (z - key.z) as f32,
+            };
+            if tf.translation.z != order {
+                tf.translation.z = order;
             }
         }
-        visible += show as usize;
     }
-    cache.visible = visible;
+    cache.visible = show.len();
 
-    // LRU eviction
-    let cap = params.cache.max(wanted.len() + wanted.len() / 2);
+    // 5. LRU eviction above the memory cap (never what is in use this frame, never coarse)
+    let auto = if cam.viewport.min_element() < 600.0 {
+        64
+    } else {
+        96
+    };
+    let cap = if params.cache > 0 { params.cache } else { auto };
     if cache.entries.len() > cap {
         let mut lru: Vec<(u64, TileKey)> = cache
             .entries
             .iter()
-            .filter(|(_, e)| e.last_wanted != frame)
-            .map(|(k, e)| (e.last_wanted, *k))
+            .filter(|(_, e)| e.last_used != frame && !e.pinned)
+            .map(|(k, e)| (e.last_used, *k))
             .collect();
         lru.sort_unstable_by_key(|x| x.0);
         let excess = cache.entries.len() - cap;
         for (_, k) in lru.into_iter().take(excess) {
             if let Some(e) = cache.entries.remove(&k) {
-                commands.entity(e.color_entity).despawn();
-                if let Some(d) = e.depth_entity {
-                    commands.entity(d).despawn();
-                }
+                commands.entity(e.entity).despawn();
                 cache.evicted_total += 1;
             }
         }

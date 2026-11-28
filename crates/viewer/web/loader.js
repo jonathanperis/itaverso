@@ -7,6 +7,9 @@
 // * The chrome (zoom / home buttons, keys, About sheet) is HTML. It drives the camera through
 //   the wasm's exported `zoom_by`, `pan_by` and `go_home`; the wasm reports the view back
 //   with `itaverso.view()`.
+// * Map tiles (#135): the wasm asks for tiles with `itaverso.tileWant()`; `tiles.js`, in a
+//   worker when it can, fetches them with a small priority queue and lets the browser
+//   decode the WebP; the wasm takes the RGBA pixels with `tileTake()` / `tilePixels()`.
 // * `?debug=1` adds the stats HUD and the benchmark links (the wasm calls
 //   `itaverso.stats(json)` twice a second and `itaverso.event(name, json)`).
 
@@ -324,14 +327,75 @@ function makeLabel() {
 let label = null;
 try { label = makeLabel(); } catch { label = null; }
 
+// ---------------------------------------------------------------- map tiles (#135)
+const TILE_CONCURRENCY = 6;
+const readyTiles = []; // decoded, waiting for the wasm to upload them (a few per frame)
+let takenTile = null;
+let tileLoader = null;
+let pendingWant = null;
+function startTiles() {
+  const base = new URL('./assets/tiles/', location.href).href;
+  const onTile = (t) => readyTiles.push(t);
+  const onMain = () => import('./tiles.js')
+    .then(({ createTileLoader }) => createTileLoader({ base, concurrency: TILE_CONCURRENCY, onTile }));
+  return new Promise((resolve) => {
+    let w;
+    try { w = new Worker('./tile-worker.js', { type: 'module' }); } catch { resolve(onMain()); return; }
+    const giveUp = () => { clearTimeout(timer); w.terminate(); resolve(onMain()); };
+    const timer = setTimeout(giveUp, 4000);
+    w.onerror = giveUp;
+    w.onmessage = (e) => {
+      const m = e.data;
+      if (m.type === 'tile') readyTiles.push(m);
+      else if (m.type === 'ready') {
+        clearTimeout(timer);
+        resolve({ want: (keys) => w.postMessage({ type: 'want', keys }) });
+      } else if (m.type === 'unsupported') giveUp();
+    };
+    w.postMessage({ type: 'init', base, concurrency: TILE_CONCURRENCY });
+  });
+}
+startTiles().then((l) => {
+  tileLoader = l;
+  if (pendingWant) l.want(pendingWant);
+  pendingWant = null;
+}).catch((e) => fail(`tile loader: ${e}`));
+
 // ---------------------------------------------------------------- wasm bridge
 let first = { tile: false };
+const setReducedMotion = () => state.mod?.set_reduced_motion?.(reduceMotion.matches);
+reduceMotion.addEventListener?.('change', setReducedMotion);
 window.itaverso = {
   // pyramid tile list (tiles/manifest.txt from crates/tiler), read once by the wasm at start
   manifestText: '',
   manifest() { return window.itaverso.manifestText; },
   labelSize() { return new Uint32Array(label ? [label.w, label.h] : [0, 0]); },
   labelPixels() { return label ? label.px : new Uint8Array(0); },
+  // flat [z, x, y, ...], most urgent first; a view into wasm memory, so copy it
+  tileWant(keys) {
+    const k = Array.from(keys);
+    // decoded tiles that left the list are dropped, the rest are uploaded in priority order,
+    // so the per-frame upload budget goes to the current view first
+    if (readyTiles.length) {
+      const rank = new Map();
+      for (let i = 0; i + 2 < k.length; i += 3) rank.set(`${k[i]}/${k[i + 1]}/${k[i + 2]}`, i);
+      const keep = readyTiles.filter((t) => rank.has(`${t.z}/${t.x}/${t.y}`));
+      keep.sort((a, b) => rank.get(`${a.z}/${a.x}/${a.y}`) - rank.get(`${b.z}/${b.x}/${b.y}`));
+      readyTiles.length = 0;
+      readyTiles.push(...keep);
+    }
+    if (tileLoader) tileLoader.want(k); else pendingWant = k;
+  },
+  tileTake() {
+    takenTile = readyTiles.shift() ?? null;
+    const t = takenTile;
+    return new Uint32Array(t ? [t.z, t.x, t.y, t.w, t.h] : []);
+  },
+  tilePixels() {
+    const px = takenTile ? new Uint8Array(takenTile.buffer) : new Uint8Array(0);
+    takenTile = null;
+    return px;
+  },
   marks: state.marks,
   stats(json) {
     if (!debug) return;
@@ -340,7 +404,7 @@ window.itaverso = {
   },
   event(name, json) {
     state.marks[name] = Math.round(performance.now());
-    if (name === 'first_frame') progress(0.9);
+    if (name === 'first_frame') { progress(0.9); setReducedMotion(); }
     if (name === 'first_tile' && !first.tile) {
       first.tile = true;
       progress(0.96);

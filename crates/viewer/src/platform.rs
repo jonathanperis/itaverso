@@ -6,9 +6,16 @@
 //! chrome (zoom buttons, About sheet, splash) is HTML/CSS in `web/`.
 //!
 //! The other direction is three exported functions (`zoom_by`, `pan_by`, `go_home`) that
-//! queue a [`Command`] for [`crate::camera::handle_input`] to apply on the next frame.
+//! queue a [`Command`] for [`crate::camera::handle_input`] to apply on the next frame, plus
+//! `set_reduced_motion` for `prefers-reduced-motion`.
+//!
+//! Map tiles (#135) are fetched and decoded by the shell (`web/tiles.js`, in a worker): the
+//! wasm sends the tiles it wants in priority order with `itaverso.tileWant()` and takes
+//! decoded RGBA pixels back with `itaverso.tileTake()` / `itaverso.tilePixels()`, a few per
+//! frame. So the wasm carries no image decoder for tiles.
 
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use bevy::prelude::Resource;
 
@@ -16,7 +23,8 @@ use bevy::prelude::Resource;
 pub struct Params {
     /// Number of moving benchmark sprites (`?n=`), 0 by default on the real map.
     pub sprites: usize,
-    /// LRU capacity in tiles, colour+depth pairs (`?cache=`).
+    /// LRU capacity in tiles (`?cache=`); 0 = automatic (64 on phones, 96 otherwise, at
+    /// 1 MiB of GPU memory per 512 px RGBA tile).
     pub cache: usize,
     /// Depth occlusion. Off: the real map has no depth pyramid yet, so `?occlusion=` is
     /// ignored (the sprites and their shader are kept for benchmarking, #10).
@@ -29,6 +37,8 @@ pub struct Params {
     pub bench_secs: f32,
     /// Level-of-detail bias in zoom levels (`?lodbias=`); positive = sharper, more tiles.
     pub lod_bias: f32,
+    /// Most decoded tiles turned into GPU textures per frame (`?uploads=`).
+    pub uploads: usize,
     /// RNG seed for sprite paths (`?seed=`).
     pub seed: u64,
     /// Initial view `?view=X,Y,scale`: image-pixel centre and world px per CSS px.
@@ -39,12 +49,13 @@ impl Default for Params {
     fn default() -> Self {
         Self {
             sprites: 0,
-            cache: 64,
+            cache: 0,
             occlusion: false,
             depth_scale: 0.5,
             dpr: None,
             bench_secs: 0.0,
             lod_bias: 0.0,
+            uploads: 3,
             seed: 7,
             view: None,
         }
@@ -64,7 +75,20 @@ impl Params {
                         .map(|n: usize| n.min(200_000))
                         .unwrap_or(p.sprites)
                 }
-                "cache" => p.cache = v.parse().map(|n: usize| n.max(8)).unwrap_or(p.cache),
+                // 0 = automatic (64 on phones, 96 otherwise); an explicit size keeps room above the
+                // 18 pinned coarse tiles
+                "cache" => {
+                    p.cache = v
+                        .parse()
+                        .map(|n: usize| if n == 0 { 0 } else { n.max(24) })
+                        .unwrap_or(p.cache)
+                }
+                "uploads" => {
+                    p.uploads = v
+                        .parse()
+                        .map(|n: usize| n.clamp(1, 32))
+                        .unwrap_or(p.uploads)
+                }
                 "depthscale" => {
                     p.depth_scale = v
                         .parse()
@@ -122,6 +146,12 @@ pub enum Command {
 }
 
 static COMMANDS: Mutex<Vec<Command>> = Mutex::new(Vec::new());
+static REDUCED_MOTION: AtomicBool = AtomicBool::new(false);
+
+/// `prefers-reduced-motion: reduce`, as last reported by the shell.
+pub fn reduced_motion() -> bool {
+    REDUCED_MOTION.load(Ordering::Relaxed)
+}
 
 pub fn push_command(c: Command) {
     if let Ok(mut q) = COMMANDS.lock() {
@@ -161,6 +191,11 @@ mod exports {
     pub fn go_home(animate: bool) {
         push_command(Command::Home { animate });
     }
+
+    #[wasm_bindgen]
+    pub fn set_reduced_motion(on: bool) {
+        super::REDUCED_MOTION.store(on, super::Ordering::Relaxed);
+    }
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -180,7 +215,37 @@ mod js {
         pub fn label_size() -> Vec<u32>;
         #[wasm_bindgen(js_namespace = itaverso, js_name = labelPixels)]
         pub fn label_pixels() -> Vec<u8>;
+        #[wasm_bindgen(js_namespace = itaverso, js_name = tileWant)]
+        pub fn tile_want(keys: &[u32]);
+        #[wasm_bindgen(js_namespace = itaverso, js_name = tileTake)]
+        pub fn tile_take() -> Vec<u32>;
+        #[wasm_bindgen(js_namespace = itaverso, js_name = tilePixels)]
+        pub fn tile_pixels() -> Vec<u8>;
     }
+}
+
+/// Tells the shell which tiles to fetch, most urgent first, as flat `[z, x, y, ...]`. Requests
+/// for tiles no longer listed are cancelled.
+pub fn tile_want(keys: &[u32]) {
+    #[cfg(target_arch = "wasm32")]
+    js::tile_want(keys);
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = keys;
+}
+
+/// The next decoded tile, if one is waiting: `([z, x, y], width, height, RGBA8 pixels)`.
+pub fn tile_take() -> Option<([u32; 3], u32, u32, Vec<u8>)> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let h = js::tile_take();
+        let [z, x, y, w, hh] = h[..] else {
+            return None;
+        };
+        let px = js::tile_pixels();
+        (w > 0 && hh > 0 && px.len() == (w * hh * 4) as usize).then_some(([z, x, y], w, hh, px))
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    None
 }
 
 /// Tells the shell where the camera is: centre in pyramid px (x right, y down), the scale in

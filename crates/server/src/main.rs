@@ -69,8 +69,12 @@ async fn run(cfg: Config, demo_feed: bool) -> std::io::Result<()> {
 
 /// Ctrl-C, or SIGTERM on Unix (what container runtimes send).
 async fn shutdown_signal() {
+    // A handler that fails to install must not count as a signal: log it and wait on the other.
     let ctrl_c = async {
-        let _ = tokio::signal::ctrl_c().await;
+        if let Err(e) = tokio::signal::ctrl_c().await {
+            tracing::warn!("cannot listen for Ctrl-C: {e}");
+            std::future::pending::<()>().await;
+        }
     };
     #[cfg(unix)]
     let term = async {
@@ -78,7 +82,10 @@ async fn shutdown_signal() {
             Ok(mut s) => {
                 s.recv().await;
             }
-            Err(_) => std::future::pending().await,
+            Err(e) => {
+                tracing::warn!("cannot listen for SIGTERM: {e}");
+                std::future::pending().await
+            }
         }
     };
     #[cfg(not(unix))]

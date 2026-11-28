@@ -129,6 +129,25 @@ console.log("sea: procedural frames seamless,", SEA_IDS.size, "open-sea cells");
   const big = prepareWater([[[-20000, -20000], [20000, -20000], [20000, 20000], [-20000, 20000], [-20000, -20000]]]);
   const full = riverPolygonMask(3, -2, big);
   assert.equal(full.reduce((s, v) => s + v, 0), W * W, "frame inside a large polygon gets a full mask");
+  // the mouth fade is continuous across the river's banks: neighbouring pixels on either
+  // side of the polygon edge near the mouth get nearly the same factor
+  {
+    const { mouthFactor, RIVER: RV } = await import("./river.mjs");
+    const [ax, ay, bx, by] = RV.mouth_px.find((s) => s[0] > -3000 && s[0] < 0);
+    const mx = (ax + bx) / 2, my = (ay + by) / 2;
+    const ci = Math.floor(mx / 896 + 0.5), cj = Math.floor(my / 896 + 0.5);
+    const fac = mouthFactor(ci, cj), bin = riverPolygonMask(ci, cj);
+    let edges = 0, worst = 0;
+    for (let y = 1; y < W - 1; y++) for (let x = 1; x < W - 1; x++) {
+      const q = y * W + x;
+      if (bin[q] === bin[q + 1] || fac[q] === 1 && fac[q + 1] === 1) continue;
+      edges++; worst = Math.max(worst, Math.abs(fac[q] - fac[q + 1]));
+    }
+    assert.ok(edges > 0 && worst < 0.1, `mouth fade jumps across a bank edge: ${worst} over ${edges} edges`);
+    const n = Math.hypot(bx - ax, by - ay), X = Math.round(mx - (ci * 896 - 512)), Y = Math.round(my - (cj * 896 - 512));
+    const inl = fac[(Y + Math.round(30 * (bx - ax) / n)) * W + X - Math.round(30 * (by - ay) / n)];
+    console.log(`river mouth: largest factor step across a bank ${worst.toFixed(3)} (${edges} edge pixels), factor 30 px off the line ${inl.toFixed(2)}`);
+  }
   console.log(`river: water ${[40, 170, 190]} -> ${[R, G, B]}, ${r.changed_share} of the frame recoloured`);
 }
 // QA: kept-candidate file names

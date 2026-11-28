@@ -10,7 +10,8 @@ Owner decision (2026-11-28): river and estuary water is drawn as a darker, green
   the river polygons end at the coastline.
 - lines_px: OSM waterway=river|stream|canal centrelines (narrow rivers and streams that
   have no water polygon), with a drawing half-width in px.
-- mouth_px: the parts of the river polygon outlines that run along the OSM coastline
+- mouth_px: the parts of the river polygon outlines that run along the OSM coastline,
+  oriented so the river is on the side of positive cross product
   (natural=coastline, tools/grid/cache/overpass1.json): the river-sea boundary, where the
   recolour is feathered out instead of stopping at a hard edge.
 - cells: every covered cell whose 1024 px frame overlaps that water. generate.mjs uses
@@ -146,8 +147,17 @@ def mouth_segments(rings, tol=6.0):
     out = []
     for r in rings:
         for (ax, ay), (bx, by) in zip(r, r[1:]):
-            if near_coast((ax + bx) / 2, (ay + by) / 2):
-                out.append([ax, ay, bx, by])
+            mx, my = (ax + bx) / 2, (ay + by) / 2
+            if not near_coast(mx, my):
+                continue
+            # orient the segment so that its left side (positive cross product, y down) is
+            # the river: river.mjs decides inland / seaward from that sign
+            dx, dy = bx - ax, by - ay
+            n = (dx * dx + dy * dy) ** 0.5 or 1e-9
+            lx, ly = mx + 3 * dy / n, my - 3 * dx / n  # 3 px to the left of the segment
+            if not point_in([r], lx, ly):
+                ax, ay, bx, by = bx, by, ax, ay
+            out.append([ax, ay, bx, by])
     return out
 
 

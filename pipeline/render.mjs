@@ -6,6 +6,7 @@
 // Every request to tile.googleapis.com is counted; past `requestCap` they are aborted,
 // and the frame being drawn is marked incomplete so it is never stylized.
 import { chromium } from "playwright";
+import sharp from "sharp";
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
@@ -14,6 +15,20 @@ import { cellCamera, FRAME_PX, MPP, UP, enuVecToEcef } from "./grid.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const CREDIT_MARGIN = 64; // px below the saved square where Cesium's credit bar is drawn
+
+// Deep-sea colour shown where the 3D Tiles have no mesh (open sea offshore).
+export const BACKGROUND = process.env.RENDER_BACKGROUND || "#2a5d6e";
+const BG_RGB = [1, 3, 5].map((k) => parseInt(BACKGROUND.slice(k, k + 2), 16));
+
+/** Share of a frame's pixels that are the empty background (no Google mesh). */
+async function backgroundShare(file) {
+  const { data } = await sharp(file).resize(256, 256).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  let n = 0;
+  for (let k = 0; k < data.length; k += 3) {
+    if (Math.abs(data[k] - BG_RGB[0]) <= 6 && Math.abs(data[k + 1] - BG_RGB[1]) <= 6 && Math.abs(data[k + 2] - BG_RGB[2]) <= 6) n++;
+  }
+  return +(n / (data.length / 3)).toFixed(3);
+}
 
 export async function startRenderer({ key, maxSse, requestCap, timeoutMs = 120000, log = console.log }) {
   const mask = (s) => String(s).split(key).join("***");
@@ -46,7 +61,7 @@ export async function startRenderer({ key, maxSse, requestCap, timeoutMs = 12000
     return route.continue();
   });
   await page.goto(`http://127.0.0.1:${server.address().port}/`, { waitUntil: "load" });
-  await page.evaluate(([k, s]) => window.setup(k, s), [key, maxSse]);
+  await page.evaluate(([k, s, b]) => window.setup(k, s, b), [key, maxSse, BACKGROUND]);
 
   let closed = false;
   return {
@@ -62,6 +77,7 @@ export async function startRenderer({ key, maxSse, requestCap, timeoutMs = 12000
       const r = await page.evaluate((c) => window.renderCell(c), { ...cam, position, timeoutMs });
       await page.screenshot({ path: file, type: "jpeg", quality: 92, clip: { x: 0, y: 0, width: FRAME_PX, height: FRAME_PX }, timeout: 120000 });
       r.googleRequests = counts.requests - before;
+      r.backgroundShare = await backgroundShare(file);
       r.incomplete = overCap || r.timedOut || Math.abs(r.dirDot - 1) > 1e-6 || Math.abs(r.upDot - 1) > 1e-6;
       r.overCap = overCap;
       return r;

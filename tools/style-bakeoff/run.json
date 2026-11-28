@@ -1,4 +1,5 @@
 {
+  "round": 1,
   "comment": "Round 1 (#15/#16): three prompt variants on every view, the cheaper model on two views, and one 2k sample.",
   "resolution": "1k",
   "variants": [

@@ -36,7 +36,8 @@ crates/viewer/build.sh                                                # viewer, 
 |---|---|
 | `crates/viewer` | Bevy viewer (wasm, WebGPU + WebGL2), live at <https://jonathanperis.dev/itaverso/> |
 | `crates/shared` | tile grid and pyramid maths ([`docs/grid.md`](docs/grid.md)) |
-| `crates/server` | live server skeleton (Axum) |
+| `crates/server` | live server (Axum + Tokio, WebSocket); `--demo` fake feed ([README](crates/server/README.md)) |
+| `crates/proto` | live WebSocket protocol: FlatBuffers schema + generated code |
 | `crates/tiler` | pyramid builder placeholder |
 | `crates/gen-tiles` | placeholder assets for the viewer |
 | `tools/` | Python research scripts (grid, coverage, surveys) |

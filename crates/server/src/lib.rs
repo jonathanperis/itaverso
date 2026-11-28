@@ -1,0 +1,142 @@
+//! Itaverso live server (#50): an in-memory world of live entities (ships, aircraft, weather)
+//! pushed to viewers over WebSocket in the FlatBuffers protocol of `itaverso-proto`.
+//!
+//! - [`world`]: the state and its change broadcast; ingestors (#51–#53) write into it.
+//! - [`session`]: one WebSocket client (snapshot, coalesced deltas, heartbeats, backpressure).
+//! - [`viewport`], [`coalesce`]: the per-subscription filter and the per-tick delta.
+//! - [`demo`]: the `--demo` fake feed.
+//!
+//! The protocol is described in the crate README.
+
+pub mod coalesce;
+pub mod config;
+pub mod demo;
+pub mod metrics;
+pub mod session;
+pub mod viewport;
+pub mod world;
+
+use std::{future::Future, sync::Arc, time::Duration};
+
+use axum::{
+    Router,
+    extract::{State, WebSocketUpgrade},
+    http::{HeaderMap, HeaderValue, Method, StatusCode, header},
+    response::{IntoResponse, Response},
+    routing::get,
+};
+use tokio::{net::TcpListener, sync::watch};
+use tower_http::cors::{AllowOrigin, CorsLayer};
+use tracing::info;
+
+pub use config::Config;
+use metrics::Metrics;
+use world::World;
+
+/// How many world changes a session may fall behind before it is resynced.
+pub const DEFAULT_CHANGE_CAPACITY: usize = 4096;
+
+/// Shared by every request handler and session.
+#[derive(Clone)]
+pub struct AppState {
+    pub world: Arc<World>,
+    pub cfg: Arc<Config>,
+    pub metrics: Arc<Metrics>,
+    shutdown: Arc<watch::Sender<bool>>,
+}
+
+impl AppState {
+    pub fn new(world: Arc<World>, cfg: Config) -> Self {
+        Self {
+            world,
+            cfg: Arc::new(cfg),
+            metrics: Arc::default(),
+            shutdown: Arc::new(watch::channel(false).0),
+        }
+    }
+
+    /// Flips to `true` when the server starts shutting down.
+    pub fn shutdown_rx(&self) -> watch::Receiver<bool> {
+        self.shutdown.subscribe()
+    }
+}
+
+pub fn app(state: AppState) -> Router {
+    let cfg = state.cfg.clone();
+    let cors = CorsLayer::new()
+        .allow_methods([Method::GET])
+        .allow_origin(AllowOrigin::predicate(move |origin, _| {
+            origin.to_str().is_ok_and(|o| cfg.origin_allowed(o))
+        }));
+    Router::new()
+        .route("/healthz", get(|| async { "ok" }))
+        .route("/metrics", get(metrics_handler))
+        .route("/ws", get(ws_handler))
+        .layer(cors)
+        .with_state(state)
+}
+
+async fn metrics_handler(State(state): State<AppState>) -> Response {
+    (
+        [(
+            header::CONTENT_TYPE,
+            HeaderValue::from_static("text/plain; version=0.0.4; charset=utf-8"),
+        )],
+        state.metrics.render(&state.world),
+    )
+        .into_response()
+}
+
+async fn ws_handler(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    ws: WebSocketUpgrade,
+) -> Response {
+    // Browsers always send Origin on a WebSocket upgrade; tools (websocat, tests) may not, and
+    // the check protects browsers only, so a missing Origin is allowed.
+    if let Some(origin) = headers.get(header::ORIGIN) {
+        let ok = origin.to_str().is_ok_and(|o| state.cfg.origin_allowed(o));
+        if !ok {
+            state
+                .metrics
+                .rejected_origin_total
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            return (StatusCode::FORBIDDEN, "origin not allowed").into_response();
+        }
+    }
+    if *state.shutdown.borrow() {
+        return (StatusCode::SERVICE_UNAVAILABLE, "shutting down").into_response();
+    }
+    ws.max_message_size(state.cfg.max_client_frame)
+        .max_frame_size(state.cfg.max_client_frame)
+        .on_upgrade(move |socket| session::run(socket, state))
+}
+
+/// Serves until `shutdown` resolves, then closes every WebSocket session (1001) and waits up to
+/// `Config::shutdown_grace` for them to finish.
+pub async fn serve(
+    listener: TcpListener,
+    state: AppState,
+    shutdown: impl Future<Output = ()> + Send + 'static,
+) -> std::io::Result<()> {
+    let signal_state = state.clone();
+    axum::serve(listener, app(state.clone()))
+        .with_graceful_shutdown(async move {
+            shutdown.await;
+            info!("shutting down");
+            signal_state.shutdown.send_replace(true);
+        })
+        .await?;
+    // Upgraded WebSocket connections are not tracked by axum's graceful shutdown.
+    let deadline = tokio::time::Instant::now() + state.cfg.shutdown_grace;
+    while state
+        .metrics
+        .connections_open
+        .load(std::sync::atomic::Ordering::Relaxed)
+        > 0
+        && tokio::time::Instant::now() < deadline
+    {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    Ok(())
+}

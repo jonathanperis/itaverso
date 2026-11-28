@@ -55,10 +55,11 @@ jobs:
         run: cargo fmt --all --check
 
       # default-members = every crate but the viewer (wasm-only; checked in viewer.yml).
+      # shared and proto are also used by the viewer, so they must build for wasm32 too.
       - name: clippy
         run: |
           cargo clippy --all-targets -- -D warnings
-          cargo clippy -p itaverso-shared --target wasm32-unknown-unknown -- -D warnings
+          cargo clippy -p itaverso-shared -p itaverso-proto --target wasm32-unknown-unknown -- -D warnings
 
       - name: test
         run: cargo test

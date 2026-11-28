@@ -88,6 +88,12 @@ impl BaseLayer {
             else {
                 return Err(format!("base cell {id}: no I/J/file"));
             };
+            // Only frames that passed their checks (status "done") go into the map. A flagged
+            // base frame can invent coastline inland (#137: sea beaches drawn over forest), and
+            // a hole in the base just shows paper, which is better than a wrong place.
+            if c["status"].as_str() != Some("done") {
+                continue;
+            }
             let path = dir.join(file);
             let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
             let mut h = Fnv::new();

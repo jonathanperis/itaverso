@@ -1,6 +1,7 @@
 // Tile generation job runner (#34): base render (#33) -> xAI stylization -> in-job
 // checks with retries -> v0 tone match (#35) -> stylized tiles, ledger and coverage
-// tracker (#37) in TILES_DIR (a checkout of the `tiles` branch).
+// tracker (#37) in TILES_DIR (a checkout of the `tiles` branch). The seam-resolved
+// canonical output and the previews are built afterwards by stitch.mjs (#35).
 //
 //   node generate.mjs --plan     free: print the next batch and the caps; no paid calls
 //   node generate.mjs            PAID: Google tiles + xAI. Run only from the
@@ -22,9 +23,9 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
-import { FRAME_PX, parseCellId, cellId } from "./grid.mjs";
+import { FRAME_PX, cellId } from "./grid.mjs";
 import { loadCells, buildOrder, areaKeys } from "./order.mjs";
-import { toneMatch, overlapMad, buildMosaic } from "./seams.mjs";
+import { toneMatch, overlapMad } from "./seams.mjs";
 import { checkFrame, thresholds } from "./checks.mjs";
 import { SEA_IDS, SEA_MODEL, drawSea } from "./sea.mjs";
 
@@ -54,7 +55,6 @@ const RUN_DEADLINE_MIN = num("RUN_DEADLINE_MIN", 30, 40);
 // Open-sea cells (pipeline/sea.json) are drawn procedurally: no render, no xAI call.
 const PROCEDURAL_SEA = process.env.PROCEDURAL_SEA !== "0";
 const ATTEMPTS_PER_CELL = 3; // 1 + up to 2 automatic retries (ADR-003 section 5)
-const PREVIEW_SCALE = 0.25; // 1 m per px
 let XAI_BASE = process.env.XAI_BASE_URL || "https://api.x.ai/v1";
 const TICKS_PER_USD = 1e10; // xAI usage.cost_in_usd_ticks
 const XAI_EST_USD = 0.08; // used only when the API does not return a cost
@@ -428,22 +428,6 @@ async function writeCoverage(runs) {
   };
   fs.writeFileSync(coveragePath, JSON.stringify(cov, null, 1) + "\n");
 
-  // Stitched previews (stylized tiles only): one per area with tiles, plus Phase 2.
-  const frames = [];
-  for (const [id, s] of Object.entries(state.cells)) {
-    const f = path.join(T, s.file || "");
-    if (s.file && fs.existsSync(f)) { const [i, j] = parseCellId(id); frames.push({ i, j, area: s.area, phase: byId.get(id)?.phase, buf: fs.readFileSync(f) }); }
-  }
-  const previews = [];
-  const writePreview = async (list, file) => {
-    if (!list.length) return;
-    const m = await buildMosaic(list, PREVIEW_SCALE);
-    await sharp(m.data, { raw: { width: m.width, height: m.height, channels: 3 } }).jpeg({ quality: 85 }).toFile(path.join(T, file));
-    previews.push(`${file} (${m.width}x${m.height}, cells i ${m.i0}.., j ${m.j0}..)`);
-  };
-  for (const a of cellsDef.areas) await writePreview(frames.filter((f) => f.area === a.key), path.join(a.key, "preview.jpg"));
-  await writePreview(frames.filter((f) => f.phase === 2), "phase2-preview.jpg");
-
   // Human summary with a small text map of Phase 2 (# done, ! flagged, . pending).
   const p2 = order.filter((c) => c.phase === 2);
   const is = p2.map((c) => c.i), js = p2.map((c) => c.j);
@@ -469,7 +453,10 @@ async function writeCoverage(runs) {
     "", "Google worst case prices every tile request at $6.00 per 1,000; best case only the root requests (#17).", "",
     "## Phase 2 map", "", "`#` done, `!` flagged, `.` to go. Columns are i (west to east), rows are j (inland to sea).", "",
     "```", `    ${Array.from({ length: Math.max(...is) - Math.min(...is) + 1 }, (_, k) => String(Math.min(...is) + k).padStart(3)).join("")}`, ...rows, "```", "",
-    "## Previews", "", ...previews.map((p) => `- ${p}`), "",
+    "## Stitched output and previews (stitch.mjs, #35)", "",
+    "- `stitched/<area>/<cell>.webp`: seam-resolved 896 px cores, the canonical output (format: docs/stitched-tiles.md on main)",
+    "- `stitched/index.json`: placement, sources, tone and seam numbers per cell",
+    "- `phase2-preview.jpg`, `<area>/preview.jpg`: stitched previews at 1 m/px; `stitched/phase2-seams.jpg`: the same with seam paths in red", "",
     "Attribution: 3D base data: Google. Image model: xAI Grok Imagine.", "",
   ].join("\n");
   fs.writeFileSync(path.join(T, "COVERAGE.md"), md);

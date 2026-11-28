@@ -3,7 +3,8 @@
 import assert from "node:assert/strict";
 import * as g from "./grid.mjs";
 import { loadCells, buildOrder } from "./order.mjs";
-import { toneMatch, overlapMad, buildMosaic } from "./seams.mjs";
+import { toneMatch, overlapMad } from "./seams.mjs";
+import { Canvas, placeTile, readCore, coreMosaic, seamPolylines, placeSea } from "./stitch.mjs";
 import sharp from "sharp";
 
 const vectors = [
@@ -47,10 +48,43 @@ const toned = toneMatch(right, [{ di: -1, dj: 0, px: left }]);
 const after = overlapMad(toned.px, [{ di: -1, dj: 0, px: left }]);
 assert.ok(after < before / 3, `tone match: ${before} -> ${after}`);
 console.log(`seams: overlap MAD ${before.toFixed(1)} -> ${after.toFixed(1)}`);
-const raw = (b) => sharp(b, { raw: { width: W, height: W, channels: 3 } }).webp({ quality: 90 }).toBuffer();
-const m = await buildMosaic([{ i: 0, j: 0, buf: await raw(left) }, { i: 1, j: 0, buf: await raw(toned.px) }], 0.25);
-assert.equal(m.width, 2 * 224);
-console.log("mosaic OK", m.width, "x", m.height);
+
+// Stitcher: the right frame has a colour cast that drifts along y and a 3 px shift; after
+// placing both, the cores must meet without a tone step at the shared core edge.
+{
+  const cast = mk((x, y) => world(x + 896 + 3, y).map((v, c) => Math.min(255, v * (0.8 + 0.15 * (y / W)) + (c === 0 ? 30 : 8))));
+  const cv = new Canvas();
+  placeTile(cv, 0, 0, left);
+  const meta = placeTile(cv, 1, 0, cast);
+  assert.ok(meta.seams.left && meta.seams.left.cost !== null, "left seam found");
+  assert.ok(!meta.seams.right, "no seam where nothing overlaps");
+  // the left neighbour's frame also covers the corner ends of the top and bottom strips
+  for (const s of ["top", "bottom"]) assert.ok(!meta.seams[s] || meta.seams[s].overlap_share <= 0.13, `${s}: corner only`);
+  for (const k of meta.seams.left.cut) if (k !== null) assert.ok(k >= 14 && k <= 113, `cut inside the overlap: ${k}`);
+  const a = readCore(cv, 0, 0), b = readCore(cv, 1, 0);
+  // low-frequency error: 32 px block means of the stitched canvas vs the world, in the
+  // 128 px around the shared core edge (canvas x 384..512) and inside the right core
+  const blockErr = (x0, w, src) => {
+    let e = 0, n = 0;
+    for (let by = 0; by < 896; by += 32) for (let bx = x0; bx < x0 + w; bx += 32) for (let c = 0; c < 3; c++) {
+      let sv = 0, sw = 0;
+      for (let y = by; y < by + 32; y++) for (let x = bx; x < bx + 32; x++) { sv += src(x, y)[c]; sw += world(x + 512, y + 64)[c]; }
+      e += Math.abs(sv - sw) / 1024; n++;
+    }
+    return e / n;
+  };
+  const stitched = (x, y) => { const core = x < 448 ? a : b, cx = x < 448 ? x + 448 : x - 448; const q = (y * 896 + cx) * 3; return [core[q], core[q + 1], core[q + 2]]; };
+  const unstitched = (x, y) => { if (x < 448) { const q = ((y + 64) * W + x + 512) * 3; return [left[q], left[q + 1], left[q + 2]]; } const q = ((y + 64) * W + x - 384) * 3; return [cast[q], cast[q + 1], cast[q + 2]]; };
+  const before = blockErr(384, 128, unstitched), after = blockErr(384, 128, stitched);
+  assert.ok(after < 3 && after < before / 4, `low-frequency error at the core edge: ${before} -> ${after}`);
+  console.log(`stitch: low-frequency error at the core edge ${before.toFixed(1)} -> ${after.toFixed(1)}, seam cost ${meta.seams.left.cost}`);
+  assert.ok(seamPolylines(1, 0, meta.seams).length >= 1);
+  const m = await coreMosaic([{ i: 0, j: 0, rgb: a }, { i: 1, j: 0, rgb: b }], 0.25);
+  assert.equal(m.width, 2 * 224);
+  // canvas: a region written with a mask leaves the rest unfilled
+  const r = cv.read(-2000, -2000, 10, 10);
+  assert.ok(r.filled.every((v) => v === 0));
+}
 
 // Procedural sea: neighbouring sea frames are identical in their overlap.
 const { drawSea, SEA_IDS } = await import("./sea.mjs");
@@ -60,3 +94,18 @@ let diff = 0;
 for (let y = 0; y < W; y += 7) for (let x = 896; x < W; x += 3) for (let c = 0; c < 3; c++) diff += Math.abs(s0[(y * W + x) * 3 + c] - s1[(y * W + x - 896) * 3 + c]);
 assert.equal(diff, 0, "sea frames must agree in the overlap");
 console.log("sea: procedural frames seamless,", SEA_IDS.size, "open-sea cells");
+// The blended sea leaves sand on the canvas alone and replaces water.
+{
+  const cv = new Canvas();
+  const sand = mk(() => [228, 200, 140]);
+  placeTile(cv, 2, 1, sand);
+  placeSea(cv, 2, 2, null);
+  const core = readCore(cv, 2, 1);
+  assert.deepEqual([...core.slice((800 * 896 + 400) * 3, (800 * 896 + 400) * 3 + 3)], [228, 200, 140], "sand kept");
+  // also right at the edge of the sand frame, where the canvas ends inside the sea region
+  const edge = cv.read(2 * 896 - 448, 896 + 511, 1, 1).rgb;
+  assert.deepEqual([...edge], [228, 200, 140], "sand kept at the canvas edge");
+  const seaCore = readCore(cv, 2, 2);
+  assert.ok(seaCore[(448 * 896 + 448) * 3 + 2] > seaCore[(448 * 896 + 448) * 3], "sea is blue-green");
+  console.log("sea blend: sand kept, water replaced");
+}

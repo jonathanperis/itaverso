@@ -42,7 +42,11 @@ jobs:
           node generate.mjs
           BATCH_SIZE=5 node generate.mjs
           test "$(jq '.totals.done' "$TILES_DIR/tiles/coverage.json")" -eq 11
+          node stitch.mjs
           test -f "$TILES_DIR/tiles/phase2-preview.jpg"
+          test -f "$TILES_DIR/tiles/stitched/phase2-seams.jpg"
+          test "$(jq '.cells | length' "$TILES_DIR/tiles/stitched/index.json")" -eq 11
+          test "$(ls "$TILES_DIR"/tiles/stitched/centro/*.webp | wc -l)" -eq 11
       - name: Reference copy falls back to the no-reference prompt
         env:
           PIPELINE_MOCK: "1"

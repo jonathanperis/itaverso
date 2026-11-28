@@ -2,11 +2,12 @@
   "name": "itaverso-pipeline",
   "private": true,
   "type": "module",
-  "description": "Tile generation pipeline: base render (#33), stylization job runner (#34), v0 seams (#35), coverage tracker (#37).",
+  "description": "Tile generation pipeline: base render (#33), stylization job runner (#34), seams and stitch (#35), coverage tracker (#37).",
   "scripts": {
     "test": "node test.mjs",
     "plan": "node generate.mjs --plan",
-    "generate": "node generate.mjs"
+    "generate": "node generate.mjs",
+    "stitch": "node stitch.mjs"
   },
   "dependencies": {
     "cesium": "1.147.0",

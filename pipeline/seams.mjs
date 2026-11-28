@@ -1,11 +1,12 @@
-// v0 seam handling (toward #35), on stylized pixels only:
-//  1. tone match: per-channel mean/std match of a new frame to its finished neighbours,
-//     measured in the shared overlap and faded out toward the frame centre;
-//  2. stitched preview: each frame keeps its 896 px core, and neighbours are feathered
-//     14 px on each side of the core edge (a straight cut; the minimum-cost seam path
-//     of #35 comes later).
-import sharp from "sharp";
-import { CELL_PX, FRAME_PX, FEATHER_PX } from "./grid.mjs";
+// In-job seam numbers (#34/#35), on stylized pixels only. generate.mjs uses them to score
+// candidates while the job runs (the `seam` check of ADR-003 section 5):
+//  - toneMatch: per-channel mean/std match of a new frame to its finished neighbours,
+//    measured in the shared overlap and faded out toward the frame centre (v0);
+//  - overlapMad: difference in the overlaps.
+// The stored tile keeps this v0 tone match. The canonical, seam-resolved output is built
+// from the stored tiles by stitch.mjs (low-frequency tone field, minimum-cost seam,
+// 14 px feather).
+import { CELL_PX, FRAME_PX } from "./grid.mjs";
 
 const W = FRAME_PX;
 const HALF_OVERLAP = (FRAME_PX - CELL_PX) / 2; // 64
@@ -108,42 +109,4 @@ export function toneMatch(px, neighbours) {
     }
   }
   return { px: out, corrections: corr.map((c) => ({ ...c, gain: c.gain.map((v) => +v.toFixed(3)), offset: c.offset.map((v) => +v.toFixed(1)) })) };
-}
-
-/**
- * Stitched preview of finished frames [{i, j, buf}] at `scale` (0.25 = 1 m/px).
- * The canvas spans the cores of all given cells; empty cells show a light background.
- * Returns { data (raw RGB), width, height, i0, j0 }.
- */
-export async function buildMosaic(frames, scale, background = [232, 228, 220]) {
-  const is = frames.map((f) => f.i), js = frames.map((f) => f.j);
-  const i0 = Math.min(...is), i1 = Math.max(...is), j0 = Math.min(...js), j1 = Math.max(...js);
-  const core = CELL_PX * scale, fw = Math.round(W * scale);
-  const width = Math.round((i1 - i0 + 1) * core), height = Math.round((j1 - j0 + 1) * core);
-  const acc = new Float32Array(width * height * 3), wacc = new Float32Array(width * height);
-  // weight of a frame pixel (full-res frame coords): 1 inside the core, linear ramp over
-  // +-FEATHER_PX around each core edge, so two neighbours' weights sum to 1 across the edge.
-  const lo = HALF_OVERLAP - FEATHER_PX, hi = W - HALF_OVERLAP + FEATHER_PX, ramp = 2 * FEATHER_PX;
-  const w1 = (t) => clamp((t - lo) / ramp, 0, 1) * clamp((hi - t) / ramp, 0, 1);
-  const wTab = Float32Array.from({ length: fw }, (_, u) => w1((u + 0.5) / scale));
-  for (const f of frames) {
-    const { data } = await sharp(f.buf).removeAlpha().resize(fw, fw, { kernel: "lanczos3" }).raw().toBuffer({ resolveWithObject: true });
-    const fx = Math.round((f.i - i0) * core - HALF_OVERLAP * scale), fy = Math.round((f.j - j0) * core - HALF_OVERLAP * scale);
-    for (let v = 0; v < fw; v++) {
-      const Y = fy + v; if (Y < 0 || Y >= height) continue;
-      for (let u = 0; u < fw; u++) {
-        const X = fx + u; if (X < 0 || X >= width) continue;
-        const w = wTab[u] * wTab[v]; if (!w) continue;
-        const k = (v * fw + u) * 3, K = Y * width + X;
-        wacc[K] += w;
-        acc[K * 3] += w * data[k]; acc[K * 3 + 1] += w * data[k + 1]; acc[K * 3 + 2] += w * data[k + 2];
-      }
-    }
-  }
-  const out = Buffer.alloc(width * height * 3);
-  for (let K = 0; K < width * height; K++) {
-    const w = wacc[K];
-    for (let c = 0; c < 3; c++) out[K * 3 + c] = w > 1e-3 ? Math.round(acc[K * 3 + c] / w) : background[c];
-  }
-  return { data: out, width, height, i0, j0 };
 }

@@ -1,0 +1,59 @@
+name: Stitch tiles
+
+# Free (#35): rebuilds the seam-resolved output (tiles/stitched/) and the previews from
+# the stylized tiles already on the `tiles` branch. No keys, no Google or xAI calls,
+# no raw renders: it reads and writes stylized pixels only.
+run-name: "Stitch tiles (free)"
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: generate-tiles
+  cancel-in-progress: false
+
+jobs:
+  stitch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TILES_DIR: ${{ github.workspace }}/tiles-out
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check out the tiles branch
+        uses: actions/checkout@v4
+        with:
+          ref: tiles
+          path: tiles-out
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: pipeline/package-lock.json
+
+      - name: Install pipeline dependencies
+        working-directory: pipeline
+        run: npm ci --no-audit --no-fund
+
+      - name: Stitch
+        working-directory: pipeline
+        run: node stitch.mjs
+
+      - name: Push the stitched output to the tiles branch
+        working-directory: tiles-out
+        run: |
+          git config user.name "Jonathan Peris"
+          git config user.email "13967942+jonathanperis@users.noreply.github.com"
+          git add -A tiles
+          if git diff --cached --name-only | grep -Ev '^tiles/([a-z0-9-]+/preview\.jpg|stitched/([a-z0-9-]+/x-?[0-9]+_y-?[0-9]+\.webp|index\.json|phase2-seams\.jpg)|phase2-preview\.jpg)$'; then
+            echo "Unexpected file staged; refusing to push"; exit 1
+          fi
+          git diff --cached --quiet && { echo "nothing to commit"; exit 0; }
+          git commit -q -m "chore(tiles): stitch ($GITHUB_RUN_ID)" -m "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          for k in 1 2 3; do git push origin HEAD:tiles && exit 0; git pull --rebase origin tiles; done
+          exit 1

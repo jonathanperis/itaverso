@@ -28,7 +28,7 @@
 | Google $ | best case: $0. Worst case: every tile request at the published tiers, 1,000 free a month, each phase priced as its own month | [Google pricing](https://developers.google.com/maps/billing-and-pricing/pricing), read 2026-11-27 |
 | GitHub Actions minutes | renders × render time + calls × 25 s ÷ 4 in flight + 2 min per job of 15 | #16 latencies, assumption |
 | GPU / LoRA training | **N/A**: no key, no plan | #80 |
-| Storage (R2), hosting | Not modelled. The stitched city is 0.78 Gpx (#4), within typical free tiers, but not checked | — |
+| Storage and hosting | **Not in the totals.** Deferred by the owner and not yet incurred; see [Hosting (later, not yet incurred)](#hosting-later-not-yet-incurred) | owner decision 2026-11-27 |
 
 **Why retries matter for Google.** Raw renders are transient (ADR-001). A retry inside the same job can reuse the render it already has, so it costs only an xAI call. A re-roll after manual QA (#38) runs in a later job and must render the base again, so it costs Google requests too. The model assumes that between half and all retries need a new render.
 
@@ -210,6 +210,20 @@ Phase 2 is the natural measuring run: it replaces assumptions 2, 3, 4 and 5 with
 - **Budget:** about $10 of xAI plus $0 to $344 of Google.
 - **Size:** 127 calls, so it splits into many runs under the ~$5 per-run cap.
 - **Caps:** the job runner (#34) must keep hard caps per run.
+
+## Hosting (later, not yet incurred)
+
+**Owner decision (2026-11-27):** hosting is deferred, so none of it is in the totals above and none of it has been spent.
+- **Tile storage and CDN (#29, Cloudflare R2):** moved to Phase 2.
+- **Server (#30, Fly.io or VPS):** moved to Phase 3.
+
+| Item | When | What drives the cost | Estimate |
+|---|---|---|---|
+| R2 bucket + CDN domain for tiles (#29) | Phase 2 | Stored GB (the stitched city is 0.78 Gpx at z 8, 4,319 pyramid tiles with content, #4), plus reads | **Not estimated.** ⚠ R2's free tier and prices were not checked for this page. Phase 2 is only 94 cells, so it is likely small. |
+| Kept stylized candidates from re-rolls (ADR-003) | Phase 2 onward | Up to 3 extra candidates per re-rolled cell | Not estimated; same R2 pricing |
+| Server for live data (#30) | Phase 3 | Instance size and hours | **Not estimated.** No plan chosen yet. |
+
+#29 and #30 should each add their own numbers to this section when they start. Hosting is recurring, unlike generation, so it needs its own monthly figure and its own funding line. Nothing in this project may sign up for an auto-renewing paid plan.
 
 ## Funding note
 

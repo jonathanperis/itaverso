@@ -1,0 +1,33 @@
+{
+  "round": 2,
+  "renderViews": [
+    "01-centro-matriz",
+    "01b-centro-east",
+    "03-boca-da-barra",
+    "04-cibratel"
+  ],
+  "comment": "Round 2 (#15/#16): fixed prompt A2 (no invented coast) vs. A2 + style reference tile, on four views incl. the seam pair; one repeat to measure run-to-run variation.",
+  "resolution": "1k",
+  "variants": [
+    {
+      "id": "A2-storybook",
+      "model": "grok-imagine-image-2.0",
+      "prompt": "Redraw this 45-degree aerial photo of part of a small Brazilian coastal town as a cheerful hand-drawn isometric city illustration. Keep the exact framing and scale: every building, street, tree and shoreline stays where it is, with the same shape and size; do not zoom out, and do not add, remove or move anything. Only draw sea, sand, beach umbrellas or boats where they already appear in the photo; if the photo shows no water, draw none. Style: clean dark-brown ink outlines of even medium weight, flat colour fills with gentle cel shading, crisp roof edges, readable small details (fences, pools, cars, boats, beach umbrellas where present). Lighting: bright sunny late morning, light from the upper left; replace the harsh dark photo shadows with short, soft, light-blue shadows. Palette: terracotta and coral clay roofs, whitewashed and pastel walls (cream, mint, butter yellow, sky blue), lush Atlantic Forest greens, warm golden sand, turquoise-to-teal sea with white foam lines, warm grey streets. No text, no labels, no logos, no frame or border."
+    },
+    {
+      "id": "R-reference",
+      "model": "grok-imagine-image-2.0",
+      "prompt": "<IMAGE_0> is a 45-degree aerial photo of part of a small Brazilian coastal town. <IMAGE_1> is the style reference. Redraw <IMAGE_0> as a cheerful hand-drawn isometric city illustration in exactly the art style, line weight, palette and lighting of <IMAGE_1>. Use only the layout of <IMAGE_0>; copy nothing from the content of <IMAGE_1>. Keep the exact framing and scale: every building, street, tree and shoreline stays where it is, with the same shape and size; do not zoom out, and do not add, remove or move anything. Only draw sea, sand, beach umbrellas or boats where they already appear in <IMAGE_0>; if <IMAGE_0> shows no water, draw none. Style: clean dark-brown ink outlines of even medium weight, flat colour fills with gentle cel shading, crisp roof edges, readable small details (fences, pools, cars, boats, beach umbrellas where present). Lighting: bright sunny late morning, light from the upper left; replace the harsh dark photo shadows with short, soft, light-blue shadows. Palette: terracotta and coral clay roofs, whitewashed and pastel walls (cream, mint, butter yellow, sky blue), lush Atlantic Forest greens, warm golden sand, turquoise-to-teal sea with white foam lines, warm grey streets. No text, no labels, no logos, no frame or border.",
+      "reference": "docs/research/style/reference-tile.png"
+    },
+    {
+      "id": "R-reference-repeat",
+      "model": "grok-imagine-image-2.0",
+      "promptFrom": "R-reference",
+      "reference": "docs/research/style/reference-tile.png",
+      "views": [
+        "01b-centro-east"
+      ]
+    }
+  ]
+}

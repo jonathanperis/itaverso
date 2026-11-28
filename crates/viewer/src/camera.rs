@@ -365,8 +365,8 @@ struct Taps {
     press: Option<Press>,
     /// The last tap: where, when, and whether it was a touch.
     last: Option<(Vec2, f64, bool)>,
-    /// When a finger last touched the screen.
-    last_touch: f64,
+    /// When a finger last touched the screen (`None`: never, so the mouse is real).
+    last_touch: Option<f64>,
 }
 
 impl Taps {
@@ -514,15 +514,15 @@ pub fn handle_input(
     // double tap / double click: zoom in about that point
     let mut double: Option<Vec2> = None;
     for tc in touches.iter_just_pressed() {
-        mem.taps.last_touch = t;
+        mem.taps.last_touch = Some(t);
         mem.taps.down(Some(tc.id()), tc.position(), t);
     }
     for tc in touches.iter() {
-        mem.taps.last_touch = t;
+        mem.taps.last_touch = Some(t);
         mem.taps.moved(Some(tc.id()), tc.position());
     }
     for tc in touches.iter_just_released() {
-        mem.taps.last_touch = t;
+        mem.taps.last_touch = Some(t);
         double = double.or(mem.taps.up(Some(tc.id()), tc.position(), t));
     }
     for tc in touches.iter_just_canceled() {
@@ -530,7 +530,10 @@ pub fn handle_input(
             mem.taps.press = None;
         }
     }
-    let emulated = t - mem.taps.last_touch < TOUCH_MOUSE_GAP;
+    let emulated = mem
+        .taps
+        .last_touch
+        .is_some_and(|lt| t - lt < TOUCH_MOUSE_GAP);
     if let Some(p) = cursor.filter(|_| !emulated) {
         if mouse.just_pressed(MouseButton::Left) {
             mem.taps.down(None, p, t);

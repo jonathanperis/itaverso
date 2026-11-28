@@ -132,7 +132,8 @@ impl Progress {
                 j - j0
             ));
         }
-        let (w, h) = (i1 - i0 + 1, j1 - j0 + 1);
+        // cells span 0..=i1-i0; the view box adds half a cell of margin on every side
+        let (w, h) = (i1 - i0 + 2, j1 - j0 + 2);
         let (mx, my) = (f64::from(-i0) + 0.5, f64::from(-j0) + 0.5);
         let mut rows = String::new();
         for a in &self.areas {
@@ -283,8 +284,8 @@ mod tests {
         let html = p.to_html();
         assert!(html.contains("Far &lt;away&gt;"));
         assert!(html.contains("2026-11-28"));
-        // 4 cells drawn as rects, grid 6 x 4 (i 0..5, j -2..1)
+        // 4 cells drawn as rects, grid 6 x 4 (i 0..5, j -2..1) plus half a cell each side
         assert_eq!(html.matches("<rect ").count(), 4);
-        assert!(html.contains("viewBox=\"-0.5 -0.5 6.0 4.0\""));
+        assert!(html.contains("viewBox=\"-0.5 -0.5 7.0 5.0\""));
     }
 }

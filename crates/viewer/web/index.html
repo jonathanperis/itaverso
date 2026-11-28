@@ -100,9 +100,6 @@
   .wordmark { top: var(--top); left: var(--left); padding: 7px 14px 8px; margin: 0; font-weight: inherit; user-select: none; }
   .wordmark b { display: block; font: 600 19px/1.15 var(--serif); letter-spacing: -.005em; }
   .wordmark small { display: block; margin-top: 1px; font-size: 10.5px; line-height: 1.3; letter-spacing: .09em; text-transform: uppercase; color: var(--ink-2); }
-  .wordmark .by { display: block; margin-top: 3px; font-size: 11.5px; line-height: 1.3; color: var(--ink-2); text-decoration: none; user-select: text; }
-  .wordmark .by:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
-  .wordmark .by:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
 
   .zoom { right: var(--right); bottom: var(--bottom); display: flex; flex-direction: column; overflow: hidden; }
   .btn {
@@ -233,7 +230,7 @@
 <body>
 <div id="wrap"><canvas id="bevy" tabindex="0" role="img" aria-label="Mapa ilustrado de Itanhaém" data-i18n-aria="map"></canvas></div>
 
-<h1 class="chrome panel wordmark"><b>Itaverso</b><small>Itanhaém · SP</small><a class="by" href="https://jonathanperis.dev" target="_blank" rel="noopener"><span data-i18n="by">por</span> Jonathan Peris</a></h1>
+<h1 class="chrome panel wordmark"><b>Itaverso</b><small>Itanhaém · SP</small></h1>
 
 <div class="chrome panel zoom" role="group" aria-label="Zoom" data-i18n-aria="zoom">
   <button class="btn" id="zoom-in" type="button" aria-label="Aproximar" data-i18n-aria="in" title="Aproximar (+)">

@@ -26,6 +26,7 @@ import sharp from "sharp";
 import { CELL_PX, FRAME_PX, FEATHER_PX } from "./grid.mjs";
 import { loadCells, buildOrder } from "./order.mjs";
 import { SEA_IDS, SEA_MODEL, drawSea, drawSeaRegion } from "./sea.mjs";
+import { RIVER_IDS, RIVER_RECOLOUR, recolourRiver } from "./river.mjs";
 
 export const STITCH_VERSION = "stitch-v1";
 const W = FRAME_PX, HALF = (FRAME_PX - CELL_PX) / 2, K = FRAME_PX - CELL_PX; // 1024, 64, 128
@@ -391,8 +392,15 @@ export async function stitchAll(cells, { log = () => {} } = {}) {
   const meta = {};
   const model = cells.filter((c) => !c.sea), sea = cells.filter((c) => c.sea);
   for (const c of model) {
-    const px = await sharp(c.buf).removeAlpha().resize(W, W, { fit: "fill" }).raw().toBuffer();
-    meta[c.id] = placeTile(canvas, c.i, c.j, new Uint8Array(px.buffer, px.byteOffset, px.length));
+    const raw = await sharp(c.buf).removeAlpha().resize(W, W, { fit: "fill" }).raw().toBuffer();
+    let px = new Uint8Array(raw.buffer, raw.byteOffset, raw.length), river = null;
+    // river cells drawn before the river prompt: recolour their river water (river.mjs)
+    if (c.riverRecolour) {
+      const r = recolourRiver(c.i, c.j, px);
+      if (r) { px = r.px; river = { recolour: RIVER_RECOLOUR, changed_share: r.changed_share }; }
+    }
+    meta[c.id] = placeTile(canvas, c.i, c.j, px);
+    if (river) meta[c.id].river = river;
     log(`${c.id}: tone ${meta[c.id].tone ? meta[c.id].tone.mean_abs_change : "-"}, seams ${Object.entries(meta[c.id].seams).map(([s, v]) => `${s} ${v.cost}`).join(", ") || "-"}`);
   }
   const tint = sea.length ? fitSeaTint(canvas, sea) : null;
@@ -485,6 +493,12 @@ export function seamPolylines(i, j, seams) {
 }
 
 // ---------------- CLI ----------------
+/** True when a prompt version already asks for the river colour (prompts/<v>.json "river_teal"). */
+function riverAwarePrompt(version) {
+  const f = path.join(path.dirname(fileURLToPath(import.meta.url)), "prompts", `${version}.json`);
+  try { return JSON.parse(fs.readFileSync(f, "utf8")).river_teal === true; } catch { return false; }
+}
+
 async function main() {
   const here = path.dirname(fileURLToPath(import.meta.url));
   const TILES_DIR = path.resolve(process.env.TILES_DIR || path.join(here, "..", "tiles-out"));
@@ -501,7 +515,8 @@ async function main() {
     if (!fs.existsSync(f)) continue;
     const sea = SEA_IDS.has(c.id) && String(s.model || "").startsWith("procedural-sea");
     const buf = fs.readFileSync(f);
-    cells.push({ ...c, sea, buf, sha: crypto.createHash("sha256").update(buf).digest("hex"), s });
+    const riverRecolour = RIVER_IDS.has(c.id) && !sea && !riverAwarePrompt(s.prompt_version);
+    cells.push({ ...c, sea, riverRecolour, buf, sha: crypto.createHash("sha256").update(buf).digest("hex"), s });
   }
   const log = (m) => console.log(m);
   log(`${STITCH_VERSION}: ${cells.length} cells (${cells.filter((c) => c.sea).length} procedural sea, ${SEA_MODEL})`);
@@ -525,7 +540,7 @@ async function main() {
     const m = meta[c.id];
     index.cells[c.id] = {
       i: c.i, j: c.j, area: c.area, file, status: c.s.status, source: c.s.file, source_sha256: c.sha,
-      model: c.s.model, prompt_version: c.s.prompt_version, procedural_sea: c.sea, tone: m.tone, sea: m.sea ?? undefined,
+      model: c.s.model, prompt_version: c.s.prompt_version, procedural_sea: c.sea, tone: m.tone, sea: m.sea ?? undefined, river: m.river ?? undefined,
       seams: Object.fromEntries(Object.entries(m.seams).map(([k, v]) => [k, { cost: v.cost, overlap_share: v.overlap_share, cut_every_16px: v.cut }])),
     };
   }

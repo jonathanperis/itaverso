@@ -1,0 +1,13 @@
+{
+  "id": "tile",
+  "version": "v5-noref",
+  "prompt": "tile-v5-noref.txt",
+  "source": "tile-v4-noref plus the river line; fallback of tile-v5",
+  "model": "grok-imagine-image-2.0",
+  "endpoint": "/v1/images/edits",
+  "resolution": "1k",
+  "inputs": [
+    "base render (image)"
+  ],
+  "river_teal": true
+}

@@ -230,7 +230,7 @@ export function placeName(f, en) {
 
 /**
  * opts: { base, en, isDrawn(x, y), panBy(dx, dy), zoomBy(factor), onSelect(id | null), share(), focusMap(), panel, wrap }
- * Returns { view(x, y, scale), tap(x, y, scale), open(id, { center }), close(), selected() }.
+ * Returns { view(x, y, scale), tap(x, y, scale), open(id, { center, region }), close(), selected() }.
  */
 export function initPlaces(opts) {
   const w = WORDS[opts.en ? 'en' : 'pt'];
@@ -483,11 +483,14 @@ export function initPlaces(opts) {
       const f = opts.isDrawn(x, y) ? hitTest(feats, x, y, scale) : null;
       if (f) select(f); else close();
     },
-    async open(id, { center = false } = {}) {
+    // `region`: the region key of the feature when the caller knows it (search, #43), so it is
+    // fetched straight away instead of the regions around the view and `ids.json`
+    async open(id, { center = false, region: key = null } = {}) {
       if (!validId(id)) return false;
       const g = ++gen;
       await indexP;
-      if (view) {
+      if (key) await region(String(key));
+      if (!byId.has(id) && view) {
         const [x, y, s] = view;
         await near(x - innerWidth * s, y - innerHeight * s, x + innerWidth * s, y + innerHeight * s);
       }

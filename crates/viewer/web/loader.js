@@ -16,11 +16,15 @@
 // * A single tap on a building (#42, `places.js`) highlights it and opens the place panel; the
 //   wasm reports the tap with `itaverso.tap()` once the double-tap window has passed. While it
 //   is open the address bar carries `?b=<osm id>`, and a link with `?b=` opens it on load.
+// * Search (#43, `search.js`): the magnifier above the zoom buttons, or `/`, opens a search
+//   sheet over the places data; picking a result opens its place panel or moves the map to it.
+//   `?list=<ids>` opens the sheet on a list of places someone shared.
 // * `?debug=1` adds the stats HUD and the benchmark links (the wasm calls
 //   `itaverso.stats(json)` twice a second and `itaverso.event(name, json)`).
 
 import { formatView, getParam, withParam } from './viewurl.js';
 import { initPlaces, validId } from './places.js';
+import { initSearch, parseList } from './search.js';
 
 const q = new URLSearchParams(location.search);
 const forced = q.get('backend');
@@ -79,7 +83,7 @@ const EN = {
   'pix-fail': 'Select the key to copy it',
   'insp-h': 'Inspiration',
   and: 'and',
-  hint: 'Drag to move. Zoom with the mouse wheel, a double-click or the <kbd>+</kbd> <kbd>−</kbd> keys; <kbd>0</kbd> goes back to Centro.',
+  hint: 'Drag to move. Zoom with the mouse wheel, a double-click or the <kbd>+</kbd> <kbd>−</kbd> keys; <kbd>0</kbd> goes back to Centro and <kbd>/</kbd> opens search.',
   'hint-touch': 'Drag to move. Double-tap, or pinch with two fingers, to zoom.',
   share: 'Share this view',
   'share-text': 'Itanhaém on Itaverso, an illustrated map',
@@ -93,6 +97,11 @@ const EN = {
   retry: 'Try again',
   undrawn: 'being drawn',
   'place-share': 'Share',
+  search: 'Search the map',
+  'search-input': 'Search places, streets and neighbourhoods',
+  'search-ph': 'Places, streets, neighbourhoods',
+  results: 'Results',
+  'list-text': 'Places in Itanhaém on Itaverso',
 };
 const LANG_KEY = 'itaverso.lang';
 const langParam = new URLSearchParams(location.search).get('lang');
@@ -120,6 +129,7 @@ if (en) {
   document.querySelector('meta[name=description]')?.setAttribute('content', 'Itaverso is an illustrated, living map of Itanhaém, Brazil, drawn cell by cell: from the old town to Praia dos Sonhos. A project by Jonathan Peris.');
   for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = EN[el.dataset.i18n];
   for (const el of document.querySelectorAll('[data-i18n-html]')) el.innerHTML = EN[el.dataset.i18nHtml];
+  for (const el of document.querySelectorAll('[data-i18n-ph]')) el.placeholder = EN[el.dataset.i18nPh];
   for (const el of document.querySelectorAll('[data-i18n-aria]')) {
     el.setAttribute('aria-label', EN[el.dataset.i18nAria]);
     if (el.title) el.title = `${EN[el.dataset.i18nAria]} ${el.title.replace(/^[^(]*/, '')}`;
@@ -172,6 +182,7 @@ function reveal() {
   setTimeout(() => {
     setPhase('map');
     if (pendingPlace && state.view) openPendingPlace();
+    else if (sharedList.length) search.showList();
     $('splash').removeAttribute('role');
     scheduleCreditCollapse();
   }, reduceMotion.matches ? 0 : 250);
@@ -426,11 +437,13 @@ function writeViewUrl() {
 }
 const markMoved = () => { userMoved = true; };
 // `?b=<osm id>` while the place panel is open (#42): set or cleared at once, also with replaceState
-function writePlaceUrl(id) {
-  const s = withParam(location.search, 'b', id);
+// (and `?list=`, #43): one param, set or cleared at once
+function writeParam(key, value) {
+  const s = withParam(location.search, key, value);
   if (s === location.search) return;
   try { history.replaceState(history.state, '', location.pathname + s + location.hash); } catch { /* see writeViewUrl */ }
 }
+const writePlaceUrl = (id) => writeParam('b', id);
 
 // ---------------------------------------------------------------- places (#42)
 // z 8 tiles that exist: a tap on undrawn paper selects nothing
@@ -517,11 +530,14 @@ window.itaverso = {
   // a single tap or click on the map, pyramid px (#42)
   tap(x, y, scale) {
     if (root.dataset.phase !== 'map') return;
+    setPin(null);
     places.tap(x, y, scale).catch((e) => state.errors.push(`places: ${e}`));
   },
   view(x, y, scale, min, max) {
     state.view = [x, y, scale];
+    state.range = [min, max];
     places.view(x, y, scale);
+    placePin();
     if (pendingPlace && root.dataset.phase === 'map') openPendingPlace();
     // the address bar follows the view once the visitor has moved it (#41)
     if (userMoved) {
@@ -610,12 +626,16 @@ function closeAbout() {
 }
 aboutBtn.onclick = openAbout;
 
+// the open modal sheet, if any: the rest of the page is inert under it
+const topSheet = () => (about.open ? about : searchDlg.open ? searchDlg : null);
+
 // ---------------------------------------------------------------- share (#41)
 // Phones get the system share sheet; elsewhere the link is copied and a toast says so.
 const coarse = matchMedia('(pointer: coarse)');
 function shareUrl() {
   let s = state.view ? withParam('', 'view', formatView(...state.view)) : '';
   if (places.selected()) s = withParam(s, 'b', places.selected());
+  if (search.list().length) s = withParam(s, 'list', search.list().join(','));
   const lang = getParam(location.search, 'lang');
   if (lang) s = withParam(s, 'lang', lang);
   return new URL(location.pathname + s, location.href).href;
@@ -627,7 +647,7 @@ function copyLink(text) {
     ta.value = text;
     ta.setAttribute('readonly', '');
     ta.className = 'sr';
-    (about.open ? about : document.body).appendChild(ta);
+    (topSheet() ?? document.body).appendChild(ta);
     ta.select();
     let ok = false;
     try { ok = document.execCommand('copy'); } catch { ok = false; }
@@ -643,7 +663,7 @@ function toast(msg) {
   clearTimeout(toastTimer);
   // While the modal About sheet is open the rest of the page is inert and drawn under it, so
   // the toast moves into the sheet (the top layer) and back to the body when the sheet closes.
-  const host = about.open ? about : document.body;
+  const host = topSheet() ?? document.body;
   const show = () => {
     el.textContent = msg;
     el.classList.add('on');
@@ -676,6 +696,84 @@ async function shareView() {
   requestAnimationFrame(() => toast(ok ? t('copied', 'Link copiado') : t('copy-fail', 'Copie o link na barra de endereço')));
 }
 $('share').onclick = shareView;
+
+// ---------------------------------------------------------------- search and lists (#43)
+const searchDlg = $('search');
+const searchBtn = $('search-btn');
+const sharedList = parseList(getParam(location.search, 'list'));
+if (getParam(location.search, 'list') != null && !sharedList.length) writeParam('list', null);
+// the marker on a picked street, bairro or beach, until the next tap or pick
+let pin = null;
+function setPin(p) {
+  pin = p;
+  $('pin').hidden = !p;
+  placePin();
+}
+function placePin() {
+  if (!pin || !state.view) return;
+  const [x, y, s] = state.view;
+  $('pin').style.transform = `translate(${(pin[0] - x) / s + innerWidth / 2}px, ${(pin[1] - y) / s + innerHeight / 2}px)`;
+}
+// streets close up, bairros, beaches and rivers a little further out (world px per CSS px)
+const PICK_SCALE = { highway: 1.5, 'place=suburb': 3, 'place=neighbourhood': 3, 'place=quarter': 3, 'natural=beach': 3, 'waterway=river': 3, 'natural=water': 3 };
+function goTo([px, py], target) {
+  if (!state.view) return;
+  const [x, y, s] = state.view;
+  const [min, max] = state.range ?? [target, target];
+  const ns = Math.min(Math.max(target, min), max);
+  // commands chain on the camera's target, so the pan runs at the new scale (see places.js)
+  if (Math.abs(ns / s - 1) > 0.01) cmd('zoom_by', ns / s);
+  cmd('pan_by', (px - x) / ns, (py - y) / ns);
+}
+function pick(e) {
+  setPin(null);
+  if (e.r) {
+    places.open(e.i, { center: true, region: e.r })
+      .then((ok) => { if (ok === false && e.p) { goTo(e.p, 1); setPin(e.p); } })
+      .catch((err) => state.errors.push(`places: ${err}`));
+    return;
+  }
+  if (!e.p) return;
+  places.close();
+  goTo(e.p, PICK_SCALE[e.k] ?? 2);
+  setPin(e.p);
+  canvas.focus({ preventScroll: true });
+}
+async function shareList(ids) {
+  let s = withParam('', 'list', ids.join(','));
+  const lang = getParam(location.search, 'lang');
+  if (lang) s = withParam(s, 'lang', lang);
+  const url = new URL(location.pathname + s, location.href).href;
+  if (navigator.share && coarse.matches) {
+    try {
+      await navigator.share({ title: 'Itaverso', text: t('list-text', 'Lugares de Itanhaém no Itaverso'), url });
+      return;
+    } catch (err) {
+      if (err?.name === 'AbortError') return;
+    }
+  }
+  const ok = await copyLink(url);
+  toast(ok ? t('copied', 'Link copiado') : t('copy-fail', 'Copie o link na barra de endereço'));
+}
+const search = initSearch({
+  base: new URL('./assets/places/', location.href).href,
+  en,
+  dialog: searchDlg,
+  list: sharedList,
+  pick,
+  shareList,
+  dropList: () => writeParam('list', null),
+});
+function openSearch() {
+  if (root.dataset.phase !== 'map') return;
+  closeAbout();
+  search.open();
+}
+searchBtn.onclick = openSearch;
+searchDlg.addEventListener('close', () => {
+  const el = $('toast');
+  if (el.parentNode === searchDlg) document.body.appendChild(el);
+});
 // ---------------------------------------------------------------- support (#72)
 // The Pix key is copied with the share link's helper; the sheet stays open.
 $('pix-copy').onclick = async () => {
@@ -707,14 +805,19 @@ about.addEventListener('keydown', (e) => {
 });
 
 window.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && !about.open && places.selected()) {
+  if (e.key === 'Escape' && !about.open && !search.isOpen() && places.selected()) {
     e.preventDefault();
     places.close();
     canvas.focus({ preventScroll: true });
     return;
   }
-  if (about.open || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (about.open || search.isOpen() || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.target instanceof HTMLElement && e.target.closest('input, textarea, select')) return;
+  if (e.key === '/') {
+    e.preventDefault();
+    openSearch();
+    return;
+  }
   const pan = Math.round(Math.min(innerWidth, innerHeight) * 0.25);
   const act = {
     '+': zoomIn, '=': zoomIn, '-': zoomOut, '_': zoomOut, '−': zoomOut, 0: home,

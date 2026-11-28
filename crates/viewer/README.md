@@ -18,8 +18,8 @@ Live build: https://jonathanperis.dev/itaverso/ (the account's Pages custom doma
 
 ## Interface (#129)
 
-Map first. By default only three things sit on the map: the wordmark (top left), the compass
-above zoom in / zoom out / back to Centro (bottom right) and the credit line with an ⓘ button
+Map first. By default only three things sit on the map: the wordmark (top left), the search
+button above the compass and zoom in / zoom out / back to Centro (bottom right) and the credit line with an ⓘ button
 that opens the About sheet (bottom left; a bottom sheet on phones, a card on desktop). The
 credit line collapses to the ⓘ after 5 s or at the first interaction. A splash with a thin progress
 line covers the page until the first tiles are drawn, then fades to the map; if neither WebGPU
@@ -59,7 +59,7 @@ pyramid origin, half-open.
   of movement and 0.35 s / 32 px apart, with one finger, so it never fires on a drag, a fling
   or a pinch (`camera.rs`, `Taps`). It is eased unless `prefers-reduced-motion`, and the point
   under the finger stays put while it eases.
-* **Keys:** `+` / `-` zoom, `0` back to Centro, arrows pan.
+* **Keys:** `+` / `-` zoom, `0` back to Centro, arrows pan, `/` search (#43).
 * **Compass:** a small N above the zoom buttons. The map never rotates, so it is an image
   (`role="img"`, labelled with the angle), not a button. Its angle comes from the grid's camera
   (heading 330°, pitch −45°, `tools/grid/params.json`) through
@@ -136,6 +136,44 @@ on screen until a tap.
   (`?b=w444654386` is the Matriz), and "Compartilhar" in the panel shares the view with it. A
   link with `?b=` opens the panel on load and, without `?view=`, centres the map on it.
 
+## Search and shared lists (#43)
+
+The magnifier above the compass, or `/`, opens a search sheet: a bottom sheet on phones, a small
+panel left of the controls on desktop (a modal `<dialog>`, so Esc closes it and focus goes back to
+the button). Its empty state is the curated **"Lugares" / "Places"** list (the Matriz, the
+Convento, the Casa de Câmara e Cadeia, the Cama do Anchieta, the Gruta, the Boca da Barra and
+Praia do Sonho). Typing searches, with the arrow keys walking the results (the input is an ARIA
+combobox, the results a listbox) and Enter picking one. Picking a place with a card opens its
+place panel as a tap would (zoomed in to street level, `?b=` set). Picking a street, a bairro, a
+beach or a river eases the map there and drops a pin until the next tap. Either way `?view=`
+follows. Screenshots: [`docs/ui/search-*`](../../docs/ui/).
+
+* **Matching** (`web/search.js`) is local and runs per keystroke: accent and case are folded,
+  and every word of the query must start a word of the entry's names (PT, EN and aliases) or of
+  its type, address or bairro. "itanhaem" finds "Itanhaém", "matriz" the Igreja Matriz,
+  "farmacia" the pharmacies. Landmarks first, then names that start with the query, then places
+  with a card before streets, then shorter names.
+* **Index** (`assets/places/search.json`, from `tools/places/build_places.py`, fetched on the
+  first search): the 560 clickable features that have a name, an address or a type, plus named
+  streets (one entry per name, at its middle way), bairros, beaches and rivers from a second
+  cached Overpass query (`out center`), only inside the map rectangle. On 2026-11-28: 2,106
+  entries, 159 KiB, 39 KiB gzipped. Keys: `i` OSM id, `n` name, `e` English name, `o` other
+  names, `t` / `b` / `a` / `s` as in the region files, `r` region of its card, `p` point (pyramid
+  px) for things without a card, `k` their `key=value` (`highway` for any street), `l` landmark.
+  `list` is the "Lugares" list from [`tools/places/featured.json`](../../tools/places/featured.json),
+  which also holds aliases ("Praia dos Sonhos") and hand-made entries for places OSM does not
+  name (the Boca da Barra, at the mouth of the Rio Itanhaém).
+* **Shared lists.** `?list=<id>,<id>,...` (OSM ids, as in `?b=`, at most 30) opens the sheet on
+  load with a "Lista compartilhada" / "Shared list" above "Lugares". Ids not in the index are
+  left out with a note. The list stays in the address bar, and in shared view links, until its ×
+  drops it. The share button on either list shares or copies its `?list=` link. No accounts, no
+  storage.
+* **No geocoder.** Nominatim was left out: the local index already covers the streets, bairros
+  and addresses OSM has for the map. Calling Nominatim from visitors' browsers would send their
+  queries to a third party, and its usage policy asks for an identifying User-Agent (which a
+  browser cannot set) and discourages autocomplete. House-number search beyond the OSM
+  `addr:*` tags would be the reason to add it.
+
 ## Tile streaming (#135)
 
 The map never shows blank paper where something is drawn, and tiles do not pop in:
@@ -193,11 +231,11 @@ for the next visit). The About sheet reads the drawn percentage from
 | Path | What |
 |---|---|
 | `src/` | the Bevy app (`tiles.rs` streaming + LRU and drawn cells, `paper.rs` undrawn paper + grid, feather and frame, `vehicles.rs` sprites + occlusion, `camera.rs` input and commands, `stats.rs` overlay data) |
-| `web/` | `index.html` (chrome), `loader.js` (backend pick, splash, controls, About, share, URL state, debug overlay), `viewurl.js` (`?view=` format), `places.js` (building hit test, highlight, place panel), `tiles.js` + `tile-worker.js` (tile queue and decode), `assets/shaders/` |
+| `web/` | `index.html` (chrome), `loader.js` (backend pick, splash, controls, About, share, URL state, debug overlay), `viewurl.js` (`?view=` format), `places.js` (building hit test, highlight, place panel), `search.js` (search sheet, shared lists), `tiles.js` + `tile-worker.js` (tile queue and decode), `assets/shaders/` |
 | `../tiler/` (crate `itaverso-tiler`) | builds the map pyramid (`PYRAMID`) and the progress page (`PROGRESS`) that `build.sh` copies in; see `docs/dev.md` |
 | `../gen-tiles/` (crate `itaverso-gen-tiles`) | the benchmark sprite atlas (it also still makes the POC's placeholder pyramids, which the viewer no longer uses) |
 | `build.sh` | builds everything into `dist/` and writes `dist/sizes.json` |
-| `tests/smoke.mjs` | headless Chromium smoke test used by CI (also the `?view=` URL state and the place panel) |
+| `tests/smoke.mjs` | headless Chromium smoke test used by CI (also the `?view=` URL state, the place panel and search) |
 | `tests/sweep.mjs` | whole-map sweep, run by hand: a grid of views over the rectangle, paper share and failed tiles per view, and an overview image |
 | `tests/stream-bench.mjs` | tile-streaming benchmark, run by hand (`docs/perf/`) |
 
@@ -217,4 +255,4 @@ context, so plain-HTTP LAN addresses get the WebGL2 build; use the Pages URL to 
 ## URL parameters
 
 `?debug=1` stats HUD and benchmark links · `?n=1000` sprites (default 0) · `?backend=webgpu|webgl2` · `?bench=30` (scripted pan/zoom,
-seconds) · `?cache=0` (LRU cap in tiles, 0 = 64 on phones / 96) · `?uploads=3` (texture uploads per frame) · `?dpr=2` · `?depthscale=0.5` · `?lodbias=0` · `?seed=7` · `?view=57792,15680,2` (start at pyramid px X,Y and zoom; that one is the Matriz; kept up to date while you move the map) · `?b=w444654386` (open that building's panel; kept while it is open) · `?lang=en`
+seconds) · `?cache=0` (LRU cap in tiles, 0 = 64 on phones / 96) · `?uploads=3` (texture uploads per frame) · `?dpr=2` · `?depthscale=0.5` · `?lodbias=0` · `?seed=7` · `?view=57792,15680,2` (start at pyramid px X,Y and zoom; that one is the Matriz; kept up to date while you move the map) · `?b=w444654386` (open that building's panel; kept while it is open) · `?list=w444654386,n4371192397` (open the search sheet on a shared list) · `?lang=en`

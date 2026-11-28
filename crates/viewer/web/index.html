@@ -101,7 +101,9 @@
   .wordmark b { display: block; font: 600 19px/1.15 var(--serif); letter-spacing: -.005em; }
   .wordmark small { display: block; margin-top: 1px; font-size: 10.5px; line-height: 1.3; letter-spacing: .09em; text-transform: uppercase; color: var(--ink-2); }
 
-  .zoom { right: var(--right); bottom: var(--bottom); display: flex; flex-direction: column; overflow: hidden; }
+  /* bottom right: the search button (#43) above the compass and zoom cluster */
+  .ctl { right: var(--right); bottom: var(--bottom); display: flex; flex-direction: column; align-items: flex-end; gap: var(--s-2); }
+  .zoom { display: flex; flex-direction: column; overflow: hidden; }
   .btn {
     display: grid; place-items: center; width: var(--tap); height: var(--tap); padding: 0; margin: 0;
     border: 0; background: transparent; cursor: pointer; color: var(--ink); border-radius: 0;
@@ -112,6 +114,9 @@
   .btn:active { background: rgba(59, 42, 30, .11); }
   .btn[aria-disabled="true"] { color: rgba(59, 42, 30, .32); cursor: default; background: transparent; }
   .zoom .btn + .btn { border-top: 1px solid var(--hair); }
+  .btn.search-btn { background: var(--panel); border-radius: var(--r-2); }
+  .btn.search-btn:hover { background: #f3eee5; }
+  .btn.search-btn:active { background: #ebe5da; }
   .zoom .btn:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
   /* compass (#41): north as the grid's camera sees it; an image, not a control (the map never rotates) */
   .compass { display: grid; place-items: center; width: var(--tap); height: 40px; border-bottom: 1px solid var(--hair); user-select: none; }
@@ -254,6 +259,58 @@
   .hl .fill > * { fill: rgba(180, 83, 46, .16); stroke: none; }
   .hl .line > * { fill: none; stroke: var(--accent); stroke-width: 5px; stroke-linejoin: round; }
 
+  /* ---- search (#43): a bottom sheet on phones, a small panel left of the controls on desktop ---- */
+  dialog.search[open] { display: flex; flex-direction: column; }
+  dialog.search:focus-visible { box-shadow: var(--shadow-lg); }
+  dialog.search { height: min(72dvh, 600px); }
+  @media (min-width: 720px) {
+    dialog.search {
+      inset: auto calc(var(--right) + var(--tap) + var(--s-3)) var(--bottom) auto; width: 380px;
+      height: auto; max-height: min(560px, calc(100dvh - var(--top) - var(--bottom) - 64px));
+      transform-origin: 100% 100%;
+    }
+  }
+  .search .grab { flex: none; margin: var(--s-2) auto 0; }
+  .search .bar { flex: none; display: flex; align-items: center; gap: var(--s-1); margin: 0; padding: var(--s-3) var(--s-3) var(--s-2) var(--s-4); }
+  .search .field {
+    flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--s-2); height: var(--tap); padding: 0 var(--s-3);
+    border: 1px solid var(--hair); border-radius: 999px; background: rgba(232, 228, 220, .55); cursor: text;
+  }
+  .search .field:focus-within { box-shadow: var(--focus); background: var(--panel-solid); }
+  .search .field svg { flex: none; width: 18px; height: 18px; fill: none; stroke: var(--ink-2); stroke-width: 1.75; stroke-linecap: round; }
+  .search input {
+    flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: transparent; color: var(--ink);
+    font: 16px/1.2 var(--sans); outline: none; /* 16 px: iOS does not zoom the page on focus */
+  }
+  .search input:focus-visible { box-shadow: none; }
+  .search input::placeholder { color: var(--ink-2); opacity: .85; }
+  .search .close { margin: 0; flex: none; }
+  .search .status { flex: none; margin: 0; padding: 0 var(--s-5) var(--s-1); font-size: 12.5px; color: var(--ink-2); }
+  .search .status:empty { display: none; }
+  .search .status.empty { padding-top: var(--s-3); font-size: 14px; }
+  .sheet .results { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 var(--s-2) calc(var(--s-3) + env(safe-area-inset-bottom)); font-size: 14.5px; }
+  .sheet .results li { display: flex; align-items: center; gap: var(--s-3); padding: 0; border: 0; }
+  .sheet .results .grp { justify-content: space-between; padding: var(--s-3) var(--s-1) 0 var(--s-3); }
+  .results .grp .h { font-size: 11px; font-weight: 600; letter-spacing: .09em; text-transform: uppercase; color: var(--ink-2); }
+  .results .grp .tools { display: flex; gap: 0; }
+  .sheet .results .note { padding: var(--s-1) var(--s-3); font-size: 12.5px; color: var(--ink-2); }
+  .btn.mini { width: 36px; height: 36px; border-radius: 50%; }
+  .btn.mini svg { width: 17px; height: 17px; }
+  .sheet .results .opt { min-height: 52px; padding: 6px var(--s-3); border-radius: var(--r-1); cursor: pointer; }
+  .results .opt[aria-selected="true"] { background: rgba(59, 42, 30, .07); }
+  .results .opt .ico { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: rgba(180, 83, 46, .1); }
+  .results .opt .ico svg { width: 18px; height: 18px; fill: none; stroke: var(--accent-ink); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .results .opt .txt { min-width: 0; }
+  .results .opt .nm, .results .opt .sub { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .results .opt .nm { font-weight: 600; line-height: 1.3; color: var(--ink) !important; }
+  .results .opt .sub { font-size: 12.5px; line-height: 1.35; color: var(--ink-2); }
+  @media (min-width: 720px) { .sheet .results { padding-bottom: var(--s-3); } }
+
+  /* where a search result without a panel (a street, a bairro, a beach) is */
+  .pin { position: fixed; left: 0; top: 0; z-index: 1; width: 28px; height: 36px; margin: -36px 0 0 -14px; pointer-events: none; filter: drop-shadow(0 2px 3px rgba(59, 42, 30, .35)); }
+  .pin[hidden] { display: none; }
+  .pin svg { width: 100%; height: 100%; }
+
   /* "Link copiado" after sharing (#41); empty and hidden otherwise */
   .toast {
     position: fixed; z-index: 4; left: 50%; bottom: var(--bottom); max-width: calc(100vw - 2 * (var(--tap) + var(--edge) + var(--s-2)));
@@ -319,7 +376,13 @@
 
 <h1 class="chrome panel wordmark"><b>Itaverso</b><small>Itanhaém · SP</small></h1>
 
-<div class="chrome panel zoom" role="group" aria-label="Zoom" data-i18n-aria="zoom">
+<div class="pin" id="pin" hidden aria-hidden="true"><svg viewBox="0 0 28 36"><path d="M14 35s-12-11-12-21a12 12 0 0 1 24 0c0 10-12 21-12 21z" fill="#b4532e" stroke="#faf6ee" stroke-width="2"/><circle cx="14" cy="14" r="4.5" fill="#faf6ee"/></svg></div>
+
+<div class="chrome ctl">
+<button class="panel btn search-btn" id="search-btn" type="button" aria-label="Buscar no mapa" data-i18n-aria="search" title="Buscar no mapa (/)" aria-haspopup="dialog" aria-controls="search" aria-keyshortcuts="/">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/></svg>
+</button>
+<div class="panel zoom" role="group" aria-label="Zoom" data-i18n-aria="zoom">
   <div class="compass" id="compass" role="img" aria-label="Bússola" data-i18n-aria="compass">
     <svg viewBox="0 0 32 32" aria-hidden="true"><g id="compass-rose"><path class="n" d="M16 7.5 19 16h-6z"/><path class="s" d="M16 24.5 13 16h6z"/><text id="compass-n" x="16" y="3.5" text-anchor="middle" dominant-baseline="central">N</text></g></svg>
   </div>
@@ -332,6 +395,7 @@
   <button class="btn" id="home" type="button" aria-label="Voltar ao Centro" data-i18n-aria="home" title="Voltar ao Centro (0)">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5"/><path d="M6 9v10h12V9"/><path d="M10 19v-5h4v5"/></svg>
   </button>
+</div>
 </div>
 
 <div class="chrome panel credit">
@@ -388,7 +452,7 @@
     </div>
     <h3 data-i18n="insp-h">Inspiração</h3>
     <p class="body"><a href="https://smallsf.com/about" target="_blank" rel="noopener">Small SF</a> <span data-i18n="and">e</span> <a href="https://isometricseattle.fun" target="_blank" rel="noopener">Isometric Seattle</a>.</p>
-    <p class="hint"><span class="fine" data-i18n-html="hint">Arraste para mover. Aproxime com a roda do mouse, um clique duplo ou as teclas <kbd>+</kbd> <kbd>−</kbd>; <kbd>0</kbd> volta ao Centro.</span><span class="touch" data-i18n="hint-touch">Arraste para mover. Toque duas vezes, ou use dois dedos, para aproximar.</span></p>
+    <p class="hint"><span class="fine" data-i18n-html="hint">Arraste para mover. Aproxime com a roda do mouse, um clique duplo ou as teclas <kbd>+</kbd> <kbd>−</kbd>; <kbd>0</kbd> volta ao Centro e <kbd>/</kbd> abre a busca.</span><span class="touch" data-i18n="hint-touch">Arraste para mover. Toque duas vezes, ou use dois dedos, para aproximar.</span></p>
   </div>
 </dialog>
 
@@ -413,6 +477,23 @@
     <ul class="facts" id="place-facts"></ul>
     <p class="src" id="place-src"></p>
   </div>
+</dialog>
+
+<dialog class="sheet search" id="search" tabindex="-1" aria-label="Buscar no mapa" data-i18n-aria="search">
+  <span class="grab" aria-hidden="true"></span>
+  <form class="bar" role="search">
+    <label class="field">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/></svg>
+      <input id="search-input" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="search-results"
+        autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"
+        placeholder="Lugares, ruas, bairros" data-i18n-ph="search-ph" aria-label="Buscar lugares, ruas e bairros" data-i18n-aria="search-input">
+    </label>
+    <button class="btn close" id="search-close" type="button" aria-label="Fechar" data-i18n-aria="close">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+    </button>
+  </form>
+  <p class="status" id="search-status" role="status" aria-live="polite"></p>
+  <ul class="results" id="search-results" role="listbox" aria-label="Resultados" data-i18n-aria="results"></ul>
 </dialog>
 
 <div class="splash" id="splash" role="status" aria-live="polite">

@@ -7,7 +7,7 @@ Wikidata landmark data (CC0), a Commons photo per landmark (author and licence p
 a short Wikipedia extract (CC BY-SA), and written as small JSON files, one per 2048 px region
 of the pyramid, so the viewer only loads what is in view.
 
-Requests, all free and cached in ./cache (git-ignored): one Overpass query, one Wikidata
+Requests, all free and cached in ./cache (git-ignored): two Overpass queries, one Wikidata
 SPARQL query, one Commons imageinfo query and one Wikipedia extracts query per language.
 A cached response younger than --max-age-days is reused; an older one is refetched, and kept
 if the source is down. Python stdlib only.
@@ -18,6 +18,9 @@ Output (see crates/viewer/README.md, "Places"):
   <out>/index.json        format version, region size, regions with data, sources, credits
   <out>/c/<cx>_<cy>.json  features whose footprint (with its roof) touches region (cx, cy)
   <out>/ids.json          OSM id -> region, only read for ?b= links outside the view
+  <out>/search.json       the search index (#43): every named, addressed or typed feature, plus
+                          named streets, bairros, beaches and other named places, and the
+                          curated "Lugares" list (featured.json); loaded on the first search
 """
 import argparse
 import hashlib
@@ -78,6 +81,23 @@ area["boundary"="administrative"]["admin_level"="8"]["name"="Itanhaém"]->.a;
 );
 out tags geom qt;
 """.format(pois="\n".join(f'  nwr["{k}"](area.a);' for k in POI_KEYS))
+
+# Named things that are not clickable features but worth finding (#43): streets, bairros,
+# beaches, rivers. Only a centre point each.
+EXTRA_QUERY = """[out:json][timeout:180];
+area["boundary"="administrative"]["admin_level"="8"]["name"="Itanhaém"]->.a;
+(
+  way["highway"]["name"](area.a);
+  nwr["place"]["name"](area.a);
+  nwr["natural"]["name"](area.a);
+  nwr["waterway"]["name"](area.a);
+);
+out tags center qt;
+"""
+EXTRA_KEYS = ("place", "natural", "waterway", "highway")
+EXTRA_SKIP = {("place", "city"), ("place", "municipality"), ("natural", "coastline"), ("natural", "tree_row"),
+              ("highway", "proposed"), ("highway", "construction"), ("highway", "bus_stop")}
+SEARCH_FORMAT = 1
 
 
 # ---------------------------------------------------------------- fetching
@@ -328,6 +348,113 @@ def extracts(landmarks, kw):
                 wp["x"] = x
 
 
+# ---------------------------------------------------------------- search (#43)
+
+def in_canvas(x, y):
+    return 0 <= x < CANVAS_PX[0] and 0 <= y < CANVAS_PX[1]
+
+
+def search_index(feats, ids, kw):
+    """The search index: one small entry per findable thing, and the curated list.
+
+    Entry keys: i id (OSM, like ?b=), n name (PT), e English name when it differs, o other
+    names (aliases, the OSM name under a landmark label), t POI tag, b building tag, a address,
+    s bairro, r region of its card (clickable features only), p [x, y] pyramid px to move the
+    camera to (things without a card), k "key=value" of a non-clickable thing ("highway" for
+    any street), l landmark.
+    """
+    cur = json.loads((HERE / "featured.json").read_text(encoding="utf-8"))
+    extra_names = {k: v for k, v in cur.get("places", {}).items() if not k.startswith("_")}
+    entries = []
+    have = set()
+    for f in feats:
+        if f["id"] not in ids:
+            continue  # outside the map
+        lm = (f.get("lm") or {}).get("n") or {}
+        name = lm.get("pt") or lm.get("en") or f.get("n")
+        if not (name or f.get("a") or f.get("t")):
+            continue  # an unnamed house: nothing to search for
+        e = {"i": f["id"], "r": ids[f["id"]]}
+        if name:
+            e["n"] = name
+        if lm.get("en") and lm.get("en") != name:
+            e["e"] = lm["en"]
+        other = [f["n"]] if f.get("n") and f["n"] != name else []
+        other += extra_names.get(f["id"], {}).get("alias", [])
+        if other:
+            e["o"] = other
+        for k in ("t", "b", "a", "s"):
+            if f.get(k):
+                e[k] = f[k]
+        if f.get("lm"):
+            e["l"] = 1
+        entries.append(e)
+        have.add(f["id"])
+
+    # streets (one entry per name, at the middle way), bairros, beaches, rivers
+    osm = fetch("overpass-extra", OVERPASS, EXTRA_QUERY, **kw)
+    groups = {}
+    for el in osm["elements"]:
+        tags = el.get("tags", {})
+        k = next((k for k in EXTRA_KEYS if tags.get(k)), None)
+        if not k or (k, tags[k]) in EXTRA_SKIP or not tags.get("name"):
+            continue
+        c = el.get("center") or ({"lat": el["lat"], "lon": el["lon"]} if "lat" in el else None)
+        if not c:
+            continue
+        x, y = to_pyr(c["lon"], c["lat"])
+        if not in_canvas(x, y):
+            continue
+        # streets group by name; anything else keeps one entry per name (the river and its water
+        # area are one result), preferring a bairro to a beach to a river
+        kind = "highway" if k == "highway" else "other"
+        kv = "highway" if k == "highway" else f"{k}={tags[k]}"
+        # "Avenida Praia Mar" and "Avenida Praia mar" are one street: group by the folded name
+        # and show the most common spelling
+        g = groups.setdefault((kind, tags["name"].casefold()), [])
+        g.append((osm_id(el), round(x), round(y), kv, tags["name"]))
+    named = {e.get("n") for e in entries} | {o for e in entries for o in e.get("o", [])}
+    for (kind, _), els in sorted(groups.items()):
+        spellings = [q[4] for q in els]
+        name = max(sorted(set(spellings)), key=spellings.count)
+        els = [q[:4] for q in els]
+        if name in named:
+            continue  # the clickable feature of the same name is the better result
+        mx = sorted(x for _, x, _, _ in els)[len(els) // 2]
+        my = sorted(y for _, _, y, _ in els)[len(els) // 2]
+        if kind == "highway":
+            i, x, y, kv = min(els, key=lambda q: (q[1] - mx) ** 2 + (q[2] - my) ** 2)
+        else:
+            i, x, y, kv = min(els, key=lambda q: (EXTRA_KEYS.index(q[3].split("=")[0]), q[0]))
+        e = {"i": i, "n": name, "p": [x, y], "k": kv}
+        if extra_names.get(i, {}).get("alias"):
+            e["o"] = extra_names[i]["alias"]
+        entries.append(e)
+        have.add(i)
+
+    # hand-made entries for places OSM does not name (featured.json "places" with "at")
+    for i, v in extra_names.items():
+        if i in have or "at" not in v:
+            continue
+        x, y = to_pyr(v["at"][1], v["at"][0])
+        e = {"i": i, "n": v["pt"], "p": [round(x), round(y)], "k": v.get("k", "place=locality")}
+        if v.get("en") and v["en"] != v["pt"]:
+            e["e"] = v["en"]
+        if v.get("alias"):
+            e["o"] = v["alias"]
+        entries.append(e)
+        have.add(i)
+
+    lst = []
+    for i in cur["list"]:
+        if i in have:
+            lst.append(i)
+        else:
+            print(f"warning: featured.json: {i} is not in the search index; left out of the list", file=sys.stderr)
+    entries.sort(key=lambda e: e["i"])
+    return {"v": SEARCH_FORMAT, "f": entries, "list": lst}
+
+
 # ---------------------------------------------------------------- build
 
 def build(args):
@@ -438,6 +565,8 @@ def build(args):
         for i in [f["id"], *f.get("m", [])]:
             ids[i] = keys[0]
 
+    search = search_index(feats, ids, kw)
+
     out = pathlib.Path(args.out)
     (out / "c").mkdir(parents=True, exist_ok=True)
     for old in (out / "c").glob("*.json"):
@@ -455,6 +584,7 @@ def build(args):
         "license": "ODbL 1.0 (OpenStreetMap); Wikidata CC0; photos per file (Wikimedia Commons); extracts CC BY-SA 4.0 (Wikipedia)",
     }
     (out / "index.json").write_text(dump(index) + "\n", encoding="utf-8")
+    (out / "search.json").write_text(dump(search) + "\n", encoding="utf-8")
 
     for old in CACHE.glob("*.json"):
         if old.name not in USED:
@@ -464,6 +594,9 @@ def build(args):
     print(f"places: {len(buildings)} buildings, {len(areas)} areas, {len(points)} points "
           f"({sum(1 for f in feats if 'lm' in f)} landmarks), {len(regions)} regions, "
           f"{size / 1024:.0f} KiB in {out}  (OSM {index['osm']})")
+    sz = (out / "search.json").stat().st_size
+    print(f"search: {len(search['f'])} entries ({sum(1 for e in search['f'] if 'r' in e)} with a panel), "
+          f"{len(search['list'])} in the Lugares list, {sz / 1024:.0f} KiB")
 
 
 def main():

@@ -1,0 +1,9 @@
+{
+  "_comment": "Search (#43). 'list': the curated 'Lugares' list shown in the empty search state, in order, by OSM id (the ids of ?b= and ?list=). 'places': search aliases for an OSM feature, or a hand-made entry (pt, en, at [lat, lon], k) for a place OSM has no named feature for. Ids missing from the data are left out with a warning.",
+  "list": ["w444654386", "w444654381", "w444654383", "n4371192397", "w556123129", "n13369453669", "w439372426"],
+  "places": {
+    "_n13369453669": "Boca da Barra, the mouth of the Rio Itanhaém: the last node of way 147044660 (checked 2026-11-28)",
+    "n13369453669": { "pt": "Boca da Barra", "en": "Boca da Barra (river mouth)", "at": [-24.1884509, -46.7892525], "k": "natural=river_mouth" },
+    "w439372426": { "alias": ["Praia dos Sonhos"] }
+  }
+}

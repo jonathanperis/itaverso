@@ -1,6 +1,6 @@
 # ADR-003: Image model and generation strategy
 
-- **Status:** Proposed, 2026-11-27. This needs the owner's approval. Nothing here is final until the status says Accepted. The owner's decisions on retention, the reference and hosting are already recorded below.
+- **Status:** Accepted, 2026-11-28. The owner gave the go to generate all images incrementally with xAI. The owner's decisions on retention, the reference and hosting are recorded below.
 - **Issue:** #18 (epic #14)
 - **Evidence:**
   - model bake-off #16 ([`model-bakeoff.md`](../research/model-bakeoff.md), PR #95);
@@ -24,7 +24,7 @@ What we know:
 - **Neighbour conditioning is untested.** It would mean sending already-drawn neighbours as extra inputs; the API takes up to 5 images.
 - **Cost (#17):** the xAI part of the whole city is about $105 at the baseline. The Google part is $0 or $1,505–3,156, depending on an unresolved billing question.
 
-## Decision (proposed)
+## Decision
 
 ### 1. Model: one model, xAI `grok-imagine-image-2.0`
 
@@ -143,9 +143,9 @@ The re-run needs the lead's OK to raise the bake-off's paid-run cap and request 
 
 - **Default at xAI:** it keeps "all API requests and responses … for 30 days" for abuse auditing. The FAQ says it does not train on API data without permission. Our requests contain renders of Google content.
 - **Decision:** the owner turns **zero data retention (ZDR) on** for the xAI team in console.x.ai. It is a self-serve team setting that requires accepting xAI's Enterprise Terms. With ZDR, outputs must come back as base64 (`b64_json`) or go to our own pre-signed URLs; we already use base64.
-- **Precondition, not yet confirmed.** No production generation run (#34, Phase 2 onward) may start until the owner confirms ZDR is on. Until then:
-  - The job runner refuses to run without an explicit `XAI_ZDR_CONFIRMED=true` repository variable. The owner sets it after flipping the toggle, and #34 checks it at startup.
-  - Bake-off and test runs (≤ 8 images, manual dispatch) may still run, and they log that ZDR was not yet confirmed.
+- **Not yet confirmed; not a blocker.** On 2026-11-28 the owner explicitly approved generating now, before the toggle is confirmed. Until it is:
+  - Each run logs `zdr_confirmed: false`.
+  - The `XAI_ZDR_CONFIRMED` repository variable records the toggle once the owner flips it. It no longer gates runs.
 - **Why:** no third party keeps Google-derived inputs for 30 days, which is closer to the spirit of ADR-001 guardrail 1.
 - ⚠ xAI says ZDR is "not recommended for most customers"; the reason was not checked. If ZDR turns out to block a feature we need, this section is revisited before falling back to the 30-day default.
 
@@ -173,7 +173,7 @@ The re-run needs the lead's OK to raise the bake-off's paid-run cap and request 
   - In-job checks and up to 2 automatic retries.
   - Ledger in SQLite with prompt version, reference hash, request id and cost.
   - Hard caps per run.
-  - Refuses production runs until `XAI_ZDR_CONFIRMED=true` is set (section 8).
+  - Logs the ZDR status (`XAI_ZDR_CONFIRMED`) in every run (section 8).
   - Provides the neighbour-conditioning test.
 - **#35 (seams):** tone match in the overlap, then minimum-cost seam path, then 14 px feather. Plus a QA view of seams. Neighbour conditioning, if adopted, comes on top of this, not instead of it.
 - **#38 (QA and re-roll):**
@@ -194,8 +194,8 @@ The re-run needs the lead's OK to raise the bake-off's paid-run cap and request 
 
 ## Open questions for the owner
 
-1. **Approve this ADR**, or change it, so it can move to Accepted.
-2. **Confirm that ZDR is on** and set `XAI_ZDR_CONFIRMED=true` (section 8).
+1. ~~Approve this ADR~~: accepted on 2026-11-28.
+2. **Confirm that ZDR is on.** We then set `XAI_ZDR_CONFIRMED=true` (section 8).
 3. **Google billing:** check the Cloud billing report for the #2 and bake-off days, and set a daily quota on the Map Tiles API (#17).
-4. **xAI billing:** confirm whether the subscription really covers API calls (#17).
+4. ~~xAI billing~~: the owner confirmed on 2026-11-28 that the subscription covers API calls.
 5. **River colour** and the credit-bar crop, still open from #15.

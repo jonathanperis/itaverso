@@ -10,7 +10,7 @@
 //   MAX_XAI_IMAGES        xAI image calls per run, every HTTP attempt counts  (<= 40)
 //   MAX_GOOGLE_REQUESTS   tile.googleapis.com requests per run                (<= 15000)
 //   GOOGLE_TASK_BUDGET_USD cumulative Google worst case over all runs logged in
-//                         tiles/runs/*.json; the run cap shrinks to fit it      (<= 150)
+//                         tiles/runs/*.json; the run cap shrinks to fit it      (<= 300)
 //   RUN_DEADLINE_MIN      stop starting new renders after this many minutes, so
 //                         the job ends well inside its timeout                (<= 40)
 // Spend is written to disk as it happens (ledger line per xAI call, run record after
@@ -43,7 +43,7 @@ const CELLS_INPUT = (process.env.CELLS || "").split(/[\s,]+/).filter(Boolean);
 const PROMPT_VERSION = process.env.PROMPT_VERSION || "tile-v1";
 const MAX_XAI_IMAGES = Math.floor(num("MAX_XAI_IMAGES", 40, 40));
 const MAX_GOOGLE_REQUESTS = Math.floor(num("MAX_GOOGLE_REQUESTS", 15000, 15000));
-const GOOGLE_TASK_BUDGET_USD = num("GOOGLE_TASK_BUDGET_USD", 150, 150);
+const GOOGLE_TASK_BUDGET_USD = num("GOOGLE_TASK_BUDGET_USD", 300, 300); // owner raised from $150 on 2026-11-28 (trial credit ~US$330)
 // Worst case: every tile request billed at the first paid tier (cost model #17).
 const GOOGLE_USD_PER_1K_WORST = num("GOOGLE_USD_PER_1K_WORST", 6.0);
 const MIN_REQUESTS_PER_CELL = Math.floor(num("MIN_REQUESTS_PER_CELL", 600));

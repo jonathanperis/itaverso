@@ -12,13 +12,6 @@ name: Generate tiles
 run-name: "Generate tiles [paid] (${{ inputs.area || 'centro' }}, batch ${{ inputs.batch_size || '4' }})"
 
 on:
-  # TEMPORARY (removed before hand-back): branch iteration, paid only when the commit
-  # message contains [run-tiles]; then 4 Centro cells at most.
-  push:
-    branches: [feat/33-34-generation-pipeline]
-    paths:
-      - pipeline/**
-      - .github/workflows/generate-tiles.yml
   workflow_dispatch:
     inputs:
       area:
@@ -52,7 +45,6 @@ concurrency:
 
 jobs:
   generate:
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[run-tiles]')
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -139,7 +131,7 @@ jobs:
           git add -A tiles
           # Guard: only stylized output and logs may be committed; raw renders are JPEGs
           # named after cells and live in $WORK_DIR, never here.
-          if git diff --cached --name-only | grep -Ev '^tiles/([a-z0-9-]+/(x-?[0-9]+_y-?[0-9]+\.webp|preview\.jpg|history/[^/]+\.webp)|phase2-preview\.jpg|ledger\.jsonl|runs\.jsonl|coverage\.json|COVERAGE\.md)$'; then
+          if git diff --cached --name-only | grep -Ev '^tiles/([a-z0-9-]+/(x-?[0-9]+_y-?[0-9]+\.webp|preview\.jpg|history/[^/]+\.webp)|phase2-preview\.jpg|ledger\.jsonl|runs/[0-9a-z-]+\.json|coverage\.json|COVERAGE\.md)$'; then
             echo "Unexpected file staged; refusing to push"; exit 1
           fi
           git diff --cached --quiet && { echo "nothing to commit"; exit 0; }

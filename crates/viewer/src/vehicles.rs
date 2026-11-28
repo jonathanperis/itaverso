@@ -221,7 +221,8 @@ pub fn setup_fleet(
     commands.spawn((
         Mesh2d(mesh.clone()),
         MeshMaterial2d(material.clone()),
-        Transform::from_xyz(0.0, 0.0, 10.0),
+        // the sprites live in the POC sandbox, moved onto the map around the Matriz
+        Transform::from_translation(SANDBOX_OFFSET.extend(10.0)),
         NoFrustumCulling,
         RenderLayers::layer(0),
     ));

@@ -36,24 +36,25 @@ pub struct CamState {
     fitted_to: Vec2,
     /// Set on the first user input; after that the view is never re-fitted.
     touched: bool,
+    /// The drawn area (world coordinates): panning stops at its edges, zooming out at its size.
+    pub bounds: Rect,
 }
 
-impl Default for CamState {
-    fn default() -> Self {
+impl CamState {
+    pub fn new(bounds: Rect) -> Self {
         Self {
-            center: ground_to_world(Vec2::splat(GROUND / 2.0)),
-            scale: 8.0,
+            center: MATRIZ,
+            scale: 4.0,
             viewport: Vec2::new(800.0, 600.0),
             dpr: 1.0,
             moving: false,
             velocity: Vec2::ZERO,
             fitted_to: Vec2::ZERO,
             touched: false,
+            bounds,
         }
     }
-}
 
-impl CamState {
     pub fn view_rect(&self) -> Rect {
         Rect::from_center_size(self.center, self.viewport * self.scale)
     }
@@ -66,7 +67,8 @@ impl CamState {
         self.center + Vec2::new(d.x, -d.y) * self.scale
     }
     fn max_scale(&self) -> f32 {
-        (WORLD / self.viewport.x).max(WORLD / self.viewport.y) * 1.05
+        let s = self.bounds.size();
+        (s.x / self.viewport.x).max(s.y / self.viewport.y) * 1.05
     }
     fn zoom_about(&mut self, screen: Vec2, factor: f32) {
         let anchor = self.screen_to_world(screen);
@@ -75,8 +77,9 @@ impl CamState {
         self.center = anchor - Vec2::new(d.x, -d.y) * self.scale;
     }
     fn clamp(&mut self) {
-        self.center.x = self.center.x.clamp(0.0, WORLD);
-        self.center.y = self.center.y.clamp(-WORLD, 0.0);
+        let b = self.bounds;
+        self.center.x = self.center.x.clamp(b.min.x, b.max.x);
+        self.center.y = self.center.y.clamp(b.min.y, b.max.y);
     }
 }
 
@@ -101,8 +104,9 @@ pub fn update_viewport(
     // Fit the initial view, and re-fit while the canvas settles to its final size
     // (the first frames can still report winit's default window size).
     if !cam.touched && cam.fitted_to != size {
-        // start with the whole island in view
-        cam.scale = (GROUND * 2.1 / size.x).max(GROUND * 1.1 / size.y);
+        // start at the Matriz with about 3 x 2 cells (670 m x 630 m of ground) in view
+        cam.center = MATRIZ;
+        cam.scale = (2688.0 / size.x).max(1792.0 / size.y);
         if let Some([x, y, scale]) = params.view {
             cam.center = Vec2::new(x, -y);
             cam.scale = scale;
@@ -225,7 +229,7 @@ pub fn bench_path(
         GROUND / 2.0 + GROUND * 0.38 * (tau * t / 23.0).sin(),
         GROUND / 2.0 + GROUND * 0.38 * (tau * t / 17.0).sin(),
     );
-    cam.center = ground_to_world(g);
+    cam.center = ground_to_world(g) + SANDBOX_OFFSET;
     // zoom between ~0.35 and ~3.5 world px per physical px
     let lo = 0.35_f32.ln();
     let hi = 3.5_f32.ln();

@@ -3,8 +3,14 @@
 #   dist/index.html, loader.js       tiny JS loader + stats overlay
 #   dist/webgpu/viewer{.js,_bg.wasm} Bevy built with the `webgpu` feature
 #   dist/webgl2/viewer{.js,_bg.wasm} Bevy built with the `webgl2` feature
-#   dist/assets/                     generated tile + depth pyramids, sprite atlas, shader
+#   dist/assets/tiles/               the map pyramid built by crates/tiler (#36): z/x/y.webp,
+#                                    manifest.txt, pyramid.json
+#   dist/assets/sprites.png, shaders benchmark sprite atlas (crates/gen-tiles) and shader
 #   dist/sizes.json                  raw / gzip / brotli size of each build
+#
+# Inputs:
+#   PYRAMID=<dir>   output of `itaverso-tiler build` (required)
+# See docs/dev.md for how to build it from the `tiles` branch.
 #
 # Needs: rustup target wasm32-unknown-unknown, wasm-bindgen-cli (same version as the
 # wasm-bindgen crate in Cargo.lock), wasm-opt (binaryen), brotli, gzip.
@@ -19,11 +25,23 @@ TARGET_DIR="${CARGO_TARGET_DIR:-../../target}"
 PROFILE=wasm-release
 BACKENDS="${BACKENDS:-webgpu webgl2}"
 
-rm -rf "$OUT"
-mkdir -p "$OUT"
+PYRAMID="${PYRAMID:-}"
+[[ -n "$PYRAMID" && -f "$PYRAMID/manifest.txt" ]] || {
+  echo "PYRAMID must point at a pyramid built by itaverso-tiler (dir with manifest.txt); see README.md" >&2
+  exit 1
+}
 
-echo "==> generating placeholder pyramid"
-cargo run --quiet --release -p itaverso-gen-tiles -- "$OUT/assets"
+rm -rf "$OUT"
+mkdir -p "$OUT/assets/tiles"
+
+echo "==> map pyramid from $PYRAMID"
+cp -R "$PYRAMID"/. "$OUT/assets/tiles/"
+
+echo "==> benchmark sprite atlas"
+gen="$(mktemp -d)"
+cargo run --quiet --release -p itaverso-gen-tiles -- "$gen"
+cp "$gen/sprites.png" "$OUT/assets/"
+rm -rf "$gen"
 cp -R web/assets/shaders "$OUT/assets/"
 cp web/index.html web/loader.js "$OUT/"
 

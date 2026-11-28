@@ -124,7 +124,14 @@
   .credit a { color: inherit; text-decoration: none; }
   .credit a:hover { text-decoration: underline; }
   .credit a:focus-visible { border-radius: 3px; }
-  .credit span { padding: var(--s-2) 0; }
+  .credit span { padding: var(--s-2) 0; max-width: 46ch; overflow: hidden; white-space: nowrap; transition: max-width 450ms var(--ease), opacity 250ms var(--ease); }
+  /* The credit line collapses to the ⓘ button a few seconds after the map appears, or at the first
+     interaction (OSMF attribution guidelines allow this); the full credits live in the About sheet. */
+  .credit { transition: opacity 500ms var(--ease) 150ms, padding-right 450ms var(--ease); }
+  .credit.min { padding-right: 0; }
+  .credit.min span { max-width: 0; opacity: 0; }
+  .credit.min .btn { border-radius: var(--r-2); }
+  @media (prefers-reduced-motion: reduce) { .credit, .credit span { transition: none; } }
 
   /* ---- About ---- */
   dialog.about {
@@ -245,10 +252,10 @@
 </div>
 
 <div class="chrome panel credit">
-  <button class="btn" id="about-btn" type="button" aria-label="Sobre o Itaverso" data-i18n-aria="about" aria-haspopup="dialog" aria-controls="about">
+  <button class="btn" id="about-btn" type="button" aria-label="Sobre o Itaverso e créditos" data-i18n-aria="about" aria-haspopup="dialog" aria-controls="about">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.25"/><path d="M12 11v5"/><path d="M12 7.6v.1" stroke-width="2.4"/></svg>
   </button>
-  <span>Google · xAI · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a></span>
+  <span id="credit-line">Google · xAI · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a></span>
 </div>
 
 <dialog class="about" id="about" aria-labelledby="about-title">

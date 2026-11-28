@@ -1,0 +1,159 @@
+// Itaverso live protocol (#50): the WebSocket wire format between itaverso-server and the viewer.
+//
+// Every WebSocket *binary* frame carries exactly one finished FlatBuffer: a ClientMessage from the
+// viewer or a ServerMessage from the server. Text frames are not used.
+//
+// Positions are canvas px of docs/grid.md (deepest level, 0.25 m/px, origin at the Igreja Matriz,
+// x to the right, y down the screen), computed for the ground point (height 0 m) with
+// itaverso_shared::grid::lonlat_to_px. Height is NOT folded into the position: a viewer that wants
+// to draw an aircraft above its ground track shifts it up by altitude_m / METRES_PER_PX * sin(45°).
+//
+// Compatibility: only append fields at the end of a table, never reorder or remove them; bump
+// PROTOCOL_VERSION (crates/proto/src/lib.rs) on a breaking change.
+
+namespace itaverso.live;
+
+/// A point in canvas px.
+struct Vec2 {
+  x: float;
+  y: float;
+}
+
+/// An axis-aligned rectangle in canvas px, min inclusive, max exclusive.
+struct Rect {
+  min_x: float;
+  min_y: float;
+  max_x: float;
+  max_y: float;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Client -> server
+// ---------------------------------------------------------------------------------------------
+
+/// Replace this connection's subscription. The server answers with a Snapshot of everything in
+/// the viewport (plus a margin), then streams Deltas for it. Send again when the view moves.
+table Subscribe {
+  viewport: Rect;
+  /// Pyramid level the viewer is showing (0 = whole map … 8 = 0.25 m/px), fractional while zooming.
+  zoom: float;
+}
+
+/// Liveness check; the server answers with a Heartbeat that echoes `nonce`.
+table Ping {
+  nonce: ulong;
+}
+
+union ClientBody { Subscribe, Ping }
+
+table ClientMessage {
+  body: ClientBody;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Entities
+// ---------------------------------------------------------------------------------------------
+
+/// Ship from AIS (#51).
+table Vessel {
+  mmsi: uint;
+  name: string;
+  /// AIS ship type (ITU-R M.1371, 0 = not available).
+  ship_type: ubyte;
+  /// AIS navigational status (0 under way using engine … 15 not defined).
+  nav_status: ubyte = 15;
+}
+
+/// Aircraft from ADS-B (#52).
+table Aircraft {
+  /// ICAO 24-bit address.
+  icao24: uint;
+  callsign: string;
+  /// ICAO type designator (e.g. "A320"), for sprite selection.
+  type_code: string;
+  on_ground: bool;
+}
+
+/// Weather, sea state and tide at a point (#53). All values are optional.
+table Weather {
+  temperature_c: float = null;
+  wind_speed_ms: float = null;
+  /// Direction the wind blows FROM, degrees clockwise from true north.
+  wind_from_deg: float = null;
+  cloud_cover_pct: float = null;
+  precipitation_mm_h: float = null;
+  wave_height_m: float = null;
+  /// Water level relative to mean sea level (modelled, not for navigation).
+  sea_level_m: float = null;
+  is_day: bool = null;
+}
+
+union Payload { Vessel, Aircraft, Weather }
+
+table Entity {
+  /// Stable id, unique across kinds (see itaverso_proto::entity_id).
+  id: ulong;
+  /// Ground position in canvas px.
+  pos: Vec2;
+  /// Course over ground (ships) or track (aircraft): degrees clockwise from true north.
+  heading_deg: float = null;
+  /// Speed over ground, m/s.
+  speed_ms: float = null;
+  /// Altitude above mean sea level, m (aircraft).
+  altitude_m: float = null;
+  /// When the source last reported this entity, Unix ms.
+  updated_ms: ulong;
+  payload: Payload;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Server -> client
+// ---------------------------------------------------------------------------------------------
+
+/// The full state of the subscribed area. Replaces whatever the client had.
+table Snapshot {
+  /// Per-connection sequence number. Every Snapshot and Delta increments it by one.
+  seq: ulong;
+  /// The area the server filters on: the subscribed viewport grown by the margin.
+  area: Rect;
+  entities: [Entity];
+}
+
+/// Changes since the previous Snapshot or Delta, coalesced over one server tick.
+table Delta {
+  /// Always the previous message's seq + 1. A gap means the client missed something and should
+  /// re-send Subscribe (the server also resyncs on its own when it drops data).
+  seq: ulong;
+  /// Entities that entered the area or changed. Full state, not a patch.
+  upserts: [Entity];
+  /// Ids that left the area or disappeared from the world.
+  removals: [ulong];
+}
+
+/// Sent every few seconds when nothing else is sent, and as the answer to a Ping.
+table Heartbeat {
+  server_time_ms: ulong;
+  /// The Ping's nonce when this answers one, otherwise absent.
+  nonce: ulong = null;
+  protocol_version: ushort;
+}
+
+enum ErrorCode : ubyte {
+  /// The frame was not a valid ClientMessage.
+  BadMessage = 0,
+  /// The Subscribe viewport was empty, inverted, not finite or too large.
+  BadViewport = 1,
+  /// Server shutting down or the client was too slow; the socket closes next.
+  Closing = 2,
+}
+
+table Error {
+  code: ErrorCode;
+  message: string;
+}
+
+union ServerBody { Snapshot, Delta, Heartbeat, Error }
+
+table ServerMessage {
+  body: ServerBody;
+}

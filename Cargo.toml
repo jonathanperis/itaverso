@@ -5,6 +5,7 @@ members = ["crates/*"]
 # does not build natively on Linux (no winit backend enabled). See docs/dev.md.
 default-members = [
   "crates/shared",
+  "crates/proto",
   "crates/server",
   "crates/tiler",
   "crates/gen-tiles",
@@ -18,6 +19,7 @@ publish = false
 
 [workspace.dependencies]
 itaverso-shared = { path = "crates/shared" }
+itaverso-proto = { path = "crates/proto" }
 
 [workspace.lints.rust]
 unsafe_code = "deny"

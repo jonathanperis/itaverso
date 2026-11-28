@@ -101,15 +101,20 @@ if (!debug) {
     const s0 = await page.evaluate(() => location.search);
     if (s0 !== start) problems.push(`?view= load did not round-trip: ${s0}`);
     const h0 = await page.evaluate(() => history.length);
-    // press by press, 120 ms apart: on SwiftShader in CI the map runs at ~6 fps (a frame is
-    // ~160 ms), so 60 ms gaps could put a press and its release in one frame and the double
-    // click went unseen. Down to the second down is 240 ms, inside the 0.35 s double-tap window.
+    // Frame-paced, not time-paced: on SwiftShader in CI the map runs at ~6 fps (~160 ms a
+    // frame). The detector (camera.rs, Taps::up) accepts a press and its release in the same
+    // frame, and needs the two clicks in different frames with the second release within 0.35 s
+    // of the first. So: click, wait for exactly one rendered frame (rAF, then a task, so that
+    // frame's update has run), click again. That's about one frame apart at any frame rate.
+    const nextFrame = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0))));
     await page.mouse.move(450, 350);
     await page.waitForTimeout(300);
-    for (const step of ['down', 'up', 'down', 'up']) {
-      await page.mouse[step]();
-      await page.waitForTimeout(120);
-    }
+    await nextFrame();
+    await page.mouse.down();
+    await page.mouse.up();
+    await nextFrame();
+    await page.mouse.down();
+    await page.mouse.up();
     // the eased zoom plus the 400 ms URL debounce can take a few slow frames: poll for it
     await page
       .waitForFunction(() => /[?&]view=[^&]*,1(&|$)/.test(location.search), null, { timeout: 6000 })

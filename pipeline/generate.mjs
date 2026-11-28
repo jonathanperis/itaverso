@@ -350,7 +350,9 @@ async function finalizeCell(c, t) {
       if (e) evaluated.push(e);
     }
     if (!evaluated.length) { outcome.noImage.push(c.id); return; }
-    const score = (e) => (e.cand.row.pass ? 1000 : 0) + (e.cand.checks?.geometry ?? 0) - (e.mad ?? 0) / 100;
+    // a copy of the reference is never preferred over a real drawing, even a failing one
+    const score = (e) => (e.cand.row.pass ? 1000 : 0) - (e.cand.row.reasons?.includes("reference_copy") ? 500 : 0)
+      + (e.cand.checks?.geometry ?? 0) - (e.mad ?? 0) / 100;
     evaluated.sort((a, b) => score(b) - score(a));
     const best = evaluated[0];
     best.cand.row.selected = true;

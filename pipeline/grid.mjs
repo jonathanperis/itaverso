@@ -53,11 +53,19 @@ export function lonlatToPx(lon, lat, h = 0) {
 }
 export const pxToCell = (px, py) => [Math.floor(px / CELL_PX + 0.5), Math.floor(py / CELL_PX + 0.5)];
 
+/**
+ * Grid camera centred on canvas px (px, py) with an orthographic frustum `frustumWidthM`
+ * wide. Same orientation everywhere; only the position (and, for the base layer #137, the
+ * frustum) changes.
+ */
+export function cameraAtPx(px, py, frustumWidthM = FRAME_PX * MPP, backM = 3000) {
+  const X = px * MPP, Y = -py * MPP;
+  const enu = [0, 1, 2].map((k) => X * RIGHT[k] + Y * UP[k] - backM * DIR[k]);
+  return { position: enuToEcef(enu), direction: enuVecToEcef(DIR), up: enuVecToEcef(UP), frustumWidthM };
+}
 /** Camera for the frame of cell (i, j). Same orientation for every cell; only the position moves. */
 export function cellCamera(i, j, backM = 3000) {
-  const X = i * CELL_PX * MPP, Y = -j * CELL_PX * MPP;
-  const enu = [0, 1, 2].map((k) => X * RIGHT[k] + Y * UP[k] - backM * DIR[k]);
-  return { position: enuToEcef(enu), direction: enuVecToEcef(DIR), up: enuVecToEcef(UP), frustumWidthM: FRAME_PX * MPP };
+  return cameraAtPx(i * CELL_PX, j * CELL_PX, FRAME_PX * MPP, backM);
 }
 
 /** Cell id used in file names and the tracker: x<i>_y<j>, e.g. x-2_y1. */

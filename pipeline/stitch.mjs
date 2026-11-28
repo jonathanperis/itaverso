@@ -25,7 +25,9 @@ import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 import { CELL_PX, FRAME_PX, FEATHER_PX, cellId } from "./grid.mjs";
 import { loadCells, buildOrder } from "./order.mjs";
-import { SEA_IDS, SEA_MODEL, drawSea, drawSeaRegion } from "./sea.mjs";
+import { baseOrder, baseRect, BASE_STEP, BASE_MPP } from "./base.mjs";
+import { seaRegions } from "./seapool.mjs";
+import { SEA, SEA_IDS, SEA_MODEL, drawSea, drawSeaRegion } from "./sea.mjs";
 import { RIVER_IDS, RIVER_RECOLOUR, recolourRiver } from "./river.mjs";
 import { OSM_WATER_MODEL, isWater, isSurf, classifyCore, cellWater, compositeWater, fitWaterTints } from "./water.mjs";
 
@@ -336,6 +338,7 @@ export function fitSeaTint(canvas, seaCells) {
   for (const c of seaCells) {
     const [x0, y0] = frameOrigin(c.i, c.j);
     const { rgb, filled } = canvas.read(x0, y0, W, W);
+    if (!filled.some(Boolean)) continue;
     const sea = drawSea(c.i, c.j);
     for (let y = 0; y < W; y += 2) for (let x = 0; x < W; x += 2) {
       const q = y * W + x; if (!filled[q]) continue;
@@ -390,6 +393,10 @@ export async function stitchAll(cells, { log = () => {}, osmWater = true } = {})
   const canvas = new Canvas();
   const meta = {};
   const model = cells.filter((c) => !c.sea), sea = cells.filter((c) => c.sea);
+  // a model frame reaches 64 px past its core, a sea blend window 256 px: only the 8
+  // neighbours of a sea cell can put model pixels into its window
+  const modelIds = new Set(model.map((c) => `${c.i},${c.j}`));
+  const nextToModel = (c) => [-1, 0, 1].some((di) => [-1, 0, 1].some((dj) => modelIds.has(`${c.i + di},${c.j + dj}`)));
   for (const c of model) {
     const raw = await sharp(c.buf).removeAlpha().resize(W, W, { fit: "fill" }).raw().toBuffer();
     let px = new Uint8Array(raw.buffer, raw.byteOffset, raw.length), river = null;
@@ -409,8 +416,10 @@ export async function stitchAll(cells, { log = () => {}, osmWater = true } = {})
     // model frames around them, which must become the same procedural water before the
     // open sea is blended over them
     const wetModel = model.filter((c) => cellWater(c.i, c.j));
-    const wet = [...wetModel, ...sea];
-    const t = fitWaterTints(canvas, wetModel, wet);
+    // open-sea cells next to a model cell hold the margins of its frame (cells with no
+    // model neighbour hold only procedural water already)
+    const wet = [...wetModel, ...sea.filter((c) => nextToModel(c))];
+    const t = fitWaterTints(canvas, wetModel, [...wetModel, ...sea]);
     tint = t.seaTint;
     const classes = new Map(wet.map((c) => [c.id, classifyCore(canvas, c.i, c.j)]));
     for (const c of wet) {
@@ -418,9 +427,17 @@ export async function stitchAll(cells, { log = () => {}, osmWater = true } = {})
       if (r && !c.sea) { meta[c.id].osm_water = r; log(`${c.id}: ${OSM_WATER_MODEL}, OSM water ${r.osm_water_share}, replaced ${r.replaced_share}`); }
     }
   }
-  if (!tint && sea.length) tint = fitSeaTint(canvas, sea);
+  // fitted on the sea cells next to model-drawn ones (only those see model water)
+  if (!tint && sea.some(nextToModel)) tint = fitSeaTint(canvas, sea.filter(nextToModel));
+  // far offshore (no model-drawn neighbour, #137): everything around is the same
+  // procedural sea with the same tint, so the core is simply drawn (in parallel), with no
+  // blend window; the others are blended as before
+  const far = sea.filter((c) => !nextToModel(c));
+  const farPx = await seaRegions(far.map((c) => ({ X0: c.i * CELL_PX - CELL_PX / 2, Y0: c.j * CELL_PX - CELL_PX / 2, w: CELL_PX, h: CELL_PX })));
+  const farById = new Map(far.map((c, k) => [c.id, farPx[k]]));
   for (const c of sea) {
-    meta[c.id] = { tone: null, seams: {}, sea: placeSea(canvas, c.i, c.j, tint) };
+    const r = farById.has(c.id) ? drawSeaCore(canvas, c.i, c.j, tint, farById.get(c.id)) : placeSea(canvas, c.i, c.j, tint);
+    meta[c.id] = { tone: null, seams: {}, sea: r };
     meta[c.id].sea.tint_at_centre = tint ? tint(c.i * CELL_PX, c.j * CELL_PX).map((v) => +v.toFixed(1)) : null;
     log(`${c.id}: procedural sea, tint ${meta[c.id].sea.tint_at_centre}, blended ${meta[c.id].sea.blended_px} px`);
   }
@@ -465,6 +482,23 @@ export function placeSea(canvas, i, j, tint) {
   return { blended_px: blended };
 }
 
+/** Procedural sea straight into the core of cell (i, j) (cells with no model-drawn neighbour). */
+export function drawSeaCore(canvas, i, j, tint, pre = null) {
+  const x0 = i * CELL_PX - CELL_PX / 2, y0 = j * CELL_PX - CELL_PX / 2;
+  let px;
+  if (!pre) px = drawSeaRegion(x0, y0, CELL_PX, CELL_PX, { tint });
+  else {
+    // the worker's untinted floats + the tint, exactly as drawSeaRegion computes it
+    px = Buffer.alloc(CELL_PX * CELL_PX * 3);
+    for (let y = 0; y < CELL_PX; y++) for (let x = 0; x < CELL_PX; x++) {
+      const q = y * CELL_PX + x, t = tint ? tint(x0 + x, y0 + y) : null;
+      for (let c = 0; c < 3; c++) { const v = pre.rgb[q * 3 + c] + (t ? t[c] * pre.keep[q] : 0); px[q * 3 + c] = v < 0 ? 0 : v > 255 ? 255 : Math.round(v); }
+    }
+  }
+  canvas.write(x0, y0, CELL_PX, CELL_PX, px);
+  return { blended_px: 0, direct: true };
+}
+
 /** Raw RGB 896 x 896 core of cell (i, j) from the canvas. */
 export function readCore(canvas, i, j) {
   return canvas.read(i * CELL_PX - CELL_PX / 2, j * CELL_PX - CELL_PX / 2, CELL_PX, CELL_PX).rgb;
@@ -507,6 +541,44 @@ export function seamPolylines(i, j, seams) {
   return out;
 }
 
+// ---------------- base layer (#137) ----------------
+/**
+ * Stitch the base-layer frames (tiles/base/, base.mjs) with the same seam stitcher on a
+ * base canvas (1 px = 8 canvas px), and write one 896 px core per base cell to
+ * stitched/base/<id>.webp. Returns the `base` entry of index.json, or null.
+ */
+export async function stitchBase(T, OUT, log = () => {}) {
+  const p = path.join(T, "base", "index.json");
+  if (!fs.existsSync(p)) return null;
+  const st = JSON.parse(fs.readFileSync(p, "utf8"));
+  const r = baseRect();
+  const canvas = new Canvas(), cells = {};
+  fs.mkdirSync(path.join(OUT, "base"), { recursive: true });
+  const placed = [];
+  for (const c of baseOrder(r)) {
+    const s = st.cells?.[c.id];
+    if (!s?.file || !["done", "flagged"].includes(s.status)) continue;
+    const f = path.join(T, s.file);
+    if (!fs.existsSync(f)) continue;
+    const buf = fs.readFileSync(f);
+    const raw = await sharp(buf).removeAlpha().resize(W, W, { fit: "fill" }).raw().toBuffer();
+    const m = placeTile(canvas, c.i, c.j, new Uint8Array(raw.buffer, raw.byteOffset, raw.length));
+    placed.push({ c, s, sha: crypto.createHash("sha256").update(buf).digest("hex"), m });
+  }
+  for (const { c, s, sha, m } of placed) {
+    const file = path.join("base", `${c.id}.webp`);
+    await sharp(readCore(canvas, c.i, c.j), { raw: { width: CELL_PX, height: CELL_PX, channels: 3 } }).webp({ quality: 90 }).toFile(path.join(OUT, file));
+    cells[c.id] = { I: c.i, J: c.j, file, status: s.status, source: s.file, source_sha256: sha, model: s.model, prompt_version: s.prompt_version,
+      tone: m.tone, seams: Object.fromEntries(Object.entries(m.seams).map(([k, v]) => [k, { cost: v.cost }])) };
+  }
+  log(`base layer: ${placed.length} frames stitched`);
+  return placed.length ? {
+    step_cells: BASE_STEP, metres_per_px: BASE_MPP, core_px: CELL_PX, origin_canvas_px: [r.ox, r.oy], span_canvas_px: BASE_STEP * CELL_PX,
+    placement: "core of base cell (I, J) covers canvas px x in [ox + 7168 I, ox + 7168 (I + 1)), y in [oy + 7168 J, oy + 7168 (J + 1)); 1 core px = 8 x 8 canvas px",
+    rect_cells: { i: [r.i0, r.i1], j: [r.j0, r.j1] }, cells,
+  } : null;
+}
+
 // ---------------- CLI ----------------
 /** True when a prompt version already asks for the river colour (prompts/<v>.json "river_teal"). */
 function riverAwarePrompt(version) {
@@ -532,6 +604,15 @@ async function main() {
     const buf = fs.readFileSync(f);
     const riverRecolour = RIVER_IDS.has(c.id) && !sea && !riverAwarePrompt(s.prompt_version);
     cells.push({ ...c, sea, riverRecolour, buf, sha: crypto.createHash("sha256").update(buf).digest("hex"), s });
+  }
+  // open sea in the rest of the coverage rectangle (#137, sea.json area "open-sea"): no
+  // stored tile, drawn here
+  const listed = new Set(cells.map((c) => c.id));
+  for (const e of SEA.cells) {
+    if (e.area !== "open-sea" || listed.has(e.id) || process.env.OPEN_SEA === "0") continue;
+    const [i, j] = e.id.slice(1).split("_y").map(Number);
+    cells.push({ id: e.id, i, j, area: "open-sea", phase: null, sea: true, riverRecolour: false, buf: null, sha: null,
+      s: { status: "done", file: null, model: SEA_MODEL, prompt_version: SEA_MODEL } });
   }
   const log = (m) => console.log(m);
   log(`${STITCH_VERSION}: ${cells.length} cells (${cells.filter((c) => c.sea).length} procedural sea, ${SEA_MODEL})`);
@@ -560,6 +641,7 @@ async function main() {
       seams: Object.fromEntries(Object.entries(m.seams).map(([k, v]) => [k, { cost: v.cost, overlap_share: v.overlap_share, cut_every_16px: v.cut }])),
     };
   }
+  index.base = await stitchBase(T, OUT, log);
   fs.writeFileSync(path.join(OUT, "index.json"), JSON.stringify(index, null, 1) + "\n");
 
   // previews (1 m/px): per area, Phase 2, and a Phase 2 seam QA view

@@ -14,6 +14,10 @@ on:
 permissions:
   contents: read
 
+env:
+  # the ~170 unplanned open-sea cores of the rectangle (#137) take minutes; test.mjs covers them
+  OPEN_SEA: "0"
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -49,6 +53,13 @@ jobs:
           test "$(ls "$TILES_DIR"/tiles/stitched/centro/*.webp | wc -l)" -eq 11
           node audit.mjs
           test "$(jq '.totals.cells' "$TILES_DIR/tiles/qa/audit.json")" -eq 11
+          # base layer (#137): 3 base frames, stitched into stitched/base/, detail untouched
+          AREA=base PROMPT_VERSION=tile-base-v1 BATCH_SIZE=3 ATTEMPTS_PER_CELL=1 node generate.mjs
+          test "$(jq '.cells | length' "$TILES_DIR/tiles/base/index.json")" -eq 3
+          test "$(jq '.totals.done' "$TILES_DIR/tiles/coverage.json")" -eq 11
+          node stitch.mjs
+          test "$(jq '.base.cells | length' "$TILES_DIR/tiles/stitched/index.json")" -eq 3
+          test "$(ls "$TILES_DIR"/tiles/stitched/base/b*.webp | wc -l)" -eq 3
           grep -q "OpenStreetMap" "$TILES_DIR/tiles/qa/audit.md"
       - name: Manual re-rolls (max 3 per cell per phase), candidates kept, QA marks and pick
         env:

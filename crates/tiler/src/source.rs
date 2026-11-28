@@ -30,6 +30,22 @@ pub trait Source: Sync {
     fn tile_hash(&self, t: TileId) -> u64;
     /// Paint tile `t` (512 x 512 RGB). Pixels with no content get `bg`.
     fn render(&self, t: TileId, bg: [u8; 3]) -> Result<Rgb, String>;
+    /// Detail cells with content (for the base layer's feather, `base.rs`).
+    fn cells(&self) -> Vec<Cell> {
+        Vec::new()
+    }
+    /// Tiles above z 8 that exist even with no child (the base layer's z 5 tiles, #137).
+    fn base_tiles(&self) -> Vec<TileId> {
+        Vec::new()
+    }
+    /// Hash of the base content of a tile above z 8 (0: none).
+    fn base_hash(&self, _t: TileId) -> u64 {
+        0
+    }
+    /// The picture under a tile above z 8 before its children are pasted (`None`: `bg`).
+    fn render_base(&self, _t: TileId, _bg: [u8; 3]) -> Result<Option<Rgb>, String> {
+        Ok(None)
+    }
 }
 
 /// Bump when the stitching rule changes, so every tile is rebuilt.
@@ -132,6 +148,10 @@ pub fn feather_weight(u: u32) -> f32 {
 }
 
 impl Source for CellFrames {
+    fn cells(&self) -> Vec<Cell> {
+        self.frames.iter().map(|f| f.cell).collect()
+    }
+
     fn name(&self) -> String {
         format!("{} frames, v0 feather stitch", self.frames.len())
     }
@@ -272,6 +292,10 @@ impl StitchedCores {
 }
 
 impl Source for StitchedCores {
+    fn cells(&self) -> Vec<Cell> {
+        self.frames.iter().map(|f| f.cell).collect()
+    }
+
     fn name(&self) -> String {
         format!("{} stitched cores ({})", self.frames.len(), self.version)
     }

@@ -51,7 +51,9 @@ async function seaShare(buf) {
 export const thresholds = () => ({
   geometryMin: Number(process.env.CHECK_GEOMETRY_MIN ?? 0.15),
   shiftMaxPx: Number(process.env.CHECK_SHIFT_MAX_PX ?? 8),
-  seamMadMax: Number(process.env.CHECK_SEAM_MAD_MAX ?? 40),
+  // on 32 px block means after tone match (seams.mjs overlapMad); ADR-003 started
+  // from 40 on raw pixels, which mostly measures redrawn detail, not visible seams
+  seamMadMax: Number(process.env.CHECK_SEAM_MAD_MAX ?? 20),
 });
 
 /** Geometry and framing of `out` against the base render `base` (both encoded images). */

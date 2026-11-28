@@ -240,10 +240,12 @@ try {
     const evalCand = async (cand) => {
       if (!cand.buf) return null;
       const px = await decodeRaw(cand.buf);
-      const madBefore = overlapMad(px, neighbours);
+      const r1 = (v) => (v === null ? null : round(v, 1));
+      const madBefore = overlapMad(px, neighbours), toneBefore = overlapMad(px, neighbours, 32);
       const tm = toneMatch(px, neighbours);
-      const mad = overlapMad(tm.px, neighbours);
-      cand.row.seam = { neighbours: neighbours.map((n) => n.id), mad_before: madBefore === null ? null : round(madBefore, 1), mad_after: mad === null ? null : round(mad, 1) };
+      const madAfter = overlapMad(tm.px, neighbours), mad = overlapMad(tm.px, neighbours, 32);
+      cand.row.seam = { neighbours: neighbours.map((n) => n.id), mad_before: r1(madBefore), mad_after: r1(madAfter),
+        tone_mad_before: r1(toneBefore), tone_mad_after: r1(mad) };
       if (mad !== null && mad > t.seamMadMax) { cand.row.reasons = [...cand.row.reasons, "seam"]; cand.row.pass = false; }
       return { cand, px: tm.px, mad, corrections: tm.corrections };
     };
@@ -283,7 +285,7 @@ try {
       zdr_confirmed: ZDR, run_id: RUN_ID, updated: new Date().toISOString(),
     };
     outcome[status].push(c.id);
-    log(`${c.id}: ${status}, ${state.cells[c.id].attempts} attempt(s), seam MAD ${row.seam.mad_before} -> ${row.seam.mad_after}`);
+    log(`${c.id}: ${status}, ${state.cells[c.id].attempts} attempt(s), seam MAD ${row.seam.mad_before} -> ${row.seam.mad_after}, tone MAD ${row.seam.tone_mad_before} -> ${row.seam.tone_mad_after}`);
   }
 } catch (e) {
   console.error(`FAILED: ${mask(e?.stack || e)}`);

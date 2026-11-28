@@ -36,16 +36,29 @@ function stats(px, nb) {
   return s;
 }
 
-/** Mean absolute difference (0-255) between our frame and finished neighbours in the overlaps. */
-export function overlapMad(px, neighbours) {
+/**
+ * Mean absolute difference (0-255) between our frame and finished neighbours in the overlaps.
+ * block = 1 compares pixels; that includes every redrawn line and car, which no tone match
+ * can fix. block = 32 compares 32 x 32 px block means (8 m): the tone difference a viewer
+ * sees as a seam. The seam check uses the block value.
+ */
+export function overlapMad(px, neighbours, block = 1) {
   let sum = 0, n = 0;
   for (const nb of neighbours) {
     const r = overlapRect(nb.di, nb.dj);
     const ox = nb.di * CELL_PX, oy = nb.dj * CELL_PX;
-    for (let y = r.y0; y < r.y1; y += 2) for (let x = r.x0; x < r.x1; x += 2) {
-      const k = (y * W + x) * 3, kn = ((y - oy) * W + (x - ox)) * 3;
-      for (let c = 0; c < 3; c++) sum += Math.abs(px[k + c] - nb.px[kn + c]);
-      n += 3;
+    const step = block === 1 ? 2 : block;
+    for (let by = r.y0; by + (block === 1 ? 1 : block) <= r.y1; by += step) {
+      for (let bx = r.x0; bx + (block === 1 ? 1 : block) <= r.x1; bx += step) {
+        const a = [0, 0, 0], b = [0, 0, 0];
+        const bs = block === 1 ? 1 : block;
+        for (let y = by; y < by + bs; y++) for (let x = bx; x < bx + bs; x++) {
+          const k = (y * W + x) * 3, kn = ((y - oy) * W + (x - ox)) * 3;
+          for (let c = 0; c < 3; c++) { a[c] += px[k + c]; b[c] += nb.px[kn + c]; }
+        }
+        for (let c = 0; c < 3; c++) sum += Math.abs(a[c] - b[c]) / (bs * bs);
+        n += 3;
+      }
     }
   }
   return n ? sum / n : null;

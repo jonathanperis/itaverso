@@ -47,6 +47,24 @@ jobs:
           test -f "$TILES_DIR/tiles/stitched/phase2-seams.jpg"
           test "$(jq '.cells | length' "$TILES_DIR/tiles/stitched/index.json")" -eq 11
           test "$(ls "$TILES_DIR"/tiles/stitched/centro/*.webp | wc -l)" -eq 11
+      - name: Manual re-rolls (max 3 per cell per phase), candidates kept, QA marks and pick
+        env:
+          PIPELINE_MOCK: "1"
+          TILES_DIR: ${{ runner.temp }}/tiles
+          WORK_DIR: ${{ runner.temp }}/work
+        run: |
+          for k in 1 2 3 4; do CELLS="x1_y0" ATTEMPTS_PER_CELL=2 MOCK_FAIL_GEOMETRY=1 node generate.mjs; done
+          L="$TILES_DIR/tiles/ledger.jsonl"
+          test "$(grep -c '"kind":"reroll"' "$L")" -eq 3
+          test "$(jq '.cells["x1_y0"].rerolls' "$TILES_DIR/tiles/coverage.json")" -eq 3
+          test "$(ls "$TILES_DIR"/tiles/centro/history/x1_y0__* | wc -l)" -ge 5
+          node stitch.mjs && node qa.mjs sheet
+          test -f "$TILES_DIR/tiles/qa/centro.jpg" && grep -q x1_y0 "$TILES_DIR/tiles/qa/README.md"
+          PICK=$(ls "$TILES_DIR"/tiles/centro/history/ | grep '^x1_y0__' | head -1)
+          QA_CELLS=x1_y0 QA_MARK=accept QA_NOTE="ci" QA_PICK="$PICK" node qa.mjs mark
+          test ! -f "$TILES_DIR/tiles/centro/history/$PICK"
+          test "$(jq -r '.cells["x1_y0"].review.mark + " " + .cells["x1_y0"].status' "$TILES_DIR/tiles/coverage.json")" = "accept done"
+          test "$(grep -c '"kind":"qa"' "$L")" -eq 1
       - name: Reference copy falls back to the no-reference prompt
         env:
           PIPELINE_MOCK: "1"

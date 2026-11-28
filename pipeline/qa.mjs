@@ -1,0 +1,231 @@
+// Manual QA (#38, ADR-003 section 5). Free: stylized tiles, stitched cores and OSM only;
+// no raw renders, no paid calls.
+//
+//   node qa.mjs sheet   contact sheet per area (tiles/qa/<area>.jpg) and tiles/qa/README.md:
+//                       cells that need review first (rejected, flagged, re-rolled and not
+//                       yet reviewed), each with its stitched neighbourhood, the same with
+//                       an OpenStreetMap overlay, and its kept candidates; then the rest.
+//   node qa.mjs mark    record accept / reject marks in the ledger and the tracker.
+//                       Env: QA_CELLS ("x-7_y-1 x-8_y-1"), QA_MARK (accept | reject),
+//                       QA_NOTE (optional), QA_PICK (optional, one cell only: a file in
+//                       <area>/history/ that becomes the cell's tile; the current tile
+//                       moves to history, so nothing is lost).
+// Reads and writes TILES_DIR/tiles (a checkout of the `tiles` branch).
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import sharp from "sharp";
+import { CELL_PX, lonlatToPx, cellId } from "./grid.mjs";
+import { loadCells, buildOrder } from "./order.mjs";
+import { writeCoverage, loadRuns } from "./coverage.mjs";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const TILES_DIR = path.resolve(process.env.TILES_DIR || path.join(here, "..", "tiles-out"));
+const T = path.join(TILES_DIR, "tiles");
+const cellsDef = loadCells();
+const order = buildOrder(cellsDef);
+const byId = new Map(order.map((c) => [c.id, c]));
+const covPath = path.join(T, "coverage.json");
+const RUN = process.env.GITHUB_RUN_ID ? `${process.env.GITHUB_RUN_ID}-${process.env.GITHUB_RUN_ATTEMPT || 1}` : `local-${Date.now()}`;
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+/** History candidate name: <cell>__<prompt version>__<run id>[__a<attempt>].webp */
+export function parseCandidate(name) {
+  const m = /^(x-?\d+_y-?\d+)__(.+?)__([0-9a-z-]+?)(?:__a(\d+))?\.webp$/.exec(name);
+  return m ? { cell: m[1], prompt_version: m[2], run_id: m[3], attempt: m[4] ? Number(m[4]) : null } : null;
+}
+
+function readLedger() {
+  const f = path.join(T, "ledger.jsonl");
+  return fs.existsSync(f) ? fs.readFileSync(f, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)) : [];
+}
+
+// ---------------- mark ----------------
+export function mark({ cells, markValue, note = "", pick = "" }) {
+  if (!["accept", "reject"].includes(markValue)) throw new Error("QA_MARK must be accept or reject");
+  if (!cells.length) throw new Error("QA_CELLS is empty");
+  if (pick && cells.length !== 1) throw new Error("QA_PICK needs exactly one cell");
+  const cov = JSON.parse(fs.readFileSync(covPath, "utf8"));
+  const ledger = readLedger();
+  for (const id of cells) {
+    const s = cov.cells[id];
+    if (!s?.file) throw new Error(`${id}: no tile to review`);
+    let picked = null;
+    if (pick) {
+      const p = parseCandidate(path.basename(pick));
+      const src = path.join(T, s.area, "history", path.basename(pick));
+      if (!p || p.cell !== id || !fs.existsSync(src)) throw new Error(`${id}: ${pick} is not a kept candidate of this cell`);
+      // the current tile goes to history under its own name, the pick takes its place
+      let back = path.join(T, s.area, "history", `${id}__${s.prompt_version}__${s.run_id}${s.attempt ? `__a${s.attempt}` : ""}.webp`);
+      if (fs.existsSync(back)) back = back.replace(/\.webp$/, `__replaced-${RUN}.webp`);
+      fs.renameSync(path.join(T, s.file), back);
+      fs.renameSync(src, path.join(T, s.file));
+      const sel = ledger.find((r) => r.kind === "selected" && r.run_id === p.run_id && r.cell === id);
+      const attempt = p.attempt ?? sel?.attempt ?? null;
+      const chk = ledger.find((r) => r.kind === "checks" && r.run_id === p.run_id && r.cell === id && r.attempt === attempt);
+      const call = ledger.find((r) => r.kind === "call" && r.run_id === p.run_id && r.cell === id && r.attempt === attempt);
+      Object.assign(s, {
+        prompt_version: p.prompt_version, run_id: p.run_id, attempt,
+        prompt_sha256: call?.prompt_sha256 ?? s.prompt_sha256, reference_sha256: call?.reference_sha256 ?? null, request_id: call?.request_id ?? null,
+        checks: chk?.checks ?? null, reasons: chk?.reasons ?? [], picked_from: `${s.area}/history/${path.basename(pick)}`,
+      });
+      picked = { from: path.basename(pick), previous_to: path.relative(T, back) };
+    }
+    s.status = markValue === "accept" ? "done" : "flagged";
+    s.review = { mark: markValue, note, ts: new Date().toISOString(), qa_run: RUN, ...(picked ? { picked: picked.from } : {}) };
+    s.updated = s.review.ts;
+    fs.appendFileSync(path.join(T, "ledger.jsonl"), JSON.stringify({
+      kind: "qa", ts: s.review.ts, run_id: RUN, cell: id, area: s.area, phase: byId.get(id)?.phase, mark: markValue, note,
+      file: s.file, prompt_version: s.prompt_version, tile_run_id: s.run_id, attempt: s.attempt ?? null, ...(picked ? { picked } : {}),
+    }) + "\n");
+    console.log(`${id}: ${markValue}${picked ? `, picked ${picked.from}` : ""}${note ? ` (${note})` : ""}`);
+  }
+  writeCoverage({ T, state: cov, cellsDef, order, runs: loadRuns(T) });
+}
+
+// ---------------- OSM overlay ----------------
+let osmCache = null;
+function osm() {
+  if (osmCache) return osmCache;
+  const lines = [];
+  for (const f of ["overpass1.json", "overpass2.json"]) {
+    const p = path.join(here, "..", "tools", "grid", "cache", f);
+    if (!fs.existsSync(p)) continue;
+    for (const e of JSON.parse(fs.readFileSync(p, "utf8")).elements) {
+      if (e.type !== "way" || !e.geometry) continue;
+      const t = e.tags || {};
+      const kind = t.natural === "coastline" ? "coast" : t.waterway === "river" ? "river" : t.highway ? "road" : t.landuse === "residential" ? "residential" : null;
+      if (!kind) continue;
+      lines.push({ kind, pts: e.geometry.map((g) => lonlatToPx(g.lon, g.lat, 0)) });
+    }
+  }
+  return (osmCache = lines);
+}
+const OSM_STYLE = { coast: "#00e5ff", river: "#2979ff", road: "#ffb300", residential: "#ff4081" };
+
+/** SVG overlay for a canvas window [x0, x0 + size) x [y0, y0 + size) drawn at `scale`. */
+function osmSvg(x0, y0, size, scale) {
+  const S = Math.round(size * scale);
+  const parts = [];
+  for (const l of osm()) {
+    const xs = l.pts.map((p) => p[0]), ys = l.pts.map((p) => p[1]);
+    if (Math.max(...xs) < x0 || Math.min(...xs) > x0 + size || Math.max(...ys) < y0 || Math.min(...ys) > y0 + size) continue;
+    const pts = l.pts.map(([x, y]) => `${((x - x0) * scale).toFixed(1)},${((y - y0) * scale).toFixed(1)}`).join(" ");
+    parts.push(`<polyline fill="none" stroke="${OSM_STYLE[l.kind]}" stroke-width="${l.kind === "residential" ? 1.2 : 2}" ${l.kind === "residential" ? 'stroke-dasharray="4 3"' : ""} points="${pts}"/>`);
+  }
+  return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${S}" height="${S}">${parts.join("")}</svg>`);
+}
+
+// ---------------- sheet ----------------
+const CTX = 160; // px of neighbours around the core
+async function neighbourhood(id, index, scale) {
+  const [i, j] = [byId.get(id).i, byId.get(id).j];
+  const size = CELL_PX + 2 * CTX, S = Math.round(size * scale);
+  const x0 = i * CELL_PX - CELL_PX / 2 - CTX, y0 = j * CELL_PX - CELL_PX / 2 - CTX;
+  const comps = [];
+  for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+    const e = index.cells[cellId(i + di, j + dj)];
+    if (!e) continue;
+    const f = path.join(T, "stitched", e.file);
+    if (!fs.existsSync(f)) continue;
+    // the part of this core inside the window
+    const cx0 = (i + di) * CELL_PX - CELL_PX / 2, cy0 = (j + dj) * CELL_PX - CELL_PX / 2;
+    const ax = Math.max(x0, cx0), ay = Math.max(y0, cy0), bx = Math.min(x0 + size, cx0 + CELL_PX), by = Math.min(y0 + size, cy0 + CELL_PX);
+    if (bx <= ax || by <= ay) continue;
+    const L = Math.round((ax - x0) * scale), Tp = Math.round((ay - y0) * scale);
+    const Wd = Math.round((bx - x0) * scale) - L, Ht = Math.round((by - y0) * scale) - Tp;
+    if (Wd <= 0 || Ht <= 0) continue;
+    const buf = await sharp(f).extract({ left: ax - cx0, top: ay - cy0, width: bx - ax, height: by - ay }).resize(Wd, Ht, { fit: "fill" }).png().toBuffer();
+    comps.push({ input: buf, left: L, top: Tp });
+  }
+  const c0 = Math.round(CTX * scale), c1 = Math.round((CTX + CELL_PX) * scale);
+  const frame = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${S}" height="${S}"><rect x="${c0}" y="${c0}" width="${c1 - c0}" height="${c1 - c0}" fill="none" stroke="#fff" stroke-width="2" stroke-dasharray="6 4"/></svg>`);
+  const base = await sharp({ create: { width: S, height: S, channels: 3, background: { r: 60, g: 60, b: 60 } } }).composite([...comps, { input: frame, left: 0, top: 0 }]).png().toBuffer();
+  const overlay = await sharp(base).composite([{ input: osmSvg(x0, y0, size, scale), left: 0, top: 0 }]).png().toBuffer();
+  return { base, overlay, S };
+}
+
+const label = (w, h, lines, bg = "#1f1f1f", op = 1) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="100%" height="100%" fill="${bg}" fill-opacity="${op}"/>${lines.map((t, k) => `<text x="6" y="${16 + k * 17}" font-family="DejaVu Sans, Arial, sans-serif" font-size="${k ? 12 : 14}" fill="${op === 0 ? "#222" : k ? "#ddd" : "#fff"}">${esc(t)}</text>`).join("")}</svg>`);
+
+function needsReview(s) {
+  if (s.review?.mark === "reject") return 0;
+  if (s.status === "flagged" && !s.review) return 1;
+  if (!s.review && (s.rerolls || 0) > 0) return 2;
+  return 9;
+}
+
+export async function sheet() {
+  const cov = JSON.parse(fs.readFileSync(covPath, "utf8"));
+  const indexPath = path.join(T, "stitched", "index.json");
+  if (!fs.existsSync(indexPath)) throw new Error("run stitch.mjs first");
+  const index = JSON.parse(fs.readFileSync(indexPath, "utf8"));
+  fs.mkdirSync(path.join(T, "qa"), { recursive: true });
+  const md = ["# Manual QA (#38)", "",
+    `Updated ${new Date().toISOString()}. Stylized tiles, stitched cores and OpenStreetMap only (ADR-003 section 5); raw renders are never shown.`, "",
+    "Each sheet lists the cells that need review first (rejected, flagged, or re-rolled and not reviewed yet): the stitched cell with 40 m of its neighbours (dashed square = the cell), the same with an OSM overlay (cyan coastline, blue river, orange main road, pink dashed residential areas), and the kept candidates. All other cells follow as small thumbnails.", "",
+    "**Mark a cell:** run the `Stitch tiles and QA (free)` workflow with `cells`, `mark` (accept or reject), an optional `note`, and optionally `pick` (a candidate file name below) to make that candidate the tile.",
+    "**Re-roll a cell:** run `Generate tiles [paid]` with `cells`, a `prompt_version` and `attempts_per_cell`. At most 3 manual re-rolls per cell per phase; every candidate is kept until one is picked.", ""];
+  for (const a of cellsDef.areas) {
+    const cells = order.filter((c) => c.area === a.key && cov.cells[c.id]?.file && index.cells[c.id]);
+    if (!cells.length) continue;
+    const review = cells.filter((c) => needsReview(cov.cells[c.id]) < 9).sort((p, q) => needsReview(cov.cells[p.id]) - needsReview(cov.cells[q.id]) || p.rank - q.rank);
+    const rest = cells.filter((c) => needsReview(cov.cells[c.id]) === 9);
+    const comps = [];
+    const P = 304, scale = P / (CELL_PX + 2 * CTX), HEAD = 58, TH = 150, GAP = 12, ENTRY_W = 3 * P + 2 * 4, PER_ROW = 2;
+    const W = PER_ROW * ENTRY_W + (PER_ROW + 1) * GAP;
+    let y = GAP;
+    comps.push({ input: label(W - 2 * GAP, 26, [`${a.name} (${a.key}): ${review.length} to review, ${rest.length} other cells`], "#000", 0), left: GAP, top: y });
+    y += 30;
+    md.push(`## ${a.name} (\`${a.key}\`)`, "", `![contact sheet](${a.key}.jpg)`, "");
+    if (review.length) md.push("| Cell | Status | Reasons | Prompt | Re-rolls | Review | Candidates kept |", "|---|---|---|---|---|---|---|");
+    for (let k = 0; k < review.length; k++) {
+      const c = review[k], s = cov.cells[c.id];
+      const x = GAP + (k % PER_ROW) * (ENTRY_W + GAP);
+      if (k && k % PER_ROW === 0) y += HEAD + P + GAP;
+      const n = await neighbourhood(c.id, index, scale);
+      const histDir = path.join(T, c.area, "history");
+      const hist = fs.existsSync(histDir) ? fs.readdirSync(histDir).filter((f) => f.startsWith(`${c.id}__`)).sort().reverse() : [];
+      const cands = [{ name: "current", file: path.join(T, s.file) }, ...hist.slice(0, 3).map((h) => ({ name: h.replace(`${c.id}__`, "").replace(".webp", ""), file: path.join(histDir, h) }))];
+      comps.push({ input: label(ENTRY_W, HEAD, [
+        `${c.id}  ${s.status.toUpperCase()}${s.review ? `, ${s.review.mark}ed` : ""}  [${(s.reasons || []).join(", ") || "no check failed"}]`,
+        `${s.model || ""} ${s.prompt_version || ""}, ${s.attempts ?? "?"} attempt(s), ${s.rerolls || 0} manual re-roll(s) of 3`,
+        `${s.review?.note ? `note: ${s.review.note}` : `left: stitched neighbourhood; middle: OSM overlay; right: current + ${Math.min(3, hist.length)} kept`}`,
+      ]), left: x, top: y });
+      comps.push({ input: n.base, left: x, top: y + HEAD }, { input: n.overlay, left: x + P + 4, top: y + HEAD });
+      for (let q = 0; q < cands.length; q++) {
+        const tx = x + 2 * (P + 4) + (q % 2) * (TH + 4), ty = y + HEAD + Math.floor(q / 2) * (TH + 4);
+        comps.push({ input: await sharp(cands[q].file).resize(TH, TH).png().toBuffer(), left: tx, top: ty });
+        comps.push({ input: label(TH, 18, [cands[q].name.slice(0, 26)], "#000", 0.65), left: tx, top: ty + TH - 18 });
+      }
+      md.push(`| ${c.id} | ${s.status} | ${(s.reasons || []).join(", ") || "-"} | ${s.prompt_version || "-"} | ${s.rerolls || 0} of 3 | ${s.review ? `${s.review.mark}${s.review.note ? `: ${s.review.note}` : ""}` : "not reviewed"} | ${hist.map((h) => `\`${h}\``).join("<br>") || "-"} |`);
+    }
+    if (review.length) y += HEAD + P + GAP;
+    md.push("");
+    // the rest: small stitched thumbnails in tile order
+    const RT = 150, perRow = Math.floor((W - GAP) / (RT + 6));
+    for (let k = 0; k < rest.length; k++) {
+      const c = rest[k], s = cov.cells[c.id];
+      const x = GAP + (k % perRow) * (RT + 6), ty = y + Math.floor(k / perRow) * (RT + 6);
+      comps.push({ input: await sharp(path.join(T, "stitched", index.cells[c.id].file)).resize(RT, RT).png().toBuffer(), left: x, top: ty });
+      comps.push({ input: label(RT, 18, [`${c.id}${s.review?.mark === "accept" ? " (accepted)" : ""}`], "#000", 0.65), left: x, top: ty + RT - 18 });
+    }
+    y += Math.ceil(rest.length / perRow) * (RT + 6) + GAP;
+    await sharp({ create: { width: W, height: y, channels: 3, background: { r: 245, g: 243, b: 238 } } }).composite(comps).jpeg({ quality: 82 }).toFile(path.join(T, "qa", `${a.key}.jpg`));
+    console.log(`qa/${a.key}.jpg: ${review.length} to review, ${rest.length} other (${W}x${y})`);
+  }
+  md.push("Attribution: 3D base data: Google. Image model: xAI Grok Imagine. Map overlay: © OpenStreetMap contributors, ODbL.", "");
+  fs.writeFileSync(path.join(T, "qa", "README.md"), md.join("\n"));
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const cmd = process.argv[2];
+  if (cmd === "mark") {
+    mark({ cells: (process.env.QA_CELLS || "").split(/[\s,]+/).filter(Boolean), markValue: (process.env.QA_MARK || "").trim(),
+      note: (process.env.QA_NOTE || "").trim().slice(0, 300), pick: (process.env.QA_PICK || "").trim() });
+  } else if (cmd === "sheet") {
+    await sheet();
+  } else {
+    console.error("usage: node qa.mjs sheet | mark (env QA_CELLS, QA_MARK, QA_NOTE, QA_PICK)");
+    process.exit(2);
+  }
+}

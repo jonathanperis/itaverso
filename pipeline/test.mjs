@@ -109,3 +109,11 @@ console.log("sea: procedural frames seamless,", SEA_IDS.size, "open-sea cells");
   assert.ok(seaCore[(448 * 896 + 448) * 3 + 2] > seaCore[(448 * 896 + 448) * 3], "sea is blue-green");
   console.log("sea blend: sand kept, water replaced");
 }
+// QA: kept-candidate file names
+{
+  const { parseCandidate } = await import("./qa.mjs");
+  assert.deepEqual(parseCandidate("x-7_y-1__tile-v4__46200000000-1__a2.webp"), { cell: "x-7_y-1", prompt_version: "tile-v4", run_id: "46200000000-1", attempt: 2 });
+  assert.deepEqual(parseCandidate("x-2_y2__tile-v3-noref__46104441462-1.webp"), { cell: "x-2_y2", prompt_version: "tile-v3-noref", run_id: "46104441462-1", attempt: null });
+  assert.equal(parseCandidate("x-2_y2.webp"), null);
+  console.log("qa: candidate names OK");
+}

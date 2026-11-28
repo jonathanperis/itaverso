@@ -1,0 +1,90 @@
+// Coverage tracker (#37): tiles/coverage.json and tiles/COVERAGE.md, rewritten from the
+// cell states and the run records. Used by generate.mjs after every run and by qa.mjs
+// after accept/reject marks (#38).
+import fs from "node:fs";
+import path from "node:path";
+import { cellId } from "./grid.mjs";
+
+const round = (v, d = 4) => +Number(v).toFixed(d);
+
+/** Run records in tiles/runs/, oldest first. */
+export function loadRuns(T) {
+  const dir = path.join(T, "runs");
+  return fs.existsSync(dir)
+    ? fs.readdirSync(dir).filter((f) => f.endsWith(".json")).sort().map((f) => JSON.parse(fs.readFileSync(path.join(dir, f), "utf8")))
+    : [];
+}
+
+export function writeCoverage({ T, state, cellsDef, order, runs }) {
+  const byId = new Map(order.map((c) => [c.id, c]));
+  const coveragePath = path.join(T, "coverage.json");
+  const areas = {};
+  const tot = { cells: 0, done: 0, flagged: 0, pending: 0 };
+  for (const a of cellsDef.areas) {
+    const s = { name: a.name, phase: a.phase, issue: a.issue, total: a.cells.length, done: 0, flagged: 0, pending: 0 };
+    for (const [i, j] of a.cells) {
+      const st = state.cells[cellId(i, j)]?.status;
+      if (st === "done") s.done++; else if (st === "flagged") s.flagged++; else s.pending++;
+    }
+    areas[a.key] = s;
+    for (const k of Object.keys(tot)) tot[k] += k === "cells" ? s.total : s[k];
+  }
+  const cells = Object.values(state.cells);
+  const qa = {
+    accepted: cells.filter((c) => c.review?.mark === "accept").length,
+    rejected: cells.filter((c) => c.review?.mark === "reject").length,
+    unreviewedFlagged: cells.filter((c) => c.status === "flagged" && !c.review).length,
+    rerolls: cells.reduce((s, c) => s + (c.rerolls || 0), 0),
+  };
+  const sum = (f) => runs.reduce((s, r) => s + (f(r) || 0), 0);
+  const totals = {
+    ...tot,
+    runs: runs.length,
+    xai_calls: sum((r) => r.xai?.calls), xai_images: sum((r) => r.xai?.images), xai_usd: round(sum((r) => r.xai?.cost_usd)),
+    google_requests: sum((r) => r.google?.requests), google_root_requests: sum((r) => r.google?.root_requests),
+    google_best_usd: round(sum((r) => r.google?.best_usd)), google_worst_usd: round(sum((r) => r.google?.worst_usd)),
+  };
+  const cov = {
+    updated: new Date().toISOString(), seed: cellsDef.seed,
+    grid: "docs/grid.md (#4): 1024 px frame, 896 px step, 0.25 m/px",
+    attribution: "3D base data: Google. Image model: xAI Grok Imagine.",
+    totals, qa, areas, cells: Object.fromEntries(Object.entries(state.cells).sort()),
+  };
+  fs.writeFileSync(coveragePath, JSON.stringify(cov, null, 1) + "\n");
+
+  // Human summary with a small text map of Phase 2 (# done, ! flagged, . pending).
+  const p2 = order.filter((c) => c.phase === 2);
+  const is = p2.map((c) => c.i), js = p2.map((c) => c.j);
+  const rows = [];
+  for (let j = Math.min(...js); j <= Math.max(...js); j++) {
+    let line = `${String(j).padStart(3)} `;
+    for (let i = Math.min(...is); i <= Math.max(...is); i++) {
+      const c = byId.get(cellId(i, j));
+      const st = state.cells[cellId(i, j)]?.status;
+      line += !c || c.phase !== 2 ? "   " : st === "done" ? "  #" : st === "flagged" ? "  !" : "  .";
+    }
+    rows.push(line);
+  }
+  const md = [
+    "# Itaverso tile coverage", "",
+    `Updated ${cov.updated}. Stylized tiles only; raw base renders are never stored (ADR-001).`, "",
+    `**${tot.done + tot.flagged} of ${tot.cells} cells drawn, ${tot.pending} to go** (${tot.flagged} flagged for manual QA).`, "",
+    "| Area | Issue | Phase | Cells | Done | Flagged | To go |", "|---|---|---|---|---|---|---|",
+    ...Object.entries(areas).map(([k, a]) => `| ${a.name} (\`${k}\`) | #${a.issue} | ${a.phase} | ${a.total} | ${a.done} | ${a.flagged} | ${a.pending} |`),
+    "", "## Spend so far (all runs, one record each in runs/)", "",
+    "| Runs | xAI calls | xAI images | xAI $ (API cost field) | Google requests (root) | Google $ best | Google $ worst |", "|---|---|---|---|---|---|---|",
+    `| ${totals.runs} | ${totals.xai_calls} | ${totals.xai_images} | $${totals.xai_usd.toFixed(2)} | ${totals.google_requests} (${totals.google_root_requests}) | $${totals.google_best_usd.toFixed(2)} | $${totals.google_worst_usd.toFixed(2)} |`,
+    "", "Google worst case prices every tile request at $6.00 per 1,000; best case only the root requests (#17).", "",
+    "## Phase 2 map", "", "`#` done, `!` flagged, `.` to go. Columns are i (west to east), rows are j (inland to sea).", "",
+    "```", `    ${Array.from({ length: Math.max(...is) - Math.min(...is) + 1 }, (_, k) => String(Math.min(...is) + k).padStart(3)).join("")}`, ...rows, "```", "",
+    "## Manual QA (#38)", "",
+    `${qa.accepted} accepted, ${qa.rejected} rejected, ${qa.unreviewedFlagged} flagged and not reviewed yet; ${qa.rerolls} manual re-rolls so far (at most 3 per cell per phase).`,
+    "Contact sheets per area, flagged and rejected cells first: `qa/README.md`.", "",
+    "## Stitched output and previews (stitch.mjs, #35)", "",
+    "- `stitched/<area>/<cell>.webp`: seam-resolved 896 px cores, the canonical output (format: docs/stitched-tiles.md on main)",
+    "- `stitched/index.json`: placement, sources, tone and seam numbers per cell",
+    "- `phase2-preview.jpg`, `<area>/preview.jpg`: stitched previews at 1 m/px; `stitched/phase2-seams.jpg`: the same with seam paths in red", "",
+    "Attribution: 3D base data: Google. Image model: xAI Grok Imagine.", "",
+  ].join("\n");
+  fs.writeFileSync(path.join(T, "COVERAGE.md"), md);
+}

@@ -31,7 +31,7 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: node test.mjs
       - name: cells.json is up to date with the coverage
-        run: python3 build_cells.py && git diff --exit-code cells.json
+        run: python3 build_cells.py && python3 build_sea.py >/dev/null && git diff --exit-code cells.json sea.json
       - name: End-to-end with mocks
         env:
           PIPELINE_MOCK: "1"

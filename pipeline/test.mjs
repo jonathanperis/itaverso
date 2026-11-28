@@ -51,3 +51,12 @@ const raw = (b) => sharp(b, { raw: { width: W, height: W, channels: 3 } }).webp(
 const m = await buildMosaic([{ i: 0, j: 0, buf: await raw(left) }, { i: 1, j: 0, buf: await raw(toned.px) }], 0.25);
 assert.equal(m.width, 2 * 224);
 console.log("mosaic OK", m.width, "x", m.height);
+
+// Procedural sea: neighbouring sea frames are identical in their overlap.
+const { drawSea, SEA_IDS } = await import("./sea.mjs");
+assert.ok(SEA_IDS.has("x2_y2") && !SEA_IDS.has("x0_y0"));
+const s0 = drawSea(2, 2), s1 = drawSea(3, 2);
+let diff = 0;
+for (let y = 0; y < W; y += 7) for (let x = 896; x < W; x += 3) for (let c = 0; c < 3; c++) diff += Math.abs(s0[(y * W + x) * 3 + c] - s1[(y * W + x - 896) * 3 + c]);
+assert.equal(diff, 0, "sea frames must agree in the overlap");
+console.log("sea: procedural frames seamless,", SEA_IDS.size, "open-sea cells");

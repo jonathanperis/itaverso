@@ -26,6 +26,7 @@ import { FRAME_PX, parseCellId, cellId } from "./grid.mjs";
 import { loadCells, buildOrder, areaKeys } from "./order.mjs";
 import { toneMatch, overlapMad, buildMosaic } from "./seams.mjs";
 import { checkFrame, thresholds } from "./checks.mjs";
+import { SEA_IDS, SEA_MODEL, drawSea } from "./sea.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, "..");
@@ -50,6 +51,8 @@ const MIN_REQUESTS_PER_CELL = Math.floor(num("MIN_REQUESTS_PER_CELL", 600));
 const MAX_SSE = num("MAX_SSE", 8, 64);
 const CONCURRENCY = Math.max(1, Math.floor(num("CONCURRENCY", 3, 4)));
 const RUN_DEADLINE_MIN = num("RUN_DEADLINE_MIN", 30, 40);
+// Open-sea cells (pipeline/sea.json) are drawn procedurally: no render, no xAI call.
+const PROCEDURAL_SEA = process.env.PROCEDURAL_SEA !== "0";
 const ATTEMPTS_PER_CELL = 3; // 1 + up to 2 automatic retries (ADR-003 section 5)
 const PREVIEW_SCALE = 0.25; // 1 m per px
 let XAI_BASE = process.env.XAI_BASE_URL || "https://api.x.ai/v1";
@@ -257,6 +260,17 @@ try {
   const jobs = [];
   const deadline = Date.now() + RUN_DEADLINE_MIN * 60000;
   for (const c of batch) {
+    if (PROCEDURAL_SEA && SEA_IDS.has(c.id)) {
+      const buf = await sharp(drawSea(c.i, c.j), { raw: { width: FRAME_PX, height: FRAME_PX, channels: 3 } }).png().toBuffer();
+      const row = { ts: new Date().toISOString(), run_id: RUN_ID, cell: c.id, area: c.area, attempt: 1, call: null,
+        prompt_id: null, prompt_version: SEA_MODEL, prompt_sha256: null, reference_sha256: null, model: SEA_MODEL,
+        cost_usd: 0, latency_ms: 0, zdr_confirmed: ZDR, reasons: [], pass: true };
+      ledgerAppend({ kind: "procedural", ...row });
+      candidates.set(c.id, [{ row, buf, checks: null, procedural: true }]);
+      renders.set(c.id, { procedural: true, seconds: 0, googleRequests: 0, minGeometricErrorM: null, incomplete: false });
+      log(`${c.id} (${c.area}, ring ${c.dist}): open sea, drawn procedurally (${SEA_MODEL})`);
+      continue;
+    }
     if (xai.calls + waitingFirst >= MAX_XAI_IMAGES) { stopReason = "xAI image cap"; break; }
     if (runCap - renderer.counts.requests < MIN_REQUESTS_PER_CELL) { stopReason = "Google request cap"; break; }
     if (Date.now() > deadline) { stopReason = "run deadline"; break; }
@@ -337,13 +351,14 @@ async function finalizeCell(c, t) {
       const madAfter = overlapMad(tm.px, neighbours), mad = overlapMad(tm.px, neighbours, 32);
       cand.row.seam = { neighbours: neighbours.map((n) => n.id), mad_before: r1(madBefore), mad_after: r1(madAfter),
         tone_mad_before: r1(toneBefore), tone_mad_after: r1(mad) };
-      if (mad !== null && mad > t.seamMadMax) { cand.row.reasons = [...cand.row.reasons, "seam"]; cand.row.pass = false; }
+      // a procedural sea frame cannot be retried; its seam number is logged only
+      if (mad !== null && mad > t.seamMadMax && !cand.procedural) { cand.row.reasons = [...cand.row.reasons, "seam"]; cand.row.pass = false; }
       return { cand, px: tm.px, mad, corrections: tm.corrections };
     };
     let evaluated = [];
     for (const cand of candidates.get(c.id) || []) { const e = await evalCand(cand); if (e) evaluated.push(e); }
     // Seam failures get their remaining automatic retries here, one at a time.
-    while (!evaluated.some((e) => e.cand.row.pass) && (candidates.get(c.id) || []).length < ATTEMPTS_PER_CELL
+    while (!renders.get(c.id).procedural && !evaluated.some((e) => e.cand.row.pass) && (candidates.get(c.id) || []).length < ATTEMPTS_PER_CELL
       && evaluated.length && evaluated.every((e) => e.cand.row.reasons.every((x) => x === "seam"))) {
       if (!(await attempt(c, path.join(RAW, `${c.id}.jpg`), promptFor(c)))) break;
       const e = await evalCand(candidates.get(c.id).at(-1));

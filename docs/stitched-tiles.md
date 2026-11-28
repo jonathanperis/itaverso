@@ -3,6 +3,7 @@
 - **Issue:** #35 (epic #32). **Consumed by:** pyramid builder #36, QA contact sheets #38.
 - **Built by:** [`pipeline/stitch.mjs`](../pipeline/stitch.mjs) (`node stitch.mjs`), run after every `generate-tiles` run and by the free `stitch-tiles` workflow.
 - **Lives on:** the `tiles` branch, under `tiles/stitched/`. Stylized pixels only (ADR-001).
+- **Tile atlas:** `tiles/atlas.gpkg` and `tiles/atlas.geojson` map every cell and pyramid tile to WGS84 ground footprints with their metadata, for audits ([below](#tile-atlas-which-real-place-each-cell-and-tile-shows-148)).
 
 ## What #36 should read
 
@@ -90,6 +91,69 @@ The coverage's bounding rectangle (i −64..41, j −17..4, the pyramid's extent
 ## Land/water audit
 
 `node audit.mjs` (run by the free `Stitch tiles and QA` workflow after the stitch) scores every stitched core against the same OSM water and writes `tiles/qa/audit.md` (ranked table, crops, every cell), `tiles/qa/audit.json` and crops in `tiles/qa/audit/<cell>.jpg` (stylized core and the same with the OSM shoreline and the marks; raw renders are never shown). Metrics, as shares of the core: land offshore, water on land (solid blobs, not pools), black or near-black blotches, and rock or other non-sand ground on the sandy shore. A band along every OSM shoreline is ignored. A cell is suspect when any metric passes its threshold; real rocky shore (the centre, Praia dos Sonhos, the islands) and canals drawn wider than OSM's centreline show up as suspect and are accepted in review.
+
+## Tile atlas: which real place each cell and tile shows (#148)
+
+`itaverso-tiler atlas` (`crates/tiler/src/atlas.rs`), run by the free `Stitch tiles and QA` workflow after the stitch and the audit, writes **`tiles/atlas.gpkg`** (GeoPackage 1.4: SQLite that QGIS and GDAL open directly) and **`tiles/atlas.geojson`** (the same layers, for geojson.io) next to `coverage.json` on the `tiles` branch. It holds only geometry and metadata, no pixels (ADR-001), and it is never published to the site or to the public tile bucket. Each file is committed while it is at most 3 MB; above that the workflow warns and leaves it out, and the atlas should move to the private source bucket (#142). The same input gives byte-identical files, so a run that changes nothing commits nothing.
+
+```sh
+itaverso-tiler atlas --tiles <tiles dir> --out <dir> [--cells pipeline/cells.json] [--quality 70] [--source auto]
+```
+
+All geometry is EPSG:4326 (lon, lat), computed with the grid maths of `itaverso-shared` (`px_to_lonlat`, docs/grid.md), never a second projection. The GeoPackage keeps full double precision; GeoJSON coordinates are rounded to 1e-6° (about 0.1 m).
+
+| Table | Rows (2026-11-28) | What |
+|---|---:|---|
+| `cells` | 969 | One polygon per cell: the ground footprint (h = 0) of its 896 px core, from the four core corners (224 m across the screen × 317 m of ground up it). Id, i, j, area, phase, issue; status (`done`, `flagged`, `todo` for planned cells not drawn yet) and the manual QA mark (`qa_mark` `accept`/`reject`, `qa_note`, `qa_at`, `qa_run`); model, prompt version and SHA-256, reference SHA-256, xAI request id; run id and URL, attempt, attempts, re-rolls; `cost_usd` (the kept image's run), `xai_usd_total` and `xai_calls_total` (every call for the cell in `ledger.jsonl`); flag reasons, geometry score, sea share, seam MAD, Google tile requests, ZDR; the land/water audit (#138: `audit_score`, `audit_suspect`, `audit_reasons` and the four metrics, `osm_water_share`); the stitched core's hash (`core_hash`, the FNV-1a the pyramid builder uses), `source_sha256`, `procedural_sea`; the core's top-left canvas px, the centre's lon/lat, and `tiles_z8` (`x/y` of every z 8 tile it is drawn into). |
+| `tiles` | 4,319 | One polygon per pyramid tile that has content (z 0–8): z, x, y, input `hash` (the same as `manifest.txt`; the tiler shares the code), `r2_key` (`t/z/x/y-<hash>.webp` on the tile CDN, #143), and the cells it samples. |
+| `runs` | 43 | `tiles/runs/*.json`: run id and URL, start and end, area, prompt version, batch / done / flagged counts, stop reason, xAI calls, images and USD, Google requests and estimated USD (best and worst case). |
+| `areas` | 5 | Neighbourhoods: key, name, phase, issue. |
+| `cell_tiles` | 6,022 | One row per cell and z 8 tile it is drawn into (GeoPackage only). At level z the tile is (x >> (8 − z), y >> (8 − z)). |
+
+**Caveat: footprints are at ground level.** The camera looks down at 45°, so 1 m of height moves a point 2.83 px up the screen, the same as 1 m of ground toward the camera heading (330°, NNW). A tall object drawn in a cell can stand on the ground of the cell below it on screen, and the top of a 30 m building near a cell's upper edge is drawn in the cell above. To find what shows something h metres tall at a point, also check the cell that contains the point h metres toward bearing 330°.
+
+### Opening it in QGIS over OpenStreetMap
+
+1. Get the file from the private repo: `git fetch origin tiles && git show origin/tiles:tiles/atlas.gpkg > atlas.gpkg`.
+2. In QGIS: Browser panel → XYZ Tiles → OpenStreetMap (built in; or add `https://tile.openstreetmap.org/{z}/{x}/{y}.png`). The basemap is © OpenStreetMap contributors (ODbL); keep the attribution on any screenshot.
+3. Layer → Add Layer → Add Vector Layer → `atlas.gpkg`, and pick `cells` (and `tiles` if needed). QGIS reprojects to the map's EPSG:3857 on the fly.
+4. Style `cells` by Categorized → `status`, or Graduated → `audit_score`; label with `id`. The identify tool shows every column, and `run_url` links to the run.
+5. Queries: Database → DB Manager → GeoPackage → `atlas.gpkg` → SQL window, or `ogrinfo -ro atlas.gpkg -sql "…"`. The `ST_*` functions are GDAL's (QGIS and `ogrinfo` with the default dialect); the queries without them also run in plain `sqlite3`.
+
+The GeoJSON is one FeatureCollection; each feature has a `layer` property (`cells` or `tiles`) and `runs` and `areas` are top-level members. Drag it into geojson.io, or filter it there by `layer`.
+
+### Example queries
+
+Flagged cells not yet reviewed in an area (a lon/lat box, here the west of the south strip; or use `area = 'south-strip'`):
+
+```sql
+SELECT id, area, flag_reasons, audit_reasons, run_url
+FROM cells
+WHERE status = 'flagged' AND qa_mark IS NULL
+  AND ST_Intersects(geom, BuildMBR(-46.86, -24.23, -46.82, -24.19, 4326));
+-- plain sqlite3: AND centre_lon BETWEEN -46.86 AND -46.82 AND centre_lat BETWEEN -24.23 AND -24.19
+```
+
+The cells behind a lat/lon (here the Igreja Matriz, the grid origin, which lands in `x0_y0`), with the run that drew them and the tiles that show them:
+
+```sql
+SELECT c.id, c.status, c.qa_mark, c.run_url, t.r2_key
+FROM cells c
+JOIN cell_tiles ct ON ct.cell_id = c.id
+JOIN tiles t ON t.z = 8 AND t.x = ct.x AND t.y = ct.y
+WHERE ST_Intersects(c.geom, ST_GeomFromText('POINT(-46.78859 -24.18321)', 4326));
+```
+
+Spend per neighbourhood (every xAI call in the ledger, so re-rolls count; Google tile requests of the kept renders):
+
+```sql
+SELECT a.name, count(*) AS cells, round(sum(c.xai_usd_total), 2) AS xai_usd,
+       sum(c.xai_calls_total) AS xai_calls, sum(c.google_requests) AS google_requests
+FROM cells c JOIN areas a USING (area)
+GROUP BY a.area ORDER BY xai_usd DESC;
+```
+
+On 2026-11-28 this gives 41.43 USD for Cibratel / Jardim Suarão / Belas Artes, 25.72 for the river and forest edge, 14.31 for the south strip, 7.67 for Praia dos Sonhos / Boca da Barra and 5.65 for the Centro: 94.78 USD in all, the `xai_usd` total of `coverage.json`. Per-run Google spend is in `runs.google_usd`.
 
 ## Limits
 

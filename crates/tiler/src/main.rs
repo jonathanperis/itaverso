@@ -3,6 +3,7 @@
 //! ```text
 //! itaverso-tiler build    --tiles <tiles dir> --out <dir> [--quality 70] [--source auto] [--base auto|on|off]
 //! itaverso-tiler progress --cells pipeline/cells.json --coverage <tiles dir>/coverage.json --out <dir>
+//! itaverso-tiler atlas    --tiles <tiles dir> --out <dir> [--cells pipeline/cells.json] [--quality 70] [--source auto] [--base auto]
 //! itaverso-tiler layout
 //! ```
 //!
@@ -14,9 +15,16 @@
 //! `--base` (#137, `base.rs`): put the low-zoom base layer (`stitched/index.json` → `base`)
 //! under the detail, with z 5 and up written over the whole rectangle. `auto` (the default)
 //! uses it when the index has one, `on` requires it, `off` ignores it.
+//!
+//! `atlas` (#148) writes `<dir>/atlas.gpkg` and `<dir>/atlas.geojson`: every cell and pyramid
+//! tile as a WGS84 ground footprint with its generation and QA metadata (`atlas.rs`). It hashes
+//! tiles exactly like `build` (same `--source`, `--base` and `--quality`), so its hashes match
+//! `manifest.txt` and the R2 keys.
 
+mod atlas;
 mod base;
 mod build;
+mod gpkg;
 mod hash;
 mod img;
 mod progress;
@@ -35,11 +43,14 @@ fn main() {
     let res = match args.first().map(String::as_str) {
         Some("build") => cmd_build(&args[1..]),
         Some("progress") => cmd_progress(&args[1..]),
+        Some("atlas") => cmd_atlas(&args[1..]),
         Some("layout") => {
             layout();
             Ok(())
         }
-        _ => Err("usage: itaverso-tiler build|progress|layout [options] (see src/main.rs)".into()),
+        _ => Err(
+            "usage: itaverso-tiler build|progress|atlas|layout [options] (see src/main.rs)".into(),
+        ),
     };
     if let Err(e) = res {
         eprintln!("error: {e}");
@@ -57,28 +68,33 @@ fn need(args: &[String], name: &str) -> Result<String, String> {
     opt(args, name).ok_or_else(|| format!("missing {name}"))
 }
 
-fn cmd_build(args: &[String]) -> Result<(), String> {
-    let tiles = PathBuf::from(need(args, "--tiles")?);
-    let out = PathBuf::from(need(args, "--out")?);
-    let quality: f32 = opt(args, "--quality")
+fn quality(args: &[String]) -> Result<f32, String> {
+    Ok(opt(args, "--quality")
         .map(|q| q.parse().map_err(|_| "bad --quality"))
         .transpose()?
-        .unwrap_or(70.0);
-    let t0 = Instant::now();
+        .unwrap_or(70.0))
+}
+
+/// The pyramid's input, chosen by `--source auto|stitched|frames` (see `source.rs`) and
+/// `--base auto|on|off` (`base.rs`). Shared by `build` and `atlas`, so their hashes agree.
+fn load_source(
+    tiles: &std::path::Path,
+    args: &[String],
+) -> Result<Box<dyn source::Source>, String> {
     let src: Box<dyn source::Source> = match opt(args, "--source").as_deref() {
-        Some("frames") => Box::new(source::CellFrames::load(&tiles)?),
+        Some("frames") => Box::new(source::CellFrames::load(tiles)?),
         Some("stitched") => {
-            Box::new(source::StitchedCores::load(&tiles)?.ok_or("no stitched/index.json")?)
+            Box::new(source::StitchedCores::load(tiles)?.ok_or("no stitched/index.json")?)
         }
-        None | Some("auto") => match source::StitchedCores::load(&tiles)? {
+        None | Some("auto") => match source::StitchedCores::load(tiles)? {
             Some(s) => Box::new(s),
-            None => Box::new(source::CellFrames::load(&tiles)?),
+            None => Box::new(source::CellFrames::load(tiles)?),
         },
         Some(o) => return Err(format!("--source {o}: use auto, stitched or frames")),
     };
-    let src: Box<dyn source::Source> = match opt(args, "--base").as_deref() {
+    Ok(match opt(args, "--base").as_deref() {
         Some("off") => src,
-        mode @ (None | Some("auto") | Some("on")) => match base::BaseLayer::load(&tiles)? {
+        mode @ (None | Some("auto") | Some("on")) => match base::BaseLayer::load(tiles)? {
             Some(b) => Box::new(base::WithBase::new(src, b)),
             None if mode == Some("on") => {
                 return Err("--base on: no base layer in stitched/index.json".into());
@@ -86,7 +102,15 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
             None => src,
         },
         Some(o) => return Err(format!("--base {o}: use auto, on or off")),
-    };
+    })
+}
+
+fn cmd_build(args: &[String]) -> Result<(), String> {
+    let tiles = PathBuf::from(need(args, "--tiles")?);
+    let out = PathBuf::from(need(args, "--out")?);
+    let quality = quality(args)?;
+    let t0 = Instant::now();
+    let src = load_source(&tiles, args)?;
     let name = src.name();
     println!("source: {name} from {}", tiles.display());
     let reports = build::build(
@@ -155,6 +179,55 @@ fn cmd_progress(args: &[String]) -> Result<(), String> {
         j["cells"],
         j["percent"],
         out.display()
+    );
+    Ok(())
+}
+
+fn cmd_atlas(args: &[String]) -> Result<(), String> {
+    let tiles = PathBuf::from(need(args, "--tiles")?);
+    let out = PathBuf::from(need(args, "--out")?);
+    let cells = opt(args, "--cells").map(PathBuf::from);
+    let t0 = Instant::now();
+    let src = load_source(&tiles, args)?;
+    let inp = atlas::Inputs::load(&tiles, cells.as_deref())?;
+    let opts = build::Options {
+        out: out.clone(),
+        quality: quality(args)?,
+        background: BACKGROUND,
+    };
+    let a = atlas::build(&inp, src.as_ref(), &opts)?;
+    std::fs::create_dir_all(&out).map_err(|e| e.to_string())?;
+    let gpkg = out.join("atlas.gpkg");
+    gpkg::write(&gpkg, &a.layers, &a.updated)?;
+    let meta = serde_json::json!({
+        "name": "itaverso-atlas",
+        "description": "Itaverso tile atlas (#148, docs/stitched-tiles.md): ground footprints (h = 0) of cells and pyramid tiles, WGS84",
+        "updated": a.updated,
+        "source": src.name(),
+        "attribution": inp.coverage["attribution"],
+    });
+    let gj = out.join("atlas.geojson");
+    // cell_tiles repeats `cells.tiles_z8`; GeoJSON readers cannot join tables anyway
+    let geojson_layers: Vec<_> = a
+        .layers
+        .iter()
+        .filter(|l| l.name != "cell_tiles")
+        .cloned()
+        .collect();
+    let mut text = serde_json::to_string(&gpkg::geojson(&geojson_layers, meta)).expect("json");
+    text.push('\n');
+    std::fs::write(&gj, text).map_err(|e| format!("{}: {e}", gj.display()))?;
+    let size = |p: &std::path::Path| std::fs::metadata(p).map_or(0, |m| m.len());
+    for l in &a.layers {
+        println!("{:<10} {:>6} rows", l.name, l.rows.len());
+    }
+    println!(
+        "wrote {} ({} B) and {} ({} B) in {:.1} s",
+        gpkg.display(),
+        size(&gpkg),
+        gj.display(),
+        size(&gj),
+        t0.elapsed().as_secs_f64()
     );
     Ok(())
 }

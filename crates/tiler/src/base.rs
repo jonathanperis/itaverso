@@ -428,6 +428,22 @@ impl Source for WithBase {
         self.drawn.iter().copied().collect()
     }
 
+    fn cell_hashes(&self) -> Vec<(Cell, u64)> {
+        self.detail.cell_hashes()
+    }
+
+    fn tile_cells(&self, t: TileId) -> Vec<Cell> {
+        self.detail.tile_cells(t)
+    }
+
+    fn tile_base_cells(&self, t: TileId) -> Vec<String> {
+        self.base
+            .cells_touching(t.canvas_rect())
+            .into_iter()
+            .map(|(i, j)| format!("b{i}_{j}"))
+            .collect()
+    }
+
     fn base_tiles(&self) -> Vec<TileId> {
         self.base.tiles()
     }

@@ -1,0 +1,76 @@
+// Base render (#33): one headless browser session renders the frames of a batch with
+// Cesium + Google Photorealistic 3D Tiles (ADR-001), using the grid camera of #4.
+// Raw renders are transient: they are written only to the directory the caller gives
+// (the runner temp dir in CI) and the workflow deletes it in an always-run step.
+//
+// Every request to tile.googleapis.com is counted; past `requestCap` they are aborted,
+// and the frame being drawn is marked incomplete so it is never stylized.
+import { chromium } from "playwright";
+import http from "node:http";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { cellCamera, FRAME_PX, MPP, UP, enuVecToEcef } from "./grid.mjs";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const CREDIT_MARGIN = 64; // px below the saved square where Cesium's credit bar is drawn
+
+export async function startRenderer({ key, maxSse, requestCap, timeoutMs = 120000, log = console.log }) {
+  const mask = (s) => String(s).split(key).join("***");
+  const cesiumDir = path.join(here, "node_modules", "cesium", "Build", "Cesium");
+  const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json",
+    ".png": "image/png", ".jpg": "image/jpeg", ".svg": "image/svg+xml", ".wasm": "application/wasm" };
+  const server = http.createServer((req, res) => {
+    const url = decodeURIComponent(req.url.split("?")[0]);
+    const file = url.startsWith("/cesium/") ? path.join(cesiumDir, url.slice(8)) : path.join(here, "render", url === "/" ? "index.html" : url);
+    fs.readFile(file, (err, data) => {
+      if (err) { res.writeHead(404); res.end(); return; }
+      res.writeHead(200, { "content-type": types[path.extname(file)] || "application/octet-stream" });
+      res.end(data);
+    });
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const browser = await chromium.launch({
+    headless: true,
+    args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--enable-webgl"],
+  });
+  const page = await browser.newPage({ viewport: { width: FRAME_PX, height: FRAME_PX + CREDIT_MARGIN }, deviceScaleFactor: 1 });
+  page.on("console", (m) => { if (m.type() === "error") log(`[page error] ${mask(m.text()).slice(0, 300)}`); });
+  page.on("pageerror", (e) => log(`[pageerror] ${mask(e.message).slice(0, 300)}`));
+  const counts = { requests: 0, rootRequests: 0, aborted: 0 };
+  let overCap = false;
+  await page.route("https://tile.googleapis.com/**", (route) => {
+    if (counts.requests >= requestCap) { overCap = true; counts.aborted++; return route.abort(); }
+    counts.requests++;
+    if (route.request().url().includes("/v1/3dtiles/root.json")) counts.rootRequests++;
+    return route.continue();
+  });
+  await page.goto(`http://127.0.0.1:${server.address().port}/`, { waitUntil: "load" });
+  await page.evaluate(([k, s]) => window.setup(k, s), [key, maxSse]);
+
+  let closed = false;
+  return {
+    counts,
+    /** Render cell (i, j) to `file` (JPEG q92). Returns metadata; never the pixels. */
+    async render(i, j, file) {
+      const cam = cellCamera(i, j);
+      // The page is FRAME_PX + CREDIT_MARGIN tall and the saved square is its top part,
+      // so move the camera down the screen by half the margin to centre the cell there.
+      const shift = enuVecToEcef(UP).map((v) => -v * (CREDIT_MARGIN / 2) * MPP);
+      const position = cam.position.map((v, k) => v + shift[k]);
+      const before = counts.requests;
+      const r = await page.evaluate((c) => window.renderCell(c), { ...cam, position, timeoutMs });
+      await page.screenshot({ path: file, type: "jpeg", quality: 92, clip: { x: 0, y: 0, width: FRAME_PX, height: FRAME_PX }, timeout: 120000 });
+      r.googleRequests = counts.requests - before;
+      r.incomplete = overCap || r.timedOut || Math.abs(r.dirDot - 1) > 1e-6 || Math.abs(r.upDot - 1) > 1e-6;
+      r.overCap = overCap;
+      return r;
+    },
+    async close() {
+      if (closed) return;
+      closed = true;
+      await browser.close().catch(() => {});
+      server.close();
+    },
+  };
+}

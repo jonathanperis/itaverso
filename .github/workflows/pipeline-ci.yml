@@ -1,0 +1,45 @@
+name: Pipeline CI
+
+# Free checks for pipeline/ (no keys, no paid calls): grid maths against the #4 test
+# vectors, tile order, seams, and an end-to-end run with a synthetic renderer and a
+# local fake xAI server (PIPELINE_MOCK=1).
+on:
+  pull_request:
+    paths:
+      - pipeline/**
+      - tools/grid/**
+      - .github/workflows/generate-tiles.yml
+      - .github/workflows/pipeline-ci.yml
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: pipeline
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: pipeline/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: node test.mjs
+      - name: cells.json is up to date with the coverage
+        run: python3 build_cells.py && git diff --exit-code cells.json
+      - name: End-to-end with mocks
+        env:
+          PIPELINE_MOCK: "1"
+          TILES_DIR: ${{ runner.temp }}/tiles
+          WORK_DIR: ${{ runner.temp }}/work
+          BATCH_SIZE: "6"
+        run: |
+          node generate.mjs
+          BATCH_SIZE=5 node generate.mjs
+          test "$(jq '.totals.done' "$TILES_DIR/tiles/coverage.json")" -eq 11
+          test -f "$TILES_DIR/tiles/phase2-preview.jpg"

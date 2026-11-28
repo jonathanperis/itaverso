@@ -1,0 +1,15 @@
+{
+  "id": "tile",
+  "version": "v6-noref",
+  "prompt": "tile-v6-noref.txt",
+  "source": "tile-v5-noref plus the OSM land/water map as a second input and the stricter coast of tile-v6; fallback of tile-v6",
+  "model": "grok-imagine-image-2.0",
+  "endpoint": "/v1/images/edits",
+  "resolution": "1k",
+  "inputs": [
+    "base render (IMAGE_0)",
+    "OSM land/water map of the same frame (IMAGE_1), osmwater.mjs osmMaskRegion, (c) OpenStreetMap contributors, ODbL"
+  ],
+  "osm_mask": true,
+  "river_teal": true
+}

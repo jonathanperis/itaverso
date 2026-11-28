@@ -1,0 +1,21 @@
+{
+  "id": "tile",
+  "version": "v6",
+  "prompt": "tile-v6.txt",
+  "source": "tile-v5 plus the OSM land/water map as a third input and a stricter coast (#138): open sea and river only where OSM has water, a flat sandy beach along the sea, no cliffs, rocks, islands, houses or dark smears in the water. For the re-roll of coast and river cells the audit (audit.mjs) still finds wrong after the OSM water composite; fallback tile-v6-noref when the reference gets copied.",
+  "model": "grok-imagine-image-2.0",
+  "endpoint": "/v1/images/edits",
+  "resolution": "1k",
+  "inputs": [
+    "base render (IMAGE_0)",
+    "style reference (IMAGE_1)",
+    "OSM land/water map of the same frame (IMAGE_2), osmwater.mjs osmMaskRegion, (c) OpenStreetMap contributors, ODbL"
+  ],
+  "reference": {
+    "path": "docs/research/style/reference-tile.png",
+    "sha256": "643272c2364ca585116d3ef0fa056fa747c4ea77d8c97b2380f272e4bdf516b6"
+  },
+  "osm_mask": true,
+  "fallback": "tile-v6-noref",
+  "river_teal": true
+}

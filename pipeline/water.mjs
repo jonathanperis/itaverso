@@ -1,0 +1,248 @@
+// Water from OSM, not from the model (#138). For every model-drawn cell whose core
+// reaches OSM water (sea seaward of the coastline, river and estuary polygons), the
+// stitcher composites procedural water (sea.mjs: the open-sea palette and swell, or the
+// darker green-teal river variant) over the pixels OSM says are water, after every model
+// tile is placed and before the open-sea cells:
+//
+//  - far zone: beyond FAR_M px from OSM land (32 m at sea, 5 m in a river), the water is
+//    always procedural, feathered over FAR_F px. This removes invented islands, houses,
+//    cliffs and smears offshore wherever they are.
+//  - near zone (sea only): between the coastline and the far zone the model's beach and
+//    surf are kept, and only "foreign" pixels (roofs, vegetation, rock, dark blotches,
+//    anything that is not water, surf or sand) are replaced, dilated so whole objects go.
+//    OSM's coastline here lies 30 to 70 m seaward of the waterline the model drew, so the
+//    model's beach stays the beach.
+//  - rivers: grey and white structures (bridges, boats, piers) in the river are kept.
+//  - the boundary is feathered everywhere and the sea fades into the river colour over
+//    about 80 px where a river polygon meets the coastline.
+//
+// Seam-consistent: every input is a function of canvas coordinates (OSM masks, distances
+// and blurs computed on a padded window, procedural water, one shared tint field per
+// water kind) and the "foreign" classification is taken from the canvas before any
+// composite is written, so neighbouring cores agree on their shared edges. Deterministic
+// and free: OSM data and stylized pixels only, no Google, no xAI.
+// Map data (c) OpenStreetMap contributors, ODbL 1.0.
+import { CELL_PX } from "./grid.mjs";
+import { seaBinary, riverBinary, chamfer, boxBlur } from "./osmwater.mjs";
+import { waterColour, coastPy, riverPixel, seaPixel } from "./sea.mjs";
+
+export const OSM_WATER_MODEL = "osm-water-v1";
+export const SEA_FAR_M = 128, SEA_FAR_F = 96; // px from OSM land: procedural water from 128 px, fully from 224 px
+export const RIVER_FAR_M = 20, RIVER_FAR_F = 24;
+const NEAR_RAMP = 16, FOREIGN_GROW = 8, FOREIGN_SOFT = 4, RIVER_FADE = 40;
+const PAD = 256; // >= SEA_FAR_M + SEA_FAR_F and every blur radius: values inside the core do not depend on the window
+const C = CELL_PX, H = C / 2;
+
+const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+const smooth01 = (t) => { const x = clamp(t, 0, 1); return x * x * (3 - 2 * x); };
+const luma = (r, g, b) => 0.299 * r + 0.587 * g + 0.114 * b;
+
+// ---------------- colour classes (stylized pixels) ----------------
+export const isWater = (r, g, b) => b > r + 25 && g > r + 10 && r + g + b < 600;
+export const isSurf = (r, g, b) => r + g + b >= 540 && b >= r - 25; // white or pinkish foam, not sand
+export const isSand = (r, g, b) => r >= g && g >= b - 4 && r - b > 28 && r > 150 && luma(r, g, b) > 140;
+export const isDark = (r, g, b) => luma(r, g, b) < 55;
+/** Black or near-black and neutral: smears and holes, not the dark green of forest shade. */
+export function isBlack(r, g, b) {
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+  return mx < 34 || (luma(r, g, b) < 48 && mx - mn < 16);
+}
+/** Neither water, surf nor beach sand (or a dark blotch): roofs, vegetation, rock, smears. */
+export const isForeign = (r, g, b) => isDark(r, g, b) || !(isWater(r, g, b) || isSurf(r, g, b) || isSand(r, g, b));
+/** Grey or white structure (bridge deck, boat, pier) that a river composite keeps. */
+export function isStructure(r, g, b) {
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+  return mx > 0 && (mx - mn) / mx < 0.16 && luma(r, g, b) > 95;
+}
+
+// ---------------- OSM water of a cell ----------------
+/**
+ * OSM water around the core of cell (i, j), on the core plus PAD px: sea, river (polygons,
+ * not the sea), distance into the water from OSM land, riverness (0 sea .. 1 river).
+ */
+export function cellWater(i, j) {
+  const S = C + 2 * PAD, X0 = i * C - H - PAD, Y0 = j * C - H - PAD;
+  const sea = seaBinary(X0, Y0, S, S), riv = riverBinary(X0, Y0, S);
+  const water = new Uint8Array(S * S);
+  let coreWater = 0;
+  for (let q = 0; q < S * S; q++) {
+    if (sea[q]) riv[q] = 0;
+    water[q] = sea[q] | riv[q];
+  }
+  for (let y = PAD; y < PAD + C; y += 4) for (let x = PAD; x < PAD + C; x += 4) coreWater += water[y * S + x];
+  if (!coreWater) return null;
+  const dist = chamfer(water, S, S, PAD);
+  let rv = Float32Array.from(riv);
+  rv = boxBlur(boxBlur(rv, S, S, RIVER_FADE), S, S, RIVER_FADE);
+  for (let q = 0; q < S * S; q++) rv[q] = riv[q] ? 1 : Math.min(1, 2 * rv[q]);
+  return { S, X0, Y0, sea, riv, water, dist, river: rv, coreWaterShare: (coreWater * 16) / (C * C) };
+}
+
+/** Composite weight of procedural water at window pixel q, given foreign (0..1) and structure (0..1). */
+export function waterWeight(w, q, foreign, structure) {
+  if (!w.water[q]) return 0;
+  const d = w.dist[q], r = w.river[q];
+  const m = SEA_FAR_M + (RIVER_FAR_M - SEA_FAR_M) * r, f = SEA_FAR_F + (RIVER_FAR_F - SEA_FAR_F) * r;
+  const far = smooth01((d - m) / f);
+  const near = smooth01(d / NEAR_RAMP) * foreign * (1 - r);
+  return Math.max(far, near) * (1 - r * structure);
+}
+
+/**
+ * Raw classification (Uint8, 896 x 896) of the core of cell (i, j) on the canvas: bit 1
+ * "foreign" (not water, surf or sand, or a dark blotch, or dark line work: a pixel much
+ * darker than its 13 px neighbourhood, which is how the style draws outlines of houses
+ * and rocks; open water has none), bit 2 grey or white structure.
+ */
+const LINE_R = 6, LINE_DROP = 38;
+export function classifyCore(canvas, i, j) {
+  const M = LINE_R, WS = C + 2 * M;
+  const { rgb, filled } = canvas.read(i * C - H - M, j * C - H - M, WS, WS);
+  const L = new Float32Array(WS * WS);
+  for (let q = 0; q < WS * WS; q++) L[q] = luma(rgb[q * 3], rgb[q * 3 + 1], rgb[q * 3 + 2]);
+  const mean = boxBlur(L, WS, WS, LINE_R);
+  const f = new Uint8Array(C * C);
+  for (let y = 0; y < C; y++) for (let x = 0; x < C; x++) {
+    const Q = (y + M) * WS + x + M;
+    if (!filled[Q]) continue;
+    const r = rgb[Q * 3], g = rgb[Q * 3 + 1], b = rgb[Q * 3 + 2];
+    let v = isForeign(r, g, b) || (L[Q] < 150 && L[Q] < mean[Q] - LINE_DROP) ? 1 : 0;
+    if (isStructure(r, g, b)) v |= 2;
+    f[y * C + x] = v;
+  }
+  return f;
+}
+
+/**
+ * Composite procedural water over the core of cell (i, j). `classes` maps cell id ->
+ * classifyCore() taken before any composite; cells not in it are read from the canvas
+ * (their cores are not changed by this pass). Returns stats or null (no OSM water).
+ */
+export function compositeWater(canvas, i, j, { classes, cellIdOf, seaTint = null, riverTint = null } = {}) {
+  const w = cellWater(i, j);
+  if (!w) return null;
+  const { S, X0, Y0 } = w;
+  // foreign / structure over the window (core + FOREIGN_GROW + FOREIGN_SOFT margin is enough)
+  const G = FOREIGN_GROW + FOREIGN_SOFT + 2, L = PAD - G, WS = C + 2 * G;
+  const fRaw = new Float32Array(WS * WS), sRaw = new Float32Array(WS * WS);
+  const { rgb: Cv, filled } = canvas.read(X0 + L, Y0 + L, WS, WS);
+  for (let y = 0; y < WS; y++) for (let x = 0; x < WS; x++) {
+    const X = X0 + L + x, Y = Y0 + L + y, q = y * WS + x;
+    const ci = Math.floor((X + H) / C), cj = Math.floor((Y + H) / C);
+    const cls = classes.get(cellIdOf(ci, cj));
+    let v;
+    if (cls) v = cls[(Y - (cj * C - H)) * C + (X - (ci * C - H))];
+    else if (filled[q]) { const r = Cv[q * 3], g = Cv[q * 3 + 1], b = Cv[q * 3 + 2]; v = (isForeign(r, g, b) ? 1 : 0) | (isStructure(r, g, b) ? 2 : 0); }
+    else v = 0;
+    fRaw[q] = v & 1; sRaw[q] = (v >> 1) & 1;
+  }
+  // grow foreign objects by FOREIGN_GROW px (any foreign pixel nearby), then soften
+  const grown = boxBlur(fRaw, WS, WS, FOREIGN_GROW);
+  for (let q = 0; q < WS * WS; q++) grown[q] = grown[q] > 0.12 ? 1 : 0;
+  const foreign = boxBlur(grown, WS, WS, FOREIGN_SOFT), structure = boxBlur(sRaw, WS, WS, 1);
+  // the core
+  const { rgb: core, filled: coreFilled } = canvas.read(i * C - H, j * C - H, C, C);
+  const out = Uint8Array.from(core);
+  const coastY = new Float64Array(C);
+  for (let x = 0; x < C; x++) coastY[x] = coastPy(i * C - H + x);
+  let changed = 0, full = 0;
+  for (let y = 0; y < C; y++) for (let x = 0; x < C; x++) {
+    const q = (y + PAD) * S + (x + PAD), qf = (y + G) * WS + (x + G);
+    if (!coreFilled[y * C + x]) continue;
+    const a = waterWeight(w, q, foreign[qf], structure[qf]);
+    if (a <= 0.002) continue;
+    const X = i * C - H + x, Y = j * C - H + y, p = (y * C + x) * 3;
+    const col = waterColour(X, Y, { river: w.river[q], coastY: coastY[x], seaTint, riverTint });
+    for (let c = 0; c < 3; c++) { const v = core[p + c] + (col[c] - core[p + c]) * a; out[p + c] = v < 0 ? 0 : v > 255 ? 255 : Math.round(v); }
+    changed++;
+    if (a > 0.98) full++;
+  }
+  canvas.write(i * C - H, j * C - H, C, C, out, coreFilled);
+  return { model: OSM_WATER_MODEL, osm_water_share: +w.coreWaterShare.toFixed(3), blended_share: +(changed / (C * C)).toFixed(3), replaced_share: +(full / (C * C)).toFixed(3) };
+}
+
+// ---------------- tint fields ----------------
+/**
+ * One smooth RGB offset field (64 px bins, membrane-filled, widely smoothed) fitted to
+ * samples (X, Y, [dr, dg, db]) given by `each(add)`. Returns tint(X, Y) or null.
+ */
+export function fitOffsetField(extent, each, { S = 64, minCount = 64, smoothPasses = 8, iters = 600 } = {}) {
+  const [ia, ib, ja, jb] = extent;
+  const gx0 = Math.floor(((ia - 1) * C) / S), gy0 = Math.floor(((ja - 1) * C) / S);
+  const GW = Math.ceil(((ib - ia + 2) * C) / S) + 1, GH = Math.ceil(((jb - ja + 2) * C) / S) + 1;
+  const sum = [0, 1, 2].map(() => new Float64Array(GW * GH)), cnt = new Float64Array(GW * GH);
+  each((X, Y, d) => {
+    const gx = Math.floor(X / S) - gx0, gy = Math.floor(Y / S) - gy0;
+    if (gx < 0 || gy < 0 || gx >= GW || gy >= GH) return;
+    const k = gy * GW + gx;
+    sum[0][k] += d[0]; sum[1][k] += d[1]; sum[2][k] += d[2]; cnt[k]++;
+  });
+  const known = Array.from(cnt, (n) => n >= minCount);
+  if (!known.some(Boolean)) return null;
+  const fields = sum.map((s) => {
+    const v = Float64Array.from(s, (x, k) => (known[k] ? x / cnt[k] : 0));
+    for (let it = 0; it < iters; it++) for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) {
+      const k = y * GW + x; if (known[k]) continue;
+      let a = 0, n = 0;
+      if (x > 0) { a += v[k - 1]; n++; } if (x < GW - 1) { a += v[k + 1]; n++; }
+      if (y > 0) { a += v[k - GW]; n++; } if (y < GH - 1) { a += v[k + GW]; n++; }
+      v[k] = a / n;
+    }
+    let a = v;
+    for (let p = 0; p < smoothPasses; p++) {
+      const b = new Float64Array(a.length);
+      for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) {
+        let s2 = 0, n = 0;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const X = x + dx, Y = y + dy; if (X < 0 || Y < 0 || X >= GW || Y >= GH) continue;
+          const wt = (dx ? 1 : 2) * (dy ? 1 : 2); s2 += wt * a[Y * GW + X]; n += wt;
+        }
+        b[y * GW + x] = s2 / n;
+      }
+      a = b;
+    }
+    return a;
+  });
+  return (X, Y) => {
+    const u = clamp(X / S - gx0 - 0.5, 0, GW - 1.001), v = clamp(Y / S - gy0 - 0.5, 0, GH - 1.001);
+    const x0 = Math.floor(u), y0 = Math.floor(v), fx = u - x0, fy = v - y0, k = y0 * GW + x0;
+    const x1 = Math.min(GW - 1, x0 + 1) - x0, y1 = (Math.min(GH - 1, y0 + 1) - y0) * GW;
+    return fields.map((f) => (f[k] * (1 - fx) + f[k + x1] * fx) * (1 - fy) + (f[k + y1] * (1 - fx) + f[k + y1 + x1] * fx) * fy);
+  };
+}
+
+const extentOf = (cells) => [Math.min(...cells.map((c) => c.i)), Math.max(...cells.map((c) => c.i)), Math.min(...cells.map((c) => c.j)), Math.max(...cells.map((c) => c.j))];
+
+/**
+ * Tint fields for the composite, fitted to the model's own water in the cores of `cells`
+ * (OSM sea, away from rivers, for the sea; inside OSM river polygons for the river), so
+ * the procedural water continues the colour of the water the model drew next to it.
+ */
+export function fitWaterTints(canvas, cells, extentCells = cells) {
+  if (!cells.length) return { seaTint: null, riverTint: null };
+  const wins = cells.map((c) => ({ c, w: cellWater(c.i, c.j) })).filter((e) => e.w);
+  const ext = extentOf(extentCells);
+  const sample = (riverSide) => (add) => {
+    for (const { c, w } of wins) {
+      const { rgb, filled } = canvas.read(c.i * C - H, c.j * C - H, C, C);
+      for (let y = 0; y < C; y += 2) for (let x = 0; x < C; x += 2) {
+        const q = (y + PAD) * w.S + (x + PAD), p = y * C + x;
+        if (!filled[p] || !w.water[q]) continue;
+        const r = rgb[p * 3], g = rgb[p * 3 + 1], b = rgb[p * 3 + 2];
+        if (!isWater(r, g, b) || isDark(r, g, b)) continue;
+        const X = c.i * C - H + x, Y = c.j * C - H + y;
+        if (riverSide) {
+          if (w.river[q] < 0.98 || !w.riv[q]) continue;
+          const t = riverPixel(X, Y);
+          add(X, Y, [r - t[0], g - t[1], b - t[2]]);
+        } else {
+          if (w.river[q] > 0.05) continue;
+          const t = seaPixel(X, Y);
+          if (t.foam > 0.15) continue;
+          add(X, Y, [r - t[0], g - t[1], b - t[2]]);
+        }
+      }
+    }
+  };
+  return { seaTint: fitOffsetField(ext, sample(false)), riverTint: fitOffsetField(ext, sample(true), { minCount: 24 }) };
+}

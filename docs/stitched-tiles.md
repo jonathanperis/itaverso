@@ -21,7 +21,8 @@ One seam-resolved **core image per cell**. Cores tile the canvas exactly, with n
 
 ```jsonc
 {
-  "version": "stitch-v1",           // stitcher version; a new version rewrites every core
+  "version": "stitch-v2",           // stitcher version; a new version rewrites every core
+  "osm_water": "osm-water-v1",      // water from OSM composite (step 6), null when OSM_WATER=0
   "core_px": 896, "metres_per_px": 0.25, "feather_px": 14,
   "sea_model": "procedural-sea-v2",
   "placement": "...",                // the rule in the table above
@@ -32,7 +33,8 @@ One seam-resolved **core image per cell**. Cores tile the canvas exactly, with n
       "source": "centro/x-1_y0.webp", "source_sha256": "...",  // stored stylized frame it came from
       "model": "grok-imagine-image-2.0", "prompt_version": "tile-v1", "procedural_sea": false,
       "tone": { "known_blocks": 96, "mean_abs_change": 2.4 },   // low-frequency tone match
-      "seams": { "left": { "cost": 31.2, "overlap_share": 1, "cut_every_16px": [64, 61, null, ...] } }
+      "seams": { "left": { "cost": 31.2, "overlap_share": 1, "cut_every_16px": [64, 61, null, ...] } },
+      "osm_water": { "model": "osm-water-v1", "osm_water_share": 0.33, "blended_share": 0.2, "replaced_share": 0.14 } // coast and river cells only
     }
   }
 }
@@ -57,9 +59,21 @@ The stored tiles on the `tiles` branch are the 1024 px **frames** the model retu
 
 5. **River colour** (owner decision 2026-11-28: river and estuary water is a darker, greener teal, not sea turquoise). Before tone matching, a cell in `pipeline/river.json` whose tile was drawn with a prompt that does not ask for it (no `"river_teal": true` in `prompts/<version>.json`) gets its river water recoloured (`river.mjs`, `river-teal-v1`). The mask comes from the OSM river and estuary polygons plus river and stream centrelines, never the sea, grown by 28 px and softened over 24 px. Inside it, pixels in the cyan-blue hue band turn 14° toward green, lose 22 % of their value and 10 % of their saturation. Line work, white foam, boats and banks are outside that band and keep their colour. The strength is the grown mask times a fade: the binary water mask blurred with a Gaussian (σ ≈ 35 px, three box passes), doubled and clamped to 1. It is full inside the water and at its edges, and falls smoothly to 0 about 100 px outside. So where the river polygons end at the coast, the teal fades into the sea instead of stopping, and the sea more than about 150 px from river water is never touched. The index records `river: { recolour, changed_share }`.
 
+6. **Water from OSM, not from the model** (#138, `water.mjs`, `osm-water-v1`). The image model sometimes draws land in the sea: cliffs, islands, rows of houses, black smears (the west end of the south strip was the worst). After every model tile is placed, and before the open-sea cells, every cell whose core reaches OSM water gets procedural water composited over it. The OSM water (`osmwater.mjs`, © OpenStreetMap contributors, ODbL) is the sea seaward of `natural=coastline` (a pixel is sea when a ray down the screen crosses the coastline an even number of times, so islands stay land) plus the river and estuary polygons of `river.json`.
+   - **Far zone:** more than 128 px (32 m) into the sea, or 20 px (5 m) into a river, from OSM land, the water is always procedural, feathered in over 96 px (24 px on rivers). OSM's coastline lies 30 to 70 m seaward of the waterline the model drew on this coast, so the margin keeps the model's beach and surf.
+   - **Near zone (sea only):** between the coastline and the far zone, only "foreign" pixels are replaced: anything that is not water, surf or sand (roofs, vegetation, rock), dark blotches, and dark line work, grown by 8 px so whole objects go.
+   - **Rivers:** grey and white structures (bridges, boats, piers) are kept. River water is the river variant of `sea.mjs` (`procedural-river-v1`: the sea palette turned 14° toward green, value × 0.78, calm ripples, no foam), so it stays a darker green-teal than the sea; the sea fades into it over about 80 px at a river mouth.
+   - **Colour:** two smooth tint fields (sea and river, 64 px bins), fitted to the model's own water in the cores of those cells, so the procedural water continues the colour next to it. The sea field is also the one the open-sea cells use.
+   - **Seam-consistent and deterministic:** masks, distances and blurs are computed on a window padded by 256 px, the procedural water is a function of canvas coordinates, and the "foreign" classes are taken from the canvas before any composite is written, so the result does not depend on the order of cells and neighbouring cores agree on their shared edges. Open-sea cells are composited too (their cores hold the margins of the model frames around them) before they are blended. `OSM_WATER=0` turns the step off.
+   - Unmapped rocks more than 32 m offshore are replaced too; mapped islands (closed coastline rings) are land and stay.
+
 Cores are cut from the canvas after every cell is placed.
+
+## Land/water audit
+
+`node audit.mjs` (run by the free `Stitch tiles and QA` workflow after the stitch) scores every stitched core against the same OSM water and writes `tiles/qa/audit.md` (ranked table, crops, every cell), `tiles/qa/audit.json` and crops in `tiles/qa/audit/<cell>.jpg` (stylized core and the same with the OSM shoreline and the marks; raw renders are never shown). Metrics, as shares of the core: land offshore, water on land (solid blobs, not pools), black or near-black blotches, and rock or other non-sand ground on the sandy shore. A band along every OSM shoreline is ignored. A cell is suspect when any metric passes its threshold; real rocky shore (the centre, Praia dos Sonhos, the islands) and canals drawn wider than OSM's centreline show up as suspect and are accepted in review.
 
 ## Limits
 
-- The whole set is restitched on every run: about 2 minutes for the 94 Phase 2 cells on a laptop. Memory grows with the drawn area, at about 4 MB per cell. For the full city (969 cells), stitch by region or keep only unfinished cores in memory. That is not needed at Phase 2 scale.
+- The whole set is restitched on every run: about 2 minutes for the 94 Phase 2 cells on a laptop, about 15 minutes for all 850 drawn cells with the OSM water composite. Memory grows with the drawn area, at about 4 MB per cell. For the full city (969 cells), stitch by region or keep only unfinished cores in memory. That is not needed at Phase 2 scale.
 - The river recolour follows OSM. Where the model drew the river more than about 28 px away from OSM, or where a stream has no OSM line, that water keeps the sea colour until the cell is redrawn with the river prompt (`tile-v5`).

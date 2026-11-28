@@ -47,6 +47,9 @@ jobs:
           test -f "$TILES_DIR/tiles/stitched/phase2-seams.jpg"
           test "$(jq '.cells | length' "$TILES_DIR/tiles/stitched/index.json")" -eq 11
           test "$(ls "$TILES_DIR"/tiles/stitched/centro/*.webp | wc -l)" -eq 11
+          node audit.mjs
+          test "$(jq '.totals.cells' "$TILES_DIR/tiles/qa/audit.json")" -eq 11
+          grep -q "OpenStreetMap" "$TILES_DIR/tiles/qa/audit.md"
       - name: Manual re-rolls (max 3 per cell per phase), candidates kept, QA marks and pick
         env:
           PIPELINE_MOCK: "1"

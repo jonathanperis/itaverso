@@ -23,12 +23,13 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
-import { CELL_PX, FRAME_PX, FEATHER_PX } from "./grid.mjs";
+import { CELL_PX, FRAME_PX, FEATHER_PX, cellId } from "./grid.mjs";
 import { loadCells, buildOrder } from "./order.mjs";
 import { SEA_IDS, SEA_MODEL, drawSea, drawSeaRegion } from "./sea.mjs";
 import { RIVER_IDS, RIVER_RECOLOUR, recolourRiver } from "./river.mjs";
+import { OSM_WATER_MODEL, isWater, isSurf, classifyCore, cellWater, compositeWater, fitWaterTints } from "./water.mjs";
 
-export const STITCH_VERSION = "stitch-v1";
+export const STITCH_VERSION = "stitch-v2";
 const W = FRAME_PX, HALF = (FRAME_PX - CELL_PX) / 2, K = FRAME_PX - CELL_PX; // 1024, 64, 128
 const F = FEATHER_PX; // 14
 const B = 32, NB = W / B; // tone blocks
@@ -299,8 +300,6 @@ export function placeTile(canvas, i, j, px, { tone = true } = {}) {
 }
 
 // ---------------- sea tint field and blend ----------------
-const isWater = (r, g, b) => b > r + 25 && g > r + 10 && r + g + b < 600;
-const isSurf = (r, g, b) => r + g + b >= 540 && b >= r - 25; // white or pinkish foam, not sand
 const smoothstep01 = (t) => { const x = clamp(t, 0, 1); return x * x * (3 - 2 * x); };
 /** Soft mask (0..1) of water or surf on the canvas: 1 = water; box-blurred over 9 px. */
 function waterMask(C, filled, S) {
@@ -387,7 +386,7 @@ export function fitSeaTint(canvas, seaCells) {
  * Stitch cells [{ id, i, j, buf (stored tile), sea }] in the given order; model cells
  * first, then procedural sea cells. Returns { canvas, meta }.
  */
-export async function stitchAll(cells, { log = () => {} } = {}) {
+export async function stitchAll(cells, { log = () => {}, osmWater = true } = {}) {
   const canvas = new Canvas();
   const meta = {};
   const model = cells.filter((c) => !c.sea), sea = cells.filter((c) => c.sea);
@@ -403,7 +402,23 @@ export async function stitchAll(cells, { log = () => {} } = {}) {
     if (river) meta[c.id].river = river;
     log(`${c.id}: tone ${meta[c.id].tone ? meta[c.id].tone.mean_abs_change : "-"}, seams ${Object.entries(meta[c.id].seams).map(([s, v]) => `${s} ${v.cost}`).join(", ") || "-"}`);
   }
-  const tint = sea.length ? fitSeaTint(canvas, sea) : null;
+  // water from OSM (#138, water.mjs): procedural water over the OSM water of model cells
+  let tint = null;
+  if (osmWater) {
+    // model cells, and the open-sea cells too: their cores already hold the margins of the
+    // model frames around them, which must become the same procedural water before the
+    // open sea is blended over them
+    const wetModel = model.filter((c) => cellWater(c.i, c.j));
+    const wet = [...wetModel, ...sea];
+    const t = fitWaterTints(canvas, wetModel, wet);
+    tint = t.seaTint;
+    const classes = new Map(wet.map((c) => [c.id, classifyCore(canvas, c.i, c.j)]));
+    for (const c of wet) {
+      const r = compositeWater(canvas, c.i, c.j, { classes, cellIdOf: cellId, seaTint: t.seaTint, riverTint: t.riverTint });
+      if (r && !c.sea) { meta[c.id].osm_water = r; log(`${c.id}: ${OSM_WATER_MODEL}, OSM water ${r.osm_water_share}, replaced ${r.replaced_share}`); }
+    }
+  }
+  if (!tint && sea.length) tint = fitSeaTint(canvas, sea);
   for (const c of sea) {
     meta[c.id] = { tone: null, seams: {}, sea: placeSea(canvas, c.i, c.j, tint) };
     meta[c.id].sea.tint_at_centre = tint ? tint(c.i * CELL_PX, c.j * CELL_PX).map((v) => +v.toFixed(1)) : null;
@@ -520,14 +535,15 @@ async function main() {
   }
   const log = (m) => console.log(m);
   log(`${STITCH_VERSION}: ${cells.length} cells (${cells.filter((c) => c.sea).length} procedural sea, ${SEA_MODEL})`);
-  const { canvas, meta } = await stitchAll(cells, { log });
+  const { canvas, meta } = await stitchAll(cells, { log, osmWater: process.env.OSM_WATER !== "0" });
 
   const OUT = path.join(T, "stitched");
   const index = {
     version: STITCH_VERSION, updated: new Date().toISOString(), format: "docs/stitched-tiles.md",
     core_px: CELL_PX, metres_per_px: 0.25, feather_px: F, sea_model: SEA_MODEL,
     placement: "core of cell (i, j) covers canvas px x in [896 i - 448, 896 i + 448), y in [896 j - 448, 896 j + 448)",
-    attribution: "3D base data: Google. Image model: xAI Grok Imagine. Open sea: procedural.",
+    attribution: "3D base data: Google. Image model: xAI Grok Imagine. Open sea and OSM water: procedural. Water mask: © OpenStreetMap contributors, ODbL.",
+    osm_water: process.env.OSM_WATER !== "0" ? OSM_WATER_MODEL : null,
     cells: {},
   };
   const cores = [];
@@ -540,7 +556,7 @@ async function main() {
     const m = meta[c.id];
     index.cells[c.id] = {
       i: c.i, j: c.j, area: c.area, file, status: c.s.status, source: c.s.file, source_sha256: c.sha,
-      model: c.s.model, prompt_version: c.s.prompt_version, procedural_sea: c.sea, tone: m.tone, sea: m.sea ?? undefined, river: m.river ?? undefined,
+      model: c.s.model, prompt_version: c.s.prompt_version, procedural_sea: c.sea, tone: m.tone, sea: m.sea ?? undefined, river: m.river ?? undefined, osm_water: m.osm_water ?? undefined,
       seams: Object.fromEntries(Object.entries(m.seams).map(([k, v]) => [k, { cost: v.cost, overlap_share: v.overlap_share, cut_every_16px: v.cut }])),
     };
   }

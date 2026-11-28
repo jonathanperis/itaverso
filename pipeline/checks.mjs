@@ -1,0 +1,81 @@
+// In-job checks (ADR-003 section 5, initial version). They compare the stylized frame
+// with the transient base render while it still exists, and return numbers only; no
+// pixels of the render are kept. Thresholds come from env so Phase 2 can tune them.
+import sharp from "sharp";
+
+const S = 256; // analysis size (4x downscale of the 1024 px frame)
+
+async function gray(buf) {
+  const { data } = await sharp(buf).removeAlpha().resize(S, S, { fit: "fill" }).blur(1).greyscale().raw().toBuffer({ resolveWithObject: true });
+  return data;
+}
+
+function sobel(g) {
+  const e = new Float32Array(S * S);
+  for (let y = 1; y < S - 1; y++) for (let x = 1; x < S - 1; x++) {
+    const p = (dx, dy) => g[(y + dy) * S + x + dx];
+    const gx = p(1, -1) + 2 * p(1, 0) + p(1, 1) - p(-1, -1) - 2 * p(-1, 0) - p(-1, 1);
+    const gy = p(-1, 1) + 2 * p(0, 1) + p(1, 1) - p(-1, -1) - 2 * p(0, -1) - p(1, -1);
+    e[y * S + x] = Math.hypot(gx, gy);
+  }
+  return e;
+}
+
+// Pearson correlation of a and b shifted by (sx, sy), over a central window.
+function corr(a, b, sx, sy, m = 12) {
+  let n = 0, sa = 0, sb = 0, saa = 0, sbb = 0, sab = 0;
+  for (let y = m; y < S - m; y++) for (let x = m; x < S - m; x++) {
+    const va = a[y * S + x], vb = b[(y + sy) * S + x + sx];
+    n++; sa += va; sb += vb; saa += va * va; sbb += vb * vb; sab += va * vb;
+  }
+  const cov = sab / n - (sa / n) * (sb / n);
+  const den = Math.sqrt(Math.max(1e-9, (saa / n - (sa / n) ** 2) * (sbb / n - (sb / n) ** 2)));
+  return cov / den;
+}
+
+// Share of pixels that look like the style's sea (teal/turquoise, fairly saturated).
+async function seaShare(buf) {
+  const { data } = await sharp(buf).removeAlpha().resize(S, S, { fit: "fill" }).raw().toBuffer({ resolveWithObject: true });
+  let n = 0;
+  for (let k = 0; k < data.length; k += 3) {
+    const r = data[k] / 255, g = data[k + 1] / 255, b = data[k + 2] / 255;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+    if (mx < 0.3 || d / mx < 0.3) continue;
+    let h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    h *= 60; if (h < 0) h += 360;
+    if (h >= 165 && h <= 200) n++;
+  }
+  return n / (S * S);
+}
+
+export const thresholds = () => ({
+  geometryMin: Number(process.env.CHECK_GEOMETRY_MIN ?? 0.15),
+  shiftMaxPx: Number(process.env.CHECK_SHIFT_MAX_PX ?? 8),
+  // on 32 px block means after tone match (seams.mjs overlapMad); ADR-003 started
+  // from 40 on raw pixels, which mostly measures redrawn detail, not visible seams
+  seamMadMax: Number(process.env.CHECK_SEAM_MAD_MAX ?? 20),
+});
+
+/** Geometry and framing of `out` against the base render `base` (both encoded images). */
+export async function checkFrame(base, out) {
+  const t = thresholds();
+  const meta = await sharp(out).metadata();
+  const r = { width: meta.width, height: meta.height, reasons: [] };
+  if (!meta.width || meta.width !== meta.height) { r.reasons.push("not_square"); return r; }
+  const eb = sobel(await gray(base)), eo = sobel(await gray(out));
+  r.geometry = +corr(eb, eo, 0, 0).toFixed(3);
+  let best = { c: -2, sx: 0, sy: 0 };
+  for (let sy = -6; sy <= 6; sy++) for (let sx = -6; sx <= 6; sx++) {
+    const c = corr(eb, eo, sx, sy);
+    if (c > best.c) best = { c, sx, sy };
+  }
+  const f = 1024 / S;
+  r.shiftPx = [best.sx * f, best.sy * f];
+  r.geometryBest = +best.c.toFixed(3);
+  // logged only for now: sea-coloured share of the output (invented-water check needs a
+  // water mask of the base, which a photo render does not give reliably; tune in Phase 2)
+  r.seaShare = +(await seaShare(out)).toFixed(4);
+  if (r.geometry < t.geometryMin) r.reasons.push("geometry");
+  if (Math.max(Math.abs(r.shiftPx[0]), Math.abs(r.shiftPx[1])) > t.shiftMaxPx) r.reasons.push("framing");
+  return r;
+}

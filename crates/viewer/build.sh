@@ -52,6 +52,9 @@ cp "$gen/sprites.png" "$OUT/assets/"
 rm -rf "$gen"
 cp -R web/assets/shaders "$OUT/assets/"
 cp web/index.html web/loader.js "$OUT/"
+# Site metadata: favicons, app icons, web manifest and the social preview image (og-image.jpg,
+# made from stylized tiles only).
+cp -R web/meta/. "$OUT/"
 
 sizes="{"
 for backend in $BACKENDS; do

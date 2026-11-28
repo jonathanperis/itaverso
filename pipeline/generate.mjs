@@ -157,7 +157,8 @@ let ledgerLines = 0;
 const ledgerAppend = (row) => { fs.appendFileSync(ledgerPath, mask(JSON.stringify(row)) + "\n"); ledgerLines++; };
 // A manual re-roll counts against the per-phase limit when its render starts (paid work
 // begins); if the run then produces no new tile for it, a `reroll_released` row gives the
-// slot back. A new re-roll clears the cell's earlier review mark.
+// slot back. The cell's review mark is only cleared when a new tile is finalized
+// (finalizeCell), so a re-roll that produces nothing leaves an earlier accept in place.
 const rerollStarted = new Set();
 function startReroll(c) {
   if (!isReroll(c) || rerollStarted.has(c.id)) return;
@@ -166,7 +167,6 @@ function startReroll(c) {
   ledgerAppend({ kind: "reroll", ts: new Date().toISOString(), run_id: RUN_ID, cell: c.id, area: c.area, phase: c.phase, n,
     max: MAX_MANUAL_REROLLS, prompt_version: PROMPT_VERSION, attempts_per_cell: ATTEMPTS_PER_CELL, previous: state.cells[c.id].file,
     previous_prompt_version: state.cells[c.id].prompt_version, previous_run_id: state.cells[c.id].run_id });
-  state.cells[c.id].review = null;
 }
 const xai = { calls: 0, images: 0, costUsd: 0 };
 const renders = new Map(); // id -> render metadata (numbers only)

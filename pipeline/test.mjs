@@ -129,40 +129,33 @@ console.log("sea: procedural frames seamless,", SEA_IDS.size, "open-sea cells");
   const big = prepareWater([[[-20000, -20000], [20000, -20000], [20000, 20000], [-20000, 20000], [-20000, -20000]]]);
   const full = riverPolygonMask(3, -2, big);
   assert.equal(full.reduce((s, v) => s + v, 0), W * W, "frame inside a large polygon gets a full mask");
-  // the mouth fade is continuous across the river's banks: neighbouring pixels on either
-  // side of the polygon edge near the mouth get nearly the same factor
+  // river mouth (x-2_y1, Boca da Barra): the teal weight has no step anywhere, and sea
+  // further than 150 px from any river water gets none
   {
-    const { mouthFactor, RIVER: RV } = await import("./river.mjs");
-    const [ax, ay, bx, by] = RV.mouth_px.find((s) => s[0] > -3000 && s[0] < 0);
-    const mx = (ax + bx) / 2, my = (ay + by) / 2;
-    const ci = Math.floor(mx / 896 + 0.5), cj = Math.floor(my / 896 + 0.5);
-    const fac = mouthFactor(ci, cj), bin = riverPolygonMask(ci, cj);
-    let edges = 0, worst = 0;
-    for (let y = 1; y < W - 1; y++) for (let x = 1; x < W - 1; x++) {
-      const q = y * W + x;
-      if (bin[q] === bin[q + 1] || fac[q] === 1 && fac[q + 1] === 1) continue;
-      edges++; worst = Math.max(worst, Math.abs(fac[q] - fac[q + 1]));
-    }
-    assert.ok(edges > 0 && worst < 0.1, `mouth fade jumps across a bank edge: ${worst} over ${edges} edges`);
-    // and nowhere in the frame, including past the ends of the mouth chain and at joints
+    const { riverMask, waterBinary } = await import("./river.mjs");
+    const [ci, cj] = [-2, 1], M = 160, S = W + 2 * M, X0 = ci * 896 - 512 - M, Y0 = cj * 896 - 512 - M;
+    const m = riverMask(ci, cj);
     let step = 0;
     for (let y = 0; y < W - 1; y++) for (let x = 0; x < W - 1; x++) {
       const q = y * W + x;
-      step = Math.max(step, Math.abs(fac[q] - fac[q + 1]), Math.abs(fac[q] - fac[q + W]));
+      step = Math.max(step, Math.abs(m[q] - m[q + 1]), Math.abs(m[q] - m[q + W]));
     }
-    assert.ok(step < 0.05, `mouth fade has a step of ${step} between neighbouring pixels`);
-    // pixels on both sides of the line extended past the first segment's start
-    const ux = (bx - ax) / Math.hypot(bx - ax, by - ay), uy = (by - ay) / Math.hypot(bx - ax, by - ay);
-    const fx0 = ci * 896 - 512, fy0 = cj * 896 - 512;
-    const at = (X, Y) => fac[Math.round(Y - fy0) * W + Math.round(X - fx0)];
-    for (const tt of [10, 30, 60]) {
-      const Px = ax - tt * ux, Py = ay - tt * uy;
-      const l = at(Px + 2 * uy, Py - 2 * ux), r = at(Px - 2 * uy, Py + 2 * ux);
-      if (l !== undefined && r !== undefined) assert.ok(Math.abs(l - r) < 0.08, `past the chain end (${tt} px): ${l} vs ${r}`);
+    assert.ok(step < 0.05, `river weight steps by ${step} between neighbouring pixels`);
+    // water within 150 px: dilate the binary water mask of a larger square by 150 px
+    const B = waterBinary(X0, Y0, S);
+    const near = new Uint8Array(S * S), R = 150;
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) if (B[y * S + x]) {
+      // cheap dilation: mark a disc only from water pixels on the edge of the water
+      if (x > 0 && x < S - 1 && y > 0 && y < S - 1 && B[y * S + x - 1] && B[y * S + x + 1] && B[(y - 1) * S + x] && B[(y + 1) * S + x]) { near[y * S + x] = 1; continue; }
+      for (let dy = -R; dy <= R; dy += 2) for (let dx = -R; dx <= R; dx += 2) {
+        if (dx * dx + dy * dy > R * R) continue;
+        const X = x + dx, Y = y + dy; if (X >= 0 && Y >= 0 && X < S && Y < S) near[Y * S + X] = 1;
+      }
     }
-    const n = Math.hypot(bx - ax, by - ay), X = Math.round(mx - (ci * 896 - 512)), Y = Math.round(my - (cj * 896 - 512));
-    const inl = fac[(Y + Math.round(30 * (bx - ax) / n)) * W + X - Math.round(30 * (by - ay) / n)];
-    console.log(`river mouth: largest factor step across a bank ${worst.toFixed(3)} (${edges} edge pixels), anywhere ${step.toFixed(3)}, 30 px seaward ${inl.toFixed(2)}`);
+    let far = 0;
+    for (let y = 0; y < W; y += 3) for (let x = 0; x < W; x += 3) if (m[y * W + x] > 0.001 && !near[(y + M) * S + x + M]) far++;
+    assert.equal(far, 0, `${far} pixels more than 150 px from river water get teal`);
+    console.log(`river mouth: largest step of the teal weight ${step.toFixed(3)}, none beyond 150 px of river water`);
   }
   console.log(`river: water ${[40, 170, 190]} -> ${[R, G, B]}, ${r.changed_share} of the frame recoloured`);
 }

@@ -10,8 +10,6 @@ Owner decision (2026-11-28): river and estuary water is drawn as a darker, green
   the river polygons end at the coastline.
 - lines_px: OSM waterway=river|stream|canal centrelines (narrow rivers and streams that
   have no water polygon), with a drawing half-width in px.
-- mouth_px: the parts of the river polygon outlines that run along the OSM coastline,
-  oriented so the river is on the side of positive cross product
   (natural=coastline, tools/grid/cache/overpass1.json): the river-sea boundary, where the
   recolour is feathered out instead of stopping at a hard edge.
 - cells: every covered cell whose 1024 px frame overlaps that water. generate.mjs uses
@@ -124,43 +122,6 @@ def frame(c):
     return fx0, fy0, fx0 + g.FRAME_PX, fy0 + g.FRAME_PX
 
 
-def mouth_segments(rings, tol=6.0):
-    """Polygon edges whose midpoint lies within `tol` px of the OSM coastline."""
-    p1 = os.path.join(HERE, "..", "tools", "grid", "cache", "overpass1.json")
-    coast = []
-    for e in json.load(open(p1, encoding="utf-8"))["elements"]:
-        if e["type"] == "way" and e.get("tags", {}).get("natural") == "coastline":
-            coast.append([px(p) for p in e["geometry"]])
-    segs = [(a, b) for line in coast for a, b in zip(line, line[1:])]
-
-    def near_coast(x, y):
-        for (ax, ay), (bx, by) in segs:
-            if max(ax, bx) < x - tol or min(ax, bx) > x + tol or max(ay, by) < y - tol or min(ay, by) > y + tol:
-                continue
-            dx, dy = bx - ax, by - ay
-            L2 = dx * dx + dy * dy or 1e-9
-            t = max(0.0, min(1.0, ((x - ax) * dx + (y - ay) * dy) / L2))
-            if (ax + t * dx - x) ** 2 + (ay + t * dy - y) ** 2 <= tol * tol:
-                return True
-        return False
-
-    out = []
-    for r in rings:
-        for (ax, ay), (bx, by) in zip(r, r[1:]):
-            mx, my = (ax + bx) / 2, (ay + by) / 2
-            if not near_coast(mx, my):
-                continue
-            # orient the segment so that its left side (positive cross product, y down) is
-            # the river: river.mjs decides inland / seaward from that sign
-            dx, dy = bx - ax, by - ay
-            n = (dx * dx + dy * dy) ** 0.5 or 1e-9
-            lx, ly = mx + 3 * dy / n, my - 3 * dx / n  # 3 px to the left of the segment
-            if not point_in([r], lx, ly):
-                ax, ay, bx, by = bx, by, ax, ay
-            out.append([ax, ay, bx, by])
-    return out
-
-
 def point_in(rings, x, y):
     inside = False
     for r in rings:
@@ -221,12 +182,11 @@ def main():
         "cells": sorted(out_cells, key=lambda c: c["id"]),
         "rings_px": used,
         "lines_px": [ln for ln in lines if any(seg_hits(ln["pts"], *frame(c)) for c in out_cells)],
-        "mouth_px": mouth_segments(used),
     }
     with open(os.path.join(HERE, "river.json"), "w", encoding="utf-8") as fh:
         json.dump(out, fh, separators=(",", ":"))
         fh.write("\n")
-    print(len(out_cells), "river cells,", len(used), "rings,", len(out["lines_px"]), "lines,", len(out["mouth_px"]), "mouth segments")
+    print(len(out_cells), "river cells,", len(used), "rings,", len(out["lines_px"]), "lines")
 
 
 if __name__ == "__main__":

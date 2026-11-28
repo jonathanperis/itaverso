@@ -51,13 +51,15 @@ async function seaShare(buf) {
 export const thresholds = () => ({
   geometryMin: Number(process.env.CHECK_GEOMETRY_MIN ?? 0.15),
   shiftMaxPx: Number(process.env.CHECK_SHIFT_MAX_PX ?? 8),
+  referenceCopyMax: Number(process.env.CHECK_REFERENCE_COPY_MAX ?? 0.5),
   // on 32 px block means after tone match (seams.mjs overlapMad); ADR-003 started
   // from 40 on raw pixels, which mostly measures redrawn detail, not visible seams
   seamMadMax: Number(process.env.CHECK_SEAM_MAD_MAX ?? 20),
 });
 
-/** Geometry and framing of `out` against the base render `base` (both encoded images). */
-export async function checkFrame(base, out) {
+/** Geometry and framing of `out` against the base render `base` (both encoded images).
+ *  With `ref` (the style reference), also how closely `out` copies the reference. */
+export async function checkFrame(base, out, ref = null) {
   const t = thresholds();
   const meta = await sharp(out).metadata();
   const r = { width: meta.width, height: meta.height, reasons: [] };
@@ -75,6 +77,15 @@ export async function checkFrame(base, out) {
   // logged only for now: sea-coloured share of the output (invented-water check needs a
   // water mask of the base, which a photo render does not give reliably; tune in Phase 2)
   r.seaShare = +(await seaShare(out)).toFixed(4);
+  // Copy of the reference: with little structure in the base (open sea), the model has
+  // returned the reference tile itself, edge for edge (#46). Best edge correlation with it:
+  if (ref) {
+    const er = sobel(await gray(ref));
+    let c = -2;
+    for (let sy = -6; sy <= 6; sy += 2) for (let sx = -6; sx <= 6; sx += 2) c = Math.max(c, corr(er, eo, sx, sy));
+    r.referenceCopy = +c.toFixed(3);
+    if (r.referenceCopy > t.referenceCopyMax) r.reasons.push("reference_copy");
+  }
   if (r.geometry < t.geometryMin) r.reasons.push("geometry");
   if (Math.max(Math.abs(r.shiftPx[0]), Math.abs(r.shiftPx[1])) > t.shiftMaxPx) r.reasons.push("framing");
   return r;

@@ -1,0 +1,195 @@
+# ADR-003: Image model and generation strategy
+
+- **Status:** Proposed, 2026-11-27. This needs the owner's approval. Nothing here is final until the status says Accepted.
+- **Issue:** #18 (epic #14)
+- **Evidence:**
+  - model bake-off #16 ([`model-bakeoff.md`](../research/model-bakeoff.md), PR #95);
+  - art direction and reference tile #15 ([`art-direction.md`](../research/style/art-direction.md), PR #94);
+  - tile grid #4 ([`grid.md`](../grid.md), PR #96);
+  - cost model #17 ([`cost-model.md`](../research/cost-model.md), PR #101);
+  - ADR-001 (base imagery).
+
+## Context
+
+Every cell of the grid (#4) is rendered from Google Photorealistic 3D Tiles (ADR-001) and redrawn by an image model in the Itaverso style. #18 asked whether to use one model or a hybrid, for example GPT Image for references and landmarks and Flux + LoRA for the bulk.
+
+What we know:
+
+- **Only one model could be tried.** The project has keys for xAI and Google only (#80). GPT Image, Higgsfield and Flux + LoRA were not run.
+- **xAI `grok-imagine-image-2.0` on `/v1/images/edits`** kept the geometry of all four test areas and drew them in one consistent style.
+  - The prompt has to forbid invented content.
+  - The style reference tile goes in as a second input.
+  - Each call costs $0.08 at 1k with the reference and takes 20–28 s.
+- **There is no seed.** Two identical requests differed by 22/255 (mean absolute difference per channel). Two overlapping tiles differed by about 30/255 in the overlap, against 3/255 for the base renders. The geometry lines up; tone and some roof colours do not.
+- **Neighbour conditioning is untested.** It would mean sending already-drawn neighbours as extra inputs; the API takes up to 5 images.
+- **Cost (#17):** the xAI part of the whole city is about $105 at the baseline. The Google part is $0 or $1,505–3,156, depending on an unresolved billing question.
+
+## Decision (proposed)
+
+### 1. Model: one model, xAI `grok-imagine-image-2.0`
+
+| Setting | Value |
+|---|---|
+| Endpoint | `POST https://api.x.ai/v1/images/edits` |
+| Model | `grok-imagine-image-2.0` (not the cheaper `grok-imagine-image`, which looked like a filtered photo and painted wet sand as sea) |
+| Inputs | `images: [<base render>, <style reference tile>]`, both sent as base64 data URIs. Neighbour inputs only if the seam test below passes. |
+| Prompt | the `R-reference` prompt from #15/#16, versioned as `tile-v1` (see Prompt management) |
+| Output | `resolution: "1k"`, `n: 1`, `response_format: "b64_json"` |
+| Seed | none (the API has no seed) |
+
+- **Single model, not hybrid, for now.** There is no other key to compare with. Every hybrid adds a second style to match across seams.
+- **Hybrid stays open.** The idea of a stronger model for landmarks such as the Matriz or the Convento comes back when the bake-off is re-run (section 7).
+
+### 2. Resolution and frame
+
+- **Grid:** the #4 grid, unchanged: 0.25 m/px, a 1024 px frame, an 896 px core and a 128 px overlap. That gives 969 cells for the city and 94 for Phase 2.
+- **Output: 1k.**
+  - 2k on the same frame costs 25 % more. It draws more pixels than the 3D Tiles mesh has detail (#4).
+  - A 2k frame covering 512 m (Small SF's tile size) would cut xAI calls by 64 %. But it is untested whether the model keeps small details over a frame 2.5× wider than in the bake-off, and it barely changes the Google cost (#17). Re-test it in the next bake-off; don't adopt it blind.
+- **Base level of detail:** render at the 2 m level (Cesium `maximumScreenSpaceError` 8 at 0.25 m/px, #4).
+  - The 4 m level halves the Google requests (#17). Round 2 of the bake-off showed no visible loss on one frame.
+  - **If the Google billing check shows per-tile billing,** A/B the first Phase 2 batch at both levels. Switch to 4 m for the rest if the stylized tiles look the same.
+
+### 3. Generation strategy and tile order
+
+- **Seed and growth.**
+  - The seed is cell (0, 0), the Igreja Matriz (#4).
+  - Cells grow outward in batches of 15 (#34), as Small SF does, so each new cell has drawn neighbours next to it.
+  - Phase 2 draws #46 (Centro, which includes the Boca da Barra cell (−2, 1)) before #47.
+- **Deterministic order.** The tile order is a pure function of the grid, not of timing, so a re-run or a resumed job draws the same cells in the same order:
+  1. Take the covered cells of the current phase area. Walk outward from the seed (or from the nearest drawn cell) with a breadth-first search over the 4-neighbours.
+  2. Sort by the key `(bfs_distance, |j|, i)`: rings outward, then rows closer to the seed row, then west to east.
+  3. Batch `n` holds positions `15n … 15n+14` of that list.
+  4. Inside a batch, calls run in parallel (about 4 in flight). A cell may only use neighbours finished in **earlier** batches, so the order within a batch cannot change the result.
+  5. #34 stores the order, a hash of the cell list, in its SQLite state.
+- **Warm render sessions.** One browser session renders the 15 frames of a batch, honouring HTTP caching. #17 estimates this halves the Google requests per frame (238 vs 452). The transient renders still never leave the job.
+
+### 4. Seam plan
+
+**Always on: Small SF-style seam stitching (#35).** This is the baseline, because geometry already lines up across overlaps and only tone differs.
+
+1. **Tone match in the overlap.** Before cutting, shift the new tile's colours toward the drawn neighbours. Use a per-channel mean/variance match, computed on the 128 px overlap and applied with a smooth fall-off toward the tile centre. This is classical image processing, free, and runs on stylized pixels only.
+2. **Minimum-cost seam path** through the overlap, avoiding roofs and cars (#35).
+3. **Feather 14 px** on each side of the path.
+
+**Candidate: neighbour conditioning.** Send up to 3 drawn neighbour frames as `<IMAGE_2..4>`, with a prompt line asking the model to continue their tone at the shared edges.
+- **Cost:** it adds about $0.02–0.06 per call (+25–75 % on xAI, #17).
+- **Adopt it only if a test shows a clear gain.** The test runs 2 seam pairs, each drawn once with and once without neighbours, for 8 xAI images (about $1) and ≤ 300 Google requests.
+- **Pass criteria:**
+  - The mean absolute difference in the overlap drops from about 30 to **under 15**.
+  - The stitched seam is not visible at 100 % in a blind check.
+  - Geometry scores do not get worse.
+  - The model does not copy content from a neighbour into the new frame.
+- **Not run yet.** The bake-off workflow is not on `main`, and its script only takes one reference image. This test is the first thing to run once #34 can send extra inputs, before Phase 2 goes beyond the first batch.
+- **A cheaper variant to try in the same test:** send the neighbours' edge strips pasted into one composite image. That is 1 extra input instead of up to 3.
+
+### 5. Retries, QA and re-rolls (#38)
+
+**In the job (automatic).** While the base render still exists in the job, the job runner (#34) scores each output, then deletes the render. Only the scores are stored, never the render.
+
+| Check | What it measures | Fail if (initial thresholds, tune in Phase 2) |
+|---|---|---|
+| Geometry | correlation of edge maps, base vs output | below the Phase 2 median − 2σ (no fixed value until measured) |
+| Invented water | share of sea-coloured pixels where the base has no water | > 2 % of the frame |
+| Framing | best alignment offset, base vs output | > 8 px, or any scale change |
+| Seam | mean absolute difference in the overlap with drawn neighbours | > 40 / 255, after tone match |
+| API | HTTP error, moderation refusal, wrong size | any |
+
+- **On failure:** retry in the same job, reusing the render, up to **2 extra attempts**. The best-scoring candidate is kept. If all three fail, the cell is flagged for manual QA.
+- **Ledger:** every attempt is logged (cell, attempt, reason code, scores, prompt version, cost) in the #34 cost ledger.
+
+**Manual QA (#38).**
+- **What the reviewer sees:** stylized tiles, their stitched neighbours and an OpenStreetMap overlay (open data). Raw renders are **not** part of the QA view. If a base comparison is really needed, it goes through a private Actions artifact kept for 1 day (ADR-001).
+- **Re-rolls run in a later job,** so they must render the base again, which costs Google requests (#17 counts 50–100 % of retries this way).
+- **Re-roll policy:**
+  - at most **3 manual re-rolls** per cell per phase;
+  - re-rolls are batched, so no run exceeds the ~$5 cap;
+  - every candidate is kept as stylized output in a versioned path until the reviewer picks one;
+  - a cell that still fails gets a note in the coverage tracker (#37) instead of more spending.
+- **Feedback into #17:** the measured retry rate from Phase 2 replaces the assumed 35 %.
+
+### 6. Prompt and reference management
+
+- **Location:** prompts live in the repo as versioned files under `pipeline/prompts/`.
+  - Example: `tile-v1.json` holds `id`, `version`, `model`, `resolution`, the prompt text, and the reference tile path and SHA-256.
+  - #34 creates the directory when it lands. The current text is the `R-reference` prompt in `tools/style-bakeoff/run.json`.
+- **The reference tile** stays at `docs/research/style/reference-tile.png`, SHA-256 `643272c2…16b6` (#15). A new reference is a new file with a new hash, and the old one is never overwritten.
+- **Versions are immutable.**
+  - A change is a new file (`tile-v2.json`), committed in a PR that shows before/after on the fixed bake-off views.
+  - Within a phase, the prompt changes only for a documented fix. Otherwise new and old tiles drift apart in style.
+- **Every generated tile records** the prompt id and version, the reference hash, the model id, the xAI request id, its cost and a timestamp. These go in the #34 ledger and in the tile's metadata next to the stylized output. Any tile can then be traced to exactly what made it.
+- **Prompt rules from #16, kept in every version:**
+  - never call the place a "beach town";
+  - forbid added water, sand and boats;
+  - forbid zooming out;
+  - ask for soft, short shadows rather than none;
+  - no text, labels or logos.
+
+### 7. When to re-run the bake-off
+
+Re-run #16, with the same views, prompts, reference and scoring, when any of these happens:
+
+- **A new key arrives** (OpenAI GPT Image, Replicate Flux / Flux + LoRA, Higgsfield, #80). This is also when single vs hybrid is reconsidered.
+- **xAI releases a new image model version,** or changes the price per call by more than 25 %.
+- **Phase 2 shows a problem:**
+  - a measured retry rate above 50 %;
+  - seams that the tone match and stitching cannot hide;
+  - neighbour conditioning failing its test.
+- **The 2k / 512 m frame option** needs its own test before it can be adopted (section 2).
+
+The re-run needs the lead's OK to raise the bake-off's paid-run cap and request budget. It stays manual-dispatch only, with hard caps.
+
+### 8. Data retention at xAI (open owner decision)
+
+- **Default:** xAI keeps "all API requests and responses … for 30 days" for abuse auditing. The FAQ says it does not train on API data without permission. Our requests contain renders of Google content.
+- **Zero data retention (ZDR)** is a self-serve team setting. Turning it on requires accepting xAI's Enterprise Terms, and outputs must then come back as base64, which we already use.
+- **The options for the owner:**
+
+| Option | For | Against |
+|---|---|---|
+| **A. Turn ZDR on before Phase 2** | No third party keeps Google-derived inputs for 30 days. This is closer to the spirit of ADR-001 guardrail 1. | Means accepting the Enterprise Terms. xAI itself says ZDR is "not recommended for most customers" (⚠ the reason was not checked). |
+| **B. Keep the 30-day default** | Nothing to change | Renders of Google content sit at xAI for 30 days. This should be written down as an accepted risk in ADR-001's terms. |
+
+- **This ADR proposes A,** but it is the owner's decision. The ADR cannot be Accepted until it is made.
+
+### 9. Raw renders (ADR-001 guardrails, applied to generation)
+
+- **Where they live:** renders exist only in the job's temp directory. They are deleted in an always-run cleanup step, even when the job fails.
+- **Never uploaded:** they are never put in an artifact, a cache or R2. The debug exception is a private artifact kept for 1 day.
+- **How they reach xAI:** as **base64 data URIs** in the request body, never as a hosted URL. We never ask xAI to host outputs (`b64_json`, not `url`).
+- **What may be stored:** QA scores, numbers derived in-job, but never pixels of the render.
+- **The credit bar** stays outside the saved square, as in the bake-off.
+  - ⚠ Whether that crop is fine for a transient internal render is not verified (#15).
+  - Published tiles credit "3D base data: Google" and "Image model: xAI Grok Imagine" on the About page (#71).
+
+## Consequences
+
+- **#33 (base render):**
+  - Render with the #4 camera at 1024 px and SSE 8 (2 m level), with the 4 m level as a switch.
+  - Render a batch in one warm browser session.
+  - Log Google requests per frame, which feeds #17.
+  - Keep renders in the job only.
+- **#34 (job runner):**
+  - Deterministic BFS order and batches of 15.
+  - Neighbours only from earlier batches.
+  - xAI client with `images[]` (base, reference, optional neighbours) and base64 in and out.
+  - In-job checks and up to 2 automatic retries.
+  - Ledger in SQLite with prompt version, reference hash, request id and cost.
+  - Hard caps per run.
+  - Provides the neighbour-conditioning test.
+- **#35 (seams):** tone match in the overlap, then minimum-cost seam path, then 14 px feather. Plus a QA view of seams. Neighbour conditioning, if adopted, comes on top of this, not instead of it.
+- **#38 (QA and re-roll):**
+  - QA view built from stylized tiles and OSM, not raw renders.
+  - Re-roll queue with at most 3 manual re-rolls per cell per phase, each running in a new job that re-renders the base.
+  - Candidates kept until chosen.
+  - Measured retry rate reported back to #17.
+- **Cost:** the xAI part of the city is about $105 at this decision ($131–183 with neighbour conditioning). Google stays the open risk (#17). No run bigger than Phase 2 before the billing question is settled.
+- **Lock-in is low.** The base render, grid, prompts and QA do not depend on xAI. Swapping the model means a new client and a re-run of the bake-off.
+
+## Open questions for the owner
+
+1. **Approve this ADR**, or change it, so it can move to Accepted.
+2. **xAI zero data retention:** option A or B (section 8).
+3. **Google billing:** check the Cloud billing report for the #2 and bake-off days, and set a daily quota on the Map Tiles API (#17).
+4. **xAI billing:** confirm whether the subscription really covers API calls (#17).
+5. **River colour** and the credit-bar crop, still open from #15.

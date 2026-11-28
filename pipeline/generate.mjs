@@ -2,7 +2,7 @@
 // checks with retries -> v0 tone match (#35) -> stylized tiles, ledger and coverage
 // tracker (#37) in TILES_DIR (a checkout of the `tiles` branch).
 //
-//   node generate.mjs --plan     free: print the next batch and the caps, call nothing
+//   node generate.mjs --plan     free: print the next batch and the caps; no paid calls
 //   node generate.mjs            PAID: Google tiles + xAI. Run only from the
 //                                generate-tiles workflow (manual dispatch).
 //

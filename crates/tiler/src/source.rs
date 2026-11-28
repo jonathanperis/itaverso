@@ -46,6 +46,18 @@ pub trait Source: Sync {
     fn render_base(&self, _t: TileId, _bg: [u8; 3]) -> Result<Option<Rgb>, String> {
         Ok(None)
     }
+    /// Every detail cell this source paints, with the hash of its input core (atlas, #148).
+    fn cell_hashes(&self) -> Vec<(Cell, u64)> {
+        Vec::new()
+    }
+    /// Detail cells that paint some of z 8 tile `t` (atlas, #148).
+    fn tile_cells(&self, _t: TileId) -> Vec<Cell> {
+        Vec::new()
+    }
+    /// Base cells (`b<I>_<J>`, `base.rs`) whose cores overlap tile `t`, any level (atlas).
+    fn tile_base_cells(&self, _t: TileId) -> Vec<String> {
+        Vec::new()
+    }
 }
 
 /// Bump when the stitching rule changes, so every tile is rebuilt.
@@ -170,6 +182,15 @@ impl Source for CellFrames {
             h.u64(f.hash);
         }
         h.finish()
+    }
+
+    fn cell_hashes(&self) -> Vec<(Cell, u64)> {
+        self.frames.iter().map(|f| (f.cell, f.hash)).collect()
+    }
+
+    fn tile_cells(&self, t: TileId) -> Vec<Cell> {
+        let ks = self.by_tile.get(&t).map(Vec::as_slice).unwrap_or(&[]);
+        ks.iter().map(|&k| self.frames[k].cell).collect()
     }
 
     fn render(&self, t: TileId, bg: [u8; 3]) -> Result<Rgb, String> {
@@ -314,6 +335,15 @@ impl Source for StitchedCores {
             h.u64(f.hash);
         }
         h.finish()
+    }
+
+    fn cell_hashes(&self) -> Vec<(Cell, u64)> {
+        self.frames.iter().map(|f| (f.cell, f.hash)).collect()
+    }
+
+    fn tile_cells(&self, t: TileId) -> Vec<Cell> {
+        let ks = self.by_tile.get(&t).map(Vec::as_slice).unwrap_or(&[]);
+        ks.iter().map(|&k| self.frames[k].cell).collect()
     }
 
     fn render(&self, t: TileId, bg: [u8; 3]) -> Result<Rgb, String> {

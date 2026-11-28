@@ -428,6 +428,22 @@ impl Source for WithBase {
         self.drawn.iter().copied().collect()
     }
 
+    fn cell_hashes(&self) -> Vec<(Cell, u64)> {
+        self.detail.cell_hashes()
+    }
+
+    fn tile_cells(&self, t: TileId) -> Vec<Cell> {
+        self.detail.tile_cells(t)
+    }
+
+    fn tile_base_cells(&self, t: TileId) -> Vec<String> {
+        self.base
+            .cells_touching(t.canvas_rect())
+            .into_iter()
+            .map(|(i, j)| format!("b{i}_{j}"))
+            .collect()
+    }
+
     fn base_tiles(&self) -> Vec<TileId> {
         self.base.tiles()
     }
@@ -614,6 +630,60 @@ mod tests {
             crate::img::decode_webp(&std::fs::read(out.join(p6.path("webp"))).unwrap()).unwrap();
         let dark = z6.data.chunks(3).filter(|p| p[0].abs_diff(60) <= 6).count();
         assert!(dark > 0, "base under the detail's parent");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn atlas_hashes_match_the_build_with_a_base_layer() {
+        let dir = std::env::temp_dir().join(format!("itaverso-base-atlas-{}", std::process::id()));
+        let base = synthetic(&dir.join("base"));
+        let detail = StitchedCores::from_frames(
+            "test".into(),
+            vec![Frame {
+                cell: Cell::new(-62, -15),
+                path: PathBuf::new(),
+                hash: 7,
+            }],
+        );
+        let src = WithBase::new(Box::new(detail), base);
+        let opt = Options {
+            out: PathBuf::new(),
+            quality: 70.0,
+            background: [232, 228, 220],
+        };
+        let inp = crate::atlas::Inputs {
+            coverage: serde_json::json!({"cells": {}}),
+            cells: None,
+            runs: Vec::new(),
+            ledger: Vec::new(),
+            stitched: None,
+            audit: None,
+        };
+        let a = crate::atlas::build(&inp, &src, &opt).unwrap();
+        let hashes = crate::build::hash_pyramid(&src, &opt);
+        let tiles = a.layer("tiles");
+        // base-only z 5 tiles are in the atlas too, with their base cells and no detail cells
+        assert_eq!(tiles.rows.len(), hashes.len());
+        assert!(hashes.keys().filter(|t| t.z == BASE_LEVEL).count() == 8);
+        use crate::gpkg::Val;
+        let mut base_only = 0;
+        for r in &tiles.rows {
+            let (Val::Int(z), Val::Int(x), Val::Int(y), Val::Text(h)) =
+                (&r.vals[0], &r.vals[1], &r.vals[2], &r.vals[3])
+            else {
+                panic!("{:?}", r.vals);
+            };
+            let t = TileId::new(*z as u8, *x as u32, *y as u32);
+            assert_eq!(h, &format!("{:016x}", hashes[&t]));
+            assert!(
+                matches!(r.vals[7], Val::Text(_)),
+                "every tile samples a base core"
+            );
+            base_only += usize::from(r.vals[6] == Val::Null);
+        }
+        assert!(base_only >= 7, "z 5 tiles away from the detail cell");
+        // the detail cell is in the cells layer through the stitched index only when listed
+        assert_eq!(a.layer("cells").rows.len(), 0);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

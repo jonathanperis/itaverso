@@ -205,13 +205,13 @@ const WORDS = {
   pt: {
     close: 'Fechar', share: 'Compartilhar', address: 'Endereço', area: 'Bairro', levels: 'Andares', osm: 'OpenStreetMap',
     'osm-link': 'Ver ou editar', wiki: 'Ler na Wikipédia', 'wiki-other': 'Ler na Wikipédia (em inglês)',
-    photo: 'Foto', 'osm-credit': '© colaboradores do OpenStreetMap', panel: 'Sobre este lugar',
+    photo: 'Foto', 'osm-credit': '© colaboradores do OpenStreetMap', 'wiki-credit': 'Wikipédia, CC BY-SA', panel: 'Sobre este lugar',
     her: { IPHAN: 'Tombado pelo IPHAN', CONDEPHAAT: 'Tombado pelo CONDEPHAAT' },
   },
   en: {
     close: 'Close', share: 'Share', address: 'Address', area: 'Neighbourhood', levels: 'Floors', osm: 'OpenStreetMap',
     'osm-link': 'View or edit', wiki: 'Read on Wikipedia', 'wiki-other': 'Read on Wikipedia (in Portuguese)',
-    photo: 'Photo', 'osm-credit': '© OpenStreetMap contributors', panel: 'About this place',
+    photo: 'Photo', 'osm-credit': '© OpenStreetMap contributors', 'wiki-credit': 'Wikipedia, CC BY-SA', panel: 'About this place',
     her: { IPHAN: 'Listed by IPHAN', CONDEPHAAT: 'Listed by CONDEPHAAT' },
   },
 };
@@ -411,7 +411,7 @@ export function initPlaces(opts) {
     src.replaceChildren(ext('https://www.openstreetmap.org/copyright', w['osm-credit']));
     if (lm) src.append(' · ', ext(`https://www.wikidata.org/wiki/${lm.q}`, 'Wikidata'));
     if (lm?.img?.src) src.append(' · Wikimedia Commons');
-    if (wp?.x) src.append(' · ', ext('https://creativecommons.org/licenses/by-sa/4.0/', 'Wikipédia, CC BY-SA'));
+    if (wp?.x) src.append(' · ', ext('https://creativecommons.org/licenses/by-sa/4.0/', w['wiki-credit']));
   }
 
   // keep the building in sight above a bottom sheet / beside the card

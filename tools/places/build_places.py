@@ -1,0 +1,478 @@
+#!/usr/bin/env python3
+"""Build the clickable places data for the viewer (#42).
+
+OSM buildings and POIs in Itanhaém (Overpass, ODbL) are projected into the map's pyramid
+pixels with the exact maths of docs/grid.md (tools/grid/itaverso_grid.py), joined with
+Wikidata landmark data (CC0), a Commons photo per landmark (author and licence per file) and
+a short Wikipedia extract (CC BY-SA), and written as small JSON files, one per 2048 px region
+of the pyramid, so the viewer only loads what is in view.
+
+Requests, all free and cached in ./cache (git-ignored): one Overpass query, one Wikidata
+SPARQL query, one Commons imageinfo query and one Wikipedia extracts query per language.
+A cached response younger than --max-age-days is reused; an older one is refetched, and kept
+if the source is down. Python stdlib only.
+
+Usage:  python3 -I tools/places/build_places.py --out <dir> [--max-age-days 30] [--offline]
+
+Output (see crates/viewer/README.md, "Places"):
+  <out>/index.json        format version, region size, regions with data, sources, credits
+  <out>/c/<cx>_<cy>.json  features whose footprint (with its roof) touches region (cx, cy)
+  <out>/ids.json          OSM id -> region, only read for ?b= links outside the view
+"""
+import argparse
+import hashlib
+import html
+import json
+import math
+import pathlib
+import re
+import sys
+import time
+import urllib.parse
+import urllib.request
+
+HERE = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / "grid"))
+import itaverso_grid as grid  # noqa: E402
+
+CACHE = HERE / "cache"
+USED = set()  # cache files this run read or wrote; the rest are pruned at the end
+UA = "itaverso-places/1 (https://jonathanperis.dev/itaverso/; map data build)"
+OVERPASS = "https://overpass-api.de/api/interpreter"
+SPARQL = "https://query.wikidata.org/sparql"
+COMMONS = "https://commons.wikimedia.org/w/api.php"
+WIKIPEDIA = "https://{lang}.wikipedia.org/w/api.php"
+
+# Pyramid frame (crates/shared/src/pyramid.rs, docs/grid.md "Deep-zoom pyramid"):
+# pyramid px = canvas px - ORIGIN, canvas CANVAS px at z 8.
+ORIGIN_PX = (-57792, -15680)
+CANVAS_PX = (94976, 19712)
+REGION_PX = 2048
+FORMAT = 1
+
+# One storey, and the screen shift per metre of height: up the screen by cos(tilt) m per m,
+# i.e. 0.707 / 0.25 = 2.83 px (docs/grid.md, "The grid lives in the image plane").
+STOREY_M = 3.0
+PX_PER_M_UP = grid.UP[2] / grid.MPP
+# Untagged heights: one storey, except buildings that are usually taller than that.
+TALL = {"church": 10.0, "cathedral": 14.0, "chapel": 6.0, "apartments": 4 * STOREY_M, "hotel": 3 * STOREY_M}
+
+POI_KEYS = ("amenity", "shop", "tourism", "historic", "office", "healthcare", "craft", "leisure")
+# Map furniture that is not worth a card when it has no name.
+SKIP_UNNAMED = {
+    ("amenity", "bench"), ("amenity", "waste_basket"), ("amenity", "taxi"), ("amenity", "atm"),
+    ("amenity", "parking_space"), ("amenity", "bicycle_parking"), ("amenity", "vending_machine"),
+    ("amenity", "drinking_water"), ("amenity", "shower"), ("amenity", "toilets"),
+    ("amenity", "recycling"), ("amenity", "waste_disposal"), ("leisure", "picnic_table"),
+    ("amenity", "telephone"), ("amenity", "post_box"), ("amenity", "bbq"),
+}
+# P1435 values shown as badges; other designations (e.g. database listings) are left out.
+HERITAGE = {"Q45823285": "IPHAN", "Q45824471": "CONDEPHAAT"}
+
+OVERPASS_QUERY = """[out:json][timeout:180];
+area["boundary"="administrative"]["admin_level"="8"]["name"="Itanhaém"]->.a;
+(
+  way["building"](area.a);
+  rel["building"](area.a);
+{pois}
+);
+out tags geom qt;
+""".format(pois="\n".join(f'  nwr["{k}"](area.a);' for k in POI_KEYS))
+
+
+# ---------------------------------------------------------------- fetching
+
+def fetch(name, url, data=None, max_age_days=30.0, offline=False):
+    """GET (or POST `data`) with a cache keyed by the request. Returns parsed JSON."""
+    CACHE.mkdir(exist_ok=True)
+    key = hashlib.sha1((url + "\n" + (data or "")).encode()).hexdigest()[:12]
+    path = CACHE / f"{name}-{key}.json"
+    USED.add(path.name)
+    fresh = path.exists() and (time.time() - path.stat().st_mtime) < max_age_days * 86400
+    if fresh or (offline and path.exists()):
+        return json.loads(path.read_text(encoding="utf-8"))
+    if offline:
+        sys.exit(f"--offline and no cached {name} response ({path.name})")
+    body = urllib.parse.urlencode({"data": data}).encode() if data is not None else None
+    req = urllib.request.Request(url, data=body, headers={"User-Agent": UA, "Accept": "application/json"})
+    err = None
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(req, timeout=300) as r:
+                raw = r.read()
+            parsed = json.loads(raw)
+            path.write_bytes(raw)
+            time.sleep(1)  # be gentle between requests
+            return parsed
+        except Exception as e:  # noqa: BLE001 - any network / parse error: retry, then stale cache
+            err = e
+            time.sleep(10 * (attempt + 1))
+    if path.exists():
+        print(f"warning: {name}: {err}; using the cached response from "
+              f"{time.strftime('%Y-%m-%d', time.gmtime(path.stat().st_mtime))}", file=sys.stderr)
+        return json.loads(path.read_text(encoding="utf-8"))
+    sys.exit(f"{name}: {err}")
+
+
+def get(name, base, params, **kw):
+    return fetch(name, base + "?" + urllib.parse.urlencode(params), **kw)
+
+
+# ---------------------------------------------------------------- geometry
+
+def to_pyr(lon, lat):
+    px, py = grid.lonlat_to_px(lon, lat, 0.0)
+    return px - ORIGIN_PX[0], py - ORIGIN_PX[1]
+
+
+def ring_area(r):
+    a = 0.0
+    for i in range(len(r)):
+        x0, y0 = r[i - 1]
+        x1, y1 = r[i]
+        a += x0 * y1 - x1 * y0
+    return a / 2
+
+
+def in_rings(p, rings):
+    """Even-odd point in polygon over all rings (outer and holes)."""
+    x, y = p
+    inside = False
+    for r in rings:
+        j = len(r) - 1
+        for i in range(len(r)):
+            (xi, yi), (xj, yj) = r[i], r[j]
+            if (yi > y) != (yj > y) and x < (xj - xi) * (y - yi) / (yj - yi) + xi:
+                inside = not inside
+            j = i
+    return inside
+
+
+def join_ways(ways):
+    """Join open ways (lists of points) end to end into closed rings."""
+    ways = [list(w) for w in ways if len(w) >= 2]
+    rings = []
+    while ways:
+        cur = ways.pop(0)
+        changed = True
+        while cur[0] != cur[-1] and changed:
+            changed = False
+            for k, w in enumerate(ways):
+                if w[0] == cur[-1]:
+                    cur += w[1:]
+                elif w[-1] == cur[-1]:
+                    cur += w[-2::-1]
+                elif w[-1] == cur[0]:
+                    cur = w[:-1] + cur
+                elif w[0] == cur[0]:
+                    cur = w[:0:-1] + cur
+                else:
+                    continue
+                ways.pop(k)
+                changed = True
+                break
+        if cur[0] == cur[-1] and len(cur) >= 4:
+            rings.append(cur)
+    return rings
+
+
+def element_rings(e):
+    """Projected rings (pyramid px, first point not repeated) of a way or multipolygon."""
+    if e["type"] == "way":
+        g = [(p["lon"], p["lat"]) for p in e.get("geometry", [])]
+        raw = [g] if len(g) >= 4 and g[0] == g[-1] else []
+    elif e["type"] == "relation":
+        outer = [[(p["lon"], p["lat"]) for p in m.get("geometry", [])]
+                 for m in e.get("members", []) if m.get("type") == "way" and m.get("role") in ("outer", "")]
+        inner = [[(p["lon"], p["lat"]) for p in m.get("geometry", [])]
+                 for m in e.get("members", []) if m.get("type") == "way" and m.get("role") == "inner"]
+        raw = join_ways(outer) + join_ways(inner)
+    else:
+        raw = []
+    rings = []
+    for r in raw:
+        pts = []
+        for lon, lat in r[:-1]:
+            q = to_pyr(lon, lat)
+            q = (round(q[0]), round(q[1]))
+            if not pts or pts[-1] != q:
+                pts.append(q)
+        if len(pts) > 1 and pts[0] == pts[-1]:
+            pts.pop()
+        if len(pts) >= 3:
+            rings.append(pts)
+    return rings
+
+
+# ---------------------------------------------------------------- tags
+
+def num(v):
+    m = re.match(r"\s*([0-9]+(?:[.,][0-9]+)?)", v or "")
+    return float(m.group(1).replace(",", ".")) if m else None
+
+
+def primary(tags):
+    for k in POI_KEYS:
+        v = tags.get(k)
+        if v and v != "no":
+            return k, v
+    return None
+
+
+def address(tags):
+    street, no = tags.get("addr:street"), tags.get("addr:housenumber")
+    if street and no:
+        return f"{street}, {no}"
+    return street or tags.get("addr:place") or None
+
+
+def osm_id(e):
+    return e["type"][0] + str(e["id"])
+
+
+# ---------------------------------------------------------------- landmarks
+
+def wikidata(qids, kw):
+    if not qids:
+        return {}
+    values = " ".join(f"wd:{q}" for q in sorted(qids))
+    q = f"""SELECT ?item ?pt ?en ?img ?her ?ptwiki ?enwiki WHERE {{
+  VALUES ?item {{ {values} }}
+  OPTIONAL {{ ?item rdfs:label ?pt FILTER(LANG(?pt)="pt") }}
+  OPTIONAL {{ ?item rdfs:label ?en FILTER(LANG(?en)="en") }}
+  OPTIONAL {{ ?item wdt:P18 ?img }}
+  OPTIONAL {{ ?item wdt:P1435 ?her }}
+  OPTIONAL {{ ?ptwiki schema:about ?item ; schema:isPartOf <https://pt.wikipedia.org/> }}
+  OPTIONAL {{ ?enwiki schema:about ?item ; schema:isPartOf <https://en.wikipedia.org/> }}
+}}"""
+    rows = get("wikidata", SPARQL, {"query": q, "format": "json"}, **kw)["results"]["bindings"]
+    out = {}
+    for r in rows:
+        v = {k: r[k]["value"] for k in r}
+        qid = v["item"].rsplit("/", 1)[-1]
+        d = out.setdefault(qid, {"q": qid, "her": []})
+        for lang in ("pt", "en"):
+            if v.get(lang):
+                d.setdefault("n", {})[lang] = re.sub(r"\s*\(Itanhaém\)$", "", v[lang])
+            if v.get(f"{lang}wiki"):
+                d.setdefault("wp", {})[lang] = {"url": v[f"{lang}wiki"]}
+        if v.get("img"):
+            d["file"] = urllib.parse.unquote(v["img"].rsplit("/", 1)[-1])
+        her = HERITAGE.get(v.get("her", "").rsplit("/", 1)[-1])
+        if her and her not in d["her"]:
+            d["her"].append(her)
+    for d in out.values():
+        d["her"].sort(key=lambda h: ("IPHAN", "CONDEPHAAT").index(h))
+    return out
+
+
+def strip_html(s):
+    return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", "", s or ""))).strip()
+
+
+def commons(landmarks, kw):
+    files = sorted({d["file"] for d in landmarks.values() if d.get("file")})
+    if not files:
+        return
+    res = get("commons", COMMONS, {
+        "action": "query", "format": "json", "formatversion": "2", "prop": "imageinfo",
+        "iiprop": "url|extmetadata", "iiurlwidth": "640",
+        "iiextmetadatafilter": "Artist|LicenseShortName|LicenseUrl|Credit",
+        "titles": "|".join(f"File:{f}" for f in files),
+    }, **kw)
+    norm = {n["from"]: n["to"] for n in res["query"].get("normalized", [])}
+    info = {}
+    for p in res["query"]["pages"]:
+        if p.get("imageinfo"):
+            info[p["title"]] = p["imageinfo"][0]
+    for d in landmarks.values():
+        if not d.get("file"):
+            continue
+        t = f"File:{d.pop('file')}"
+        ii = info.get(norm.get(t, t))
+        if not ii:
+            continue
+        md = ii.get("extmetadata", {})
+        d["img"] = {
+            "src": (ii.get("thumburl") or ii["url"]).split("?", 1)[0],
+            "w": ii.get("thumbwidth"), "h": ii.get("thumbheight"),
+            "page": ii.get("descriptionurl"),
+            "by": strip_html(md.get("Artist", {}).get("value")) or None,
+            "lic": strip_html(md.get("LicenseShortName", {}).get("value")) or None,
+            "licUrl": md.get("LicenseUrl", {}).get("value") or None,
+        }
+
+
+def extracts(landmarks, kw):
+    for lang in ("pt", "en"):
+        titles = {}
+        for d in landmarks.values():
+            wp = d.get("wp", {}).get(lang)
+            if wp:
+                titles[urllib.parse.unquote(wp["url"].rsplit("/wiki/", 1)[-1]).replace("_", " ")] = wp
+        if not titles:
+            continue
+        res = get(f"wikipedia-{lang}", WIKIPEDIA.format(lang=lang), {
+            "action": "query", "format": "json", "formatversion": "2", "prop": "extracts",
+            "exintro": "1", "explaintext": "1", "exsentences": "3", "redirects": "1",
+            "titles": "|".join(sorted(titles)),
+        }, **kw)
+        rename = {n["from"]: n["to"] for n in res["query"].get("normalized", []) + res["query"].get("redirects", [])}
+        by_title = {p["title"]: p.get("extract", "") for p in res["query"]["pages"]}
+        for t, wp in titles.items():
+            x = by_title.get(rename.get(t, t), "").strip()
+            if len(x) > 320:
+                cut = x[:320]
+                x = cut[: cut.rfind(". ") + 1] if ". " in cut else cut.rsplit(" ", 1)[0] + "…"
+            if x:
+                wp["x"] = x
+
+
+# ---------------------------------------------------------------- build
+
+def build(args):
+    kw = {"max_age_days": args.max_age_days, "offline": args.offline}
+    osm = fetch("overpass", OVERPASS, OVERPASS_QUERY, **kw)
+    manual = {k: v for k, v in json.loads((HERE / "landmarks.json").read_text(encoding="utf-8")).items()
+              if not k.startswith("_")}
+
+    buildings, areas, points = [], [], []
+    for e in osm["elements"]:
+        tags = e.get("tags", {})
+        kind = primary(tags)
+        is_bldg = tags.get("building", "no") != "no" and e["type"] != "node"
+        if not is_bldg and not kind:
+            continue
+        if not tags.get("name") and kind in SKIP_UNNAMED and not is_bldg:
+            continue
+        f = {"id": osm_id(e)}
+        if tags.get("name"):
+            f["n"] = tags["name"]
+        if kind:
+            f["t"] = f"{kind[0]}={kind[1]}"
+        if is_bldg:
+            f["b"] = tags["building"]
+        a = address(tags)
+        if a:
+            f["a"] = a
+        if tags.get("addr:suburb"):
+            f["s"] = tags["addr:suburb"]
+        lv = num(tags.get("building:levels"))
+        if lv is not None and is_bldg:
+            f["l"] = int(lv) if lv == int(lv) else lv
+        q = tags.get("wikidata") or manual.get(f["id"])
+        if q and re.fullmatch(r"Q\d+", q):
+            f["q"] = q
+        if e["type"] == "node":
+            x, y = to_pyr(e["lon"], e["lat"])
+            f["p"] = [round(x), round(y)]
+            points.append(f)
+            continue
+        rings = element_rings(e)
+        if not rings:
+            continue
+        f["g"] = rings
+        if is_bldg:
+            hm = num(tags.get("height"))
+            if hm is None:
+                hm = lv * STOREY_M if lv else TALL.get(tags["building"], STOREY_M)
+            f["h"] = round(hm * PX_PER_M_UP)
+            buildings.append(f)
+        else:
+            areas.append(f)
+
+    # POI nodes inside a building become that building's card when it has none of its own
+    for f in buildings:
+        f["_area"] = abs(sum(ring_area(r) for r in f["g"][:1]))
+        xs = [x for r in f["g"] for x, _ in r]
+        ys = [y for r in f["g"] for _, y in r]
+        f["_bb"] = (min(xs), min(ys), max(xs), max(ys))
+    kept = []
+    for p in points:
+        x, y = p["p"]
+        host = None
+        for f in buildings:
+            bb = f["_bb"]
+            if bb[0] <= x <= bb[2] and bb[1] <= y <= bb[3] and in_rings((x, y), f["g"]):
+                if host is None or f["_area"] < host["_area"]:
+                    host = f
+        if host and "n" not in host and "t" not in host:
+            for k in ("n", "t", "a", "s", "q"):
+                if k in p and k not in host:
+                    host[k] = p[k]
+            host.setdefault("m", []).append(p["id"])
+        else:
+            kept.append(p)
+    points = kept
+
+    # landmarks
+    feats = buildings + areas + points
+    landmarks = wikidata({f["q"] for f in feats if "q" in f}, kw)
+    commons(landmarks, kw)
+    extracts(landmarks, kw)
+    for f in feats:
+        lm = landmarks.get(f.get("q"))
+        if lm and (lm.get("n") or lm.get("img") or lm.get("her") or lm.get("wp")):
+            f["lm"] = lm
+        f.pop("q", None)
+
+    # regions
+    regions = {}
+    ids = {}
+    for f in feats:
+        if "g" in f:
+            xs = [x for r in f["g"] for x, _ in r]
+            ys = [y for r in f["g"] for _, y in r]
+            bb = (min(xs), min(ys) - f.get("h", 0), max(xs), max(ys))
+        else:
+            bb = (*f["p"], *f["p"])
+        if bb[2] < 0 or bb[3] < 0 or bb[0] > CANVAS_PX[0] or bb[1] > CANVAS_PX[1]:
+            continue  # outside the map
+        f.pop("_area", None)
+        f.pop("_bb", None)
+        keys = [f"{cx}_{cy}"
+                for cy in range(max(0, bb[1] // REGION_PX), min(CANVAS_PX[1] - 1, bb[3]) // REGION_PX + 1)
+                for cx in range(max(0, bb[0] // REGION_PX), min(CANVAS_PX[0] - 1, bb[2]) // REGION_PX + 1)]
+        for k in keys:
+            regions.setdefault(k, []).append(f)
+        for i in [f["id"], *f.get("m", [])]:
+            ids[i] = keys[0]
+
+    out = pathlib.Path(args.out)
+    (out / "c").mkdir(parents=True, exist_ok=True)
+    for old in (out / "c").glob("*.json"):
+        old.unlink()
+    dump = lambda o: json.dumps(o, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
+    for k, fs in regions.items():
+        fs.sort(key=lambda f: f["id"])
+        (out / "c" / f"{k}.json").write_text(dump({"f": fs}) + "\n", encoding="utf-8")
+    (out / "ids.json").write_text(dump(ids) + "\n", encoding="utf-8")
+    index = {
+        "v": FORMAT,
+        "region": REGION_PX,
+        "regions": sorted(regions, key=lambda k: tuple(map(int, k.split("_")))[::-1]),
+        "osm": osm.get("osm3s", {}).get("timestamp_osm_base"),
+        "license": "ODbL 1.0 (OpenStreetMap); Wikidata CC0; photos per file (Wikimedia Commons); extracts CC BY-SA 4.0 (Wikipedia)",
+    }
+    (out / "index.json").write_text(dump(index) + "\n", encoding="utf-8")
+
+    for old in CACHE.glob("*.json"):
+        if old.name not in USED:
+            old.unlink()  # responses to queries this version no longer makes
+
+    size = sum(p.stat().st_size for p in out.rglob("*.json"))
+    print(f"places: {len(buildings)} buildings, {len(areas)} areas, {len(points)} points "
+          f"({sum(1 for f in feats if 'lm' in f)} landmarks), {len(regions)} regions, "
+          f"{size / 1024:.0f} KiB in {out}  (OSM {index['osm']})")
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--max-age-days", type=float, default=30.0)
+    ap.add_argument("--offline", action="store_true", help="only use cached responses")
+    build(ap.parse_args())
+
+
+if __name__ == "__main__":
+    main()

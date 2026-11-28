@@ -13,10 +13,14 @@
 // * The view is kept in the address bar as `?view=x,y,scale` (#41, `viewurl.js`), updated with
 //   history.replaceState shortly after the map stops moving; "Compartilhar esta vista" in the
 //   About sheet shares or copies that link.
+// * A single tap on a building (#42, `places.js`) highlights it and opens the place panel; the
+//   wasm reports the tap with `itaverso.tap()` once the double-tap window has passed. While it
+//   is open the address bar carries `?b=<osm id>`, and a link with `?b=` opens it on load.
 // * `?debug=1` adds the stats HUD and the benchmark links (the wasm calls
 //   `itaverso.stats(json)` twice a second and `itaverso.event(name, json)`).
 
 import { formatView, getParam, withParam } from './viewurl.js';
+import { initPlaces, validId } from './places.js';
 
 const q = new URLSearchParams(location.search);
 const forced = q.get('backend');
@@ -81,6 +85,7 @@ const EN = {
   fail: 'It needs WebGPU or WebGL2. Try reloading the page, or open it in an up-to-date browser.',
   retry: 'Try again',
   undrawn: 'being drawn',
+  'place-share': 'Share',
 };
 const LANG_KEY = 'itaverso.lang';
 const langParam = new URLSearchParams(location.search).get('lang');
@@ -145,11 +150,21 @@ function scheduleCreditCollapse() {
   setTimeout(collapseCredit, 5000);
   for (const ev of COLLAPSE_EVENTS) window.addEventListener(ev, onFirstInteraction, { passive: true });
 }
+// `?b=` on load: open that place once the map is up; without `?view=`, centre the map on it
+let pendingPlace = validId(getParam(location.search, 'b')) ? getParam(location.search, 'b') : null;
+function openPendingPlace() {
+  const id = pendingPlace;
+  pendingPlace = null;
+  places.open(id, { center: getParam(location.search, 'view') == null })
+    .then((ok) => { if (!ok) writePlaceUrl(null); })
+    .catch((e) => state.errors.push(`places: ${e}`));
+}
 function reveal() {
   if (root.dataset.phase !== 'loading') return;
   progress(1);
   setTimeout(() => {
     setPhase('map');
+    if (pendingPlace && state.view) openPendingPlace();
     $('splash').removeAttribute('role');
     scheduleCreditCollapse();
   }, reduceMotion.matches ? 0 : 250);
@@ -403,6 +418,38 @@ function writeViewUrl() {
   } catch { /* some embedded browsers limit replaceState: the URL just stays as it was */ }
 }
 const markMoved = () => { userMoved = true; };
+// `?b=<osm id>` while the place panel is open (#42): set or cleared at once, also with replaceState
+function writePlaceUrl(id) {
+  const s = withParam(location.search, 'b', id);
+  if (s === location.search) return;
+  try { history.replaceState(history.state, '', location.pathname + s + location.hash); } catch { /* see writeViewUrl */ }
+}
+
+// ---------------------------------------------------------------- places (#42)
+// z 8 tiles that exist: a tap on undrawn paper selects nothing
+let drawn = null;
+function isDrawn(x, y) {
+  if (!drawn) {
+    drawn = new Set();
+    for (const line of window.itaverso.manifestText.split('\n')) {
+      const [z, tx, ty] = line.split(/\s+/);
+      if (z === '8') drawn.add(`${tx}/${ty}`);
+    }
+  }
+  return drawn.has(`${Math.floor(x / 512)}/${Math.floor(y / 512)}`);
+}
+const places = initPlaces({
+  base: new URL('./assets/places/', location.href).href,
+  en,
+  isDrawn,
+  panel: $('place'),
+  wrap: $('wrap'),
+  panBy: (dx, dy) => cmd('pan_by', dx, dy),
+  zoomBy: (k) => cmd('zoom_by', k),
+  onSelect: writePlaceUrl,
+  share: () => shareView(),
+  focusMap: () => canvas.focus({ preventScroll: true }),
+});
 
 // ---------------------------------------------------------------- wasm bridge
 let first = { tile: false };
@@ -460,8 +507,15 @@ window.itaverso = {
     }
     render();
   },
+  // a single tap or click on the map, pyramid px (#42)
+  tap(x, y, scale) {
+    if (root.dataset.phase !== 'map') return;
+    places.tap(x, y, scale).catch((e) => state.errors.push(`places: ${e}`));
+  },
   view(x, y, scale, min, max) {
     state.view = [x, y, scale];
+    places.view(x, y, scale);
+    if (pendingPlace && root.dataset.phase === 'map') openPendingPlace();
     // the address bar follows the view once the visitor has moved it (#41)
     if (userMoved) {
       clearTimeout(viewTimer);
@@ -554,6 +608,7 @@ aboutBtn.onclick = openAbout;
 const coarse = matchMedia('(pointer: coarse)');
 function shareUrl() {
   let s = state.view ? withParam('', 'view', formatView(...state.view)) : '';
+  if (places.selected()) s = withParam(s, 'b', places.selected());
   const lang = getParam(location.search, 'lang');
   if (lang) s = withParam(s, 'lang', lang);
   return new URL(location.pathname + s, location.href).href;
@@ -624,6 +679,12 @@ about.addEventListener('keydown', (e) => {
 });
 
 window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !about.open && places.selected()) {
+    e.preventDefault();
+    places.close();
+    canvas.focus({ preventScroll: true });
+    return;
+  }
   if (about.open || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.target instanceof HTMLElement && e.target.closest('input, textarea, select')) return;
   const pan = Math.round(Math.min(innerWidth, innerHeight) * 0.25);

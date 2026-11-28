@@ -139,8 +139,8 @@
   .credit.min .btn { border-radius: var(--r-2); }
   @media (prefers-reduced-motion: reduce) { .credit, .credit span { transition: none; } }
 
-  /* ---- About ---- */
-  dialog.about {
+  /* ---- About and the place panel: a bottom sheet on phones, a card on desktop ---- */
+  dialog.sheet {
     position: fixed; margin: 0; padding: 0; border: 0; color: var(--ink);
     background: var(--panel-solid); box-shadow: var(--shadow-lg); overflow: hidden;
     inset: auto 0 0 0; width: 100%; max-width: 100%; max-height: min(86dvh, 720px);
@@ -148,45 +148,45 @@
     opacity: 0; transform: translateY(24px);
     transition: opacity var(--t) var(--ease), transform var(--t) var(--ease), overlay var(--t) allow-discrete, display var(--t) allow-discrete;
   }
-  dialog.about[open] { opacity: 1; transform: none; }
-  @starting-style { dialog.about[open] { opacity: 0; transform: translateY(24px); } }
-  dialog.about::backdrop { background: rgba(40, 28, 20, .18); opacity: 0; transition: opacity var(--t), overlay var(--t) allow-discrete, display var(--t) allow-discrete; }
-  dialog.about[open]::backdrop { opacity: 1; }
-  @starting-style { dialog.about[open]::backdrop { opacity: 0; } }
+  dialog.sheet[open] { opacity: 1; transform: none; }
+  @starting-style { dialog.sheet[open] { opacity: 0; transform: translateY(24px); } }
+  dialog.sheet::backdrop { background: rgba(40, 28, 20, .18); opacity: 0; transition: opacity var(--t), overlay var(--t) allow-discrete, display var(--t) allow-discrete; }
+  dialog.sheet[open]::backdrop { opacity: 1; }
+  @starting-style { dialog.sheet[open]::backdrop { opacity: 0; } }
   @media (min-width: 720px) {
-    dialog.about {
+    dialog.sheet {
       inset: auto auto calc(var(--bottom) + var(--tap) + var(--s-3)) var(--left);
       width: 392px; max-height: calc(100dvh - var(--top) - var(--bottom) - var(--tap) - var(--s-3) - 64px);
       border-radius: var(--r-3); border: 1px solid var(--hair);
       transform: translateY(8px) scale(.985); transform-origin: 0 100%;
     }
-    dialog.about[open] { transform: none; }
-    @starting-style { dialog.about[open] { transform: translateY(8px) scale(.985); } }
-    dialog.about::backdrop { background: rgba(40, 28, 20, .06); }
+    dialog.sheet[open] { transform: none; }
+    @starting-style { dialog.sheet[open] { transform: translateY(8px) scale(.985); } }
+    dialog.sheet::backdrop { background: rgba(40, 28, 20, .06); }
   }
-  .about .scroll { max-height: inherit; overflow-y: auto; overscroll-behavior: contain; padding: var(--s-5) var(--s-5) calc(var(--s-5) + env(safe-area-inset-bottom)); }
-  @media (min-width: 720px) { .about .scroll { padding-bottom: var(--s-5); } }
-  .about .grab { display: block; width: 36px; height: 4px; border-radius: 2px; background: var(--hair); margin: calc(-1 * var(--s-3)) auto var(--s-3); }
-  @media (min-width: 720px) { .about .grab { display: none; } }
-  .about header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s-3); }
-  .about h2 { margin: 2px 0 0; font: 600 26px/1.1 var(--serif); letter-spacing: -.01em; }
-  .about header small { display: block; margin-top: 3px; font-size: 11px; letter-spacing: .09em; text-transform: uppercase; color: var(--ink-2); }
-  .about .close { margin: -10px -12px 0 0; border-radius: 50%; }
-  .about .tools { display: flex; align-items: center; gap: var(--s-2); }
+  .sheet .scroll { max-height: inherit; overflow-y: auto; overscroll-behavior: contain; padding: var(--s-5) var(--s-5) calc(var(--s-5) + env(safe-area-inset-bottom)); }
+  @media (min-width: 720px) { .sheet .scroll { padding-bottom: var(--s-5); } }
+  .sheet .grab { display: block; width: 36px; height: 4px; border-radius: 2px; background: var(--hair); margin: calc(-1 * var(--s-3)) auto var(--s-3); }
+  @media (min-width: 720px) { .sheet .grab { display: none; } }
+  .sheet header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s-3); }
+  .sheet h2 { margin: 2px 0 0; font: 600 26px/1.1 var(--serif); letter-spacing: -.01em; }
+  .sheet header small { display: block; margin-top: 3px; font-size: 11px; letter-spacing: .09em; text-transform: uppercase; color: var(--ink-2); }
+  .sheet .close { margin: -10px -12px 0 0; border-radius: 50%; }
+  .sheet .tools { display: flex; align-items: center; gap: var(--s-2); }
   .lang { display: inline-flex; padding: 2px; border-radius: 999px; background: rgba(59,42,30,.07); }
   .lang a { min-width: 34px; padding: 5px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; letter-spacing: .06em; line-height: 1; text-align: center; color: var(--ink-2); text-decoration: none; }
   .lang a:hover { color: var(--ink); }
   .lang a[aria-current] { background: var(--paper, #fbf8f2); color: var(--ink); box-shadow: 0 1px 2px rgba(59,42,30,.18); }
   .lang a:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-  .about .close:focus-visible { box-shadow: var(--focus); }
+  .sheet .close:focus-visible { box-shadow: var(--focus); }
   .about .lede { margin: var(--s-4) 0 0; font-size: 16px; line-height: 1.5; }
   .about h3 { margin: var(--s-5) 0 var(--s-1); font-size: 11px; font-weight: 600; letter-spacing: .09em; text-transform: uppercase; color: var(--ink-2); }
-  .about p { margin: 0; }
-  .about .body { color: var(--ink); font-size: 14.5px; line-height: 1.55; }
-  .about ul { list-style: none; margin: 0; padding: 0; font-size: 14px; line-height: 1.45; }
-  .about li { display: grid; grid-template-columns: 5.75em 1fr; gap: var(--s-3); padding: 7px 0; border-bottom: 1px solid var(--hair); }
-  .about li:last-child { border-bottom: 0; }
-  .about li span:first-child { color: var(--ink-2); }
+  .sheet p { margin: 0; }
+  .sheet .body { color: var(--ink); font-size: 14.5px; line-height: 1.55; }
+  .sheet ul { list-style: none; margin: 0; padding: 0; font-size: 14px; line-height: 1.45; }
+  .sheet li { display: grid; grid-template-columns: 5.75em 1fr; gap: var(--s-3); padding: 7px 0; border-bottom: 1px solid var(--hair); }
+  .sheet li:last-child { border-bottom: 0; }
+  .sheet li span:first-child { color: var(--ink-2); }
 
   .progress { display: block; margin-top: var(--s-4); padding: var(--s-3) var(--s-4) var(--s-4); border-radius: var(--r-2); background: rgba(232, 228, 220, .55); border: 1px solid var(--hair); text-decoration: none; color: var(--ink); }
   .progress:hover { background: rgba(232, 228, 220, .85); }
@@ -204,6 +204,41 @@
   .share:hover { background: rgba(59, 42, 30, .05); }
   .share:active { background: rgba(59, 42, 30, .1); }
   .share svg { width: 18px; height: 18px; flex: none; fill: none; stroke: var(--accent-ink); stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* ---- place panel (#42): non-modal, opened by a tap on a building ---- */
+  dialog.place { z-index: 3; max-height: min(62dvh, 560px); }
+  dialog.place::backdrop { display: none; }
+  @media (min-width: 720px) {
+    dialog.place {
+      inset: calc(var(--top) + 64px) auto auto var(--left); width: 360px;
+      max-height: calc(100dvh - var(--top) - 64px - var(--bottom) - var(--tap) - var(--s-3));
+      transform: translateY(-6px) scale(.985); transform-origin: 0 0;
+    }
+    @starting-style { dialog.place[open] { transform: translateY(-6px) scale(.985); } }
+  }
+  .place .scroll { outline: none; }
+  .place [hidden] { display: none !important; }
+  .place h2 { font-size: 23px; }
+  .place .photo { margin: 0 0 var(--s-4); }
+  .place .photo img { display: block; width: 100%; height: auto; max-height: 210px; object-fit: cover; border-radius: var(--r-2); background: var(--paper); }
+  .place .photo figcaption { margin-top: 6px; font-size: 11.5px; line-height: 1.35; color: var(--ink-2); }
+  .place .photo figcaption a { color: inherit; }
+  .place .badges { display: flex; flex-wrap: wrap; gap: 6px; margin: var(--s-3) 0 0; }
+  .place .badges li { display: block; padding: 3px 9px; border: 1px solid rgba(180, 83, 46, .45); border-radius: 999px; border-bottom: 1px solid rgba(180, 83, 46, .45); color: var(--accent-ink); font-size: 12px; font-weight: 600; line-height: 1.4; }
+  .place .summary { margin-top: var(--s-3); }
+  .place .wiki { display: inline-block; margin-top: 6px; font-size: 14px; }
+  .place .facts { margin-top: var(--s-3); }
+  .place .facts li { grid-template-columns: 7.5em 1fr; }
+  .place .src { margin-top: var(--s-4); font-size: 11.5px; line-height: 1.4; color: var(--ink-2); }
+  .place .src a { color: inherit; }
+  .place .tools { gap: 0; }
+  .place #place-share { margin-top: -10px; border-radius: 50%; }
+
+  /* the selected building: a terracotta outline drawn just outside it and a light wash */
+  .hl { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: 0; transition: opacity 160ms var(--ease); }
+  .hl.on { opacity: 1; }
+  .hl .fill > * { fill: rgba(180, 83, 46, .16); stroke: none; }
+  .hl .line > * { fill: none; stroke: var(--accent); stroke-width: 5px; stroke-linejoin: round; }
 
   /* "Link copiado" after sharing (#41); empty and hidden otherwise */
   .toast {
@@ -292,7 +327,7 @@
   <span id="credit-line">Google · xAI · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a></span>
 </div>
 
-<dialog class="about" id="about" aria-labelledby="about-title">
+<dialog class="sheet about" id="about" aria-labelledby="about-title">
   <div class="scroll">
     <span class="grab" aria-hidden="true"></span>
     <header>
@@ -326,6 +361,29 @@
     <h3 data-i18n="insp-h">Inspiração</h3>
     <p class="body"><a href="https://smallsf.com/about" target="_blank" rel="noopener">Small SF</a> <span data-i18n="and">e</span> <a href="https://isometricseattle.fun" target="_blank" rel="noopener">Isometric Seattle</a>.</p>
     <p class="hint"><span class="fine" data-i18n-html="hint">Arraste para mover. Aproxime com a roda do mouse, um clique duplo ou as teclas <kbd>+</kbd> <kbd>−</kbd>; <kbd>0</kbd> volta ao Centro.</span><span class="touch" data-i18n="hint-touch">Arraste para mover. Toque duas vezes, ou use dois dedos, para aproximar.</span></p>
+  </div>
+</dialog>
+
+<dialog class="sheet place" id="place" aria-labelledby="place-title">
+  <div class="scroll" tabindex="-1" autofocus>
+    <span class="grab" aria-hidden="true"></span>
+    <figure class="photo" id="place-photo" hidden><img id="place-img" alt="" decoding="async" referrerpolicy="no-referrer"><figcaption id="place-photo-credit"></figcaption></figure>
+    <header>
+      <div><h2 id="place-title"></h2><small id="place-kind"></small></div>
+      <div class="tools">
+        <button class="btn" id="place-share" type="button" aria-label="Compartilhar" data-i18n-aria="place-share" title="Compartilhar">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="m7.5 8.5 4.5-4.5 4.5 4.5"/><path d="M6 12v7h12v-7"/></svg>
+        </button>
+        <button class="btn close" id="place-close" type="button" aria-label="Fechar" data-i18n-aria="close">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+    </header>
+    <ul class="badges" id="place-badges" hidden></ul>
+    <p class="body summary" id="place-summary" hidden></p>
+    <a class="wiki" id="place-wiki" href="#" target="_blank" rel="noopener" hidden><span></span></a>
+    <ul class="facts" id="place-facts"></ul>
+    <p class="src" id="place-src"></p>
   </div>
 </dialog>
 

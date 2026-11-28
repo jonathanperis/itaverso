@@ -13,6 +13,9 @@
 //!
 //! A double tap (touch) or double click (mouse) zooms in x2 about that point (#41). Only two
 //! quick presses with little movement count, so it never fires on a drag, a fling or a pinch.
+//! A single tap (#42) is reported to the shell (`itaverso.tap`) once the double-tap window has
+//! passed without a second press, so it never fires as part of a double tap, and not when the
+//! press only stopped a fling.
 
 use std::collections::HashMap;
 
@@ -22,7 +25,7 @@ use bevy::input::touch::Touches;
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 
-use crate::platform::{Command, Params, reduced_motion, send_view, take_commands};
+use crate::platform::{Command, Params, reduced_motion, send_tap, send_view, take_commands};
 use crate::tiles::TileSet;
 use crate::world::*;
 
@@ -357,20 +360,33 @@ struct Press {
     t: f64,
     /// A second finger came down, or it moved too far: not a tap.
     spoilt: bool,
+    /// The map was gliding when it came down: a tap that stops a fling selects nothing.
+    stops_fling: bool,
+}
+
+/// A tap that may still become the first half of a double tap.
+#[derive(Clone, Copy, Debug)]
+struct Tap {
+    at: Vec2,
+    t: f64,
+    touch: bool,
+    /// The map point under it (Bevy world), taken when it was released.
+    world: Vec2,
+    stops_fling: bool,
 }
 
 /// Double tap / double click detection.
 #[derive(Default, Debug)]
 struct Taps {
     press: Option<Press>,
-    /// The last tap: where, when, and whether it was a touch.
-    last: Option<(Vec2, f64, bool)>,
+    /// The last tap, still waiting out the double-tap window.
+    last: Option<Tap>,
     /// When a finger last touched the screen (`None`: never, so the mouse is real).
     last_touch: Option<f64>,
 }
 
 impl Taps {
-    fn down(&mut self, id: Option<u64>, at: Vec2, t: f64) {
+    fn down(&mut self, id: Option<u64>, at: Vec2, t: f64, gliding: bool) {
         match &mut self.press {
             // a second finger: a pinch, not a tap
             Some(p) if id.is_some() => p.spoilt = true,
@@ -381,6 +397,7 @@ impl Taps {
                     at,
                     t,
                     spoilt: false,
+                    stops_fling: gliding,
                 })
             }
         }
@@ -393,8 +410,9 @@ impl Taps {
             p.spoilt = true;
         }
     }
-    /// Returns the point to zoom about when this release completes a double tap.
-    fn up(&mut self, id: Option<u64>, at: Vec2, t: f64) -> Option<Vec2> {
+    /// A release at screen point `at` (map point `world`): a double tap returns the point to
+    /// zoom about; a lone tap is kept in `last` until [`Self::single`] gives it out.
+    fn up(&mut self, id: Option<u64>, at: Vec2, world: Vec2, t: f64) -> Option<Vec2> {
         let p = self.press.filter(|p| p.id == id)?;
         self.press = None;
         let touch = id.is_some();
@@ -403,18 +421,34 @@ impl Taps {
             return None;
         }
         match self.last.take() {
-            Some((at0, t0, touch0))
-                if touch0 == touch
-                    && t - t0 < DOUBLE_TAP_SECS
-                    && at0.distance(at) < DOUBLE_TAP_SLOP =>
+            Some(l)
+                if l.touch == touch
+                    && t - l.t < DOUBLE_TAP_SECS
+                    && l.at.distance(at) < DOUBLE_TAP_SLOP =>
             {
                 Some(at)
             }
             _ => {
-                self.last = Some((at, t, touch));
+                self.last = Some(Tap {
+                    at,
+                    t,
+                    touch,
+                    world,
+                    stops_fling: p.stops_fling,
+                });
                 None
             }
         }
+    }
+    /// The map point of a single tap whose double-tap window has passed with no second
+    /// press, once (a tap that only stopped a fling is dropped).
+    fn single(&mut self, t: f64) -> Option<Vec2> {
+        let l = self.last?;
+        if self.press.is_some() || t - l.t < DOUBLE_TAP_SECS {
+            return None;
+        }
+        self.last = None;
+        (!l.stops_fling).then_some(l.world)
     }
 }
 
@@ -511,11 +545,12 @@ pub fn handle_input(
     let mut drag: Option<Vec2> = None; // screen-space delta this frame
     let cursor = win.cursor_position();
 
-    // double tap / double click: zoom in about that point
+    // double tap / double click: zoom in about that point; a single one goes to the shell
     let mut double: Option<Vec2> = None;
+    let gliding = cam.velocity != Vec2::ZERO;
     for tc in touches.iter_just_pressed() {
         mem.taps.last_touch = Some(t);
-        mem.taps.down(Some(tc.id()), tc.position(), t);
+        mem.taps.down(Some(tc.id()), tc.position(), t, gliding);
     }
     for tc in touches.iter() {
         mem.taps.last_touch = Some(t);
@@ -523,7 +558,8 @@ pub fn handle_input(
     }
     for tc in touches.iter_just_released() {
         mem.taps.last_touch = Some(t);
-        double = double.or(mem.taps.up(Some(tc.id()), tc.position(), t));
+        let world = cam.screen_to_world(tc.position());
+        double = double.or(mem.taps.up(Some(tc.id()), tc.position(), world, t));
     }
     for tc in touches.iter_just_canceled() {
         if mem.taps.press.is_some_and(|p| p.id == Some(tc.id())) {
@@ -536,13 +572,17 @@ pub fn handle_input(
         .is_some_and(|lt| t - lt < TOUCH_MOUSE_GAP);
     if let Some(p) = cursor.filter(|_| !emulated) {
         if mouse.just_pressed(MouseButton::Left) {
-            mem.taps.down(None, p, t);
+            mem.taps.down(None, p, t, gliding);
         } else if mouse.pressed(MouseButton::Left) {
             mem.taps.moved(None, p);
         }
         if mouse.just_released(MouseButton::Left) {
-            double = double.or(mem.taps.up(None, p, t));
+            let world = cam.screen_to_world(p);
+            double = double.or(mem.taps.up(None, p, world, t));
         }
+    }
+    if let Some(w) = mem.taps.single(t) {
+        send_tap(w.x, -w.y, cam.scale);
     }
 
     // mouse drag

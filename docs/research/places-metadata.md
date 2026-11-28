@@ -67,7 +67,7 @@ Landmarks in OSM:
 | Landmark | OSM | Wikidata link in OSM |
 |---|---|---|
 | Igreja Matriz de Sant'Ana | not found by name (not verified, it may be mapped under another name) | – |
-| Convento de N. Sra. da Conceição | [way 439368223](https://www.openstreetmap.org/way/439368223) "Convento Nossa Senhora da Conceição" (church) | no |
+| Convento de N. Sra. da Conceição | [way 444654381](https://www.openstreetmap.org/way/444654381) "Paróquia Nossa Senhora da Conceição" (church, Praça Carlos Botelho; it holds the Wikidata coordinate). Not [way 439368223](https://www.openstreetmap.org/way/439368223) "Convento Nossa Senhora da Conceição", a newer church on Av. Ruy Barbosa about 1.3 km east (corrected in #42) | no |
 | Cama de Anchieta | [node 4371192397](https://www.openstreetmap.org/node/4371192397) "Cama do Anchieta", `tourism=attraction` | no |
 | Boca da Barra | not found as a named feature | – |
 | Casa de Câmara e Cadeia | not found by name | – |

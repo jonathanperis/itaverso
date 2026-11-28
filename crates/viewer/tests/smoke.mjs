@@ -3,7 +3,10 @@
 // page error / console error, checks that the HUD shows only with ?debug=1, and
 // saves a screenshot. It also checks the `?view=` URL state (#41): the formatting in
 // `viewurl.js`, that a load with `?view=` keeps its URL exactly, and that a double click
-// zooms in x2 and updates only `view` in the address bar, with replaceState.
+// zooms in x2 and updates only `view` in the address bar, with replaceState. And the place panel
+// (#42): the hit test in `places.js`, a single click on the Igreja Matriz opens the panel with its
+// name and `?b=` (a double click does not), Esc closes it, and a `?b=` link opens it on load.
+// Wikimedia photos are answered locally, so the test needs no network.
 //
 //   node tests/smoke.mjs [dist] [query] [screenshot.png]
 //
@@ -35,6 +38,42 @@ assert.equal(vu.withParam('?view=1,2,3', 'view', null), '');
 assert.equal(vu.withParam('?viewer=x&view=1,2,3', 'view', '7,8,9'), '?viewer=x&view=7,8,9');
 console.log('viewurl.js OK');
 
+// ---- places.js hit test, no browser needed
+const pl = await import(pathToFileURL(resolve(dist, 'places.js')).href);
+{
+  const sq = [[[0, 0], [10, 0], [10, 10], [0, 10]]];
+  assert.ok(pl.inRings(5, 5, sq));
+  assert.ok(!pl.inRings(15, 5, sq));
+  // a courtyard (hole) is not the building
+  assert.ok(!pl.inRings(5, 5, [[[0, 0], [10, 0], [10, 10], [0, 10]], [[4, 4], [6, 4], [6, 6], [4, 6]]]));
+  // the roof sits h px up the screen: a point above the footprint hits, below it does not
+  assert.ok(pl.inSwept(5, -6, sq, 8));
+  assert.ok(!pl.inSwept(5, -9, sq, 8));
+  assert.ok(!pl.inSwept(5, 11, sq, 8));
+  const house = { id: 'w1', b: 'house', g: sq, h: 8 };
+  const front = { id: 'w2', b: 'yes', g: [[[0, 12], [10, 12], [10, 20], [0, 20]]], h: 4 };
+  const park = { id: 'w3', t: 'leisure=park', g: [[[-50, -50], [60, -50], [60, 60], [-50, 60]]] };
+  const shop = { id: 'n4', t: 'shop=bakery', n: 'Padaria', p: [30, 30] };
+  const fs = [park, house, front, shop];
+  assert.equal(pl.hitTest(fs, 5, 5, 1)?.id, 'w1');
+  // where the front building's roof covers the house behind it, the front one wins
+  assert.equal(pl.hitTest(fs, 5, 9, 1)?.id, 'w2');
+  assert.equal(pl.hitTest(fs, 40, 40, 1)?.id, 'w3');
+  assert.equal(pl.hitTest(fs, 36, 30, 1)?.id, 'n4'); // within 14 CSS px of the point
+  assert.equal(pl.hitTest(fs, 36, 30, 0.2)?.id, 'w3'); // zoomed in, 6 px is too far
+  assert.equal(pl.hitTest(fs, 500, 500, 1), null);
+  assert.deepEqual(pl.regionKeys(2047, 10, 2049, 10, 2048), ['0_0', '1_0']);
+  assert.equal(pl.typeLabel(house, false), 'Casa');
+  assert.equal(pl.typeLabel({ b: 'church', t: 'amenity=place_of_worship' }, true), 'Church');
+  assert.equal(pl.typeLabel({ b: 'yes', t: 'shop=something_new' }, false), 'Comércio');
+  assert.equal(pl.placeName(shop, false), 'Padaria');
+  assert.equal(pl.placeName({ n: 'X', lm: { n: { pt: 'Igreja', en: 'Church' } } }, true), 'Church');
+  assert.equal(pl.placeName(house, true), 'House');
+  assert.equal(pl.osmUrl('w444654386'), 'https://www.openstreetmap.org/way/444654386');
+  assert.ok(pl.validId('n1') && !pl.validId('x1') && !pl.validId('w1<'));
+}
+console.log('places.js OK');
+
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.png': 'image/png', '.json': 'application/json', '.wesl': 'text/plain', '.webp': 'image/webp', '.txt': 'text/plain' };
 
 const server = createServer(async (req, res) => {
@@ -57,6 +96,9 @@ const browser = await pw.chromium.launch({
   args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-unsafe-webgpu'],
 });
 const page = await browser.newPage({ viewport: { width: 900, height: 700 }, deviceScaleFactor: 1 });
+// landmark photos are hotlinked from Wikimedia Commons: answer them here (a 1 x 1 PNG)
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
+await page.route(/^https:\/\/[a-z.]*wikimedia\.org\//, (r) => r.fulfill({ contentType: 'image/png', body: PNG }));
 const problems = [];
 const notFound = [];
 page.on('pageerror', (e) => problems.push(`pageerror: ${e.message}`));
@@ -125,9 +167,51 @@ if (!debug) {
     if (s1.includes('%2C')) problems.push(`commas encoded: ${s1}`);
     if (vu.withParam(s1, 'view', '57792,15680,2') !== start) problems.push(`other params changed: ${s1}`);
     if ((await page.evaluate(() => history.length)) !== h0) problems.push('URL update pushed a history entry');
+    // the double click must not have opened the place panel (#42)
+    if (await page.evaluate(() => document.getElementById('place').open)) problems.push('double click opened the place panel');
     console.log('url state', s0, '->', s1);
   } catch (e) {
     problems.push(`url state: ${e.message}`);
+  }
+}
+// ---- place panel (#42): one click on the Matriz (the centre of ?view=57792,15680,2), in PT
+// (the URL-state test above saved EN as the visitor's choice)
+if (!debug) {
+  const start = `?view=57792,15680,2&lang=pt&${query.replace(/^\?/, '')}`;
+  await page.goto(`http://127.0.0.1:${port}/${start}`);
+  try {
+    await page.waitForFunction(() => document.documentElement.dataset.phase === 'map', null, { timeout: 90_000 });
+    await page.waitForTimeout(1500);
+    if (await page.evaluate(() => document.getElementById('place').open)) problems.push('place panel open before any tap');
+    await page.mouse.move(450, 350);
+    await page.waitForTimeout(100);
+    await page.mouse.down();
+    await page.waitForTimeout(60);
+    await page.mouse.up();
+    await page.waitForSelector('#place[open]', { timeout: 5000 });
+    const name = await page.textContent('#place-title');
+    if (name !== 'Igreja Matriz de Santana') problems.push(`place panel name: ${name}`);
+    const badges = await page.textContent('#place-badges');
+    if (!/IPHAN/.test(badges) || !/CONDEPHAAT/.test(badges)) problems.push(`heritage badges: ${badges}`);
+    if (!/OpenStreetMap/.test(await page.textContent('#place-src'))) problems.push('place panel: no OSM credit');
+    if (!(await page.isVisible('#place-photo'))) problems.push('place panel: no photo');
+    if (!(await page.evaluate(() => document.querySelector('.hl')?.classList.contains('on')))) problems.push('no highlight');
+    const s1 = await page.evaluate(() => location.search);
+    if (vu.getParam(s1, 'b') !== 'w444654386') problems.push(`place URL: ${s1}`);
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(400);
+    if (await page.evaluate(() => document.getElementById('place').open)) problems.push('Esc did not close the place panel');
+    if (vu.getParam(await page.evaluate(() => location.search), 'b') != null) problems.push('?b= left after closing');
+    console.log('place panel', name, s1);
+
+    // a ?b= link (no ?view=) opens the panel on load, in English with ?lang=en
+    await page.goto(`http://127.0.0.1:${port}/?b=w444654386&lang=en&${query.replace(/^\?/, '')}`);
+    await page.waitForSelector('#place[open]', { timeout: 90_000 });
+    const en = await page.textContent('#place-title');
+    if (en !== 'Parish Church of Santana') problems.push(`?b= place panel name: ${en}`);
+    console.log('?b= link', en);
+  } catch (e) {
+    problems.push(`place panel: ${e.message}`);
   }
 }
 await browser.close();

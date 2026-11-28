@@ -18,7 +18,13 @@ The whole plan lives on GitHub:
 
 | Layer | Choice |
 |---|---|
-| Viewer | Rust + Bevy → WASM/WebGPU (**pending mobile POC**), fallback: TypeScript + PixiJS v8 |
+| Viewer | Rust + Bevy → WASM, WebGPU + WebGL2 fallback ([ADR-002](docs/adr/002-viewer.md)) |
 | Live server | Rust (Axum + Tokio), binary WebSocket (FlatBuffers) |
-| Tile pipeline | Headless 3D render → image model (style-referenced img2img) → seam stitch → Rust pyramid builder |
+| Tile pipeline | Google Photorealistic 3D Tiles render ([ADR-001](docs/adr/001-base-imagery.md)) → image model (style-referenced edit) → seam stitch → Rust pyramid builder |
 | Hosting | Cloudflare R2 + CDN for tiles, small VPS / Fly.io for the server |
+
+## License
+
+**All rights reserved** for now. The repository is private and has no open-source license yet. The license for the code and for the drawn tiles will be chosen before the project goes public (#31). Third-party data keeps its own license and attribution. See the ADRs and `docs/research/`.
+
+Contributing: see [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md).

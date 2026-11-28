@@ -1,0 +1,16 @@
+[package]
+name = "itaverso-shared"
+description = "Types and maths shared by the Itaverso viewer, server and tile pipeline (tile grid from docs/grid.md)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+# No dependencies on purpose: this crate builds for wasm32 (viewer) and native (server, tiler).
+[dependencies]
+
+[dev-dependencies]
+serde_json = "1"

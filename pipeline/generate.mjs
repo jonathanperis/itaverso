@@ -14,6 +14,11 @@
 //                         tiles/runs/*.json; the run cap shrinks to fit it      (<= 325)
 //   RUN_DEADLINE_MIN      stop starting new renders after this many minutes, so
 //                         the job ends well inside its timeout                (<= 40)
+//   ATTEMPTS_PER_CELL     xAI attempts per cell in this run (1 + retries)      (<= 3)
+//   manual re-rolls       a cell named in CELLS that already has a tile is a manual
+//                         re-roll; at most 3 per cell per phase (ADR-003 section 5),
+//                         counted from `reroll` rows in the ledger; past that the cell
+//                         is skipped. Every new candidate is kept in <area>/history/.
 // Spend is written to disk as it happens (ledger line per xAI call, run record after
 // every render and call), so a killed job still leaves a correct record.
 // Raw renders go to WORK_DIR/raw only. The workflow deletes WORK_DIR in an always-run
@@ -28,6 +33,7 @@ import { loadCells, buildOrder, areaKeys } from "./order.mjs";
 import { toneMatch, overlapMad } from "./seams.mjs";
 import { checkFrame, thresholds } from "./checks.mjs";
 import { SEA_IDS, SEA_MODEL, drawSea } from "./sea.mjs";
+import { writeCoverage, readLedger, rerollCounts } from "./coverage.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, "..");
@@ -54,7 +60,8 @@ const CONCURRENCY = Math.max(1, Math.floor(num("CONCURRENCY", 3, 4)));
 const RUN_DEADLINE_MIN = num("RUN_DEADLINE_MIN", 30, 40);
 // Open-sea cells (pipeline/sea.json) are drawn procedurally: no render, no xAI call.
 const PROCEDURAL_SEA = process.env.PROCEDURAL_SEA !== "0";
-const ATTEMPTS_PER_CELL = 3; // 1 + up to 2 automatic retries (ADR-003 section 5)
+const ATTEMPTS_PER_CELL = Math.max(1, Math.floor(num("ATTEMPTS_PER_CELL", 3, 3))); // 1 + up to 2 automatic retries (ADR-003 section 5)
+const MAX_MANUAL_REROLLS = 3; // per cell per phase (ADR-003 section 5)
 let XAI_BASE = process.env.XAI_BASE_URL || "https://api.x.ai/v1";
 const TICKS_PER_USD = 1e10; // xAI usage.cost_in_usd_ticks
 const XAI_EST_USD = 0.08; // used only when the API does not return a cost
@@ -113,15 +120,23 @@ const runCap = Math.max(0, Math.min(MAX_GOOGLE_REQUESTS,
 // ---------- choose the batch ----------
 const keys = areaKeys(cellsDef, AREA);
 let batch;
+// manual re-rolls so far, per cell and phase, from the ledger
+const rerollCount = rerollCounts(readLedger(T));
+const isReroll = (c) => CELLS_INPUT.length > 0 && Boolean(state.cells[c.id]?.file);
 if (CELLS_INPUT.length) {
   for (const id of CELLS_INPUT) if (!byId.has(id)) throw new Error(`unknown cell ${id}`);
-  batch = order.filter((c) => CELLS_INPUT.includes(c.id)).slice(0, BATCH_SIZE);
+  batch = order.filter((c) => CELLS_INPUT.includes(c.id)).filter((c) => {
+    const n = rerollCount.get(`${c.id}|${c.phase}`) || 0;
+    if (isReroll(c) && n >= MAX_MANUAL_REROLLS) { log(`${c.id}: skipped, already ${n} manual re-rolls in phase ${c.phase} (max ${MAX_MANUAL_REROLLS})`); return false; }
+    return true;
+  }).slice(0, BATCH_SIZE);
 } else {
   batch = order.filter((c) => keys.includes(c.area) && !["done", "flagged"].includes(state.cells[c.id]?.status)).slice(0, BATCH_SIZE);
 }
 log(`Prompt ${PROMPT_VERSION} (sha256 ${promptSha.slice(0, 12)}), reference ${refSha ? refSha.slice(0, 12) : "none"}, ` +
   `fallback ${FALLBACK ? FALLBACK.version : "none"}, model ${promptMeta.model}, ZDR confirmed: ${ZDR}`);
 log(`Area ${AREA} -> ${keys.join(", ")}; batch (${batch.length}/${BATCH_SIZE}): ${batch.map((c) => c.id).join(" ") || "(none)"}`);
+log(`Manual re-rolls in this batch: ${batch.filter(isReroll).map((c) => `${c.id} (#${(rerollCount.get(`${c.id}|${c.phase}`) || 0) + 1} of ${MAX_MANUAL_REROLLS})`).join(" ") || "none"}; ${ATTEMPTS_PER_CELL} attempt(s) per cell`);
 log(`Caps: ${MAX_XAI_IMAGES} xAI images, ${runCap} Google requests this run (per-run cap ${MAX_GOOGLE_REQUESTS}; ` +
   `task so far ${pastGoogle} requests = $${pastGoogleWorst.toFixed(2)} worst of $${GOOGLE_TASK_BUDGET_USD}), SSE ${MAX_SSE}, concurrency ${CONCURRENCY}`);
 if (PLAN) process.exit(0);
@@ -140,6 +155,19 @@ let ledgerLines = 0;
 // kind "call": one line per xAI request, written as soon as it returns (cost, ids, timing);
 // kind "checks": scores of that candidate; kind "selected": which candidate became the tile.
 const ledgerAppend = (row) => { fs.appendFileSync(ledgerPath, mask(JSON.stringify(row)) + "\n"); ledgerLines++; };
+// A manual re-roll counts against the per-phase limit when its render starts (paid work
+// begins); if the run then produces no new tile for it, a `reroll_released` row gives the
+// slot back. The cell's review mark is only cleared when a new tile is finalized
+// (finalizeCell), so a re-roll that produces nothing leaves an earlier accept in place.
+const rerollStarted = new Set();
+function startReroll(c) {
+  if (!isReroll(c) || rerollStarted.has(c.id)) return;
+  rerollStarted.add(c.id);
+  const n = (rerollCount.get(`${c.id}|${c.phase}`) || 0) + 1;
+  ledgerAppend({ kind: "reroll", ts: new Date().toISOString(), run_id: RUN_ID, cell: c.id, area: c.area, phase: c.phase, n,
+    max: MAX_MANUAL_REROLLS, prompt_version: PROMPT_VERSION, attempts_per_cell: ATTEMPTS_PER_CELL, previous: state.cells[c.id].file,
+    previous_prompt_version: state.cells[c.id].prompt_version, previous_run_id: state.cells[c.id].run_id });
+}
 const xai = { calls: 0, images: 0, costUsd: 0 };
 const renders = new Map(); // id -> render metadata (numbers only)
 const candidates = new Map(); // id -> [{ buf (stylized), checks, row }]
@@ -261,6 +289,7 @@ try {
   const deadline = Date.now() + RUN_DEADLINE_MIN * 60000;
   for (const c of batch) {
     if (PROCEDURAL_SEA && SEA_IDS.has(c.id)) {
+      startReroll(c);
       const buf = await sharp(drawSea(c.i, c.j), { raw: { width: FRAME_PX, height: FRAME_PX, channels: 3 } }).png().toBuffer();
       const row = { ts: new Date().toISOString(), run_id: RUN_ID, cell: c.id, area: c.area, attempt: 1, call: null,
         prompt_id: null, prompt_version: SEA_MODEL, prompt_sha256: null, reference_sha256: null, model: SEA_MODEL,
@@ -275,6 +304,7 @@ try {
     if (runCap - renderer.counts.requests < MIN_REQUESTS_PER_CELL) { stopReason = "Google request cap"; break; }
     if (Date.now() > deadline) { stopReason = "run deadline"; break; }
     const file = path.join(RAW, `${c.id}.jpg`);
+    startReroll(c);
     let r;
     try { r = await renderer.render(c.i, c.j, file); } catch (e) {
       // A broken browser session would fail every later cell too: stop rendering, keep
@@ -315,8 +345,16 @@ try {
   process.exitCode = 1;
 } finally {
   if (renderer) await renderer.close();
+  // re-rolls that produced no new tile (render incomplete or failed, no image, finalize error)
+  for (const id of rerollStarted) {
+    if (outcome.done.includes(id) || outcome.flagged.includes(id)) continue;
+    const c = byId.get(id);
+    ledgerAppend({ kind: "reroll_released", ts: new Date().toISOString(), run_id: RUN_ID, cell: id, area: c.area, phase: c.phase,
+      reason: outcome.notRendered.includes(id) ? "not rendered" : outcome.noImage.includes(id) ? "no image" : stopReason || "not finalized" });
+    log(`${id}: re-roll released (no new tile in this run)`);
+  }
   const runRow = saveRun(new Date().toISOString());
-  await writeCoverage([...pastRuns, runRow]);
+  writeCoverage({ T, state, cellsDef, order, runs: [...pastRuns, runRow] });
   const g = runRow.google;
   const summary = [
     `### Tile run ${RUN_ID}`, "",
@@ -349,6 +387,7 @@ function saveRun(finished = null) {
 }
 
 async function finalizeCell(c, t) {
+    const reroll = isReroll(c); // decided before the cell's state is replaced
     const neighbours = await finishedNeighbours(c);
     const evalCand = async (cand) => {
       if (!cand.buf) return null;
@@ -385,11 +424,22 @@ async function finalizeCell(c, t) {
     const prev = state.cells[c.id];
     if (prev?.file && fs.existsSync(path.join(T, prev.file))) {
       // keep the earlier version of a re-rolled cell
-      const hist = path.join(T, c.area, "history", `${c.id}__${prev.prompt_version}__${prev.run_id}.webp`);
+      let hist = path.join(T, c.area, "history", `${c.id}__${prev.prompt_version}__${prev.run_id}${prev.attempt ? `__a${prev.attempt}` : ""}.webp`);
+      if (fs.existsSync(hist)) hist = hist.replace(/\.webp$/, `__dup${Date.now()}.webp`); // never overwrite a kept candidate
       fs.mkdirSync(path.dirname(hist), { recursive: true });
       fs.renameSync(path.join(T, prev.file), hist);
     }
     await sharp(best.px, { raw: { width: FRAME_PX, height: FRAME_PX, channels: 3 } }).webp({ quality: 90 }).toFile(tilePath(c));
+    // re-rolls keep every other candidate too, until the reviewer picks one (qa.mjs)
+    const kept = [];
+    if (reroll) {
+      fs.mkdirSync(path.join(T, c.area, "history"), { recursive: true });
+      for (const e of evaluated.slice(1)) {
+        const name = `${c.id}__${e.cand.row.prompt_version}__${RUN_ID}__a${e.cand.row.attempt}.webp`;
+        await sharp(e.px, { raw: { width: FRAME_PX, height: FRAME_PX, channels: 3 } }).webp({ quality: 90 }).toFile(path.join(T, c.area, "history", name));
+        kept.push(`${c.area}/history/${name}`);
+      }
+    }
     const r = renders.get(c.id), row = best.cand.row;
     state.cells[c.id] = {
       i: c.i, j: c.j, area: c.area, issue: c.issue, status, file,
@@ -399,73 +449,12 @@ async function finalizeCell(c, t) {
       checks: row.checks, seam: row.seam, tone: best.corrections,
       render: { seconds: r.seconds, google_requests: r.googleRequests, min_geometric_error_m: r.minGeometricErrorM, max_sse: MAX_SSE,
         background_share: r.backgroundShare ?? null },
-      zdr_confirmed: ZDR, run_id: RUN_ID, updated: new Date().toISOString(),
+      zdr_confirmed: ZDR, run_id: RUN_ID, attempt: row.attempt, updated: new Date().toISOString(),
+      review: null, // rerolls: set from the ledger by writeCoverage
     };
     outcome[status].push(c.id);
     log(`${c.id}: ${status}, ${state.cells[c.id].attempts} attempt(s), seam MAD ${row.seam.mad_before} -> ${row.seam.mad_after}, tone MAD ${row.seam.tone_mad_before} -> ${row.seam.tone_mad_after}`);
     ledgerAppend({ kind: "selected", ts: new Date().toISOString(), run_id: RUN_ID, cell: c.id, attempt: row.attempt, call: row.call,
-      status, reasons: row.reasons, seam: row.seam, tone: best.corrections });
+      status, reasons: row.reasons, seam: row.seam, tone: best.corrections, reroll, kept_candidates: kept });
     saveRun();
-}
-
-async function writeCoverage(runs) {
-  const areas = {};
-  const tot = { cells: 0, done: 0, flagged: 0, pending: 0 };
-  for (const a of cellsDef.areas) {
-    const s = { name: a.name, phase: a.phase, issue: a.issue, total: a.cells.length, done: 0, flagged: 0, pending: 0 };
-    for (const [i, j] of a.cells) {
-      const st = state.cells[cellId(i, j)]?.status;
-      if (st === "done") s.done++; else if (st === "flagged") s.flagged++; else s.pending++;
-    }
-    areas[a.key] = s;
-    for (const k of Object.keys(tot)) tot[k] += k === "cells" ? s.total : s[k];
-  }
-  const sum = (f) => runs.reduce((s, r) => s + (f(r) || 0), 0);
-  const totals = {
-    ...tot,
-    runs: runs.length,
-    xai_calls: sum((r) => r.xai?.calls), xai_images: sum((r) => r.xai?.images), xai_usd: round(sum((r) => r.xai?.cost_usd)),
-    google_requests: sum((r) => r.google?.requests), google_root_requests: sum((r) => r.google?.root_requests),
-    google_best_usd: round(sum((r) => r.google?.best_usd)), google_worst_usd: round(sum((r) => r.google?.worst_usd)),
-  };
-  const cov = {
-    updated: new Date().toISOString(), seed: cellsDef.seed,
-    grid: "docs/grid.md (#4): 1024 px frame, 896 px step, 0.25 m/px",
-    attribution: "3D base data: Google. Image model: xAI Grok Imagine.",
-    totals, areas, cells: Object.fromEntries(Object.entries(state.cells).sort()),
-  };
-  fs.writeFileSync(coveragePath, JSON.stringify(cov, null, 1) + "\n");
-
-  // Human summary with a small text map of Phase 2 (# done, ! flagged, . pending).
-  const p2 = order.filter((c) => c.phase === 2);
-  const is = p2.map((c) => c.i), js = p2.map((c) => c.j);
-  const rows = [];
-  for (let j = Math.min(...js); j <= Math.max(...js); j++) {
-    let line = `${String(j).padStart(3)} `;
-    for (let i = Math.min(...is); i <= Math.max(...is); i++) {
-      const c = byId.get(cellId(i, j));
-      const st = state.cells[cellId(i, j)]?.status;
-      line += !c || c.phase !== 2 ? "   " : st === "done" ? "  #" : st === "flagged" ? "  !" : "  .";
-    }
-    rows.push(line);
-  }
-  const md = [
-    "# Itaverso tile coverage", "",
-    `Updated ${cov.updated}. Stylized tiles only; raw base renders are never stored (ADR-001).`, "",
-    `**${tot.done + tot.flagged} of ${tot.cells} cells drawn, ${tot.pending} to go** (${tot.flagged} flagged for manual QA).`, "",
-    "| Area | Issue | Phase | Cells | Done | Flagged | To go |", "|---|---|---|---|---|---|---|",
-    ...Object.entries(areas).map(([k, a]) => `| ${a.name} (\`${k}\`) | #${a.issue} | ${a.phase} | ${a.total} | ${a.done} | ${a.flagged} | ${a.pending} |`),
-    "", "## Spend so far (all runs, one record each in runs/)", "",
-    "| Runs | xAI calls | xAI images | xAI $ (API cost field) | Google requests (root) | Google $ best | Google $ worst |", "|---|---|---|---|---|---|---|",
-    `| ${totals.runs} | ${totals.xai_calls} | ${totals.xai_images} | $${totals.xai_usd.toFixed(2)} | ${totals.google_requests} (${totals.google_root_requests}) | $${totals.google_best_usd.toFixed(2)} | $${totals.google_worst_usd.toFixed(2)} |`,
-    "", "Google worst case prices every tile request at $6.00 per 1,000; best case only the root requests (#17).", "",
-    "## Phase 2 map", "", "`#` done, `!` flagged, `.` to go. Columns are i (west to east), rows are j (inland to sea).", "",
-    "```", `    ${Array.from({ length: Math.max(...is) - Math.min(...is) + 1 }, (_, k) => String(Math.min(...is) + k).padStart(3)).join("")}`, ...rows, "```", "",
-    "## Stitched output and previews (stitch.mjs, #35)", "",
-    "- `stitched/<area>/<cell>.webp`: seam-resolved 896 px cores, the canonical output (format: docs/stitched-tiles.md on main)",
-    "- `stitched/index.json`: placement, sources, tone and seam numbers per cell",
-    "- `phase2-preview.jpg`, `<area>/preview.jpg`: stitched previews at 1 m/px; `stitched/phase2-seams.jpg`: the same with seam paths in red", "",
-    "Attribution: 3D base data: Google. Image model: xAI Grok Imagine.", "",
-  ].join("\n");
-  fs.writeFileSync(path.join(T, "COVERAGE.md"), md);
 }

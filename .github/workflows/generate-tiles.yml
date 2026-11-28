@@ -7,9 +7,10 @@ name: Generate tiles
 #   logged, and an always-run step deletes them;
 # - only stylized tiles, previews, the ledger and the tracker are pushed, to the `tiles`
 #   branch (not main);
-# - hard caps in code (pipeline/generate.mjs): 40 xAI images per run (retries count),
+# - hard caps in code (pipeline/generate.mjs): 40 xAI images per run (retries count; the
+#   max_xai_images input can only lower it), at most 3 manual re-rolls per cell per phase,
 #   15,000 Google tile requests per run, and a cumulative Google worst-case budget.
-run-name: "Generate tiles [paid] (${{ inputs.area || 'centro' }}, batch ${{ inputs.batch_size || '4' }})"
+run-name: "Generate tiles [paid] (${{ inputs.cells && format('re-roll {0}', inputs.cells) || inputs.area || 'centro' }}, batch ${{ inputs.batch_size || '4' }})"
 
 on:
   workflow_dispatch:
@@ -24,9 +25,17 @@ on:
         required: true
         default: "15"
       cells:
-        description: "Optional: explicit cell ids to (re)generate, e.g. 'x0_y0 x1_y0' (re-rolls)"
+        description: "Optional: explicit cell ids to (re)generate, e.g. 'x0_y0 x1_y0'. A cell that already has a tile is a manual re-roll: max 3 per cell per phase, all candidates kept (#38)"
         required: false
         default: ""
+      attempts_per_cell:
+        description: "xAI attempts per cell in this run (1-3; 1 + automatic retries)"
+        required: true
+        default: "3"
+      max_xai_images:
+        description: "xAI image cap for this run (max 40, every attempt counts)"
+        required: true
+        default: "40"
       prompt_version:
         description: "Prompt file in pipeline/prompts (without .json)"
         required: true
@@ -55,7 +64,8 @@ jobs:
       PROMPT_VERSION: ${{ inputs.prompt_version || 'tile-v1' }}
       MAX_SSE: ${{ inputs.max_sse || '8' }}
       # Hard caps (also clamped in code to these maxima).
-      MAX_XAI_IMAGES: "40"
+      MAX_XAI_IMAGES: ${{ inputs.max_xai_images || '40' }}
+      ATTEMPTS_PER_CELL: ${{ inputs.attempts_per_cell || '3' }}
       MAX_GOOGLE_REQUESTS: "15000"
       GOOGLE_TASK_BUDGET_USD: "325"
       GOOGLE_USD_PER_1K_WORST: "6.0"
@@ -123,11 +133,11 @@ jobs:
           XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
         run: node generate.mjs
 
-      - name: Stitch (free; seam-resolved cores and previews from the stored stylized tiles)
+      - name: Stitch and QA sheets (free; from the stored stylized tiles)
         if: always() && steps.gen.outcome != 'skipped'
         continue-on-error: true
         working-directory: pipeline
-        run: node stitch.mjs
+        run: node stitch.mjs && node qa.mjs sheet
 
       - name: Push stylized tiles, ledger and tracker to the tiles branch
         if: always() && steps.gen.outcome != 'skipped'
@@ -138,7 +148,7 @@ jobs:
           git add -A tiles
           # Guard: only stylized output and logs may be committed; raw renders are JPEGs
           # named after cells and live in $WORK_DIR, never here.
-          if git diff --cached --name-only | grep -Ev '^tiles/([a-z0-9-]+/(x-?[0-9]+_y-?[0-9]+\.webp|preview\.jpg|history/[^/]+\.webp)|stitched/([a-z0-9-]+/x-?[0-9]+_y-?[0-9]+\.webp|index\.json|phase2-seams\.jpg)|phase2-preview\.jpg|ledger\.jsonl|runs/[0-9a-z-]+\.json|coverage\.json|COVERAGE\.md)$'; then
+          if git diff --cached --name-only | grep -Ev '^tiles/([a-z0-9-]+/(x-?[0-9]+_y-?[0-9]+\.webp|preview\.jpg|history/[^/]+\.webp)|stitched/([a-z0-9-]+/x-?[0-9]+_y-?[0-9]+\.webp|index\.json|phase2-seams\.jpg)|qa/([a-z0-9-]+\.jpg|README\.md)|phase2-preview\.jpg|ledger\.jsonl|runs/[0-9a-z-]+\.json|coverage\.json|COVERAGE\.md)$'; then
             echo "Unexpected file staged; refusing to push"; exit 1
           fi
           git diff --cached --quiet && { echo "nothing to commit"; exit 0; }

@@ -10,6 +10,8 @@ Owner decision (2026-11-28): river and estuary water is drawn as a darker, green
   the river polygons end at the coastline.
 - lines_px: OSM waterway=river|stream|canal centrelines (narrow rivers and streams that
   have no water polygon), with a drawing half-width in px.
+  (natural=coastline, tools/grid/cache/overpass1.json): the river-sea boundary, where the
+  recolour is feathered out instead of stopping at a hard edge.
 - cells: every covered cell whose 1024 px frame overlaps that water. generate.mjs uses
   the river prompt for them; stitch.mjs recolours their water when the tile was drawn
   with a prompt that did not ask for it.

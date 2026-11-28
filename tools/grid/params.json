@@ -1,0 +1,86 @@
+{
+  "origin": {
+    "name": "Igreja Matriz de Sant'Ana (seed cell 0,0)",
+    "lon": -46.78859,
+    "lat": -24.18321,
+    "h": 0.0,
+    "source": "OSM way 444654386, same point as docs/research/3d-tiles area 01-centro-matriz"
+  },
+  "camera": {
+    "projection": "orthographic",
+    "headingDeg": 330,
+    "pitchDeg": -45
+  },
+  "tile": {
+    "metresPerPx": 0.25,
+    "cellPx": 896,
+    "framePx": 1024,
+    "overlapPx": 128,
+    "featherPx": 14
+  },
+  "pyramid": {
+    "tilePx": 512
+  },
+  "coverage": {
+    "rasterM": 25,
+    "municipalityRelation": 298298,
+    "riverWay": 147044660,
+    "seaMarginM": 150,
+    "inlandMarginM": 250,
+    "placeMaxNorthOfRoadM": 2000,
+    "placeRadiusM": 400,
+    "forestBandM": 300,
+    "riverHalfWidthM": 350,
+    "riverUpstreamM": 8000,
+    "westSeed": {
+      "lon": -46.8024,
+      "lat": -24.19757,
+      "name": "Cama de Anchieta, OSM node 4371192397"
+    },
+    "cutsX": {
+      "sonhosWest": -2300,
+      "cibratelWest": -9500,
+      "centroEast": 1000
+    },
+    "areas": [
+      {
+        "key": "centro",
+        "name": "Centro",
+        "phase": 2,
+        "issue": 46,
+        "note": "East bank of the Rio Itanhaém, from the sea to SP-55 + margin, up to 1 km east of the Matriz. Igreja Matriz de Sant'Ana, Convento de N.S. da Conceição, Praça Narciso de Andrade."
+      },
+      {
+        "key": "sonhos-boca",
+        "name": "Praia dos Sonhos + Cama de Anchieta + Boca da Barra",
+        "phase": 2,
+        "issue": 47,
+        "note": "West bank of the river mouth (Boca da Barra spit) to just west of Cama de Anchieta, from the sea to SP-55 + margin."
+      },
+      {
+        "key": "inner-ring",
+        "name": "Cibratel, Jardim Suarão, Belas Artes",
+        "phase": 6,
+        "issue": 76,
+        "note": "West: Belas Artes, Cibratel, Grandesp, Santa Júlia to about 9.5 km west of the Matriz. East: Jardim Ivoty to Suarão and on to the Mongaguá border. Also the bairros just north of SP-55 around Centro (Oásis, Umuarama, Guapiranga)."
+      },
+      {
+        "key": "south-strip",
+        "name": "Gaivota, Loty, Jardim Coronel and the south strip",
+        "phase": 6,
+        "issue": 77,
+        "note": "From 9.5 km west of the Matriz to the Peruíbe border (Balneário Gaivota, Santa Cruz). Loty and Jardim Coronel are not mapped in OSM: placement not verified."
+      },
+      {
+        "key": "river-forest",
+        "name": "River and Atlantic Forest edge",
+        "phase": 6,
+        "issue": 78,
+        "note": "A forest band inland of the whole strip plus a corridor along the Rio Itanhaém upstream from the mouth."
+      }
+    ]
+  },
+  "estimate": {
+    "retryRate": 0.35
+  }
+}

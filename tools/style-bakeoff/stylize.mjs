@@ -53,7 +53,8 @@ for (const v of cfg.variants) {
 }
 
 // Which base renders are usable: complete renders listed in renders.json.
-let renders = { googleRequests: 0, rootRequests: 0, results: views.map((id) => ({ id, incomplete: false, file: `${id}.jpg` })) };
+for (const id of cfg.renderViews || []) if (!views.includes(id)) throw new Error(`renderViews: unknown view ${id}`);
+let renders = { googleRequests: 0, rootRequests: 0, results: (cfg.renderViews || views).map((id) => ({ id, incomplete: false, file: `${id}.jpg` })) };
 if (rendersArg !== "-") renders = JSON.parse(fs.readFileSync(path.join(rendersArg, "renders.json"), "utf8"));
 const usable = renders.results.filter((r) => !r.incomplete).map((r) => r.id);
 const googleWorstUsd = (renders.googleRequests / 1000) * GOOGLE_WORST;
@@ -121,7 +122,7 @@ for (const p of kept) {
     try {
       resp = await fetch(`${BASE}/images/edits`, {
         method: "POST",
-        headers: { Authorization: `Bearer ${KEY}`, "Content-Type": "application/json", "User-Agent": "smallita-research (github.com/jonathanperis)" },
+        headers: { Authorization: `Bearer ${KEY}`, "Content-Type": "application/json", "User-Agent": "itaverso-research (github.com/jonathanperis)" },
         body: JSON.stringify(body), signal: AbortSignal.timeout(180000),
       });
       json = await resp.json().catch(() => ({}));

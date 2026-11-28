@@ -47,7 +47,7 @@ jobs:
       # Hard caps (also clamped in code: 30 images, $5).
       REQUEST_BUDGET: "650"
       MIN_REMAINING_PER_AREA: "120"
-      MAX_SSE: "20"
+      MAX_SSE: "32"
       MAX_IMAGES: "20"
       MAX_TOTAL_USD: "5"
       GOOGLE_USD_PER_1K_WORST: "5.2"
@@ -95,7 +95,11 @@ jobs:
           GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
           AREAS_FILE: ../style-bakeoff/views.json
           RENDER_FORMAT: jpg
-        run: node render.mjs "$RUNNER_TEMP/raw"
+        run: |
+          # Render only the views this config lists (renderViews), in that order.
+          export AREAS=$(jq -r '.renderViews // [] | join(" ")' "../style-bakeoff/$RUN_CONFIG")
+          echo "Views: $AREAS"
+          node render.mjs "$RUNNER_TEMP/raw"
 
       - name: Stylize with xAI (capped)
         if: env.PAID == 'true'

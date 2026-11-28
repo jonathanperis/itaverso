@@ -4,6 +4,10 @@ name: Viewer
 # smoke-tests it in headless Chromium, and deploys it to GitHub Pages so it can be
 # opened on real phones (#8, #12). Moved from poc/bevy-viewer in #27.
 #
+# This is the only workflow that builds the viewer for wasm: it also runs the viewer's clippy
+# and fails if a build is over the 8 MB compressed budget from ADR-002 (#28). rustfmt and the
+# native crates' clippy and tests are in ci.yml.
+#
 # Deploys run on pushes to main only. The site is public; the repo stays private, and the
 # Pages artifact holds only compiled wasm, the loader and tiles (no sources or source maps).
 # Pull requests build and test only.
@@ -72,12 +76,10 @@ jobs:
           echo "$RUNNER_TEMP/binaryen-${BINARYEN_VERSION}/bin" >> "$GITHUB_PATH"
           sudo apt-get install -y --no-install-recommends brotli >/dev/null
 
-      - name: Format and lint
+      - name: clippy (viewer, both backends)
         run: |
-          cargo fmt --all --check
           cargo clippy -p itaverso-viewer --target wasm32-unknown-unknown --no-default-features --features webgl2 -- -D warnings
           cargo clippy -p itaverso-viewer --target wasm32-unknown-unknown --no-default-features --features webgpu -- -D warnings
-          cargo clippy -p itaverso-gen-tiles -- -D warnings
 
       - name: Build site (both backends + tile pyramid)
         run: ./build.sh | tee build.log
@@ -92,7 +94,15 @@ jobs:
             jq -r 'to_entries[] | "| \(.key) | \(.value.raw / 1048576 * 100 | round / 100) MiB | \(.value.gz / 1048576 * 100 | round / 100) MiB | \(.value.br / 1048576 * 100 | round / 100) MiB |"' dist/sizes.json
             echo
             echo "Site total: $(du -sh dist | cut -f1) ($(find dist/assets/tiles -name '*.png' | wc -l) colour tiles)"
+            echo
+            echo "Budget: 8 MB (8,000,000 B) gzip per build, ADR-002"
+            echo '```'
+            ./check-size.sh || true
+            echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Size budget (fail above 8 MB compressed)
+        run: ./check-size.sh
 
       - uses: actions/setup-node@v7
         with:

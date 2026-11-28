@@ -1,0 +1,100 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Itaverso base render</title>
+<script>window.CESIUM_BASE_URL = "/cesium/";</script>
+<script src="/cesium/Cesium.js"></script>
+<link href="/cesium/Widgets/widgets.css" rel="stylesheet">
+<style>
+  html, body, #c { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #c8c8c8; }
+  /* The credit bar (Google logo + data credits) stays visible on the page, in the
+     margin below the square that is saved (same as the style bake-off). */
+  .cesium-viewer-bottom { background: rgba(255,255,255,0.85); padding: 4px 8px; border-radius: 4px; left: 8px; bottom: 8px; }
+  .cesium-credit-textContainer, .cesium-credit-expand-link { color: #222 !important; font-size: 16px; }
+</style>
+</head>
+<body>
+<div id="c"></div>
+<script>
+// Base render for the tile pipeline (#33). The camera comes from pipeline/grid.mjs
+// (docs/grid.md): a fixed orientation for every cell, only the position moves.
+const C = Cesium;
+window.setup = async (key, maxSSE) => {
+  C.GoogleMaps.defaultApiKey = key;
+  const viewer = new C.Viewer("c", {
+    globe: false, skyBox: false, skyAtmosphere: false, baseLayer: false,
+    baseLayerPicker: false, geocoder: false, homeButton: false, sceneModePicker: false,
+    navigationHelpButton: false, animation: false, timeline: false, fullscreenButton: false,
+    infoBox: false, selectionIndicator: false,
+    contextOptions: { webgl: { preserveDrawingBuffer: true } },
+  });
+  viewer.scene.backgroundColor = C.Color.fromCssColorString("#c8c8c8");
+  viewer.scene.fog.enabled = false;
+  viewer.scene.screenSpaceCameraController.enableInputs = false;
+  viewer.resolutionScale = 1.0;
+  const tileset = await C.createGooglePhotorealistic3DTileset(
+    { onlyUsingWithGoogleGeocoder: true },
+    { maximumScreenSpaceError: maxSSE, showCreditsOnScreen: true }
+  );
+  viewer.scene.primitives.add(tileset);
+  window.viewer = viewer; window.tileset = tileset;
+  window.stats = { loaded: 0, failed: 0, minGeomErr: Infinity };
+  tileset.tileLoad.addEventListener(() => { window.lastChange = performance.now(); window.stats.loaded++; });
+  tileset.tileFailed.addEventListener(() => { window.stats.failed++; });
+  tileset.loadProgress.addEventListener(() => { window.lastChange = performance.now(); });
+  tileset.tileVisible.addEventListener((tile) => {
+    if (tile.content && tile.geometricError < window.stats.minGeomErr) window.stats.minGeomErr = tile.geometricError;
+  });
+  return true;
+};
+
+window.frame = () => new Promise((res) => {
+  const off = window.viewer.scene.postRender.addEventListener(() => { off(); res(); });
+});
+
+// cam: { position, direction, up } (ECEF), frustumWidthM, timeoutMs
+window.renderCell = async (cam) => {
+  const viewer = window.viewer, camera = viewer.camera, scene = viewer.scene, tileset = window.tileset;
+  viewer.useDefaultRenderLoop = true;
+  const fr = new C.OrthographicFrustum();
+  fr.aspectRatio = scene.drawingBufferWidth / scene.drawingBufferHeight;
+  fr.width = cam.frustumWidthM;
+  fr.near = 1.0;
+  fr.far = 12000;
+  camera.frustum = fr;
+  camera.setView({
+    destination: new C.Cartesian3(...cam.position),
+    orientation: { direction: new C.Cartesian3(...cam.direction), up: new C.Cartesian3(...cam.up) },
+  });
+  const keep = scene.preRender.addEventListener(() => {
+    if (camera.frustum.width !== cam.frustumWidthM) camera.frustum.width = cam.frustumWidthM;
+  });
+  window.stats.minGeomErr = Infinity;
+  window.lastChange = performance.now();
+  const t0 = performance.now();
+  let stable = 0, timedOut = false;
+  while (true) {
+    await window.frame();
+    if (tileset.tilesLoaded && performance.now() - window.lastChange > 1500) stable++; else stable = 0;
+    if (stable >= 5) break;
+    if (performance.now() - t0 > cam.timeoutMs) { timedOut = true; break; }
+  }
+  await window.frame(); await window.frame();
+  keep();
+  viewer.useDefaultRenderLoop = false;
+  const d = camera.directionWC, u = camera.upWC;
+  return {
+    timedOut, seconds: Math.round((performance.now() - t0) / 100) / 10,
+    frustumWidth: camera.frustum.width,
+    // check that Cesium kept the requested orientation (dot products should be 1)
+    dirDot: d.x * cam.direction[0] + d.y * cam.direction[1] + d.z * cam.direction[2],
+    upDot: u.x * cam.up[0] + u.y * cam.up[1] + u.z * cam.up[2],
+    minGeometricErrorM: window.stats.minGeomErr,
+    tilesLoadedTotal: window.stats.loaded, tilesFailedTotal: window.stats.failed,
+    credits: (document.querySelector(".cesium-viewer-bottom")?.innerText || "").replace(/\s+/g, " ").trim(),
+  };
+};
+</script>
+</body>
+</html>

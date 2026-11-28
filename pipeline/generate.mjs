@@ -1,0 +1,444 @@
+// Tile generation job runner (#34): base render (#33) -> xAI stylization -> in-job
+// checks with retries -> v0 tone match (#35) -> stylized tiles, ledger and coverage
+// tracker (#37) in TILES_DIR (a checkout of the `tiles` branch).
+//
+//   node generate.mjs --plan     free: print the next batch and the caps; no paid calls
+//   node generate.mjs            PAID: Google tiles + xAI. Run only from the
+//                                generate-tiles workflow (manual dispatch).
+//
+// Hard caps (enforced here, clamped so env cannot raise them):
+//   MAX_XAI_IMAGES        xAI image calls per run, every HTTP attempt counts  (<= 40)
+//   MAX_GOOGLE_REQUESTS   tile.googleapis.com requests per run                (<= 15000)
+//   GOOGLE_TASK_BUDGET_USD cumulative Google worst case over all runs logged in
+//                         tiles/runs/*.json; the run cap shrinks to fit it      (<= 150)
+//   RUN_DEADLINE_MIN      stop starting new renders after this many minutes, so
+//                         the job ends well inside its timeout                (<= 40)
+// Spend is written to disk as it happens (ledger line per xAI call, run record after
+// every render and call), so a killed job still leaves a correct record.
+// Raw renders go to WORK_DIR/raw only. The workflow deletes WORK_DIR in an always-run
+// step. Nothing derived from raw pixels is written except numeric check scores.
+import fs from "node:fs";
+import path from "node:path";
+import crypto from "node:crypto";
+import { fileURLToPath } from "node:url";
+import sharp from "sharp";
+import { FRAME_PX, parseCellId, cellId } from "./grid.mjs";
+import { loadCells, buildOrder, areaKeys } from "./order.mjs";
+import { toneMatch, overlapMad, buildMosaic } from "./seams.mjs";
+import { checkFrame, thresholds } from "./checks.mjs";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const repo = path.resolve(here, "..");
+const PLAN = process.argv.includes("--plan");
+
+// ---------- configuration and caps ----------
+const num = (name, def, max) => {
+  const v = Number(process.env[name] ?? def);
+  if (!Number.isFinite(v) || v < 0) throw new Error(`${name} must be a non-negative number`);
+  return max === undefined ? v : Math.min(v, max);
+};
+const AREA = process.env.AREA || "centro";
+const BATCH_SIZE = Math.floor(num("BATCH_SIZE", 6, 30));
+const CELLS_INPUT = (process.env.CELLS || "").split(/[\s,]+/).filter(Boolean);
+const PROMPT_VERSION = process.env.PROMPT_VERSION || "tile-v1";
+const MAX_XAI_IMAGES = Math.floor(num("MAX_XAI_IMAGES", 40, 40));
+const MAX_GOOGLE_REQUESTS = Math.floor(num("MAX_GOOGLE_REQUESTS", 15000, 15000));
+const GOOGLE_TASK_BUDGET_USD = num("GOOGLE_TASK_BUDGET_USD", 150, 150);
+// Worst case: every tile request billed at the first paid tier (cost model #17).
+const GOOGLE_USD_PER_1K_WORST = num("GOOGLE_USD_PER_1K_WORST", 6.0);
+const MIN_REQUESTS_PER_CELL = Math.floor(num("MIN_REQUESTS_PER_CELL", 600));
+const MAX_SSE = num("MAX_SSE", 8, 64);
+const CONCURRENCY = Math.max(1, Math.floor(num("CONCURRENCY", 3, 4)));
+const RUN_DEADLINE_MIN = num("RUN_DEADLINE_MIN", 30, 40);
+const ATTEMPTS_PER_CELL = 3; // 1 + up to 2 automatic retries (ADR-003 section 5)
+const PREVIEW_SCALE = 0.25; // 1 m per px
+let XAI_BASE = process.env.XAI_BASE_URL || "https://api.x.ai/v1";
+const TICKS_PER_USD = 1e10; // xAI usage.cost_in_usd_ticks
+const XAI_EST_USD = 0.08; // used only when the API does not return a cost
+const ZDR = process.env.XAI_ZDR_CONFIRMED === "true";
+// Re-runs keep GITHUB_RUN_ID, so the attempt number is part of the id: every attempt
+// gets its own run record and none overwrites an earlier one.
+const RUN_ID = process.env.GITHUB_RUN_ID ? `${process.env.GITHUB_RUN_ID}-${process.env.GITHUB_RUN_ATTEMPT || 1}` : `local-${Date.now()}`;
+const RUN_URL = process.env.GITHUB_RUN_ID
+  ? `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}` : null;
+const TILES_DIR = path.resolve(process.env.TILES_DIR || path.join(repo, "tiles-out"));
+const WORK_DIR = path.resolve(process.env.WORK_DIR || path.join(repo, ".work"));
+const T = path.join(TILES_DIR, "tiles");
+
+const XAI_KEY = process.env.XAI_API_KEY || "";
+const GOOGLE_KEY = process.env.GOOGLE_MAPS_API_KEY || "";
+const mask = (s) => [XAI_KEY, GOOGLE_KEY].filter(Boolean).reduce((t, k) => t.split(k).join("***"), String(s));
+const log = (...a) => console.log(mask(a.join(" ")));
+const round = (v, d = 4) => +Number(v).toFixed(d);
+
+// ---------- prompt and reference ----------
+const promptMeta = JSON.parse(fs.readFileSync(path.join(here, "prompts", `${PROMPT_VERSION}.json`), "utf8"));
+const promptText = fs.readFileSync(path.join(here, "prompts", promptMeta.prompt), "utf8").trim();
+const refBuf = fs.readFileSync(path.join(repo, promptMeta.reference.path));
+const refSha = crypto.createHash("sha256").update(refBuf).digest("hex");
+if (refSha !== promptMeta.reference.sha256) throw new Error(`reference SHA-256 mismatch: ${refSha}`);
+const promptSha = crypto.createHash("sha256").update(promptText).digest("hex");
+
+// ---------- state on the tiles branch ----------
+const cellsDef = loadCells();
+const order = buildOrder(cellsDef);
+const byId = new Map(order.map((c) => [c.id, c]));
+const coveragePath = path.join(T, "coverage.json");
+const state = fs.existsSync(coveragePath) ? JSON.parse(fs.readFileSync(coveragePath, "utf8")) : { cells: {} };
+const RUNS_DIR = path.join(T, "runs");
+const pastRuns = fs.existsSync(RUNS_DIR)
+  ? fs.readdirSync(RUNS_DIR).filter((f) => f.endsWith(".json") && f !== `${RUN_ID}.json`).sort()
+    .map((f) => JSON.parse(fs.readFileSync(path.join(RUNS_DIR, f), "utf8")))
+  : [];
+const pastGoogle = pastRuns.reduce((s, r) => s + (r.google?.requests || 0), 0);
+const pastGoogleWorst = (pastGoogle / 1000) * GOOGLE_USD_PER_1K_WORST;
+const runCap = Math.max(0, Math.min(MAX_GOOGLE_REQUESTS,
+  Math.floor(((GOOGLE_TASK_BUDGET_USD - pastGoogleWorst) / GOOGLE_USD_PER_1K_WORST) * 1000)));
+
+// ---------- choose the batch ----------
+const keys = areaKeys(cellsDef, AREA);
+let batch;
+if (CELLS_INPUT.length) {
+  for (const id of CELLS_INPUT) if (!byId.has(id)) throw new Error(`unknown cell ${id}`);
+  batch = order.filter((c) => CELLS_INPUT.includes(c.id)).slice(0, BATCH_SIZE);
+} else {
+  batch = order.filter((c) => keys.includes(c.area) && !["done", "flagged"].includes(state.cells[c.id]?.status)).slice(0, BATCH_SIZE);
+}
+log(`Prompt ${PROMPT_VERSION} (sha256 ${promptSha.slice(0, 12)}), reference ${refSha.slice(0, 12)}, model ${promptMeta.model}, ZDR confirmed: ${ZDR}`);
+log(`Area ${AREA} -> ${keys.join(", ")}; batch (${batch.length}/${BATCH_SIZE}): ${batch.map((c) => c.id).join(" ") || "(none)"}`);
+log(`Caps: ${MAX_XAI_IMAGES} xAI images, ${runCap} Google requests this run (per-run cap ${MAX_GOOGLE_REQUESTS}; ` +
+  `task so far ${pastGoogle} requests = $${pastGoogleWorst.toFixed(2)} worst of $${GOOGLE_TASK_BUDGET_USD}), SSE ${MAX_SSE}, concurrency ${CONCURRENCY}`);
+if (PLAN) process.exit(0);
+if (!batch.length) { log("Nothing to do: every cell of this area is done or flagged."); process.exit(0); }
+if (runCap < MIN_REQUESTS_PER_CELL) { log("Google task budget reached; not rendering. Needs an owner decision."); process.exit(1); }
+const MOCK = process.env.PIPELINE_MOCK === "1";
+if (!MOCK && (!XAI_KEY || !GOOGLE_KEY)) { console.error("XAI_API_KEY and GOOGLE_MAPS_API_KEY are required"); process.exit(1); }
+
+// ---------- run ----------
+const RAW = path.join(WORK_DIR, "raw");
+fs.mkdirSync(RAW, { recursive: true });
+fs.mkdirSync(T, { recursive: true });
+const started = new Date().toISOString();
+const ledgerPath = path.join(T, "ledger.jsonl");
+let ledgerLines = 0;
+// kind "call": one line per xAI request, written as soon as it returns (cost, ids, timing);
+// kind "checks": scores of that candidate; kind "selected": which candidate became the tile.
+const ledgerAppend = (row) => { fs.appendFileSync(ledgerPath, mask(JSON.stringify(row)) + "\n"); ledgerLines++; };
+const xai = { calls: 0, images: 0, costUsd: 0 };
+const renders = new Map(); // id -> render metadata (numbers only)
+const candidates = new Map(); // id -> [{ buf (stylized), checks, row }]
+const refUrl = `data:image/png;base64,${refBuf.toString("base64")}`;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function callXai(c, baseFile, attempt) {
+  if (xai.calls >= MAX_XAI_IMAGES) return null;
+  xai.calls++; // counted before the request, so the cap holds even with calls in flight
+  const row = {
+    ts: new Date().toISOString(), run_id: RUN_ID, cell: c.id, area: c.area, attempt, call: xai.calls,
+    prompt_id: promptMeta.id, prompt_version: PROMPT_VERSION, prompt_sha256: promptSha, reference_sha256: refSha,
+    model: promptMeta.model, resolution: promptMeta.resolution, zdr_confirmed: ZDR,
+  };
+  const body = {
+    model: promptMeta.model, prompt: promptText, n: 1, response_format: "b64_json", resolution: promptMeta.resolution,
+    images: [{ url: `data:image/jpeg;base64,${fs.readFileSync(baseFile).toString("base64")}` }, { url: refUrl }],
+  };
+  const t0 = Date.now();
+  let json = {};
+  try {
+    const resp = await fetch(`${XAI_BASE}/images/edits`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${XAI_KEY}`, "Content-Type": "application/json", "User-Agent": "itaverso-pipeline (github.com/jonathanperis)" },
+      body: JSON.stringify(body), signal: AbortSignal.timeout(180000),
+    });
+    json = await resp.json().catch(() => ({}));
+    row.http_status = resp.status;
+    row.request_id = resp.headers.get("x-request-id") || resp.headers.get("request-id") || json.id || null;
+    if (!resp.ok) row.error = mask(JSON.stringify(json).slice(0, 300));
+  } catch (e) { row.error = mask(e.message).slice(0, 300); }
+  row.latency_ms = Date.now() - t0;
+  const ticks = json?.usage?.cost_in_usd_ticks;
+  row.cost_usd = Number.isFinite(ticks) ? round(ticks / TICKS_PER_USD) : null;
+  // A failed call with no cost field is counted at 0; a successful one at the estimate.
+  const d = json?.data?.[0];
+  const b64 = d?.b64_json;
+  if (row.cost_usd === null && b64) { row.cost_usd = XAI_EST_USD; row.cost_estimated = true; }
+  xai.costUsd += row.cost_usd || 0;
+  ledgerAppend({ kind: "call", ...row });
+  saveRun();
+  if (!b64) return { row, buf: null };
+  xai.images++;
+  const raw = Buffer.from(b64, "base64");
+  const meta = await sharp(raw).metadata();
+  row.native_size = `${meta.width}x${meta.height}`;
+  const buf = meta.width === FRAME_PX && meta.height === FRAME_PX ? raw : await sharp(raw).resize(FRAME_PX, FRAME_PX, { fit: "fill" }).png().toBuffer();
+  return { row, buf, nativeWidth: meta.width, nativeHeight: meta.height };
+}
+
+/** One candidate: call, check, log. Returns false when the image cap stops it. */
+async function attempt(c, baseFile) {
+  const list = candidates.get(c.id) || [];
+  candidates.set(c.id, list);
+  const n = list.length + 1;
+  const r = await callXai(c, baseFile, n);
+  if (!r) return false;
+  if (!r.buf) { r.row.pass = false; r.row.reasons = ["api"]; list.push({ ...r, checks: null }); log(`  ${c.id} attempt ${n}: FAIL api ${r.row.http_status} ${r.row.error || ""}`); return true; }
+  const checks = await checkFrame(fs.readFileSync(baseFile), r.buf);
+  if (r.nativeWidth !== r.nativeHeight) checks.reasons.push("not_square");
+  r.row.checks = { geometry: checks.geometry, geometry_best: checks.geometryBest, shift_px: checks.shiftPx, sea_share: checks.seaShare };
+  r.row.reasons = checks.reasons;
+  r.row.pass = checks.reasons.length === 0;
+  list.push({ ...r, checks });
+  ledgerAppend({ kind: "checks", ts: new Date().toISOString(), run_id: RUN_ID, cell: c.id, attempt: n, call: r.row.call,
+    checks: r.row.checks, reasons: r.row.reasons, pass: r.row.pass });
+  log(`  ${c.id} attempt ${n}: ${r.row.http_status} ${r.row.latency_ms} ms $${r.row.cost_usd} geometry ${checks.geometry} shift ${checks.shiftPx} ` +
+    `sea ${checks.seaShare} ${r.row.pass ? "pass" : "FAIL " + checks.reasons.join(",")}`);
+  return true;
+}
+
+// Cells rendered whose first xAI call has not started yet. Their first call is reserved:
+// retries only run while the cap still leaves room for all of them, and the render loop
+// stops before it renders a frame the cap could not stylize.
+let waitingFirst = 0;
+async function stylizeCell(c, baseFile) {
+  waitingFirst--;
+  for (let k = 0; k < ATTEMPTS_PER_CELL; k++) {
+    if (k > 0 && xai.calls + waitingFirst >= MAX_XAI_IMAGES) { log(`  ${c.id}: no retry, xAI calls reserved for other cells`); return; }
+    if (!(await attempt(c, baseFile))) { log(`  ${c.id}: xAI image cap reached`); return; }
+    const last = candidates.get(c.id).at(-1);
+    if (last.row.pass) return;
+    if (last.row.http_status === 429 || !last.row.http_status || last.row.http_status >= 500) await sleep(5000);
+  }
+}
+
+// tiny promise pool
+function pool(limit) {
+  let active = 0; const q = [];
+  const next = () => { if (active >= limit || !q.length) return; active++; const [fn, res, rej] = q.shift(); fn().then(res, rej).finally(() => { active--; next(); }); };
+  return (fn) => new Promise((res, rej) => { q.push([fn, res, rej]); next(); });
+}
+
+const tilePath = (c) => path.join(T, c.area, `${c.id}.webp`);
+const decodeRaw = async (buf) => (await sharp(buf).removeAlpha().resize(FRAME_PX, FRAME_PX, { fit: "fill" }).raw().toBuffer());
+async function finishedNeighbours(c) {
+  const out = [];
+  for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+    if (!di && !dj) continue;
+    const id = cellId(c.i + di, c.j + dj), s = state.cells[id];
+    if (!s || !["done", "flagged"].includes(s.status) || !byId.has(id)) continue;
+    const f = path.join(T, s.file);
+    if (fs.existsSync(f)) out.push({ di, dj, id, px: await decodeRaw(fs.readFileSync(f)) });
+  }
+  return out;
+}
+
+let renderer = null;
+const outcome = { done: [], flagged: [], notRendered: [], noImage: [] };
+let stopReason = null;
+try {
+  // PIPELINE_MOCK=1 (free self-test only): synthetic renders and a local fake xAI server.
+  const { startRenderer } = await import(MOCK ? "./mock.mjs" : "./render.mjs");
+  renderer = await startRenderer({ key: GOOGLE_KEY, maxSse: MAX_SSE, requestCap: runCap, log });
+  if (MOCK) XAI_BASE = renderer.xaiBase;
+  const run = pool(CONCURRENCY);
+  const jobs = [];
+  const deadline = Date.now() + RUN_DEADLINE_MIN * 60000;
+  for (const c of batch) {
+    if (xai.calls + waitingFirst >= MAX_XAI_IMAGES) { stopReason = "xAI image cap"; break; }
+    if (runCap - renderer.counts.requests < MIN_REQUESTS_PER_CELL) { stopReason = "Google request cap"; break; }
+    if (Date.now() > deadline) { stopReason = "run deadline"; break; }
+    const file = path.join(RAW, `${c.id}.jpg`);
+    let r;
+    try { r = await renderer.render(c.i, c.j, file); } catch (e) {
+      // A broken browser session would fail every later cell too: stop rendering, keep
+      // what is already stylized.
+      log(`${c.id}: render failed: ${mask(e?.message || e).slice(0, 300)}`);
+      outcome.notRendered.push(c.id); stopReason = "render error"; break;
+    } finally { saveRun(); }
+    renders.set(c.id, r);
+    log(`${c.id} (${c.area}, ring ${c.dist}): render ${r.seconds} s, ${r.googleRequests} requests, min geometric error ${r.minGeometricErrorM} m` +
+      `${r.incomplete ? " INCOMPLETE" : ""}`);
+    if (r.incomplete) { outcome.notRendered.push(c.id); if (r.overCap) { stopReason = "Google request cap"; break; } continue; }
+    waitingFirst++;
+    jobs.push(run(() => stylizeCell(c, file)));
+  }
+  // allSettled: one failing job must not drop the others' paid output.
+  for (const res of await Promise.allSettled(jobs)) if (res.status === "rejected") log(`stylize job failed: ${mask(res.reason?.stack || res.reason).slice(0, 300)}`);
+  await renderer.close();
+
+  // Finalize in tile order: tone match to finished neighbours, seam check, save.
+  const t = thresholds();
+  for (const c of batch) {
+    if (!renders.has(c.id) || renders.get(c.id).incomplete) continue;
+    try { await finalizeCell(c, t); } catch (e) {
+      log(`${c.id}: finalize failed: ${mask(e?.stack || e).slice(0, 300)}`);
+      outcome.noImage.push(c.id);
+    }
+  }
+} catch (e) {
+  console.error(`FAILED: ${mask(e?.stack || e)}`);
+  process.exitCode = 1;
+} finally {
+  if (renderer) await renderer.close();
+  const runRow = saveRun(new Date().toISOString());
+  await writeCoverage([...pastRuns, runRow]);
+  const g = runRow.google;
+  const summary = [
+    `### Tile run ${RUN_ID}`, "",
+    `| | |`, `|---|---|`,
+    `| Area | ${AREA} |`, `| Batch | ${batch.length} cells |`,
+    `| Done / flagged / not rendered / no image | ${outcome.done.length} / ${outcome.flagged.length} / ${outcome.notRendered.length} / ${outcome.noImage.length} |`,
+    `| xAI | ${xai.calls} calls (cap ${MAX_XAI_IMAGES}), ${xai.images} images, $${xai.costUsd.toFixed(2)} (API cost field) |`,
+    `| Google | ${g.requests} requests (${g.root_requests} root, cap ${runCap}), best $${g.best_usd.toFixed(2)}, worst $${g.worst_usd.toFixed(2)} |`,
+    `| Google, task total | ${pastGoogle + g.requests} requests, worst $${(((pastGoogle + g.requests) / 1000) * GOOGLE_USD_PER_1K_WORST).toFixed(2)} of $${GOOGLE_TASK_BUDGET_USD} |`,
+    `| Stop reason | ${stopReason || "-"} |`, `| ZDR confirmed | ${ZDR} |`, "",
+  ].join("\n");
+  log(summary);
+  if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary + "\n");
+}
+
+/** Run record, rewritten after every render and xAI call so a killed job still has one. */
+function saveRun(finished = null) {
+  const g = renderer?.counts || { requests: 0, rootRequests: 0, aborted: 0 };
+  const row = {
+    run_id: RUN_ID, url: RUN_URL, started, finished, area: AREA, prompt_version: PROMPT_VERSION,
+    batch: batch.map((c) => c.id), ...outcome, stop_reason: stopReason,
+    xai: { calls: xai.calls, images: xai.images, cost_usd: round(xai.costUsd), cap: MAX_XAI_IMAGES },
+    google: { requests: g.requests, root_requests: g.rootRequests, aborted: g.aborted, cap: runCap, max_sse: MAX_SSE,
+      best_usd: round((g.rootRequests / 1000) * GOOGLE_USD_PER_1K_WORST), worst_usd: round((g.requests / 1000) * GOOGLE_USD_PER_1K_WORST) },
+    ledger_lines: ledgerLines, zdr_confirmed: ZDR,
+  };
+  fs.mkdirSync(RUNS_DIR, { recursive: true });
+  fs.writeFileSync(path.join(RUNS_DIR, `${RUN_ID}.json`), mask(JSON.stringify(row, null, 1)) + "\n");
+  return row;
+}
+
+async function finalizeCell(c, t) {
+    const neighbours = await finishedNeighbours(c);
+    const evalCand = async (cand) => {
+      if (!cand.buf) return null;
+      const px = await decodeRaw(cand.buf);
+      const r1 = (v) => (v === null ? null : round(v, 1));
+      const madBefore = overlapMad(px, neighbours), toneBefore = overlapMad(px, neighbours, 32);
+      const tm = toneMatch(px, neighbours);
+      const madAfter = overlapMad(tm.px, neighbours), mad = overlapMad(tm.px, neighbours, 32);
+      cand.row.seam = { neighbours: neighbours.map((n) => n.id), mad_before: r1(madBefore), mad_after: r1(madAfter),
+        tone_mad_before: r1(toneBefore), tone_mad_after: r1(mad) };
+      if (mad !== null && mad > t.seamMadMax) { cand.row.reasons = [...cand.row.reasons, "seam"]; cand.row.pass = false; }
+      return { cand, px: tm.px, mad, corrections: tm.corrections };
+    };
+    let evaluated = [];
+    for (const cand of candidates.get(c.id) || []) { const e = await evalCand(cand); if (e) evaluated.push(e); }
+    // Seam failures get their remaining automatic retries here, one at a time.
+    while (!evaluated.some((e) => e.cand.row.pass) && (candidates.get(c.id) || []).length < ATTEMPTS_PER_CELL
+      && evaluated.length && evaluated.every((e) => e.cand.row.reasons.every((x) => x === "seam"))) {
+      if (!(await attempt(c, path.join(RAW, `${c.id}.jpg`)))) break;
+      const e = await evalCand(candidates.get(c.id).at(-1));
+      if (e) evaluated.push(e);
+    }
+    if (!evaluated.length) { outcome.noImage.push(c.id); return; }
+    const score = (e) => (e.cand.row.pass ? 1000 : 0) + (e.cand.checks?.geometry ?? 0) - (e.mad ?? 0) / 100;
+    evaluated.sort((a, b) => score(b) - score(a));
+    const best = evaluated[0];
+    best.cand.row.selected = true;
+    const status = best.cand.row.pass ? "done" : "flagged";
+    const file = path.relative(T, tilePath(c));
+    fs.mkdirSync(path.dirname(tilePath(c)), { recursive: true });
+    const prev = state.cells[c.id];
+    if (prev?.file && fs.existsSync(path.join(T, prev.file))) {
+      // keep the earlier version of a re-rolled cell
+      const hist = path.join(T, c.area, "history", `${c.id}__${prev.prompt_version}__${prev.run_id}.webp`);
+      fs.mkdirSync(path.dirname(hist), { recursive: true });
+      fs.renameSync(path.join(T, prev.file), hist);
+    }
+    await sharp(best.px, { raw: { width: FRAME_PX, height: FRAME_PX, channels: 3 } }).webp({ quality: 90 }).toFile(tilePath(c));
+    const r = renders.get(c.id), row = best.cand.row;
+    state.cells[c.id] = {
+      i: c.i, j: c.j, area: c.area, issue: c.issue, status, file,
+      prompt_version: PROMPT_VERSION, prompt_sha256: promptSha, reference_sha256: refSha, model: row.model,
+      request_id: row.request_id, cost_usd: round((candidates.get(c.id) || []).reduce((s, x) => s + (x.row.cost_usd || 0), 0)),
+      attempts: (candidates.get(c.id) || []).length, reasons: row.reasons,
+      checks: row.checks, seam: row.seam, tone: best.corrections,
+      render: { seconds: r.seconds, google_requests: r.googleRequests, min_geometric_error_m: r.minGeometricErrorM, max_sse: MAX_SSE },
+      zdr_confirmed: ZDR, run_id: RUN_ID, updated: new Date().toISOString(),
+    };
+    outcome[status].push(c.id);
+    log(`${c.id}: ${status}, ${state.cells[c.id].attempts} attempt(s), seam MAD ${row.seam.mad_before} -> ${row.seam.mad_after}, tone MAD ${row.seam.tone_mad_before} -> ${row.seam.tone_mad_after}`);
+    ledgerAppend({ kind: "selected", ts: new Date().toISOString(), run_id: RUN_ID, cell: c.id, attempt: row.attempt, call: row.call,
+      status, reasons: row.reasons, seam: row.seam, tone: best.corrections });
+    saveRun();
+}
+
+async function writeCoverage(runs) {
+  const areas = {};
+  const tot = { cells: 0, done: 0, flagged: 0, pending: 0 };
+  for (const a of cellsDef.areas) {
+    const s = { name: a.name, phase: a.phase, issue: a.issue, total: a.cells.length, done: 0, flagged: 0, pending: 0 };
+    for (const [i, j] of a.cells) {
+      const st = state.cells[cellId(i, j)]?.status;
+      if (st === "done") s.done++; else if (st === "flagged") s.flagged++; else s.pending++;
+    }
+    areas[a.key] = s;
+    for (const k of Object.keys(tot)) tot[k] += k === "cells" ? s.total : s[k];
+  }
+  const sum = (f) => runs.reduce((s, r) => s + (f(r) || 0), 0);
+  const totals = {
+    ...tot,
+    runs: runs.length,
+    xai_calls: sum((r) => r.xai?.calls), xai_images: sum((r) => r.xai?.images), xai_usd: round(sum((r) => r.xai?.cost_usd)),
+    google_requests: sum((r) => r.google?.requests), google_root_requests: sum((r) => r.google?.root_requests),
+    google_best_usd: round(sum((r) => r.google?.best_usd)), google_worst_usd: round(sum((r) => r.google?.worst_usd)),
+  };
+  const cov = {
+    updated: new Date().toISOString(), seed: cellsDef.seed,
+    grid: "docs/grid.md (#4): 1024 px frame, 896 px step, 0.25 m/px",
+    attribution: "3D base data: Google. Image model: xAI Grok Imagine.",
+    totals, areas, cells: Object.fromEntries(Object.entries(state.cells).sort()),
+  };
+  fs.writeFileSync(coveragePath, JSON.stringify(cov, null, 1) + "\n");
+
+  // Stitched previews (stylized tiles only): one per area with tiles, plus Phase 2.
+  const frames = [];
+  for (const [id, s] of Object.entries(state.cells)) {
+    const f = path.join(T, s.file || "");
+    if (s.file && fs.existsSync(f)) { const [i, j] = parseCellId(id); frames.push({ i, j, area: s.area, phase: byId.get(id)?.phase, buf: fs.readFileSync(f) }); }
+  }
+  const previews = [];
+  const writePreview = async (list, file) => {
+    if (!list.length) return;
+    const m = await buildMosaic(list, PREVIEW_SCALE);
+    await sharp(m.data, { raw: { width: m.width, height: m.height, channels: 3 } }).jpeg({ quality: 85 }).toFile(path.join(T, file));
+    previews.push(`${file} (${m.width}x${m.height}, cells i ${m.i0}.., j ${m.j0}..)`);
+  };
+  for (const a of cellsDef.areas) await writePreview(frames.filter((f) => f.area === a.key), path.join(a.key, "preview.jpg"));
+  await writePreview(frames.filter((f) => f.phase === 2), "phase2-preview.jpg");
+
+  // Human summary with a small text map of Phase 2 (# done, ! flagged, . pending).
+  const p2 = order.filter((c) => c.phase === 2);
+  const is = p2.map((c) => c.i), js = p2.map((c) => c.j);
+  const rows = [];
+  for (let j = Math.min(...js); j <= Math.max(...js); j++) {
+    let line = `${String(j).padStart(3)} `;
+    for (let i = Math.min(...is); i <= Math.max(...is); i++) {
+      const c = byId.get(cellId(i, j));
+      const st = state.cells[cellId(i, j)]?.status;
+      line += !c || c.phase !== 2 ? "   " : st === "done" ? "  #" : st === "flagged" ? "  !" : "  .";
+    }
+    rows.push(line);
+  }
+  const md = [
+    "# Itaverso tile coverage", "",
+    `Updated ${cov.updated}. Stylized tiles only; raw base renders are never stored (ADR-001).`, "",
+    `**${tot.done + tot.flagged} of ${tot.cells} cells drawn, ${tot.pending} to go** (${tot.flagged} flagged for manual QA).`, "",
+    "| Area | Issue | Phase | Cells | Done | Flagged | To go |", "|---|---|---|---|---|---|---|",
+    ...Object.entries(areas).map(([k, a]) => `| ${a.name} (\`${k}\`) | #${a.issue} | ${a.phase} | ${a.total} | ${a.done} | ${a.flagged} | ${a.pending} |`),
+    "", "## Spend so far (all runs, one record each in runs/)", "",
+    "| Runs | xAI calls | xAI images | xAI $ (API cost field) | Google requests (root) | Google $ best | Google $ worst |", "|---|---|---|---|---|---|---|",
+    `| ${totals.runs} | ${totals.xai_calls} | ${totals.xai_images} | $${totals.xai_usd.toFixed(2)} | ${totals.google_requests} (${totals.google_root_requests}) | $${totals.google_best_usd.toFixed(2)} | $${totals.google_worst_usd.toFixed(2)} |`,
+    "", "Google worst case prices every tile request at $6.00 per 1,000; best case only the root requests (#17).", "",
+    "## Phase 2 map", "", "`#` done, `!` flagged, `.` to go. Columns are i (west to east), rows are j (inland to sea).", "",
+    "```", `    ${Array.from({ length: Math.max(...is) - Math.min(...is) + 1 }, (_, k) => String(Math.min(...is) + k).padStart(3)).join("")}`, ...rows, "```", "",
+    "## Previews", "", ...previews.map((p) => `- ${p}`), "",
+    "Attribution: 3D base data: Google. Image model: xAI Grok Imagine.", "",
+  ].join("\n");
+  fs.writeFileSync(path.join(T, "COVERAGE.md"), md);
+}

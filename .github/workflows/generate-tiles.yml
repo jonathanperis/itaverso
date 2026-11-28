@@ -1,0 +1,144 @@
+name: Generate tiles
+
+# Tile pipeline (#33 base render, #34 job runner, v0 seams toward #35, tracker #37).
+# PAID (Google Photorealistic 3D Tiles + xAI images): manual dispatch only.
+# Guardrails (ADR-001, ADR-003):
+# - raw renders exist only in $RUNNER_TEMP/work; they are never uploaded, committed or
+#   logged, and an always-run step deletes them;
+# - only stylized tiles, previews, the ledger and the tracker are pushed, to the `tiles`
+#   branch (not main);
+# - hard caps in code (pipeline/generate.mjs): 40 xAI images per run (retries count),
+#   15,000 Google tile requests per run, and a cumulative Google worst-case budget.
+run-name: "Generate tiles [paid] (${{ inputs.area || 'centro' }}, batch ${{ inputs.batch_size || '4' }})"
+
+on:
+  workflow_dispatch:
+    inputs:
+      area:
+        description: "Area: centro (#46), sonhos-boca (#47) or phase2 (#46 then #47)"
+        type: choice
+        options: [phase2, centro, sonhos-boca]
+        default: phase2
+      batch_size:
+        description: "Cells in this run (max 30; the next ones in breadth-first order from the seed, resuming from the tracker)"
+        required: true
+        default: "15"
+      cells:
+        description: "Optional: explicit cell ids to (re)generate, e.g. 'x0_y0 x1_y0' (re-rolls)"
+        required: false
+        default: ""
+      prompt_version:
+        description: "Prompt file in pipeline/prompts (without .json)"
+        required: true
+        default: tile-v1
+      max_sse:
+        description: "Cesium maximumScreenSpaceError (8 = 2 m level of detail, 16 = 4 m)"
+        required: true
+        default: "8"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: generate-tiles
+  cancel-in-progress: false
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      AREA: ${{ inputs.area || 'centro' }}
+      BATCH_SIZE: ${{ inputs.batch_size || '4' }}
+      CELLS: ${{ inputs.cells }}
+      PROMPT_VERSION: ${{ inputs.prompt_version || 'tile-v1' }}
+      MAX_SSE: ${{ inputs.max_sse || '8' }}
+      # Hard caps (also clamped in code to these maxima).
+      MAX_XAI_IMAGES: "40"
+      MAX_GOOGLE_REQUESTS: "15000"
+      GOOGLE_TASK_BUDGET_USD: "150"
+      GOOGLE_USD_PER_1K_WORST: "6.0"
+      XAI_ZDR_CONFIRMED: ${{ vars.XAI_ZDR_CONFIRMED || 'false' }}
+      TILES_DIR: ${{ github.workspace }}/tiles-out
+    steps:
+      - name: Work dir for transient renders (runner temp, never uploaded)
+        run: echo "WORK_DIR=$RUNNER_TEMP/work" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@v4
+
+      - name: Check out the tiles branch
+        uses: actions/checkout@v4
+        with:
+          ref: tiles
+          path: tiles-out
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: pipeline/package-lock.json
+
+      - name: Install pipeline dependencies
+        working-directory: pipeline
+        run: npm ci --no-audit --no-fund
+
+      - name: Self-test (free)
+        working-directory: pipeline
+        run: node test.mjs
+
+      - name: Plan (free)
+        working-directory: pipeline
+        run: node generate.mjs --plan
+
+      - name: Check secrets are present
+        env:
+          GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
+          XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
+        run: |
+          test -n "$GOOGLE_MAPS_API_KEY" || { echo "GOOGLE_MAPS_API_KEY is empty"; exit 1; }
+          test -n "$XAI_API_KEY" || { echo "XAI_API_KEY is empty"; exit 1; }
+
+      - name: Cache Playwright Chromium
+        id: pw-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('pipeline/package-lock.json') }}
+
+      - name: Install Chromium
+        working-directory: pipeline
+        run: |
+          if [ "${{ steps.pw-cache.outputs.cache-hit }}" = "true" ]; then
+            npx playwright install-deps chromium
+          else
+            npx playwright install --with-deps chromium
+          fi
+
+      - name: Generate (render, stylize, check, tone match; capped)
+        id: gen
+        working-directory: pipeline
+        env:
+          GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
+          XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
+        run: node generate.mjs
+
+      - name: Push stylized tiles, ledger and tracker to the tiles branch
+        if: always() && steps.gen.outcome != 'skipped'
+        working-directory: tiles-out
+        run: |
+          git config user.name "Jonathan Peris"
+          git config user.email "13967942+jonathanperis@users.noreply.github.com"
+          git add -A tiles
+          # Guard: only stylized output and logs may be committed; raw renders are JPEGs
+          # named after cells and live in $WORK_DIR, never here.
+          if git diff --cached --name-only | grep -Ev '^tiles/([a-z0-9-]+/(x-?[0-9]+_y-?[0-9]+\.webp|preview\.jpg|history/[^/]+\.webp)|phase2-preview\.jpg|ledger\.jsonl|runs/[0-9a-z-]+\.json|coverage\.json|COVERAGE\.md)$'; then
+            echo "Unexpected file staged; refusing to push"; exit 1
+          fi
+          git diff --cached --quiet && { echo "nothing to commit"; exit 0; }
+          git commit -q -m "chore(tiles): run $GITHUB_RUN_ID ($AREA, batch $BATCH_SIZE)" -m "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          for k in 1 2 3; do git push origin HEAD:tiles && exit 0; git pull --rebase origin tiles; done
+          exit 1
+
+      - name: Delete raw renders
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/work" && echo "raw renders deleted"

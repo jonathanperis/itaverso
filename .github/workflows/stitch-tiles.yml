@@ -40,7 +40,9 @@ concurrency:
 jobs:
   stitch:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # a full stitch with the open sea (#137), the base layer and the OSM water composite (#138)
+    # takes 30+ min on a runner; incremental stitching is #125
+    timeout-minutes: 120
     env:
       TILES_DIR: ${{ github.workspace }}/tiles-out
     steps:

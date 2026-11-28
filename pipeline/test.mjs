@@ -102,6 +102,9 @@ console.log("sea: procedural frames seamless,", SEA_IDS.size, "open-sea cells");
   placeSea(cv, 2, 2, null);
   const core = readCore(cv, 2, 1);
   assert.deepEqual([...core.slice((800 * 896 + 400) * 3, (800 * 896 + 400) * 3 + 3)], [228, 200, 140], "sand kept");
+  // also right at the edge of the sand frame, where the canvas ends inside the sea region
+  const edge = cv.read(2 * 896 - 448, 896 + 511, 1, 1).rgb;
+  assert.deepEqual([...edge], [228, 200, 140], "sand kept at the canvas edge");
   const seaCore = readCore(cv, 2, 2);
   assert.ok(seaCore[(448 * 896 + 448) * 3 + 2] > seaCore[(448 * 896 + 448) * 3], "sea is blue-green");
   console.log("sea blend: sand kept, water replaced");

@@ -426,8 +426,9 @@ export function placeSea(canvas, i, j, tint) {
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
     const q = y * S + x;
     const d = Math.min(x, y, S - 1 - x, S - 1 - y);
-    const cw = filled[q] ? (1 - smoothstep01(d / SEA_RAMP) * wm[q]) * smoothstep01(dU[q] / SEA_EDGE_FADE) : 0;
-    const ws = 1 - cw;
+    // sea weight: the ramp from the region border, raised toward 1 where the canvas ends,
+    // and always scaled by the water mask so sand, rocks and land are kept as they are
+    const ws = filled[q] ? wm[q] * (1 - (1 - smoothstep01(d / SEA_RAMP)) * smoothstep01(dU[q] / SEA_EDGE_FADE)) : 1;
     if (filled[q] && ws < 1) blended++;
     for (let ch = 0; ch < 3; ch++) out[q * 3 + ch] = Math.round(T[q * 3 + ch] * ws + C[q * 3 + ch] * (1 - ws));
   }

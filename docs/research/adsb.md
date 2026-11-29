@@ -12,7 +12,7 @@ Spike for #21 (epic #19). Recording started 2026-11-28 00:46 UTC (restarted 00:5
 | Aircraft by hour | 9–36 per hour in the 60 NM circle from 02h to 04h BRT, rising to 132–170 per hour from 06h to 10h. Inside the Itanhaém box: 0–5 per hour at night, **12–24 per hour in the morning** (113 unique in total) |
 | Traffic inside the Itanhaém map box | 113 aircraft: about 90 airliners (LATAM, GOL, Azul, a few long-haul) and about 20 business jets and turboprops (private PP-/PR-/PS-/PT- registrations), all **in cruise, climb or descent at 8,900–45,000 ft**. Lowest in the box: AZU2609 at 8,900 ft and TAM3715 at 9,650 ft |
 | Low-altitude coverage near SDIM | **None seen.** No aircraft on the ground or below ~7,400 ft within 30 km of SDIM, and **nothing airborne below 3,000 ft anywhere on the coast south of the Serra do Mar** (178 aircraft seen there; the lowest was PSFVF at 3,300 ft near Santos). This includes a Saturday morning with daylight, when general aviation would fly. Either nothing low flew, or (more likely) no feeder receives low traffic behind the Serra do Mar. We can't tell which from this data |
-| GRU / CGH | Very good: **253 aircraft on the ground at GRU, 94 at CGH**, and approaches down to a few hundred ft above the field. Their corridors are 40–80 km NE of Itanhaém, outside the map box |
+| GRU / CGH | Very good: **253 aircraft on the ground at GRU, 94 at CGH**, and 273 / 126 aircraft seen airborne less than 1,500 ft above the field (approaches and departures). Their corridors are 40–80 km NE of Itanhaém, outside the map box |
 | Santos (SBST) | 40 aircraft within 15 km, none on the ground; lowest 3,300 ft |
 | API health / rate limits | **1,786 polls, 0 errors, 0 HTTP 429s** at 1 request / 30 s; the interval never slipped (max 30.1 s) |
 | Licence | **Personal, non-commercial use only**, attribution "adsb.fi" + link required, no data licence stated |
@@ -40,7 +40,7 @@ Output of `finalize.py` on the whole recording (the first-hour numbers that were
 | Unique aircraft, Itanhaém box | 113 |
 | Position age (s), median / p95 | 0.3 / 25.6 |
 | Aircraft seen south of lat −23.90 (coast + sea, below the Serra do Mar) | 178; airborne below 3,000 ft: 0 |
-| Lowest 5 there (callsign baro ft) | GLO1257 7400; AZU6082 7900; TAM3849 8625; PRSAD 9000; GLO1107 9450 |
+| Lowest 5 there (callsign baro ft) | GLO1250 7400; AZU2609 7900; TAM3715 8625; PRSAD 9000; GLO1104 9450 |
 | Source mix (position reports) | adsb_icao 99%, mlat 1%, mode_s 0% |
 
 ### Unique aircraft per local hour (BRT)
@@ -83,16 +83,16 @@ Altitudes are barometric (ft above MSL, 0 = on the ground); 'airborne < 1,500 ft
 
 | Airport | Aircraft seen | On ground | Airborne < 1,500 ft above field | Lowest airborne height above field (ft) | Lowest 5 airborne (callsign, baro ft @ km from field) |
 |---|---|---|---|---|---|
-| SDIM Itanhaém | 47 | 0 | 0 | 8887 | AZU6082 8900 @ 13.8; GLO1217 12650 @ 13.7; GLO1626 12975 @ 9.6; GLO1274 13425 @ 14.4; TAM3062 13875 @ 13.6 |
-| SDIM Itanhaém (30 km) | 105 | 0 | 0 | 7387 | GLO1257 7400 @ 24.1; AZU6082 7900 @ 25.6; PRSAD 9000 @ 27.8; GLO1107 9450 @ 29.9; GLO1217 9450 @ 27.3 |
-| SBST Santos/Guarujá | 40 | 0 | 0 | 3287 | PSFVF 3300 @ 5.9; PTMMJ 4800 @ 13.3; PPLYG 9200 @ 13.2; TAM3849 9650 @ 13.5; GLO1310 11175 @ 14.7 |
-| SBSP Congonhas (CGH) | 219 | 94 | 33 | -356 | PSJRZ 2275 @ 12.8; PSEBK 2600 @ 1.6; GLO1512 2650 @ 1.8; PSTUT 2650 @ 13.5; AZU2442 2675 @ 1.8 |
-| SBGR Guarulhos (GRU) | 301 | 253 | 21 | -136 | TAM3060 2325 @ 0.8; PSWMS 2350 @ 1.6; GLO9618 2425 @ 1.4; e499f3 2425 @ 1.7; TAM4776 2600 @ 2.2 |
+| SDIM Itanhaém | 47 | 0 | 0 | 8887 | AZU2609 8900 @ 13.8; GLO1214 12650 @ 13.7; GLO1271 12975 @ 9.6; GLO1274 13425 @ 14.4; TAM3991 13875 @ 13.6 |
+| SDIM Itanhaém (30 km) | 105 | 0 | 0 | 7387 | GLO1250 7400 @ 24.1; AZU2609 7900 @ 25.6; PRSAD 9000 @ 27.8; GLO1214 9450 @ 27.3; GLO1104 9450 @ 29.9 |
+| SBST Santos/Guarujá | 40 | 0 | 0 | 3287 | PSFVF 3300 @ 5.9; PTMMJ 4800 @ 13.3; PPLYG 9200 @ 13.2; TAM3715 9650 @ 13.5; GLO1349 11175 @ 14.7 |
+| SBSP Congonhas (CGH) | 219 | 94 | 126 | -431 | PPSLT 2200 @ 12.3; PPYSF 2225 @ 12.3; PROMH 2225 @ 12.3; PSFVF 2250 @ 12.3; PSJER 2275 @ 12.8 |
+| SBGR Guarulhos (GRU) | 301 | 253 | 273 | -211 | QTR8826 2250 @ 0.8; GLO9686 2275 @ 0.9; GLO1181 2275 @ 1.7; TAM8149 2275 @ 1.7; ETH3807 2300 @ 0.2 |
 
 Reading:
 - The hourly curve is what you'd expect for São Paulo airspace: very quiet 02h–04h BRT, a jump at 05h–06h and a peak at 08h–10h. Afternoon and evening hours are missing, so the daily total is unknown; the 21h–23h hours on Friday (65–126 per hour) suggest the evening is busier than the night but below the morning peak.
 - The "ground" row (377 aircraft) is almost entirely GRU and CGH. Below 6,000 ft, everything seen was on approach or departure there.
-- In the Itanhaém box the lowest aircraft were AZU2609 (8,900 ft) and TAM3715 (9,650 ft); just outside it, within 30 km of SDIM, GLO1257 (7,400 ft) and AZU6082 (7,900 ft). These are airliners descending towards Congonhas/Guarulhos or climbing out. The box will show planes passing high overhead, not take-offs and landings.
+- In the Itanhaém box the lowest aircraft were AZU2609 (8,900 ft) and TAM3715 (9,650 ft); within 30 km of SDIM but outside the box, GLO1250 (7,400 ft) and AZU2609 (7,900 ft, before it crossed into the box). These are airliners descending towards Congonhas/Guarulhos or climbing out. The box will show planes passing high overhead, not take-offs and landings.
 
 ## adsb.fi terms and limits (checked 2026-11-28, https://github.com/adsbfi/opendata)
 

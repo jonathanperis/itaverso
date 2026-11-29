@@ -51,9 +51,11 @@ def main(path):
     per_poll = []
     min_alt_ac = {}           # hex -> lowest altitude (wide circle)
     min_alt_box = {}          # hex -> lowest altitude inside the box
-    near = {k: {} for k in AIRPORTS}   # airport -> hex -> (min alt, dist km)
+    near = {k: set() for k in AIRPORTS}        # airport -> hexes seen within range
+    near_ground = {k: set() for k in AIRPORTS}  # airport -> hexes seen on the ground
+    near_air = {k: {} for k in AIRPORTS}        # airport -> hex -> (lowest airborne alt, dist km, callsign then)
     src = Counter()
-    coast = {}  # hex -> lowest airborne altitude seen on the coastal plain / sea (lat <= -23.90)
+    coast = {}  # hex -> (lowest airborne altitude on the coastal plain / sea (lat <= -23.90), callsign then)
     pos_age = []
     flights = {}
     for line in open(path):
@@ -80,12 +82,13 @@ def main(path):
             pos_age.append(x.get("seen_pos", 0))
             if x.get("flight") and "@" not in x["flight"]:
                 flights[h] = x["flight"].strip()
+            cs = flights.get(h, h)  # callsign at this position, not the airframe's last one
             a = alt(x)
             if a is None:
                 continue
             min_alt_ac[h] = min(a, min_alt_ac.get(h, 1e9))
-            if x["lat"] <= -23.90 and a > 0:
-                coast[h] = min(a, coast.get(h, 1e9))
+            if x["lat"] <= -23.90 and a > 0 and a < coast.get(h, (1e9,))[0]:
+                coast[h] = (a, cs)
             if in_box(x):
                 seen_box.add(h)
                 hourly_box[hr].add(h)
@@ -93,9 +96,13 @@ def main(path):
             for k, p in AIRPORTS.items():
                 d = km((x["lat"], x["lon"]), p[:2])
                 if d <= (p[3] if len(p) > 3 else 15):
-                    prev = near[k].get(h)
-                    if prev is None or a < prev[0]:
-                        near[k][h] = (a, round(d, 1))
+                    near[k].add(h)
+                    if a <= 0:
+                        near_ground[k].add(h)
+                    else:  # keep the lowest airborne point separately, so a landing doesn't hide the approach
+                        prev = near_air[k].get(h)
+                        if prev is None or a < prev[0]:
+                            near_air[k][h] = (a, round(d, 1), cs)
         per_poll.append(n)
     hours = (t_last - t_first) / 3600 if polls else 0
     f = lambda t: datetime.fromtimestamp(t, timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
@@ -109,9 +116,9 @@ def main(path):
     if pos_age:
         pos_age.sort()
         print(f"| Position age (s), median / p95 | {pos_age[len(pos_age)//2]:.1f} / {pos_age[int(len(pos_age)*.95)]:.1f} |")
-    cl = sorted(coast.items(), key=lambda kv: kv[1])
-    print(f"| Aircraft seen south of lat −23.90 (coast + sea, below the Serra do Mar) | {len(cl)}; airborne below 3,000 ft: {sum(v < 3000 for _, v in cl)} |")
-    print("| Lowest 5 there (callsign baro ft) | " + ("; ".join(f"{flights.get(h, h)} {v}" for h, v in cl[:5]) or "–") + " |")
+    cl = sorted(coast.values())
+    print(f"| Aircraft seen south of lat −23.90 (coast + sea, below the Serra do Mar) | {len(cl)}; airborne below 3,000 ft: {sum(v < 3000 for v, _ in cl)} |")
+    print("| Lowest 5 there (callsign baro ft) | " + ("; ".join(f"{c} {v}" for v, c in cl[:5]) or "–") + " |")
     tot = sum(src.values()) or 1
     print("| Source mix (position reports) | " + ", ".join(f"{k} {v*100/tot:.0f}%" for k, v in src.most_common()) + " |")
 
@@ -130,12 +137,11 @@ def main(path):
     print("| Airport | Aircraft seen | On ground | Airborne < 1,500 ft above field | Lowest airborne height above field (ft) | Lowest 5 airborne (callsign, baro ft @ km from field) |\n|---|---|---|---|---|---|")
     for k, m in near.items():
         elev = AIRPORTS[k][2]
-        air = sorted(a - elev for a, _ in m.values() if a > 0)
-        lows = sorted(((h, v) for h, v in m.items() if v[0] > 0), key=lambda kv: kv[1][0])
-        low5 = "; ".join(f"{flights.get(h, h)} {a} @ {d}" for h, (a, d) in lows[:5]) or "–"
-        ground = sum(1 for a, _ in m.values() if a <= 0)
+        lows = sorted(near_air[k].values())
+        air = [a - elev for a, _, _ in lows]
+        low5 = "; ".join(f"{c} {a} @ {d}" for a, d, c in lows[:5]) or "–"
         low_air = sum(1 for v in air if v < 1500)
-        print(f"| {k} | {len(m)} | {ground} | {low_air} | {air[0] if air else '–'} | {low5} |")
+        print(f"| {k} | {len(m)} | {len(near_ground[k])} | {low_air} | {air[0] if air else '–'} | {low5} |")
 
 
 if __name__ == "__main__":

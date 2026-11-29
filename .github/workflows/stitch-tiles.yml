@@ -167,7 +167,9 @@ jobs:
       - name: Stitch, QA sheets and OSM land/water audit
         id: stitch
         working-directory: pipeline
-        run: echo "runner: $(nproc) CPU, $(free -m | awk '/Mem:/{print $2}') MB RAM" && node stitch.mjs && node qa.mjs sheet && node audit.mjs
+        run: |
+          echo "runner: $(nproc) CPU, $(free -m | awk '/Mem:/{print $2}') MB RAM"
+          node stitch.mjs && node qa.mjs sheet && node audit.mjs
 
       - name: Save the stitch cache
         if: always() && steps.stitch.outputs.cache_changed == 'true'

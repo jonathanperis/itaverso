@@ -160,7 +160,7 @@ fn parse_iso(s: &str) -> Option<u64> {
 fn parse_period(s: &str) -> Option<u64> {
     let (n, unit) = if let Some(t) = s.strip_prefix("PT") {
         let unit = t.chars().last()?;
-        (t[..t.len() - 1].parse::<u64>().ok()?, unit)
+        (t.strip_suffix(unit)?.parse::<u64>().ok()?, unit)
     } else {
         let t = s.strip_prefix('P')?.strip_suffix('D')?;
         (t.parse::<u64>().ok()?, 'D')
@@ -172,7 +172,7 @@ fn parse_period(s: &str) -> Option<u64> {
         'D' => 86_400_000,
         _ => return None,
     };
-    Some(n * unit_ms).filter(|&p| p > 0)
+    n.checked_mul(unit_ms).filter(|&p| p > 0)
 }
 
 /// The WMTS `DescribeDomains` call: image times of `layer` between `start_ms` and `end_ms`.
@@ -356,6 +356,17 @@ pub fn cell_centre(col: u16, row: u16) -> (f64, f64) {
 /// Band 13 brightness temperature (°C) of a pixel colour, from GIBS' colormap: the exact entry,
 /// else the nearest colour (a resampled edge).
 pub fn ir_celsius(rgb: [u8; 3]) -> f32 {
+    // Greys are read along the warm grey ramp only. The palette's few cold greys (its −70 °C
+    // band) interleave with the warm ramp's values (e.g. 102 is a −74.6 °C entry between the warm
+    // 101 and 103), so a grey alone can't tell them apart, and a warm surface misread as a
+    // deep-convection top would invent storm cloud. A real −70 °C top over Itanhaém is rare and
+    // sits inside coloured cold pixels, which are still matched below.
+    if rgb[0] == rgb[1]
+        && rgb[1] == rgb[2]
+        && let Some(t) = warm_grey(rgb[0])
+    {
+        return t;
+    }
     let d = |c: [u8; 3]| -> u32 {
         c.iter()
             .zip(rgb)
@@ -367,6 +378,24 @@ pub fn ir_celsius(rgb: [u8; 3]) -> f32 {
         .min_by_key(|(c, _)| d(*c))
         .expect("the palette is not empty");
     f32::from(*tenths) / 10.0
+}
+
+/// Cloud-top °C of grey `v` on the palette's warm grey ramp (grey entries warmer than −50 °C),
+/// interpolated between its two nearest ramp entries; `None` outside the ramp.
+fn warm_grey(v: u8) -> Option<f32> {
+    let ramp = || {
+        palette_ir::IR_PALETTE
+            .iter()
+            .filter(|(c, t)| c[0] == c[1] && c[1] == c[2] && *t > -500)
+            .map(|(c, t)| (c[0], f32::from(*t) / 10.0))
+    };
+    let below = ramp().filter(|(g, _)| *g <= v).max_by_key(|(g, _)| *g)?;
+    let above = ramp().filter(|(g, _)| *g >= v).min_by_key(|(g, _)| *g)?;
+    if below.0 == above.0 {
+        return Some(below.1);
+    }
+    let f = f32::from(v - below.0) / f32::from(above.0 - below.0);
+    Some(below.1 + (above.1 - below.1) * f)
 }
 
 // ---------------------------------------------------------------------------------------------

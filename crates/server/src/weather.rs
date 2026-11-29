@@ -243,7 +243,7 @@ pub struct Sky {
     world: Arc<World>,
     /// The sources' values, and whether the world holds the entity (so it is removed once, when
     /// it goes stale).
-    inner: Mutex<(State, bool)>,
+    inner: Mutex<(State, bool, bool)>,
 }
 
 impl Sky {
@@ -263,15 +263,25 @@ impl Sky {
     }
 
     /// Applies `change`, then publishes. `fresh` = a source brought new values: only then is
-    /// the entity upserted, so `updated_ms` keeps the age of the data. When no source has
+    /// the entity upserted, so `updated_ms` keeps the age of the data (also when the cloud mask
+    /// appears or ages out, so a stale mask never stays published). When no source has
     /// values younger than its keep time any more, the entity is removed, so viewers do not keep
     /// it.
     pub fn update(&self, now_ms: u64, fresh: bool, change: impl FnOnce(&mut State)) {
         let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
-        let (state, published) = &mut *inner;
+        let (state, published, published_mask) = &mut *inner;
         change(state);
-        match state.entity(now_ms) {
-            Some(e) if fresh => {
+        let entity = state.entity(now_ms);
+        // a mask that just aged past clouds::KEEP_FOR (or a first mask) changes what viewers must
+        // see even when no source brought new values: republish then too
+        let has_mask =
+            |e: &Entity| matches!(&e.payload, Some(Payload::Weather(w)) if w.clouds.is_some());
+        let mask_changed = entity
+            .as_ref()
+            .is_some_and(|e| *published && has_mask(e) != *published_mask);
+        match entity {
+            Some(e) if fresh || mask_changed => {
+                *published_mask = has_mask(&e);
                 if let Some(Payload::Weather(w)) = &e.payload {
                     let mean = |v: &Option<Vec<u8>>| {
                         v.as_ref().filter(|v| !v.is_empty()).map(|v| {
@@ -295,6 +305,7 @@ impl Sky {
                 debug!("weather stale on every source; removed");
                 self.world.remove(WEATHER_ID);
                 *published = false;
+                *published_mask = false;
             }
             _ => {}
         }
@@ -469,6 +480,9 @@ mod tests {
     const ERROR: &str = include_str!("../testdata/open-meteo/error.json");
     // The recorded responses, edited: nulls and missing fields, as Open-Meteo sends for a cell
     // without data.
+    /// A real answer to the current [`FORECAST_URL`] (with `visibility`), 2026-11-29 22:30 UTC.
+    const FORECAST_VISIBILITY: &str =
+        include_str!("../testdata/open-meteo/forecast-visibility.json");
     const FORECAST_NULLS: &str = include_str!("../testdata/open-meteo/forecast-nulls.json");
     const MARINE_NULLS: &str = include_str!("../testdata/open-meteo/marine-nulls.json");
 
@@ -503,6 +517,15 @@ mod tests {
         // 0.10 mm in the 15 min before 13:15 UTC
         assert!(close(f.precipitation_mm_h, 0.4));
         assert_eq!(f.is_day, Some(true));
+    }
+
+    #[test]
+    fn recorded_forecast_with_visibility() {
+        // Open-Meteo accepts the `visibility` parameter of FORECAST_URL and returns it in metres
+        let f = parse_forecast(FORECAST_VISIBILITY).unwrap();
+        assert!(close(f.visibility_m, 11_480.0));
+        assert!(close(f.temperature_c, 23.5));
+        assert_eq!(f.is_day, Some(false));
     }
 
     #[test]
@@ -582,6 +605,53 @@ mod tests {
         let keep = clouds::KEEP_FOR.as_millis() as u64;
         assert!(only.entity(T0_MS - 35 * 60_000 + keep).is_some());
         assert!(only.entity(T0_MS - 35 * 60_000 + keep + 1).is_none());
+    }
+
+    #[test]
+    fn a_mask_that_ages_out_is_unpublished_without_new_data() {
+        let world = Arc::new(World::new(64));
+        let sky = Sky::new(world.clone());
+        let n = usize::from(clouds::COLS) * usize::from(clouds::ROWS);
+        let f = parse_forecast(r#"{"current":{"temperature_2m":20.0}}"#).unwrap();
+        let image_ms = T0_MS;
+        // the forecast came 2 h after the image, so it is still fresh when the mask ages out
+        let forecast_ms = T0_MS + 2 * 3_600_000;
+        sky.update(forecast_ms, true, |s| {
+            s.forecast = Some((f, forecast_ms));
+            s.clouds = Some(clouds::Observation {
+                image_ms,
+                fetched_ms: T0_MS,
+                ir: vec![Some(-40.0); n],
+                geocolor: None,
+            });
+        });
+        let everywhere = Area {
+            rect: Rect {
+                min_x: -1e6,
+                min_y: -1e6,
+                max_x: 1e6,
+                max_y: 1e6,
+            },
+        };
+        let mask = || {
+            world
+                .snapshot(&everywhere)
+                .0
+                .first()
+                .and_then(|e| match &e.payload {
+                    Some(Payload::Weather(w)) => Some(w.clouds.is_some()),
+                    _ => None,
+                })
+        };
+        assert_eq!(mask(), Some(true));
+        // no source brings anything new, the forecast is still fresh, the mask is now too old
+        let later = image_ms + clouds::KEEP_FOR.as_millis() as u64 + 60_000;
+        sky.update(later, false, |_| {});
+        assert_eq!(
+            mask(),
+            Some(false),
+            "the stale mask is unpublished, the weather stays"
+        );
     }
 
     #[test]

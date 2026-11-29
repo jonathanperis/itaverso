@@ -475,3 +475,24 @@ async fn mask_is_dropped_only_after_keep_for_without_images() {
     tx.send_replace(true);
     task.await.unwrap();
 }
+
+#[test]
+fn warm_greys_between_entries_stay_warm() {
+    // 102 is a cold (−74.6 °C) entry between the warm 101/103: a grey reads as warm
+    let t = ir_celsius([102, 102, 102]);
+    assert!(t > 0.0, "{t}");
+    // warm greys keep their ramp value, and coloured cold pixels still read cold
+    assert!((ir_celsius([103, 103, 103]) - ir_celsius([101, 101, 101])).abs() < 2.0);
+    let cold = palette_ir::IR_PALETTE
+        .iter()
+        .find(|(c, t)| !(c[0] == c[1] && c[1] == c[2]) && *t < -500)
+        .expect("a coloured cold entry");
+    assert!(ir_celsius(cold.0) < -50.0);
+}
+
+#[test]
+fn malformed_periods_do_not_panic() {
+    assert_eq!(parse_period("PT10\u{b5}"), None);
+    assert_eq!(parse_period("PT99999999999999999H"), None);
+    assert_eq!(parse_period("PT10M"), Some(600_000));
+}

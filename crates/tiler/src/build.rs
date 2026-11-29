@@ -6,15 +6,18 @@
 //!    file is missing). Only dirty tiles are painted and encoded.
 //! 3. Levels go from z 8 up to z 0. A dirty parent is made from its four children at full
 //!    resolution (a 1024 px mosaic over its base layer, so the filter sees across the
-//!    children's shared edges) halved with [`Options::filter`] (Lanczos3 by default, #164),
-//!    plus an optional light unsharp mask; a clean child of a dirty parent is read back from
-//!    its WebP file. The parent depends only on its children and its base, which its hash
-//!    already covers.
+//!    children's shared edges, plus [`MARGIN`] px of the twelve children around the block, so
+//!    neighbouring parents agree along their shared edge) halved with [`Options::filter`]
+//!    (Lanczos3 by default, #164), plus an optional light unsharp mask. Each level is done in
+//!    two passes: write the level's dirty tiles and keep the edges of every tile a dirty parent
+//!    reads, then make the dirty parents. A clean child of a dirty parent, and every z 8 child,
+//!    is read back from its WebP file. A parent's hash covers its children, the children
+//!    around its block and its base.
 //! 4. Tiles that no longer exist are deleted; `manifest.txt` lists every tile and its hash.
 //!
 //! Tiles with no content are never written: the viewer draws the background colour there.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
 use itaverso_shared::pyramid::{MAX_LEVEL, TILE_PX, TileId};
@@ -61,6 +64,67 @@ pub struct LevelReport {
 
 pub type Hashes = BTreeMap<TileId, u64>;
 
+/// Child px read past each side of a parent's 2 x 2 block (#164): Lanczos3 reads 6 source px
+/// past an output edge, and the unsharp mask at half size one more (2 source px).
+pub const MARGIN: u32 = 8;
+
+/// The twelve children around a parent's block, as (dx, dy) in child tiles from the block's
+/// top-left child.
+fn ring() -> impl Iterator<Item = (i64, i64)> {
+    (-1..=2i64)
+        .flat_map(|dy| (-1..=2i64).map(move |dx| (dx, dy)))
+        .filter(|&(dx, dy)| !((0..=1).contains(&dx) && (0..=1).contains(&dy)))
+}
+
+/// The child at (dx, dy) around parent `p`'s block, if its coordinates are not negative.
+fn ring_tile(p: TileId, dx: i64, dy: i64) -> Option<TileId> {
+    let (x, y) = (2 * i64::from(p.x) + dx, 2 * i64::from(p.y) + dy);
+    (x >= 0 && y >= 0).then(|| TileId::new(p.z + 1, x as u32, y as u32))
+}
+
+/// The outer [`MARGIN`] px of a tile on each side: rows top and bottom, columns left and right.
+struct Edges {
+    top: Vec<u8>,
+    bottom: Vec<u8>,
+    left: Vec<u8>,
+    right: Vec<u8>,
+}
+
+impl Edges {
+    fn of(img: &Rgb) -> Self {
+        let (n, m) = (img.size as usize, MARGIN as usize);
+        let rows = |y0: usize| img.data[y0 * n * 3..(y0 + m) * n * 3].to_vec();
+        let cols = |x0: usize| {
+            let mut v = Vec::with_capacity(n * m * 3);
+            for y in 0..n {
+                v.extend_from_slice(&img.data[(y * n + x0) * 3..(y * n + x0 + m) * 3]);
+            }
+            v
+        };
+        Self {
+            top: rows(0),
+            bottom: rows(n - m),
+            left: cols(0),
+            right: cols(n - m),
+        }
+    }
+
+    /// Pixel (`x`, `y`) of the tile, which must lie in one of the strips.
+    fn px(&self, x: usize, y: usize) -> &[u8] {
+        let (n, m) = (TILE_PX as usize, MARGIN as usize);
+        let a = if y < m {
+            &self.top[(y * n + x) * 3..]
+        } else if y >= n - m {
+            &self.bottom[((y - (n - m)) * n + x) * 3..]
+        } else if x < m {
+            &self.left[(y * m + x) * 3..]
+        } else {
+            &self.right[(y * m + x - (n - m)) * 3..]
+        };
+        &a[..3]
+    }
+}
+
 /// Hashes of every tile at every level, from the z 8 hashes up.
 pub fn hash_pyramid(src: &dyn Source, opt: &Options) -> Hashes {
     let mut settings = Fnv::new();
@@ -68,7 +132,8 @@ pub fn hash_pyramid(src: &dyn Source, opt: &Options) -> Hashes {
     settings.u64(u64::from(opt.quality.to_bits()));
     // #164: the downsampling filter and sharpening are part of every tile's inputs (a box
     // filter build hashes "down-box-v2", so the first build after #164 rewrites every tile)
-    settings.str(&format!("down-{}-v2", opt.filter.name()));
+    // (v3: parents also read MARGIN px of the children around their block)
+    settings.str(&format!("down-{}-v3", opt.filter.name()));
     settings.u64(u64::from(opt.sharpen.to_bits()));
     settings.bytes(&opt.background);
     let settings = settings.finish();
@@ -101,6 +166,15 @@ pub fn hash_pyramid(src: &dyn Source, opt: &Options) -> Hashes {
                 });
             p.u64(u64::from(t.x % 2) | u64::from(t.y % 2) << 1);
             p.u64(*h);
+        }
+        // the edges of the children around the block (make_parent reads MARGIN px of them)
+        for (p, f) in &mut parents {
+            for (k, (dx, dy)) in ring().enumerate() {
+                if let Some(h) = ring_tile(*p, dx, dy).and_then(|n| all.get(&n)) {
+                    f.u64(16 + k as u64);
+                    f.u64(*h);
+                }
+            }
         }
         all.extend(parents.into_iter().map(|(t, mut f)| {
             // detail-only sources keep their hashes (0 = no base)
@@ -175,60 +249,106 @@ pub fn build(src: &dyn Source, opt: &Options) -> Result<Vec<LevelReport>, String
             .range(TileId::new(z, 0, 0)..TileId::new(z + 1, 0, 0))
             .map(|(t, _)| *t)
             .collect();
-        let parent_dirty = |t: TileId| t.parent().is_some_and(|p| dirty[&p]);
-        // the tiles to touch, grouped by parent (one group per tile at z 0)
-        let mut groups: BTreeMap<TileId, Vec<(TileId, Option<Rgb>)>> = BTreeMap::new();
-        for &t in level.iter().filter(|t| dirty[t] || parent_dirty(**t)) {
-            groups
-                .entry(t.parent().unwrap_or(t))
-                .or_default()
-                .push((t, made.remove(&t)));
-        }
-        let results: Vec<Result<(usize, Option<(TileId, Rgb)>), String>> = groups
+        // a dirty parent reads its children and MARGIN px of the children around its block
+        let near_dirty_parent = |t: TileId| {
+            t.parent().is_some_and(|p| {
+                (-1..=1i64).any(|b| {
+                    (-1..=1i64).any(|a| {
+                        let (x, y) = (i64::from(p.x) + a, i64::from(p.y) + b);
+                        x >= 0
+                            && y >= 0
+                            && dirty
+                                .get(&TileId::new(p.z, x as u32, y as u32))
+                                .copied()
+                                .unwrap_or(false)
+                    })
+                })
+            })
+        };
+        let touch: Vec<(TileId, Option<Rgb>)> = level
+            .iter()
+            .filter(|t| dirty[t] || near_dirty_parent(**t))
+            .map(|&t| (t, made.remove(&t)))
+            .collect();
+        // pass 1: paint and write the dirty tiles; keep every touched tile's edges, and the
+        // images of dirty tiles below z 8 (as many as `made` held; z 8 is read back instead)
+        type Pass1 = (TileId, bool, Edges, Option<Rgb>);
+        let results: Vec<Result<Pass1, String>> = touch
             .into_par_iter()
-            .map(|(p, kids)| {
-                let mut written = 0;
-                let mut imgs = Vec::with_capacity(kids.len());
-                for (t, pre) in kids {
-                    let path = file(t);
-                    let img = if dirty[&t] {
-                        let img = match pre {
-                            Some(img) => img,
-                            None if z == MAX_LEVEL => src.render(t, opt.background)?,
-                            // a dirty tile with no child to make it from: its base, or nothing
-                            None => src
-                                .render_base(t, opt.background)?
-                                .unwrap_or_else(|| Rgb::filled(TILE_PX, opt.background)),
-                        };
-                        let bytes = encode_webp(&img, opt.quality)?;
-                        if let Some(dir) = path.parent() {
-                            std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-                        }
-                        std::fs::write(&path, bytes)
-                            .map_err(|e| format!("{}: {e}", path.display()))?;
-                        written += 1;
-                        img
-                    } else {
-                        let bytes =
-                            std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-                        decode_webp(&bytes).map_err(|e| format!("{}: {e}", path.display()))?
-                    };
-                    imgs.push((t, img));
+            .map(|(t, pre)| {
+                let path = file(t);
+                if !dirty[&t] {
+                    let bytes =
+                        std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+                    let img =
+                        decode_webp(&bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+                    return Ok((t, false, Edges::of(&img), None));
                 }
-                if z == 0 || !dirty[&p] {
-                    return Ok((written, None));
+                let img = match pre {
+                    Some(img) => img,
+                    None if z == MAX_LEVEL => src.render(t, opt.background)?,
+                    // a dirty tile with no child to make it from: its base, or nothing
+                    None => src
+                        .render_base(t, opt.background)?
+                        .unwrap_or_else(|| Rgb::filled(TILE_PX, opt.background)),
+                };
+                let bytes = encode_webp(&img, opt.quality)?;
+                if let Some(dir) = path.parent() {
+                    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
                 }
-                Ok((written, Some((p, make_parent(src, opt, p, &imgs)?))))
+                std::fs::write(&path, bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+                let e = Edges::of(&img);
+                Ok((t, true, e, (z < MAX_LEVEL).then_some(img)))
             })
             .collect();
-        let r = &mut reports[usize::from(z)];
+        let mut edges: HashMap<TileId, Edges> = HashMap::new();
+        let mut raw: HashMap<TileId, Rgb> = HashMap::new();
+        let mut written = 0;
         for res in results {
-            let (written, parent) = res?;
-            r.written += written;
-            if let Some((p, img)) = parent {
+            let (t, w, e, img) = res?;
+            written += usize::from(w);
+            edges.insert(t, e);
+            if let Some(img) = img {
+                raw.insert(t, img);
+            }
+        }
+        // pass 2: the dirty parents, from their children and the edges around their block
+        if z > 0 {
+            let parents: BTreeSet<TileId> = level
+                .iter()
+                .filter_map(|t| t.parent())
+                .filter(|p| dirty[p])
+                .collect();
+            let out: Vec<Result<(TileId, Rgb), String>> = parents
+                .into_par_iter()
+                .map(|p| {
+                    let mut kids = Vec::with_capacity(4);
+                    for (c, _, _) in p.children() {
+                        if !new.contains_key(&c) {
+                            continue;
+                        }
+                        let img = match raw.get(&c) {
+                            Some(img) => img.clone(),
+                            None => {
+                                let path = file(c);
+                                let bytes = std::fs::read(&path)
+                                    .map_err(|e| format!("{}: {e}", path.display()))?;
+                                decode_webp(&bytes)
+                                    .map_err(|e| format!("{}: {e}", path.display()))?
+                            }
+                        };
+                        kids.push((c, img));
+                    }
+                    Ok((p, make_parent(src, opt, p, &kids, &edges)?))
+                })
+                .collect();
+            for res in out {
+                let (p, img) = res?;
                 made.insert(p, img);
             }
         }
+        let r = &mut reports[usize::from(z)];
+        r.written = written;
         r.tiles = level.len();
         r.bytes = level
             .iter()
@@ -240,48 +360,75 @@ pub fn build(src: &dyn Source, opt: &Options) -> Result<Vec<LevelReport>, String
 }
 
 /// Parent `p` from its children `kids` (each a full-size image at `p.z + 1`): the children
-/// laid out in a 2x mosaic over the parent's base (doubled, or the background), halved with
-/// the filter (and sharpened, if asked); then only the quadrants that have a child are pasted
-/// over the base, so the base stays exact where there is no child.
+/// laid out in a 2x mosaic over the parent's base (doubled, or the background), framed by
+/// [`MARGIN`] px of the children around the block (`edges`; the mosaic's own edge, repeated,
+/// where there is none), halved with the filter and sharpened, if asked; then only the
+/// quadrants that have a child are pasted over the base, so the base stays exact where there
+/// is no child. With the margin, two neighbouring parents see the same pixels across their
+/// shared edge, so the filter and the unsharp mask agree there (no tile grid at z <= 7).
 fn make_parent(
     src: &dyn Source,
     opt: &Options,
     p: TileId,
     kids: &[(TileId, Rgb)],
+    edges: &HashMap<TileId, Edges>,
 ) -> Result<Rgb, String> {
     let mut img = src
         .render_base(p, opt.background)?
         .unwrap_or_else(|| Rgb::filled(TILE_PX, opt.background));
     let quadrant = |t: TileId| (t.x % 2, t.y % 2);
-    let half = if opt.filter == Filter::Box {
-        // the box filter never reads across a child's edge: halve each child on its own
-        let mut out = Rgb::filled(TILE_PX, opt.background);
-        for (t, k) in kids {
-            let (qx, qy) = quadrant(*t);
-            out.paste(&k.half(), qx * TILE_PX / 2, qy * TILE_PX / 2);
-        }
-        out
+    let (t, m) = (TILE_PX as usize, MARGIN as usize);
+    let mut inner = if kids.len() == 4 {
+        Rgb::filled(2 * TILE_PX, opt.background)
     } else {
-        let mut mosaic = if kids.len() == 4 {
-            Rgb::filled(2 * TILE_PX, opt.background)
-        } else {
-            double(&img)
-        };
-        for (t, k) in kids {
-            let (qx, qy) = quadrant(*t);
-            mosaic.paste(k, qx * TILE_PX, qy * TILE_PX);
-        }
-        downsample(&mosaic, opt.filter)
+        double(&img)
     };
-    let half = unsharp(&half, opt.sharpen);
-    let h = TILE_PX / 2;
-    for (t, _) in kids {
-        let (qx, qy) = quadrant(*t);
-        let (ox, oy) = (qx * h, qy * h);
-        let n = TILE_PX as usize;
-        for y in oy as usize..(oy + h) as usize {
-            let a = (y * n + ox as usize) * 3;
-            img.data[a..a + h as usize * 3].copy_from_slice(&half.data[a..a + h as usize * 3]);
+    for (c, k) in kids {
+        let (qx, qy) = quadrant(*c);
+        inner.paste(k, qx * TILE_PX, qy * TILE_PX);
+    }
+    let s = 2 * t + 2 * m;
+    let mut mosaic = Rgb::filled(s as u32, opt.background);
+    mosaic.paste(&inner, MARGIN, MARGIN);
+    // the frame: the block's own edge repeated, then the neighbours' edges where they exist
+    for y in 0..s {
+        for x in 0..s {
+            if (m..m + 2 * t).contains(&x) && (m..m + 2 * t).contains(&y) {
+                continue;
+            }
+            let (sx, sy) = (x.clamp(m, m + 2 * t - 1), y.clamp(m, m + 2 * t - 1));
+            let (a, b) = ((y * s + x) * 3, (sy * s + sx) * 3);
+            mosaic.data.copy_within(b..b + 3, a);
+        }
+    }
+    for (dx, dy) in ring() {
+        let Some(e) = ring_tile(p, dx, dy).and_then(|n| edges.get(&n)) else {
+            continue;
+        };
+        // the part of that child inside the frame, in child px, and where it goes
+        let span = |d: i64| match d {
+            -1 => (t - m, t, 0),
+            2 => (0, m, m + 2 * t),
+            d => (0, t, m + d as usize * t),
+        };
+        let ((x0, x1, ox), (y0, y1, oy)) = (span(dx), span(dy));
+        for y in y0..y1 {
+            for x in x0..x1 {
+                let a = ((oy + y - y0) * s + ox + x - x0) * 3;
+                mosaic.data[a..a + 3].copy_from_slice(e.px(x, y));
+            }
+        }
+    }
+    let half = unsharp(&downsample(&mosaic, opt.filter), opt.sharpen);
+    // the half-size frame is MARGIN / 2 px wide
+    let (h, off, hs) = (t / 2, m / 2, t + m);
+    for (c, _) in kids {
+        let (qx, qy) = quadrant(*c);
+        let (ox, oy) = (qx as usize * h, qy as usize * h);
+        for y in oy..oy + h {
+            let a = (y * t + ox) * 3;
+            let b = ((y + off) * hs + ox + off) * 3;
+            img.data[a..a + h * 3].copy_from_slice(&half.data[b..b + h * 3]);
         }
     }
     Ok(img)
@@ -362,6 +509,91 @@ mod tests {
         assert!(px(100, 400).abs_diff(232) < 6, "background where no child");
         let (l, r) = (px(100, 100), px(400, 100));
         assert!(l.abs_diff(50) < 6 && r.abs_diff(101) < 6, "{l} {r}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Four z 8 tiles in a row: 100 grey on the left two, black on the right two but for a 4 px
+    /// white stripe right after the edge between them, which is the edge between the z 7
+    /// parents (56, 15) and (57, 15).
+    struct Step;
+
+    impl Source for Step {
+        fn name(&self) -> String {
+            "step".into()
+        }
+        fn tiles(&self) -> Vec<TileId> {
+            (112..116).map(|x| TileId::new(8, x, 30)).collect()
+        }
+        fn tile_hash(&self, t: TileId) -> u64 {
+            u64::from(t.x)
+        }
+        fn render(&self, t: TileId, _bg: [u8; 3]) -> Result<Rgb, String> {
+            Ok(step_tile(t.x))
+        }
+    }
+
+    fn step_tile(x: u32) -> Rgb {
+        let v = if x < 114 { 100 } else { 0 };
+        let mut img = Rgb::filled(TILE_PX, [v, v, v]);
+        if x == 114 {
+            let n = TILE_PX as usize;
+            for y in 0..n {
+                img.data[y * n * 3..(y * n + 4) * 3].fill(255);
+            }
+        }
+        img
+    }
+
+    #[test]
+    fn neighbouring_parents_agree_across_their_edge() {
+        let dir = std::env::temp_dir().join(format!("itaverso-tiler-edge-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let opt = Options {
+            out: dir.clone(),
+            quality: 100.0,
+            ..Options::default()
+        };
+        build(&Step, &opt).unwrap();
+        // what a downsample of the whole level gives on both sides of the edge
+        let n = 4 * TILE_PX as usize;
+        let mut whole = Rgb::filled(n as u32, [0, 0, 0]);
+        for (k, x) in (112..116).enumerate() {
+            let tile = step_tile(x);
+            let m = TILE_PX as usize;
+            for y in 0..m {
+                let d = (y * n + k * m) * 3;
+                whole.data[d..d + m * 3].copy_from_slice(&tile.data[y * m * 3..(y + 1) * m * 3]);
+            }
+        }
+        let want = unsharp(&downsample(&whole, opt.filter), opt.sharpen);
+        let w = |x: usize| want.data[(100 * 2 * TILE_PX as usize + x) * 3];
+        let tile = |x: u32| {
+            decode_webp(&std::fs::read(dir.join(format!("7/{x}/15.webp"))).unwrap()).unwrap()
+        };
+        let (l, r) = (tile(56), tile(57));
+        let row = 100 * TILE_PX as usize;
+        // the stripe reaches the left parent's last columns in a whole-level downsample, so
+        // a parent that clamps at its own edge (flat 100 there) would not match it
+        assert!(
+            (500..512).any(|x| w(x) != 100),
+            "the neighbour must matter at the edge"
+        );
+        for x in 500..512 {
+            let got = l.data[(row + x) * 3];
+            assert!(
+                got.abs_diff(w(x)) <= 1,
+                "left parent column {x}: {got}, whole level {}",
+                w(x)
+            );
+        }
+        for x in 0..12 {
+            let got = r.data[(row + x) * 3];
+            let want = w(TILE_PX as usize + x);
+            assert!(
+                got.abs_diff(want) <= 1,
+                "right parent column {x}: {got}, whole level {want}"
+            );
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

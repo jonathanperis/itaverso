@@ -2,7 +2,7 @@
 
 Spike for #20 (epic #19). Scripts: [`tools/live-survey/ais/`](../../tools/live-survey/ais/).
 
-> **Preliminary / blocked.** The 24 h local recorder started 2026-11-28 01:15 UTC (restarted 01:18 UTC). So far (to 01:49 UTC) **every connection attempt failed (14 of 14)** and no AIS message has been received. The recorder keeps retrying (backoff 5 s doubling to 5 min) and stops itself at about 2026-11-29 01:18 UTC. `finalize.py` produces the tables below from whatever it captured. **24 h numbers pending.**
+> **Result: no data.** The local recorder ran its full window, **2026-11-28 01:15 UTC → 2026-11-29 01:18 UTC (24.1 h)**, and received **0 AIS messages**. All **277 connection attempts** were dropped by the server 0.69–0.97 s after the subscription (median 0.78 s, code 1006). No `ais.jsonl` was written, so `finalize.py` has nothing to summarize: there are no vessel counts, update rates or anchorage numbers.
 
 ## Summary
 
@@ -11,8 +11,8 @@ Spike for #20 (epic #19). Scripts: [`tools/live-survey/ais/`](../../tools/live-s
 | Service | aisstream.io WebSocket `wss://stream.aisstream.io/v0/stream`, free, API key (repo secret `AISSTREAM_API_KEY`; local runs read it from a file outside the repo, never logged) |
 | Area subscribed | one box −24.45…−23.85, −47.15…−46.10: Peruíbe → Santos/Guarujá, including the Santos anchorage and channel approach |
 | Messages subscribed | PositionReport (class A), Standard/Extended Class B position, ShipStaticData, StaticDataReport |
-| Connection result so far | **0 messages**: 14 of 14 connections were dropped by the server about 0.8 s after the subscription (code 1006), up to 01:49 UTC |
-| Coverage numbers | Pending: unique vessels, update rate and anchorage counts come from `finalize.py` once data arrives |
+| Connection result (24.1 h) | **0 messages**: 277 of 277 connections were dropped by the server 0.69–0.97 s after the subscription (code 1006), from 2026-11-28 01:15 to 2026-11-29 01:18 UTC, day and night alike |
+| Coverage numbers | **None.** No vessels seen, so the update rate and anchorage counts are unknown. Nothing here says whether AIS coverage off Itanhaém is good or bad, only that this service gave us nothing |
 
 ## What we saw connecting
 
@@ -32,6 +32,22 @@ Spike for #20 (epic #19). Scripts: [`tools/live-survey/ais/`](../../tools/live-s
 | Browser use | "Direct browser connections are not permitted". Connect from a server and proxy | homepage |
 | SLA | "The service currently provides no SLA or uptime guarantee"; no replay | docs |
 | Data licence / commercial use / attribution | **Not stated** (no terms page found: /terms, /terms-of-service, /tos are 404). Commercial-use questions are asked publicly in the tracker without answers. **Not verified** | |
+
+## 24 h recording
+
+| Item | Value |
+|---|---|
+| Window | 2026-11-28 01:15:06 → 2026-11-29 01:18:48 UTC (24.1 h, self-stopped) |
+| Connection attempts (subscription sent) | 277 |
+| Closed by the server | 277 (code 1006, no close frame), 0.69 / 0.78 / 0.97 s after the subscription (min / median / max) |
+| Messages received | **0** (no `SubscriptionConfirmation`, no error message, no data) |
+| Retry pattern | backoff 5 s doubling to 5 min, so roughly one attempt every 5 min for most of the day |
+
+The failure was the same at every hour, so it isn't a short outage. With every client and setting we tried giving the same result, and matching public reports, the most likely cause is the service itself (overload or per-account blocking), not our code. We can't prove that from our side.
+
+## Verdict for Phase 3
+
+**Don't use it (for now).** aisstream.io delivered nothing in 24 h, has no SLA and no stated reuse terms. #51 should not build on it as the primary source. Take from this: (1) design ships as an optional layer with a static or simulated Santos-anchorage fallback, so the map works without any AIS; (2) keep `record.mjs` as a ready-made health check: if aisstream starts working again, one run gives the vessel counts this spike couldn't; (3) before #51 starts, run a short follow-up spike on alternatives: AISHub (needs our own receiver feeding it), paid APIs (MarineTraffic, VesselFinder; cost needs an owner decision) or a local RTL-SDR AIS receiver on the coast.
 
 ## Recommendation for the AIS ingestor (Phase 3)
 

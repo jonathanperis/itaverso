@@ -25,6 +25,8 @@ pub struct Config {
     pub max_viewport_px: f32,
     /// Largest accepted client frame in bytes.
     pub max_client_frame: usize,
+    /// Run the Open-Meteo weather feed (#53) when not in `--demo` (`ITAVERSO_WEATHER`, default on).
+    pub weather: bool,
 }
 
 impl Default for Config {
@@ -38,6 +40,7 @@ impl Default for Config {
             shutdown_grace: Duration::from_secs(5),
             max_viewport_px: 200_000.0,
             max_client_frame: 16 * 1024,
+            weather: true,
         }
     }
 }
@@ -54,6 +57,10 @@ impl Config {
         if let Ok(origins) = std::env::var("ITAVERSO_ALLOWED_ORIGINS") {
             cfg.allowed_origins = parse_origins(&origins);
         }
+        if let Ok(v) = std::env::var("ITAVERSO_WEATHER") {
+            cfg.weather =
+                parse_switch(&v).ok_or(format!("ITAVERSO_WEATHER={v:?}: use on or off"))?;
+        }
         Ok(cfg)
     }
 
@@ -68,6 +75,14 @@ impl Config {
                         !port.is_empty() && port.bytes().all(|b| b.is_ascii_digit())
                     })
         })
+    }
+}
+
+fn parse_switch(s: &str) -> Option<bool> {
+    match s.trim().to_ascii_lowercase().as_str() {
+        "1" | "on" | "true" | "yes" => Some(true),
+        "0" | "off" | "false" | "no" => Some(false),
+        _ => None,
     }
 }
 
@@ -93,6 +108,13 @@ mod tests {
         assert!(!cfg.origin_allowed("http://localhost:"));
         assert!(!cfg.origin_allowed("http://jonathanperis.dev"));
         assert!(!cfg.origin_allowed("null"));
+    }
+
+    #[test]
+    fn switches() {
+        assert_eq!(parse_switch(" Off "), Some(false));
+        assert_eq!(parse_switch("1"), Some(true));
+        assert_eq!(parse_switch("maybe"), None);
     }
 
     #[test]

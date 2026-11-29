@@ -6,6 +6,8 @@
 //! - [`viewport`], [`coalesce`]: the per-subscription filter and the per-tick delta.
 //! - [`adsb`]: the ADS-B ingestor (#52), polling adsb.fi while someone watches.
 //! - [`demo`]: the `--demo` fake feed.
+//! - [`weather`]: the Open-Meteo weather / sea state / tide ingestor (#53); [`feed`] tracks the
+//!   health of every upstream feed.
 //!
 //! The protocol is described in the crate README.
 
@@ -13,9 +15,11 @@ pub mod adsb;
 pub mod coalesce;
 pub mod config;
 pub mod demo;
+pub mod feed;
 pub mod metrics;
 pub mod session;
 pub mod viewport;
+pub mod weather;
 pub mod world;
 
 use std::{future::Future, sync::Arc, time::Duration};

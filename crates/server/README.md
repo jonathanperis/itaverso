@@ -4,8 +4,9 @@ The live data server of Phase 3 (epic #49, this skeleton is #50). It keeps an in
 live entities (ships, aircraft, weather/tide) and pushes them to viewers over one WebSocket per
 viewer, in a compact binary FlatBuffers protocol.
 
-Ingestors write into `World::upsert` / `World::remove`. ADS-B (#52, aircraft from adsb.fi) is
-here; AIS #51 and weather/tides #53 follow. `--demo` runs a fake feed instead of the live ones.
+Ingestors write into `World::upsert` / `World::remove`. ADS-B (#52, aircraft from adsb.fi)
+and weather / sea state / tide (#53, Open-Meteo) are here; AIS #51 follows. `--demo` runs a fake
+feed instead of the live ones.
 
 ## Run
 
@@ -20,13 +21,15 @@ cargo run -p itaverso-server -- --help
 | `ITAVERSO_ADDR` | `127.0.0.1:8080` | Listen address. Use `0.0.0.0:8080` in a container |
 | `ITAVERSO_ALLOWED_ORIGINS` | `https://jonathanperis.dev,http://localhost,http://127.0.0.1` | Browser origins allowed on `/ws` and by CORS, comma separated. An entry without a port matches any port |
 | `ITAVERSO_ADSB` | on | `off` (or `0`, `false`, `no`) disables the ADS-B feed |
+| `ITAVERSO_WEATHER` | `on` | `off` disables the Open-Meteo weather feed (it never runs with `--demo`) |
 | `RUST_LOG` | `info` | Log filter (`tracing-subscriber` syntax) |
 
 Ctrl-C or SIGTERM stops accepting connections, sends every session an `Error { Closing }` and a
 close frame with code 1001 (going away), waits up to 5 s for them, and exits.
 
 The demo feed is computed locally and makes no network request. The ADS-B feed calls adsb.fi
-(see below), and only while at least one viewer is connected.
+(see below), and only while at least one viewer is connected; the weather feed calls Open-Meteo
+every 15 min.
 
 ## ADS-B feed (`src/adsb.rs`, #52)
 
@@ -48,12 +51,35 @@ adsb.fi data is for personal, non-commercial use and must be credited ("Aviões:
 link to https://adsb.fi, plus adsb.lol if the fallback is used); the credit goes in the About
 sheet with the plane layer (#58).
 
+## Weather, sea state, tide feed (`src/weather.rs`, #53)
+
+
+`src/weather.rs` keeps one global `Weather` entity (id `entity_id(Weather, 1)`, at the town
+centre; it passes every viewport) from [Open-Meteo](https://open-meteo.com/), as recommended by
+the survey [`docs/research/weather-marine-tides.md`](../../docs/research/weather-marine-tides.md).
+Every 15 min it makes one Forecast call (town, −24.183, −46.789: temperature, wind, cloud cover,
+precipitation) and one Marine call (offshore, −24.22, −46.78, `cell_selection=sea`: wave height,
+sea level vs MSL): about 200 calls a day of the free 10,000, no key.
+
+- Units: wind km/h → m/s, precipitation mm per 15 min → mm/h. A missing, null or
+  unexpected-unit field is sent as null.
+- A failed call is retried once after 60 s. If both tries fail the previous values stay (the
+  entity is not touched); a source's values older than 3 h are sent as null.
+- `is_day` comes from the local NOAA solar formula in `itaverso_shared::sun` (also used by the
+  viewer for #59), not from the API.
+- Feed health is on `/metrics` as `itaverso_feed_*{feed="open_meteo_forecast"|"open_meteo_marine"}`:
+  last success and attempt (Unix ms), successes, errors, consecutive errors.
+
+Data: Open-Meteo.com (CC BY 4.0); waves and sea level generated using E.U. Copernicus Marine
+Service information. The sea level is modelled (tide + surge) and **not for navigation**; label
+it so wherever it is shown. The free tier is non-commercial only (#72).
+
 ## Endpoints
 
 | Path | What |
 |---|---|
 | `GET /healthz` | `200 ok` |
-| `GET /metrics` | Prometheus text: open / total sessions, refused origins, resyncs, bad client frames, messages and bytes sent per type, entities per kind, ADS-B feed state |
+| `GET /metrics` | Prometheus text: open / total sessions, refused origins, resyncs, bad client frames, messages and bytes sent per type, entities per kind, ADS-B feed state and upstream feed health |
 | `GET /ws` | WebSocket upgrade. A browser `Origin` not in the allow list gets `403`. A missing `Origin` (CLI tools) is accepted |
 
 ## Protocol

@@ -2,7 +2,9 @@
 
 use std::sync::Arc;
 
-use itaverso_server::{AppState, Config, DEFAULT_CHANGE_CAPACITY, adsb, demo, serve, world::World};
+use itaverso_server::{
+    AppState, Config, DEFAULT_CHANGE_CAPACITY, adsb, demo, serve, weather, world::World,
+};
 use tracing::info;
 use tracing_subscriber::EnvFilter;
 
@@ -15,6 +17,7 @@ environment:
   ITAVERSO_ADDR             listen address (default 127.0.0.1:8080)
   ITAVERSO_ALLOWED_ORIGINS  comma-separated browser origins (default https://jonathanperis.dev,http://localhost,http://127.0.0.1)
   ITAVERSO_ADSB             off = no ADS-B feed (default on: adsb.fi, polled only while a viewer is connected)
+  ITAVERSO_WEATHER          on|off: the Open-Meteo weather feed (default on, ignored with --demo)
   RUST_LOG                  log filter (default info)";
 
 #[tokio::main]
@@ -56,28 +59,36 @@ async fn main() -> std::process::ExitCode {
 async fn run(cfg: Config, demo_feed: bool) -> std::io::Result<()> {
     let listener = tokio::net::TcpListener::bind(cfg.addr).await?;
     let world = Arc::new(World::new(DEFAULT_CHANGE_CAPACITY));
+    let weather_feed = cfg.weather && !demo_feed;
     let state = AppState::new(world.clone(), cfg);
     info!(
         addr = %listener.local_addr()?,
         origins = ?state.cfg.allowed_origins,
         demo = demo_feed,
+        weather = weather_feed,
         "itaverso-server listening (GET /healthz, /metrics, /ws)"
     );
     if demo_feed {
         tokio::spawn(demo::run(world, state.shutdown_rx()));
-    } else if adsb_enabled() {
-        let metrics = state.metrics.clone();
-        tokio::spawn(adsb::run(
-            world,
-            state.adsb.clone(),
-            move || {
-                metrics
-                    .connections_open
-                    .load(std::sync::atomic::Ordering::Relaxed)
-                    .max(0) as usize
-            },
-            state.shutdown_rx(),
-        ));
+    } else {
+        if adsb_enabled() {
+            let metrics = state.metrics.clone();
+            tokio::spawn(adsb::run(
+                world.clone(),
+                state.adsb.clone(),
+                move || {
+                    metrics
+                        .connections_open
+                        .load(std::sync::atomic::Ordering::Relaxed)
+                        .max(0) as usize
+                },
+                state.shutdown_rx(),
+            ));
+        }
+        if weather_feed {
+            let (metrics, shutdown) = (state.metrics.clone(), state.shutdown_rx());
+            tokio::spawn(async move { weather::run(world, &metrics.feeds, shutdown).await });
+        }
     }
     serve(listener, state, shutdown_signal()).await
 }

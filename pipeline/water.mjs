@@ -203,12 +203,24 @@ export function fitOffsetField(extent, each, { S = 64, minCount = 64, smoothPass
     }
     return a;
   });
-  return (X, Y) => {
+  return offsetSampler({ S, gx0, gy0, GW, GH, fields });
+}
+
+/**
+ * tint(X, Y) of a fitted field state { S, gx0, gy0, GW, GH, fields: [3 x Float64Array] }
+ * (bilinear between bin centres). The state is kept on the function (.state), so a field
+ * can be stored and compared (incremental stitch, #125).
+ */
+export function offsetSampler(state) {
+  const { S, gx0, gy0, GW, GH, fields } = state;
+  const tint = (X, Y) => {
     const u = clamp(X / S - gx0 - 0.5, 0, GW - 1.001), v = clamp(Y / S - gy0 - 0.5, 0, GH - 1.001);
     const x0 = Math.floor(u), y0 = Math.floor(v), fx = u - x0, fy = v - y0, k = y0 * GW + x0;
     const x1 = Math.min(GW - 1, x0 + 1) - x0, y1 = (Math.min(GH - 1, y0 + 1) - y0) * GW;
     return fields.map((f) => (f[k] * (1 - fx) + f[k + x1] * fx) * (1 - fy) + (f[k + y1] * (1 - fx) + f[k + y1 + x1] * fx) * fy);
   };
+  tint.state = state;
+  return tint;
 }
 
 const extentOf = (cells) => [Math.min(...cells.map((c) => c.i)), Math.max(...cells.map((c) => c.i)), Math.min(...cells.map((c) => c.j)), Math.max(...cells.map((c) => c.j))];

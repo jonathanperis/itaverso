@@ -42,6 +42,25 @@ crates/viewer/build.sh                                                # viewer, 
 | `crates/gen-tiles` | placeholder assets for the viewer |
 | `tools/` | Python research scripts (grid, coverage, surveys) |
 
+## Tile pipeline workflows
+
+All three are manual dispatches (Actions → workflow → Run workflow) on `main`, and write only to the `tiles` branch. Details in [`docs/stitched-tiles.md`](docs/stitched-tiles.md).
+
+| Workflow | Cost | What |
+|---|---|---|
+| `Generate tiles [paid]` (`generate-tiles.yml`) | Google 3D Tiles + xAI, capped in code | renders and stylizes the next batch of cells (or the `cells` given: re-rolls), then stitches (`stitch`, default on) |
+| `Stitch tiles and QA (free)` (`stitch-tiles.yml`) | free | records QA marks and picks, stitches, writes the QA sheets, the land/water audit and the tile atlas |
+| `Viewer` (`viewer.yml`) | free | builds the pyramid from the stitched cores and deploys the site; dispatched by the two above after a push |
+
+**Stitching is incremental** (#125): a run restitches only the cells whose inputs changed and the neighbours the change reaches, from a step cache kept in the Actions cache, and the result is the full stitch's (see the doc for the one documented tolerance). `Stitch tiles and QA` with `full_stitch` restitches everything (about 35 min); needed only if you suspect the cache.
+
+**Dispatching several runs.** Dispatch as many as you like, in the order you want them to run. `Generate tiles` and `Stitch tiles and QA` share one first-in, first-out queue: each run's first job (`queue`) waits until every earlier unfinished run of either workflow has finished, so no run is ever cancelled by a newer one (they have no concurrency group, which is what used to cancel a queued run) and no two runs write the `tiles` branch at once. A waiting run shows `queue` in progress and logs which run ids it waits for. Notes:
+
+- Batches without `cells` take the next cells from the tracker when they *start*, so two queued batches never draw the same cells.
+- Waiting burns runner minutes (the repo is private), not API money; the queue job gives up after 6 hours.
+- To drop a queued run, cancel it in the Actions UI; the runs after it move up.
+- Don't re-run an old failed run while newer ones are queued: a re-run keeps its old run id and would not wait for them. Dispatch a new run instead.
+
 ## License
 
 **All rights reserved** for now. The repository is private and has no open-source license yet. The license for the code and for the drawn tiles will be chosen before the project goes public (#31). Third-party data keeps its own license and attribution. See the ADRs and `docs/research/`.

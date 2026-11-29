@@ -1,7 +1,7 @@
 # Stitched tiles: the canonical output of the tile pipeline
 
 - **Issue:** #35 (epic #32). **Consumed by:** pyramid builder #36, QA contact sheets #38.
-- **Built by:** [`pipeline/stitch.mjs`](../pipeline/stitch.mjs) (`node stitch.mjs`), run after every `generate-tiles` run and by the free `stitch-tiles` workflow.
+- **Built by:** [`pipeline/stitch.mjs`](../pipeline/stitch.mjs) (`node stitch.mjs`), run after every `generate-tiles` run and by the free `stitch-tiles` workflow. Incremental: only what changed is restitched ([below](#incremental-stitching-125)).
 - **Lives on:** the `tiles` branch, under `tiles/stitched/`. Stylized pixels only (ADR-001).
 - **Tile atlas:** `tiles/atlas.gpkg` and `tiles/atlas.geojson` map every cell and pyramid tile to WGS84 ground footprints with their metadata, for audits ([below](#tile-atlas-which-real-place-each-cell-and-tile-shows-148)).
 
@@ -27,6 +27,8 @@ One seam-resolved **core image per cell**. Cores tile the canvas exactly, with n
   "core_px": 896, "metres_per_px": 0.25, "feather_px": 14,
   "sea_model": "procedural-sea-v2",
   "placement": "...",                // the rule in the table above
+  "code": "...",                     // hash of the stitch code, data and encoder (#125); a new one restitches everything
+  "previews": { "centro/preview.jpg": "..." }, // input hash of each preview (#125)
   "cells": {
     "x-1_y0": {
       "i": -1, "j": 0, "area": "centro", "file": "centro/x-1_y0.webp",
@@ -35,7 +37,9 @@ One seam-resolved **core image per cell**. Cores tile the canvas exactly, with n
       "model": "grok-imagine-image-2.0", "prompt_version": "tile-v1", "procedural_sea": false,
       "tone": { "known_blocks": 96, "mean_abs_change": 2.4 },   // low-frequency tone match
       "seams": { "left": { "cost": 31.2, "overlap_share": 1, "cut_every_16px": [64, 61, null, ...] } },
-      "osm_water": { "model": "osm-water-v1", "osm_water_share": 0.33, "blended_share": 0.2, "replaced_share": 0.14 } // coast and river cells only
+      "osm_water": { "model": "osm-water-v1", "osm_water_share": 0.33, "blended_share": 0.2, "replaced_share": 0.14 }, // coast and river cells only
+      "inputs": { "place": "...", "out": "...", "water": "..." }, // step keys (#125): see Incremental stitching
+      "core_raw_sha256": "..."       // SHA-256 of the core's raw RGB pixels, before WebP
     }
   }
 }
@@ -43,7 +47,7 @@ One seam-resolved **core image per cell**. Cores tile the canvas exactly, with n
 
 - `cut_every_16px`: depth (px, 0 to 127) of the seam into the frame from that side, sampled every 16 px along the edge; `null` where the path did not cross existing content.
 - `seams` only lists the sides that overlapped tiles placed earlier.
-- A rebuild is deterministic for a given set of stored tiles and stitcher version. When a cell is re-rolled, its core and the cores of later cells in tile order can change, so #36 should rebuild pyramid tiles whose cores changed (compare files or `source_sha256`).
+- A rebuild is deterministic for a given set of stored tiles and stitcher version. When a cell is re-rolled, its core and the cores of neighbouring cells can change, so #36 should rebuild pyramid tiles whose cores changed (compare files or `core_raw_sha256`). A core whose pixels did not change keeps its file, byte for byte.
 
 Also written by the stitcher (for people, not for #36): `tiles/phase2-preview.jpg` and `tiles/<area>/preview.jpg` (cores at 1 m/px), and `tiles/stitched/phase2-seams.jpg` (the same with every seam path drawn in red: the QA view of seams).
 
@@ -69,6 +73,30 @@ The stored tiles on the `tiles` branch are the 1024 px **frames** the model retu
    - Unmapped rocks more than 32 m offshore are replaced too; mapped islands (closed coastline rings) are land and stay.
 
 Cores are cut from the canvas after every cell is placed.
+
+## Incremental stitching (#125)
+
+A full stitch of the whole map takes about 24 minutes on a laptop and 35 on a runner (the 107 blended open-sea cells alone are 7 s each, single-threaded). Most runs change a handful of cells, so the stitcher keeps every step it computes in a **step cache** ([`pipeline/stitchcache.mjs`](../pipeline/stitchcache.mjs)) and recomputes only the steps whose inputs changed.
+
+**Why not just "a cell and its 8 neighbours".** The stitch is order-dependent: each frame is tone-matched and seamed against what the cells placed before it left on the canvas, and it writes its whole 1024 px frame back, 64 px into each neighbour's core. So placing cell *d* depends on the *outputs* of the neighbours placed before it, which depend on theirs: a hash over the neighbours' frames alone would miss a change two cells away. The keys are a Merkle chain in tile order instead:
+
+| Step | Key (SHA-256 of) | Stored |
+|---|---|---|
+| place a model frame (`inputs.place`) | code hash, cell, frame SHA-256, river recolour, and `[(id, out)]` of the 8-neighbours placed before it, in order | the 1024 px frame it wrote (`inputs.out` = its hash), tone and seam metadata |
+| fit the tint fields | code hash, the extent, and the raw cores (after placement) of every wet model cell | the two offset fields |
+| OSM water composite (`inputs.water`) | code hash, cell, which neighbours are wet, and the canvas (pixels and filled mask) over its core + 32 px before any composite | the composited core, the tint it was made with |
+| open-sea cell (`inputs.sea`) | blended: code hash, cell, and the canvas over its frame + 192 px; far offshore: code hash, cell | the region it wrote, the tint it was made with |
+| base frame | as a model frame, on the base canvas | as a model frame |
+
+The **code hash** covers every module and data file the pixels depend on (`stitch.mjs`, `water.mjs`, `sea.mjs`, `river.json`, the OSM coastline, the grid parameters, …) and the sharp/libvips versions, so a code change restitches everything once. When a re-rolled cell's change does not reach a neighbour (its output comes out the same), the chain stops there.
+
+**Exactness.** Every key covers all the inputs of its step, so a cached step is the step a full stitch would compute, and the canvas is the full stitch's byte for byte. One exception, on purpose: the tint fields are fitted to the water of *all* coast cells, so re-rolling one coast cell nudges them everywhere by tiny amounts and would redraw every composite and open-sea cell. A stored water or open-sea result is therefore reused when its key matches and the tint it was drawn with differs from this run's by at most `TINT_EPS` = 0.02 colour levels over the pixels it covers (`tintDelta`: the largest difference over the 64 px bins it samples, which bounds every pixel). Such a pixel can differ from a full stitch by at most 1 level, and only where the unrounded value is within 0.02 of a rounding boundary. `STITCH_TINT_EPS=0` makes the whole stitch exact; `FULL_STITCH=1` (the `full_stitch` workflow input) ignores the cache and the stored cores and refills the cache.
+
+**Outputs.** A core whose raw pixels (`core_raw_sha256`) and code hash are unchanged is not re-encoded, so its WebP stays byte-identical and the pyramid builder skips it. Previews are rewritten only when one of their cores (or, for the seam view, seam paths) changed. `index.json` keeps its `updated` time when nothing changed. The land/water audit reuses a cell's row and crop when its core and the audit code are unchanged (`qa/audit.json` `code`, rows carry `core_raw_sha256`), and the QA contact sheet of an area is redrawn only when its cells' tracker entries, cores, review neighbourhoods or kept candidates changed (`qa/sheets.json`).
+
+**The cache.** A directory, `STITCH_CACHE` (default `stitch-cache/` next to `TILES_DIR`, `off` for none), of lossless WebP + JSON files, about 2 GB for the whole map. In Actions it is an `actions/cache` entry (`stitch-cache-v1-<run>`, restored from the newest one), saved only when the run stored something new. Entries the run did not use are pruned. Losing the cache only costs time: every miss is recomputed, and the result is the same. The step summary and the log show what was recomputed (`placement: 904 model cells, 3 stitched, 901 from the cache`, `water: …`, `open sea: …`, `cores: …, 9 written`).
+
+**Tests.** `pipeline/test-incremental.mjs` (pipeline CI): a synthetic coast block stitched in full, again from the cache (nothing recomputed, identical), and after one frame changes (only that cell and the neighbours after it restitched; byte-identical to a fresh full stitch, metadata included); with a tint tolerance, within 1 level. The mock end-to-end run checks that a second stitch rewrites nothing. TIMINGS_PLACEHOLDER
 
 ## Complete map: open sea and the base layer (#137)
 
@@ -158,5 +186,5 @@ On 2026-11-28 (44 runs) this gives 41.60 USD for Cibratel / Jardim Suarão / Bel
 
 ## Limits
 
-- The whole set is restitched on every run: about 2 minutes for the 94 Phase 2 cells on a laptop, about 15 minutes for all 850 drawn cells with the OSM water composite. Memory grows with the drawn area, at about 4 MB per cell. For the full city (969 cells), stitch by region or keep only unfinished cores in memory. That is not needed at Phase 2 scale.
+- An incremental stitch still builds the whole canvas in memory (from the cache), so memory grows with the drawn area, at about 4 MB per cell (about 5 GB for the whole rectangle). A full stitch (a stitch code change, `full_stitch`, or no cache) takes about 35 minutes on a runner.
 - The river recolour follows OSM. Where the model drew the river more than about 28 px away from OSM, or where a stream has no OSM line, that water keeps the sea colour until the cell is redrawn with the river prompt (`tile-v5`).

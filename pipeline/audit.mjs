@@ -25,6 +25,10 @@ import sharp from "sharp";
 import { CELL_PX } from "./grid.mjs";
 import { seaBinary, riverBinary, chamfer, boxBlur, OSM_ATTRIBUTION } from "./osmwater.mjs";
 import { isWater, isSurf, isSand, isDark, isBlack, isStructure } from "./water.mjs";
+import { codeHash } from "./stitchcache.mjs";
+
+/** Everything a cell's audit row depends on besides its core (#125: unchanged rows are reused). */
+export const auditCodeHash = () => codeHash(["audit.mjs", "osmwater.mjs", "water.mjs", "river.mjs", "grid.mjs", "river.json", "../tools/grid/params.json", "../tools/grid/cache/overpass1.json"]);
 
 export const AUDIT_VERSION = "audit-v1";
 const C = CELL_PX, H = C / 2, PAD = 256; // > every band, so capped distances never hide a pixel
@@ -116,29 +120,48 @@ async function main() {
   const cov = fs.existsSync(path.join(T, "coverage.json")) ? JSON.parse(fs.readFileSync(path.join(T, "coverage.json"), "utf8")) : { cells: {} };
   const QA = path.join(T, "qa"), CROPS = path.join(QA, "audit");
   fs.mkdirSync(CROPS, { recursive: true });
-  for (const f of fs.readdirSync(CROPS)) if (f.endsWith(".jpg")) fs.rmSync(path.join(CROPS, f));
   const CROP_TOP = Number(process.env.AUDIT_CROPS || 40);
   const rows = [], t0 = Date.now();
   const ids = Object.keys(index.cells);
+  // incremental (#125): a cell whose core (raw-pixel hash in index.json) and audit code are
+  // unchanged keeps its scores, and its crop when it has one; FULL_STITCH=1 rescores all
+  const code = auditCodeHash();
+  let prev = null;
+  try { prev = JSON.parse(fs.readFileSync(path.join(QA, "audit.json"), "utf8")); } catch { /* first audit */ }
+  const full = ["1", "true"].includes(String(process.env.FULL_STITCH || "").toLowerCase());
+  const reusable = !full && prev?.code === code ? prev.cells : {};
+  const load = async (e) => sharp(path.join(T, "stitched", e.file)).removeAlpha().raw().toBuffer();
+  let scored = 0;
   for (const id of ids) {
     const e = index.cells[id];
-    const raw = await sharp(path.join(T, "stitched", e.file)).removeAlpha().raw().toBuffer();
-    const res = auditCore(e.i, e.j, raw);
     const s = cov.cells[id] || {};
+    const old = e.core_raw_sha256 && reusable[id]?.core_raw_sha256 === e.core_raw_sha256 ? reusable[id] : null;
+    let res, raw = null;
+    if (old) res = { osm_water_share: old.osm_water_share, metrics: old.metrics, score: old.score, suspect: old.suspect, reasons: old.reasons };
+    else { raw = await load(e); res = auditCore(e.i, e.j, raw); scored++; }
     rows.push({ id, i: e.i, j: e.j, area: e.area, status: s.status ?? e.status, review: s.review?.mark ?? null, prompt_version: e.prompt_version,
-      procedural_sea: !!e.procedural_sea, osm_water_composite: !!e.osm_water, osm_water_share: res.osm_water_share, metrics: res.metrics, score: res.score, suspect: res.suspect, reasons: res.reasons, raw, res });
+      procedural_sea: !!e.procedural_sea, osm_water_composite: !!e.osm_water, osm_water_share: res.osm_water_share, metrics: res.metrics, score: res.score, suspect: res.suspect, reasons: res.reasons,
+      core_raw_sha256: e.core_raw_sha256 ?? null, raw, res: raw ? res : null, e, reused: !!old });
     if (rows.length % 100 === 0) console.log(`audit: ${rows.length}/${ids.length} (${((Date.now() - t0) / 1000).toFixed(0)} s)`);
   }
   rows.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
   // crops: the CROP_TOP worst plus every suspect or flagged cell up to 120
   const cropIds = new Set(rows.slice(0, CROP_TOP).map((r) => r.id));
   for (const r of rows) if ((r.suspect || r.status === "flagged") && cropIds.size < 120) cropIds.add(r.id);
+  let crops = 0;
   for (const r of rows) {
-    if (cropIds.has(r.id)) await (await auditCrop(r.raw, r.res)).toFile(path.join(CROPS, `${r.id}.jpg`));
-    delete r.raw; delete r.res;
+    const f = path.join(CROPS, `${r.id}.jpg`);
+    if (cropIds.has(r.id) && !(r.reused && fs.existsSync(f))) {
+      if (!r.raw) { r.raw = await load(r.e); r.res = auditCore(r.i, r.j, r.raw); }
+      await (await auditCrop(r.raw, r.res)).toFile(f);
+      crops++;
+    }
+    delete r.raw; delete r.res; delete r.e; delete r.reused;
   }
+  // crops of cells no longer in the list go
+  for (const f of fs.readdirSync(CROPS)) if (f.endsWith(".jpg") && !cropIds.has(f.slice(0, -4))) fs.rmSync(path.join(CROPS, f));
   const suspect = rows.filter((r) => r.suspect);
-  const out = { version: AUDIT_VERSION, updated: new Date().toISOString(), stitch_version: index.version, osm_water: index.osm_water ?? null,
+  const out = { version: AUDIT_VERSION, code, updated: new Date().toISOString(), stitch_version: index.version, osm_water: index.osm_water ?? null,
     bands_px: BANDS, thresholds: THRESHOLDS, weights: WEIGHTS, attribution: `Water mask: ${OSM_ATTRIBUTION}`,
     totals: { cells: rows.length, suspect: suspect.length, by_reason: Object.fromEntries(Object.keys(THRESHOLDS).map((k) => [k, rows.filter((r) => r.reasons.includes(k)).length])) },
     cells: Object.fromEntries(rows.map((r) => [r.id, r])) };
@@ -166,7 +189,7 @@ async function main() {
   for (const r of [...rows].sort((a, b) => a.id.localeCompare(b.id, "en", { numeric: true }))) md.push(`| ${r.id} | ${r.score.toFixed(3)} | ${pct(r.metrics.land_offshore)} | ${pct(r.metrics.water_on_land)} | ${pct(r.metrics.dark)} | ${pct(r.metrics.rock)} | ${pct(r.osm_water_share)} |`);
   md.push("", `Attribution: 3D base data: Google. Image model: xAI Grok Imagine. Water mask: ${OSM_ATTRIBUTION}.`, "");
   fs.writeFileSync(path.join(QA, "audit.md"), md.join("\n"));
-  console.log(`audit: ${rows.length} cells, ${suspect.length} suspect, ${cropIds.size} crops, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+  console.log(`audit: ${rows.length} cells (${scored} scored, ${rows.length - scored} unchanged), ${suspect.length} suspect, ${cropIds.size} crops (${crops} drawn), ${((Date.now() - t0) / 1000).toFixed(0)} s`);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await main();

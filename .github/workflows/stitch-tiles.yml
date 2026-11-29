@@ -46,10 +46,10 @@ jobs:
     env:
       TILES_DIR: ${{ github.workspace }}/tiles-out
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Check out the tiles branch
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: tiles
           path: tiles-out

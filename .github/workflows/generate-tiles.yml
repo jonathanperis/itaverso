@@ -92,10 +92,10 @@ jobs:
       - name: Work dir for transient renders (runner temp, never uploaded)
         run: echo "WORK_DIR=$RUNNER_TEMP/work" >> "$GITHUB_ENV"
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Check out the tiles branch
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: tiles
           path: tiles-out

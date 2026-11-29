@@ -12,6 +12,11 @@
 //    anything that is not water, surf or sand) are replaced, dilated so whole objects go.
 //    OSM's coastline here lies 30 to 70 m seaward of the waterline the model drew, so the
 //    model's beach stays the beach.
+//  - sea cells (#165): a cell whose core is at least SEA_CELL_SHARE OSM sea has no beach of
+//    its own (the real coast is at or above its top edge), so whatever the model drew there
+//    seaward of the coastline (a second, invented coast: beach, houses, a dark band) is
+//    replaced like the far zone. The per-cell factor is feathered over SEA_CELL_F px across
+//    cell edges, so neighbouring cores agree (owner screenshot 2026-11-29, x-28_y2/x-27_y2).
 //  - rivers: grey and white structures (bridges, boats, piers) in the river are kept.
 //  - the boundary is feathered everywhere and the sea fades into the river colour over
 //    about 80 px where a river polygon meets the coastline.
@@ -26,9 +31,10 @@ import { CELL_PX } from "./grid.mjs";
 import { seaBinary, riverBinary, chamfer, boxBlur } from "./osmwater.mjs";
 import { waterColour, coastPy, riverPixel, seaPixel } from "./sea.mjs";
 
-export const OSM_WATER_MODEL = "osm-water-v1";
+export const OSM_WATER_MODEL = "osm-water-v2";
 export const SEA_FAR_M = 128, SEA_FAR_F = 96; // px from OSM land: procedural water from 128 px, fully from 224 px
 export const RIVER_FAR_M = 20, RIVER_FAR_F = 24;
+export const SEA_CELL_SHARE = 0.75, SEA_CELL_F = 48;
 const NEAR_RAMP = 16, FOREIGN_GROW = 8, FOREIGN_SOFT = 4, RIVER_FADE = 40;
 const PAD = 256; // >= SEA_FAR_M + SEA_FAR_F and every blur radius: values inside the core do not depend on the window
 const C = CELL_PX, H = C / 2;
@@ -75,7 +81,29 @@ export function cellWater(i, j) {
   let rv = Float32Array.from(riv);
   rv = boxBlur(boxBlur(rv, S, S, RIVER_FADE), S, S, RIVER_FADE);
   for (let q = 0; q < S * S; q++) rv[q] = riv[q] ? 1 : Math.min(1, 2 * rv[q]);
-  return { S, X0, Y0, sea, riv, water, dist, river: rv, coreWaterShare: (coreWater * 16) / (C * C) };
+  // sea-cell factor: 1 inside cells whose core is >= SEA_CELL_SHARE OSM sea (a function of the
+  // cell only, so of canvas coordinates), feathered across cell edges
+  const share = new Map();
+  const seaShare = (ci, cj) => {
+    const k = `${ci},${cj}`;
+    if (!share.has(k)) {
+      const m = seaBinary(ci * C - H, cj * C - H, C, C);
+      let n = 0;
+      for (let y = 0; y < C; y += 8) for (let x = 0; x < C; x += 8) n += m[y * C + x];
+      share.set(k, (n * 64) / (C * C));
+    }
+    return share.get(k);
+  };
+  let seaCell = new Float32Array(S * S);
+  for (let y = 0; y < S; y++) {
+    const cj = Math.floor((Y0 + y + H) / C);
+    for (let x = 0; x < S; x++) {
+      const ci = Math.floor((X0 + x + H) / C);
+      seaCell[y * S + x] = seaShare(ci, cj) >= SEA_CELL_SHARE ? 1 : 0;
+    }
+  }
+  seaCell = boxBlur(seaCell, S, S, SEA_CELL_F, 0);
+  return { S, X0, Y0, sea, riv, water, dist, river: rv, seaCell, coreWaterShare: (coreWater * 16) / (C * C) };
 }
 
 /** Composite weight of procedural water at window pixel q, given foreign (0..1) and structure (0..1). */
@@ -84,7 +112,7 @@ export function waterWeight(w, q, foreign, structure) {
   const d = w.dist[q], r = w.river[q];
   const m = SEA_FAR_M + (RIVER_FAR_M - SEA_FAR_M) * r, f = SEA_FAR_F + (RIVER_FAR_F - SEA_FAR_F) * r;
   const far = smooth01((d - m) / f);
-  const near = smooth01(d / NEAR_RAMP) * foreign * (1 - r);
+  const near = smooth01(d / NEAR_RAMP) * Math.max(foreign, w.seaCell ? w.seaCell[q] : 0) * (1 - r);
   return Math.max(far, near) * (1 - r * structure);
 }
 

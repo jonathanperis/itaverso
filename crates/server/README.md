@@ -4,9 +4,9 @@ The live data server of Phase 3 (epic #49, this skeleton is #50). It keeps an in
 live entities (ships, aircraft, weather/tide) and pushes them to viewers over one WebSocket per
 viewer, in a compact binary FlatBuffers protocol.
 
-Ingestors write into `World::upsert` / `World::remove`. ADS-B (#52, aircraft from adsb.fi)
-and weather / sea state / tide (#53, Open-Meteo) are here; AIS #51 follows. `--demo` runs a fake
-feed instead of the live ones.
+Ingestors write into `World::upsert` / `World::remove`. AIS (#51, ships from aisstream.io),
+ADS-B (#52, aircraft from adsb.fi) and weather / sea state / tide (#53, Open-Meteo) are here.
+`--demo` runs a fake feed instead of the live ones.
 
 ## Run
 
@@ -21,15 +21,37 @@ cargo run -p itaverso-server -- --help
 | `ITAVERSO_ADDR` | `127.0.0.1:8080` | Listen address. Use `0.0.0.0:8080` in a container |
 | `ITAVERSO_ALLOWED_ORIGINS` | `https://jonathanperis.dev,http://localhost,http://127.0.0.1` | Browser origins allowed on `/ws` and by CORS, comma separated. An entry without a port matches any port |
 | `ITAVERSO_ADSB` | on | `off` (or `0`, `false`, `no`) disables the ADS-B feed |
+| `ITAVERSO_AIS` | on | `off` (or `0`, `false`, `no`) disables the AIS feed |
+| `AISSTREAM_API_KEY` | unset | aisstream.io key. Without it the AIS feed stays off (one info log line). Never logged |
 | `ITAVERSO_WEATHER` | `on` | `off` disables the Open-Meteo weather feed (it never runs with `--demo`) |
 | `RUST_LOG` | `info` | Log filter (`tracing-subscriber` syntax) |
 
 Ctrl-C or SIGTERM stops accepting connections, sends every session an `Error { Closing }` and a
 close frame with code 1001 (going away), waits up to 5 s for them, and exits.
 
-The demo feed is computed locally and makes no network request. The ADS-B feed calls adsb.fi
-(see below), and only while at least one viewer is connected; the weather feed calls Open-Meteo
-every 15 min.
+The demo feed is computed locally and makes no network request. The AIS feed keeps one
+WebSocket to aisstream.io open (when a key is set); the ADS-B feed calls adsb.fi (see below), and
+only while at least one viewer is connected; the weather feed calls Open-Meteo every 15 min.
+
+## AIS feed (`src/ais.rs`, #51)
+
+| Item | Value |
+|---|---|
+| Source | One server-side WebSocket to `wss://stream.aisstream.io/v0/stream` (browsers may not connect), permessage-deflate on (aisstream limits bandwidth on uncompressed connections). Key from `AISSTREAM_API_KEY` only |
+| Subscription | Sent as the first frame, right after the upgrade (aisstream wants it within 3 s): box −24.45…−23.85, −47.15…−46.10 (Peruíbe → Santos/Guarujá), types `PositionReport`, `StandardClassBPositionReport`, `ExtendedClassBPositionReport`, `ShipStaticData`, `StaticDataReport` |
+| Mapping | `UserID` → MMSI and id `entity_id(Vessel, mmsi)`; latitude/longitude → `pos` (lat 91 / lon 181 dropped); SOG kt → m/s (102.3 = n/a); true heading, else COG → `heading_deg` (511 / 360 = n/a); navigational status (class A; 15 for class B); name and ship type from `ShipStaticData`, message 24 parts A/B and extended class B, merged per MMSI (aisstream's `MetaData.ShipName` until then). `updated_ms` is the reception time |
+| Expiry | Last known positions are kept across reconnects (aisstream has no replay). A vessel is removed 30 min after its last position report, 6 h if at anchor (status 1) or moored (5) |
+| Reconnects | One connection at a time (aisstream allows 3 per IP). After a connection ends: 5 s, doubling per failed connection to 5 min. A connection is healthy (resets the doubling) only if it delivered data and stayed open 60 s. A connection silent for 10 min is replaced |
+
+Feed state is in `/metrics` as `itaverso_ais_*` (enabled, connected, connection attempts,
+reconnects, consecutive failures, current backoff, last message time, messages, vessels) and as
+`itaverso_feed_*{feed="aisstream"}` (one success per message, one error per failed connection).
+
+The #20 survey (`docs/research/ais.md`) found aisstream dropping every connection ~0.8 s after
+the subscription with no data. With that behaviour the feed settles at one attempt every 5 min,
+holds no vessels and leaves the rest of the server alone (`tests/ais.rs` checks this against a
+local fake). aisstream.io states no data licence; the About-sheet credit ("Navios:
+aisstream.io") is added with the ship layer (#57).
 
 ## ADS-B feed (`src/adsb.rs`, #52)
 
@@ -79,7 +101,7 @@ it so wherever it is shown. The free tier is non-commercial only (#72).
 | Path | What |
 |---|---|
 | `GET /healthz` | `200 ok` |
-| `GET /metrics` | Prometheus text: open / total sessions, refused origins, resyncs, bad client frames, messages and bytes sent per type, entities per kind, ADS-B feed state and upstream feed health |
+| `GET /metrics` | Prometheus text: open / total sessions, refused origins, resyncs, bad client frames, messages and bytes sent per type, entities per kind, AIS and ADS-B feed state and upstream feed health |
 | `GET /ws` | WebSocket upgrade. A browser `Origin` not in the allow list gets `403`. A missing `Origin` (CLI tools) is accepted |
 
 ## Protocol
@@ -156,9 +178,11 @@ change bumps `itaverso_proto::PROTOCOL_VERSION` (sent in every `Heartbeat`).
 | `src/viewport.rs` | Subscription validation, margin and the filter |
 | `src/coalesce.rs` | Per-tick delta: latest change per id, filtered, with the set of ids the client holds |
 | `src/session.rs` | One WebSocket: the select loop (client frames, world changes, tick, shutdown) |
+| `src/ais.rs` | AIS feed: aisstream JSON parsing, static/position merge per MMSI, expiry, reconnect backoff, feed metrics |
 | `src/adsb.rs` | ADS-B feed: readsb parsing and mapping, scheduler (interval, backoff, fallback), expiry, feed metrics |
 | `src/demo.rs` | `--demo` paths (pure functions of time) |
 | `src/metrics.rs` | Counters and the Prometheus text |
 | `tests/ws.rs` | End-to-end tests on an ephemeral port with a real WebSocket client |
+| `tests/ais.rs` | The AIS feed against a fake aisstream that drops every connection after 0.8 s |
 
 Hosting is #30; full observability (logs, feed health) is #55.

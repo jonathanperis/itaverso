@@ -136,7 +136,9 @@ export function cellWater(i, j) {
   // a sea cell half-replaced: faint ghost houses at the waterline, owner's #178 spot 4), fading
   // only into the neighbouring cell over SEA_CELL_F px
   const edge = boxBlur(seaCell, S, S, SEA_CELL_F, 0);
-  for (let q = 0; q < S * S; q++) seaCell[q] = Math.min(1, 2 * edge[q]);
+  // inside a sea cell the factor is 1 by its own flag (corners included, where a blur of the
+  // region is only ~0.25); outside it fades with the blur
+  for (let q = 0; q < S * S; q++) seaCell[q] = seaCell[q] ? 1 : Math.min(1, 2 * edge[q]);
   return { S, X0, Y0, sea, riv, water, dist, river: rv, seaCell, bridge: bridgeMask(X0, Y0, S), coreWaterShare: (coreWater * 16) / (C * C) };
 }
 

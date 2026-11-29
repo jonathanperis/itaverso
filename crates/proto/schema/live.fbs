@@ -86,6 +86,34 @@ table Weather {
   /// Water level relative to mean sea level (modelled, not for navigation).
   sea_level_m: float = null;
   is_day: bool = null;
+  /// Satellite cloud mask over the map box (#54); absent until the first good image.
+  clouds: CloudMask;
+}
+
+/// A lon/lat box, degrees (WGS 84).
+struct LonLatBox {
+  west: double;
+  south: double;
+  east: double;
+  north: double;
+}
+
+/// A coarse cloud / fog mask from GOES-East (GOES-19) imagery served by NASA GIBS (#54).
+///
+/// The grid is regular in lon/lat (not in canvas px, which are oblique): cell (col, row) covers
+/// lon west + col*(east-west)/cols … and lat north - row*(north-south)/rows …, i.e. row 0 is the
+/// northern edge. Cells are row-major. 0 = clear, 255 = full.
+table CloudMask {
+  /// Time of the Band 13 (infrared) image the mask comes from, Unix ms. Typically 30-70 min old:
+  /// show it ("imagem de satélite das HH:MM").
+  image_ms: ulong;
+  bbox: LonLatBox;
+  cols: ushort;
+  rows: ushort;
+  /// Any cloud, cols*rows bytes.
+  cover: [ubyte];
+  /// Low cloud or fog, cols*rows bytes (satellite, raised by Open-Meteo visibility near the town).
+  low: [ubyte];
 }
 
 union Payload { Vessel, Aircraft, Weather }

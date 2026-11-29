@@ -7,10 +7,17 @@
 //! cycle, and dropped (sent as null) once they are older than [`KEEP_FOR`]. `is_day` comes from the
 //! local NOAA formula ([`itaverso_shared::sun`]), not from the API.
 //!
+//! The entity also carries the satellite cloud mask of [`crate::clouds`] (#54): both feeds write
+//! into one [`Sky`], which builds and publishes the entity.
+//!
 //! Data: Open-Meteo.com, CC BY 4.0; waves and sea level from the E.U. Copernicus Marine Service.
 //! The sea level is a model (tide + surge), not for navigation.
 
-use std::{future::Future, sync::Arc, time::Duration};
+use std::{
+    future::Future,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 
 use itaverso_proto::{
     Kind, entity_id,
@@ -23,6 +30,7 @@ use tokio::sync::watch;
 use tracing::{debug, warn};
 
 use crate::{
+    clouds,
     feed::{Feed, Feeds},
     world::World,
 };
@@ -31,7 +39,7 @@ use crate::{
 /// The town point (lon, lat), shared with the viewer's sun grade so `is_day` and the lighting agree.
 pub const TOWN: (f64, f64) = itaverso_shared::daylight::TOWN;
 
-pub const FORECAST_URL: &str = "https://api.open-meteo.com/v1/forecast?latitude=-24.183&longitude=-46.789&current=temperature_2m,wind_speed_10m,wind_direction_10m,cloud_cover,precipitation,is_day";
+pub const FORECAST_URL: &str = "https://api.open-meteo.com/v1/forecast?latitude=-24.183&longitude=-46.789&current=temperature_2m,wind_speed_10m,wind_direction_10m,cloud_cover,precipitation,is_day,visibility";
 /// Offshore of Praia dos Sonhos; `cell_selection=sea` keeps Open-Meteo from picking a land cell.
 pub const MARINE_URL: &str = "https://marine-api.open-meteo.com/v1/marine?latitude=-24.22&longitude=-46.78&cell_selection=sea&current=wave_height,sea_level_height_msl";
 
@@ -50,7 +58,7 @@ pub const WEATHER_ID: u64 = entity_id(Kind::Weather, 1);
 pub const FORECAST_FEED: &str = "open_meteo_forecast";
 pub const MARINE_FEED: &str = "open_meteo_marine";
 
-const USER_AGENT: &str = concat!(
+pub(crate) const USER_AGENT: &str = concat!(
     "itaverso-server/",
     env!("CARGO_PKG_VERSION"),
     " (+https://github.com/jonathanperis/itaverso)"
@@ -66,6 +74,8 @@ pub struct Forecast {
     pub precipitation_mm_h: Option<f32>,
     /// Open-Meteo's own day flag; only a cross-check, the entity uses the local formula.
     pub is_day: Option<bool>,
+    /// Horizontal visibility, m: the fog hint blended into the cloud mask (#54).
+    pub visibility_m: Option<f32>,
 }
 
 /// The Marine API's current values.
@@ -161,6 +171,7 @@ pub fn parse_forecast(body: &str) -> Result<Forecast, String> {
         cloud_cover_pct: c.in_unit("cloud_cover", "%"),
         precipitation_mm_h,
         is_day: c.num("is_day").map(|x| x != 0.0),
+        visibility_m: c.in_unit("visibility", "m"),
     })
 }
 
@@ -179,6 +190,9 @@ pub fn parse_marine(body: &str) -> Result<Marine, String> {
 pub struct State {
     pub forecast: Option<(Forecast, u64)>,
     pub marine: Option<(Marine, u64)>,
+    /// The satellite images of #54; dropped once the Band 13 image is older than
+    /// [`clouds::KEEP_FOR`].
+    pub clouds: Option<clouds::Observation>,
 }
 
 impl State {
@@ -188,8 +202,19 @@ impl State {
         let fresh = |at: u64| now_ms.saturating_sub(at) <= KEEP_FOR.as_millis() as u64;
         let f = self.forecast.filter(|(_, at)| fresh(*at));
         let m = self.marine.filter(|(_, at)| fresh(*at));
-        let updated_ms = f.map(|x| x.1).max(m.map(|x| x.1))?;
+        let c = self
+            .clouds
+            .as_ref()
+            .filter(|o| now_ms.saturating_sub(o.image_ms) <= clouds::KEEP_FOR.as_millis() as u64);
+        let updated_ms = f
+            .map(|x| x.1)
+            .max(m.map(|x| x.1))
+            .max(c.map(|o| o.fetched_ms))?;
         let (f, m) = (f.unwrap_or_default().0, m.unwrap_or_default().0);
+        let ground = clouds::Ground {
+            temperature_c: f.temperature_c,
+            visibility_m: f.visibility_m,
+        };
         let (lon, lat) = TOWN;
         Some(Entity {
             id: WEATHER_ID,
@@ -207,8 +232,72 @@ impl State {
                 wave_height_m: m.wave_height_m,
                 sea_level_m: m.sea_level_m,
                 is_day: Some(sun::is_day(now_ms as f64 / 1000.0, lon, lat)),
+                clouds: c.map(|o| Box::new(o.mask(ground))),
             }))),
         })
+    }
+}
+
+/// The one `Weather` entity, shared by the weather feed and the clouds feed (#54).
+pub struct Sky {
+    world: Arc<World>,
+    /// The sources' values, and whether the world holds the entity (so it is removed once, when
+    /// it goes stale).
+    inner: Mutex<(State, bool)>,
+}
+
+impl Sky {
+    pub fn new(world: Arc<World>) -> Self {
+        Self {
+            world,
+            inner: Mutex::default(),
+        }
+    }
+
+    pub fn state(&self) -> State {
+        self.inner
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .0
+            .clone()
+    }
+
+    /// Applies `change`, then publishes. `fresh` = a source brought new values: only then is
+    /// the entity upserted, so `updated_ms` keeps the age of the data. When no source has
+    /// values younger than its keep time any more, the entity is removed, so viewers do not keep
+    /// it.
+    pub fn update(&self, now_ms: u64, fresh: bool, change: impl FnOnce(&mut State)) {
+        let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        let (state, published) = &mut *inner;
+        change(state);
+        match state.entity(now_ms) {
+            Some(e) if fresh => {
+                if let Some(Payload::Weather(w)) = &e.payload {
+                    let mean = |v: &Option<Vec<u8>>| {
+                        v.as_ref().filter(|v| !v.is_empty()).map(|v| {
+                            v.iter().map(|&x| u32::from(x)).sum::<u32>() * 100
+                                / (255 * v.len() as u32)
+                        })
+                    };
+                    let c = w.clouds.as_deref();
+                    debug!(
+                        temperature_c = ?w.temperature_c,
+                        clouds_image = ?c.map(|c| clouds::iso(c.image_ms)),
+                        cloud_cover_pct = ?c.and_then(|c| mean(&c.cover)),
+                        low_cloud_pct = ?c.and_then(|c| mean(&c.low)),
+                        "weather updated"
+                    );
+                }
+                self.world.upsert(e);
+                *published = true;
+            }
+            None if *published => {
+                debug!("weather stale on every source; removed");
+                self.world.remove(WEATHER_ID);
+                *published = false;
+            }
+            _ => {}
+        }
     }
 }
 
@@ -300,9 +389,9 @@ async fn sleep_or_shutdown(d: Duration, shutdown: &mut watch::Receiver<bool>) ->
 }
 
 /// Runs the feed with the real HTTP client and wall clock until `shutdown` flips.
-pub async fn run(world: Arc<World>, feeds: &Feeds, shutdown: watch::Receiver<bool>) {
+pub async fn run(sky: Arc<Sky>, feeds: &Feeds, shutdown: watch::Receiver<bool>) {
     match Http::new() {
-        Ok(http) => run_with(world, feeds, http, now_ms, shutdown).await,
+        Ok(http) => run_with(sky, feeds, http, now_ms, shutdown).await,
         Err(e) => {
             for name in [FORECAST_FEED, MARINE_FEED] {
                 feeds.register(name).disable(e.clone());
@@ -313,7 +402,7 @@ pub async fn run(world: Arc<World>, feeds: &Feeds, shutdown: watch::Receiver<boo
 
 /// The feed loop, with the fetcher and the clock (Unix ms) injected for tests.
 pub async fn run_with(
-    world: Arc<World>,
+    sky: Arc<Sky>,
     feeds: &Feeds,
     fetch: impl Fetch,
     clock: impl Fn() -> u64 + Sync,
@@ -321,9 +410,6 @@ pub async fn run_with(
 ) {
     let forecast_feed = feeds.register(FORECAST_FEED);
     let marine_feed = feeds.register(MARINE_FEED);
-    let mut state = State::default();
-    // whether the world holds our Weather entity (so it is removed once, when it goes stale)
-    let mut published = false;
     let mut every = tokio::time::interval(INTERVAL);
     every.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
@@ -354,30 +440,14 @@ pub async fn run_with(
             return;
         }
         let now = clock();
-        if let Some(f) = f {
-            state.forecast = Some((f, now));
-        }
-        if let Some(m) = m {
-            state.marine = Some((m, now));
-        }
-        // Upsert after a success only, so `updated_ms` keeps the age of the data; when every
-        // call failed the world keeps the previous entity as it was, until neither source has
-        // values younger than KEEP_FOR: then the entity is removed, so viewers do not keep it.
-        match state.entity(now) {
-            Some(e) if f.is_some() || m.is_some() => {
-                if let Some(Payload::Weather(w)) = &e.payload {
-                    debug!(?w, "weather updated");
-                }
-                world.upsert(e);
-                published = true;
+        sky.update(now, f.is_some() || m.is_some(), |state| {
+            if let Some(f) = f {
+                state.forecast = Some((f, now));
             }
-            None if published => {
-                debug!("weather stale on both sources; removed");
-                world.remove(WEATHER_ID);
-                published = false;
+            if let Some(m) = m {
+                state.marine = Some((m, now));
             }
-            _ => {}
-        }
+        });
     }
 }
 
@@ -391,7 +461,8 @@ mod tests {
     use crate::viewport::Area;
     use itaverso_proto::live::Rect;
 
-    // Responses recorded from the real API on 2026-11-29 (13:15 UTC), with the exact URLs above.
+    // Responses recorded from the real API on 2026-11-29 (13:15 UTC), with the URLs above before
+    // `visibility` was added to the forecast (#54).
     const FORECAST: &str = include_str!("../testdata/open-meteo/forecast.json");
     const MARINE: &str = include_str!("../testdata/open-meteo/marine.json");
     // A real 400 answer (an unknown variable).
@@ -478,6 +549,42 @@ mod tests {
     }
 
     #[test]
+    fn visibility_and_the_cloud_mask() {
+        let f = parse_forecast(
+            r#"{"current_units":{"temperature_2m":"°C","visibility":"m"},
+                "current":{"temperature_2m":18.0,"visibility":300.0}}"#,
+        )
+        .unwrap();
+        assert!(close(f.visibility_m, 300.0));
+        let n = usize::from(clouds::COLS) * usize::from(clouds::ROWS);
+        let clear_sky = clouds::Observation {
+            image_ms: T0_MS - 35 * 60_000,
+            fetched_ms: T0_MS,
+            ir: vec![Some(18.0); n],
+            geocolor: None,
+        };
+        let state = State {
+            forecast: Some((f, T0_MS)),
+            marine: None,
+            clouds: Some(clear_sky),
+        };
+        let e = state.entity(T0_MS).unwrap();
+        let m = weather(&e).clouds.as_deref().expect("mask");
+        assert_eq!(m.image_ms, T0_MS - 35 * 60_000);
+        let low = m.low.as_ref().unwrap();
+        // clear to the satellite, foggy at the town: fog near the town only
+        assert!(low.contains(&255) && low.contains(&0));
+        // only the mask left: the entity stays until the image is clouds::KEEP_FOR old
+        let only = State {
+            clouds: state.clouds.clone(),
+            ..State::default()
+        };
+        let keep = clouds::KEEP_FOR.as_millis() as u64;
+        assert!(only.entity(T0_MS - 35 * 60_000 + keep).is_some());
+        assert!(only.entity(T0_MS - 35 * 60_000 + keep + 1).is_none());
+    }
+
+    #[test]
     fn errors() {
         assert!(parse_forecast(ERROR).unwrap_err().contains("Invalid value"));
         assert!(
@@ -497,6 +604,7 @@ mod tests {
         let state = State {
             forecast: Some((parse_forecast(FORECAST).unwrap(), T0_MS)),
             marine: Some((parse_marine(MARINE).unwrap(), T0_MS - 1000)),
+            clouds: None,
         };
         let e = state.entity(T0_MS + 5000).unwrap();
         assert_eq!(e.id, WEATHER_ID);
@@ -527,6 +635,7 @@ mod tests {
         let state = State {
             forecast: Some((parse_forecast(FORECAST).unwrap(), T0_MS)),
             marine: Some((parse_marine(MARINE).unwrap(), T0_MS + keep)),
+            clouds: None,
         };
         // 3 h 0 min 1 s after the forecast: its fields are gone, the marine ones stay.
         let e = state.entity(T0_MS + keep + 1).unwrap();
@@ -538,6 +647,7 @@ mod tests {
         let night = State {
             forecast: Some((Forecast::default(), T0_MS + 15 * 3_600_000)),
             marine: None,
+            clouds: None,
         };
         let e = night.entity(T0_MS + 15 * 3_600_000).unwrap();
         assert_eq!(weather(&e).is_day, Some(false));
@@ -585,7 +695,7 @@ mod tests {
         let feeds = Arc::new(feeds);
         let task = tokio::spawn({
             let (world, feeds, fake) = (world.clone(), feeds.clone(), fake.clone());
-            async move { run_with(world, &feeds, fake, clock, rx).await }
+            async move { run_with(Arc::new(Sky::new(world)), &feeds, fake, clock, rx).await }
         });
 
         let everywhere = Area {
@@ -657,7 +767,7 @@ mod tests {
         let feeds = Arc::new(Feeds::default());
         let task = tokio::spawn({
             let (world, feeds, fake) = (world.clone(), feeds.clone(), fake.clone());
-            async move { run_with(world, &feeds, fake, clock, rx).await }
+            async move { run_with(Arc::new(Sky::new(world)), &feeds, fake, clock, rx).await }
         });
         let everywhere = Area {
             rect: Rect {

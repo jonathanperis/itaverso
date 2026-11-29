@@ -3610,6 +3610,7 @@ dependencies = [
  "futures-util",
  "itaverso-proto",
  "itaverso-shared",
+ "png",
  "reqwest",
  "serde",
  "serde_json",

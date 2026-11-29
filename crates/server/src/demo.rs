@@ -8,12 +8,12 @@ use std::{f64::consts::TAU, sync::Arc, time::Duration};
 
 use itaverso_proto::{
     Kind, entity_id,
-    live::{Aircraft, Entity, Payload, Vessel, Weather},
+    live::{Aircraft, CloudMask, Entity, LonLatBox, Payload, Vessel, Weather},
     pos_from_lonlat,
 };
 use tokio::sync::watch;
 
-use crate::world::World;
+use crate::{clouds, world::World};
 
 /// The demo feed updates once per second, like a typical AIS / ADS-B poll.
 pub const STEP: Duration = Duration::from_secs(1);
@@ -206,9 +206,43 @@ pub fn entities_at(t: f64, start_ms: u64) -> Vec<Entity> {
             wave_height_m: Some(1.5),
             sea_level_m: Some((0.6 * tide.sin()) as f32),
             is_day: None,
+            clouds: Some(Box::new(demo_clouds(t, ms))),
         }))),
     });
     out
+}
+
+/// A fake cloud mask for viewers to draw (#60): soft cloud banks drifting east at ~10 m/s, fog
+/// along the coast in the early hours of each 6 h, and an image time 35 min old (GIBS' usual lag).
+fn demo_clouds(t: f64, ms: u64) -> CloudMask {
+    let (cols, rows) = (clouds::COLS, clouds::ROWS);
+    let shift = t * 10.0 / 1100.0; // cells (~1.1 km) drifted
+    let fog_phase = ((TAU * t / (6.0 * 3600.0)).cos() * 0.5 + 0.5) as f32;
+    let (mut cover, mut low) = (Vec::new(), Vec::new());
+    for row in 0..rows {
+        for col in 0..cols {
+            let (x, y) = (f64::from(col) - shift, f64::from(row));
+            let c = ((x / 7.0).sin() * (y / 5.0 + x / 13.0).cos()).max(0.0) as f32;
+            // the coast runs from the north-east corner to about two thirds down the west edge
+            let coast = (f64::from(row) - (f64::from(cols - col) * 0.55)).abs();
+            let f = fog_phase * (1.0 - (coast / 4.0).min(1.0)) as f32;
+            cover.push((c.max(f) * 255.0) as u8);
+            low.push((f * 255.0) as u8);
+        }
+    }
+    CloudMask {
+        image_ms: ms.saturating_sub(35 * 60_000),
+        bbox: Some(LonLatBox {
+            west: clouds::WEST,
+            south: clouds::SOUTH,
+            east: clouds::EAST,
+            north: clouds::NORTH,
+        }),
+        cols,
+        rows,
+        cover: Some(cover),
+        low: Some(low),
+    }
 }
 
 /// Runs the demo feed into `world` until `shutdown` flips.

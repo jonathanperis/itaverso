@@ -342,6 +342,8 @@ export function scoreMetrics(m, cfg) {
   if (m.invented > th.invented_max) reasons.push("invented");
   if (!waterCell && m.missing > th.missing_max) reasons.push("missing");
   if (m.dark > th.dark_max) reasons.push("dark");
+  // houses where OSM has no road at all (#178): invented settlements; not in sea cells (beach kiosks)
+  if (!waterCell && m.settlement && m.settlement.roofs >= (th.roofs_no_road_min ?? Infinity) && m.settlement.road <= (th.no_road_max ?? 0)) reasons.push("roofs_no_road");
   if (m.roads && m.roads.share >= cfg.roads.min_road_share && m.roads.drawing !== null && m.roads.drawing < th.road_agreement_min && (m.roads.render ?? 0) >= m.roads.drawing + 0.2) reasons.push("roads");
   if (sat?.land_water !== null && sat?.land_water !== undefined && sat.land_water < th.sat_land_water_min) reasons.push("sat_land_water");
   if (sat?.vegetation !== null && sat?.vegetation !== undefined && sat.vegetation < th.sat_vegetation_min) reasons.push("sat_vegetation");

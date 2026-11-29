@@ -1,6 +1,6 @@
 {
-  "version": "photo-audit-config-v2",
-  "note": "Thresholds of the photo audit (#149, pipeline/photo-audit.mjs). Initial values from synthetic tests; recalibrate from tiles/qa/photo-audit-calibration.json after the first calibration run (docs/photo-audit.md) and commit the new values here. v2 (2026-11-29): calibrated on run 46210159025 (12 good cells, 4 bad drafts): on land cells structure and orientation separate good (>= 0.43 / 0.38) from bad (<= 0.03 / 0.02, shift at the search limit); mostly-water cells skip the structure tests; land/water, class and satellite metrics did not separate and are kept loose. Satellite metrics are recorded but do not flag (thresholds 0): in calibration they flagged good forest and sea cells and caught nothing the structure tests missed.",
+  "version": "photo-audit-config-v3",
+  "note": "Thresholds of the photo audit (#149, pipeline/photo-audit.mjs). Initial values from synthetic tests; recalibrate from tiles/qa/photo-audit-calibration.json after the first calibration run (docs/photo-audit.md) and commit the new values here. v2 (2026-11-29): calibrated on run 46210159025 (12 good cells, 4 bad drafts): on land cells structure and orientation separate good (>= 0.43 / 0.38) from bad (<= 0.03 / 0.02, shift at the search limit); mostly-water cells skip the structure tests; land/water, class and satellite metrics did not separate and are kept loose. Satellite metrics are recorded but do not flag (thresholds 0): in calibration they flagged good forest and sea cells and caught nothing the structure tests missed. v3 (2026-11-29, #178): roofs_no_road flags houses drawn where OSM has no road at all (roof share >= 4 %, OSM road share <= 0.2 %, not in mostly-water cells); on the 36 suspects it flags 24 of the 27 the photo confirmed as invented settlements (the other 3 have few roofs and fail the structure test) and none of the 9 real ones.",
   "analysis": {
     "downscale": 4,
     "block_px": 8,
@@ -51,7 +51,9 @@
     "road_agreement_min": 0.35,
     "sat_land_water_min": 0,
     "sat_vegetation_min": 0,
-    "water_cell_osm_share": 0.5
+    "water_cell_osm_share": 0.5,
+    "roofs_no_road_min": 0.04,
+    "no_road_max": 0.002
   },
   "weights": {
     "structure": 1,

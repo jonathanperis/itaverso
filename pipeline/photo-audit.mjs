@@ -37,7 +37,7 @@ import { downscale, downscaleMask, comparePhoto, scoreMetrics, suggestThresholds
 import { satelliteClient, warpSatellite, mercToLonLat } from "./satellite.mjs";
 import { googlePrices, googleSpend, loadRunRecords } from "./budget.mjs";
 
-export const PHOTO_AUDIT_VERSION = "photo-audit-v1";
+export const PHOTO_AUDIT_VERSION = "photo-audit-v2";
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const CONFIG = JSON.parse(fs.readFileSync(path.join(here, "photo-audit.config.json"), "utf8"));
 const C = CELL_PX, H = C / 2, M = (FRAME_PX - CELL_PX) / 2; // 896, 448, 64
@@ -59,6 +59,24 @@ export const coreAnalysis = (rgb, f = CONFIG.analysis.downscale) => downscale(rg
 /** The analysis image of the core of a 1024 px frame (raw RGB). */
 export const frameCoreAnalysis = (rgb, f = CONFIG.analysis.downscale) => downscale(rgb, C, f, M, M, FRAME_PX, FRAME_PX);
 
+/** Terracotta, red or orange roofs, the way the style draws houses (not sand, soil or kiosks' umbrellas in bulk). */
+export const isRoof = (r, g, b) => r > 140 && r - g > 45 && r - b > 70 && g > 40;
+/**
+ * Houses vs OSM roads (#149, #178): share of roof pixels in our core and of OSM road pixels.
+ * Many roofs where OSM has no road at all is how invented settlements showed (27 confirmed,
+ * structure ~0 against the photo). Free: our pixels and OSM only.
+ */
+export function settlement(core, road) {
+  let roof = 0, n = 0, r = 0;
+  for (let y = 0; y < C; y += 4) for (let x = 0; x < C; x += 4) {
+    const p = (y * C + x) * 3;
+    n++;
+    if (isRoof(core[p], core[p + 1], core[p + 2])) roof++;
+    if (road[y * C + x]) r++;
+  }
+  return { roofs: +(roof / n).toFixed(4), road: +(r / n).toFixed(4) };
+}
+
 /** Audit one cell: metrics, score and reasons. `render` is a 1024 px frame (raw RGB). */
 export function auditCell({ i, j, core, render, background, sat = null, osm = osmCore(i, j), cfg = CONFIG }) {
   const A = C / cfg.analysis.downscale;
@@ -66,6 +84,7 @@ export function auditCell({ i, j, core, render, background, sat = null, osm = os
   let osmWater = 0;
   for (const v of osm.waterA) osmWater += v;
   m.osm_water_share = +(osmWater / (A * A)).toFixed(3);
+  m.settlement = settlement(core, osm.road);
   return { metrics: m, ...scoreMetrics(m, cfg) };
 }
 

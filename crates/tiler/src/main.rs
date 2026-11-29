@@ -1,9 +1,11 @@
 //! Itaverso pyramid builder (#36) and public progress page (#37).
 //!
 //! ```text
-//! itaverso-tiler build    --tiles <tiles dir> --out <dir> [--quality 70] [--source auto] [--base auto|on|off]
+//! itaverso-tiler build    --tiles <tiles dir> --out <dir> [--quality 85] [--filter lanczos3] [--sharpen 0.2]
+//!                         [--source auto] [--base auto|on|off]
 //! itaverso-tiler progress --cells pipeline/cells.json --coverage <tiles dir>/coverage.json --out <dir>
-//! itaverso-tiler atlas    --tiles <tiles dir> --out <dir> [--cells pipeline/cells.json] [--quality 70] [--source auto] [--base auto]
+//! itaverso-tiler atlas    --tiles <tiles dir> --out <dir> [--cells pipeline/cells.json] [--quality 85]
+//!                         [--filter lanczos3] [--sharpen 0.2] [--source auto] [--base auto]
 //! itaverso-tiler layout
 //! ```
 //!
@@ -12,13 +14,18 @@
 //! (`--source auto|stitched|frames`, see `source.rs`). It writes the 512 px WebP pyramid of
 //! docs/grid.md to `<dir>/z/x/y.webp` plus `<dir>/manifest.txt`.
 //! Run it again on the same `<dir>` and it only rewrites tiles whose inputs changed.
+//! Sharpness (#164): `--quality` is libwebp's lossy quality (default 85), `--filter
+//! lanczos3|catmull-rom|box` how each level is halved from the one below (default lanczos3),
+//! `--sharpen` an unsharp-mask amount on z <= 7 (default 0.2; 0 is off). All three are tile inputs:
+//! changing one rewrites the pyramid.
 //! `--base` (#137, `base.rs`): put the low-zoom base layer (`stitched/index.json` → `base`)
 //! under the detail, with z 5 and up written over the whole rectangle. `auto` (the default)
 //! uses it when the index has one, `on` requires it, `off` ignores it.
 //!
 //! `atlas` (#148) writes `<dir>/atlas.gpkg` and `<dir>/atlas.geojson`: every cell and pyramid
 //! tile as a WGS84 ground footprint with its generation and QA metadata (`atlas.rs`). It hashes
-//! tiles exactly like `build` (same `--source`, `--base` and `--quality`), so its hashes match
+//! tiles exactly like `build` (same `--source`, `--base`, `--quality`, `--filter` and
+//! `--sharpen`), so its hashes match
 //! `manifest.txt` and the R2 keys.
 
 mod atlas;
@@ -68,11 +75,29 @@ fn need(args: &[String], name: &str) -> Result<String, String> {
     opt(args, name).ok_or_else(|| format!("missing {name}"))
 }
 
-fn quality(args: &[String]) -> Result<f32, String> {
-    Ok(opt(args, "--quality")
-        .map(|q| q.parse().map_err(|_| "bad --quality"))
-        .transpose()?
-        .unwrap_or(70.0))
+/// Encoder and downsampling settings shared by `build` and `atlas`, so their hashes agree.
+fn build_options(args: &[String], out: PathBuf) -> Result<build::Options, String> {
+    let num = |name: &str, d: f32, max: f32| -> Result<f32, String> {
+        let v = opt(args, name)
+            .map(|q| q.parse::<f32>().map_err(|_| format!("bad {name}")))
+            .transpose()?
+            .unwrap_or(d);
+        if (0.0..=max).contains(&v) {
+            Ok(v)
+        } else {
+            Err(format!("{name} {v}: out of 0..{max}"))
+        }
+    };
+    Ok(build::Options {
+        out,
+        quality: num("--quality", build::DEFAULT_QUALITY, 100.0)?,
+        background: BACKGROUND,
+        filter: opt(args, "--filter")
+            .map(|f| img::Filter::parse(&f))
+            .transpose()?
+            .unwrap_or_default(),
+        sharpen: num("--sharpen", build::DEFAULT_SHARPEN, 2.0)?,
+    })
 }
 
 /// The pyramid's input, chosen by `--source auto|stitched|frames` (see `source.rs`) and
@@ -108,19 +133,18 @@ fn load_source(
 fn cmd_build(args: &[String]) -> Result<(), String> {
     let tiles = PathBuf::from(need(args, "--tiles")?);
     let out = PathBuf::from(need(args, "--out")?);
-    let quality = quality(args)?;
+    let opts = build_options(args, out.clone())?;
     let t0 = Instant::now();
     let src = load_source(&tiles, args)?;
     let name = src.name();
-    println!("source: {name} from {}", tiles.display());
-    let reports = build::build(
-        src.as_ref(),
-        &build::Options {
-            out: out.clone(),
-            quality,
-            background: BACKGROUND,
-        },
-    )?;
+    println!(
+        "source: {name} from {} (webp q {}, {} downsampling, sharpen {})",
+        tiles.display(),
+        opts.quality,
+        opts.filter.name(),
+        opts.sharpen
+    );
+    let reports = build::build(src.as_ref(), &opts)?;
     println!(
         "{:>2}  {:>6}  {:>7}  {:>10}",
         "z", "tiles", "written", "bytes"
@@ -136,7 +160,9 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
         "max_level": MAX_LEVEL,
         "origin_canvas_px": pyramid::ORIGIN_PX,
         "format": "webp",
-        "quality": quality,
+        "quality": opts.quality,
+        "filter": opts.filter.name(),
+        "sharpen": opts.sharpen,
         "background": BACKGROUND,
         "source": name,
         "tiles": n,
@@ -190,11 +216,7 @@ fn cmd_atlas(args: &[String]) -> Result<(), String> {
     let t0 = Instant::now();
     let src = load_source(&tiles, args)?;
     let inp = atlas::Inputs::load(&tiles, cells.as_deref())?;
-    let opts = build::Options {
-        out: out.clone(),
-        quality: quality(args)?,
-        background: BACKGROUND,
-    };
+    let opts = build_options(args, out.clone())?;
     let a = atlas::build(&inp, src.as_ref(), &opts)?;
     std::fs::create_dir_all(&out).map_err(|e| e.to_string())?;
     let gpkg = out.join("atlas.gpkg");

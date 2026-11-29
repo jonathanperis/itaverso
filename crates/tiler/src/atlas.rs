@@ -801,7 +801,7 @@ mod tests {
         let opt = build::Options {
             out: std::path::PathBuf::new(),
             quality: 70.0,
-            background: [232, 228, 220],
+            ..Default::default()
         };
         let a = build(&inp, &src, &opt).unwrap();
         // the three drawn cells plus the planned, undrawn (2, 2)

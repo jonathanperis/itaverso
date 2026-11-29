@@ -1,4 +1,5 @@
-//! Square RGB tiles, 2:1 downsampling, WebP encode (libwebp) and decode (image-webp).
+//! Square RGB tiles, 2:1 downsampling (box, Catmull-Rom or Lanczos3, #164), WebP encode
+//! (libwebp) and decode (image-webp).
 
 /// A square RGB8 image, row-major.
 #[derive(Clone, Debug, PartialEq)]
@@ -49,6 +50,186 @@ impl Rgb {
             let d = ((oy as usize + y) * n + ox as usize) * 3;
             self.data[d..d + m * 3].copy_from_slice(&src.data[y * m * 3..(y + 1) * m * 3]);
         }
+    }
+}
+
+/// The filter that halves a pyramid level (`--filter`, #164). Filtering is in sRGB values, like
+/// the box filter it replaces, and separable.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Filter {
+    /// 2 x 2 average: soft, no ringing (the filter before #164).
+    Box,
+    /// Catmull-Rom cubic (B = 0, C = 0.5): 8 taps per axis.
+    CatmullRom,
+    /// Lanczos, a = 3: 12 taps per axis, the sharpest of the three, a little ringing.
+    #[default]
+    Lanczos3,
+}
+
+impl Filter {
+    pub fn parse(s: &str) -> Result<Self, String> {
+        match s {
+            "box" => Ok(Self::Box),
+            "catmull-rom" => Ok(Self::CatmullRom),
+            "lanczos3" => Ok(Self::Lanczos3),
+            o => Err(format!("--filter {o}: use lanczos3, catmull-rom or box")),
+        }
+    }
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Box => "box",
+            Self::CatmullRom => "catmull-rom",
+            Self::Lanczos3 => "lanczos3",
+        }
+    }
+    /// Kernel support in output px (the source is twice as dense).
+    fn radius(self) -> usize {
+        match self {
+            Self::Box => 1,
+            Self::CatmullRom => 2,
+            Self::Lanczos3 => 3,
+        }
+    }
+    fn kernel(self, x: f64) -> f64 {
+        let x = x.abs();
+        match self {
+            Self::Box => f64::from(u8::from(x < 0.5)),
+            Self::CatmullRom => {
+                if x < 1.0 {
+                    1.5 * x * x * x - 2.5 * x * x + 1.0
+                } else if x < 2.0 {
+                    -0.5 * x * x * x + 2.5 * x * x - 4.0 * x + 2.0
+                } else {
+                    0.0
+                }
+            }
+            Self::Lanczos3 => {
+                let sinc = |v: f64| {
+                    if v == 0.0 {
+                        1.0
+                    } else {
+                        let p = std::f64::consts::PI * v;
+                        p.sin() / p
+                    }
+                };
+                if x < 3.0 {
+                    sinc(x) * sinc(x / 3.0)
+                } else {
+                    0.0
+                }
+            }
+        }
+    }
+    /// Normalised weights for a 2:1 reduction: output px `i` (centre at source `2i + 1`)
+    /// takes source px `2i + 1 - 2r .. 2i + 2r` (`2r` taps each side, `r` = radius).
+    fn weights(self) -> Vec<f32> {
+        let r = self.radius() as i64;
+        let w: Vec<f64> = (-2 * r + 1..=2 * r)
+            .map(|k| self.kernel((k as f64 - 0.5) / 2.0))
+            .collect();
+        let sum: f64 = w.iter().sum();
+        w.iter().map(|v| (v / sum) as f32).collect()
+    }
+}
+
+/// An `n` x `n` RGB8 image (`n` even) halved with `filter`, edges clamped. The box filter gives
+/// exactly [`Rgb::half`].
+pub fn downsample(img: &Rgb, filter: Filter) -> Rgb {
+    if filter == Filter::Box {
+        return img.half();
+    }
+    let n = img.size as usize;
+    assert!(n.is_multiple_of(2));
+    let h = n / 2;
+    let w = filter.weights();
+    let first = 1 - w.len() as i64 / 2; // offset of tap 0 from 2i
+    let src = |k: i64| k.clamp(0, n as i64 - 1) as usize;
+    // horizontal: n rows x h columns, f32
+    let mut tmp = vec![0f32; n * h * 3];
+    for y in 0..n {
+        let row = &img.data[y * n * 3..(y + 1) * n * 3];
+        for x in 0..h {
+            let mut acc = [0f32; 3];
+            for (t, wt) in w.iter().enumerate() {
+                let sx = src(2 * x as i64 + first + t as i64) * 3;
+                for c in 0..3 {
+                    acc[c] += wt * f32::from(row[sx + c]);
+                }
+            }
+            tmp[(y * h + x) * 3..(y * h + x) * 3 + 3].copy_from_slice(&acc);
+        }
+    }
+    // vertical: h x h, rounded and clamped to u8
+    let mut data = vec![0u8; h * h * 3];
+    for y in 0..h {
+        for x in 0..h {
+            let mut acc = [0f32; 3];
+            for (t, wt) in w.iter().enumerate() {
+                let sy = src(2 * y as i64 + first + t as i64);
+                for c in 0..3 {
+                    acc[c] += wt * tmp[(sy * h + x) * 3 + c];
+                }
+            }
+            for c in 0..3 {
+                data[(y * h + x) * 3 + c] = acc[c].round().clamp(0.0, 255.0) as u8;
+            }
+        }
+    }
+    Rgb {
+        size: h as u32,
+        data,
+    }
+}
+
+/// Unsharp mask: `img + amount * (img - blur)`, blur a 3 x 3 binomial kernel, edges clamped.
+/// A very light amount (0.1-0.3) restores some crispness after downsampling.
+pub fn unsharp(img: &Rgb, amount: f32) -> Rgb {
+    if amount <= 0.0 {
+        return img.clone();
+    }
+    let n = img.size as usize;
+    let at = |x: i64, y: i64, c: usize| {
+        let (x, y) = (x.clamp(0, n as i64 - 1), y.clamp(0, n as i64 - 1));
+        f32::from(img.data[(y as usize * n + x as usize) * 3 + c])
+    };
+    let mut data = vec![0u8; n * n * 3];
+    for y in 0..n as i64 {
+        for x in 0..n as i64 {
+            for c in 0..3 {
+                let blur = (4.0 * at(x, y, c)
+                    + 2.0
+                        * (at(x - 1, y, c) + at(x + 1, y, c) + at(x, y - 1, c) + at(x, y + 1, c))
+                    + at(x - 1, y - 1, c)
+                    + at(x + 1, y - 1, c)
+                    + at(x - 1, y + 1, c)
+                    + at(x + 1, y + 1, c))
+                    / 16.0;
+                let v = at(x, y, c);
+                data[(y as usize * n + x as usize) * 3 + c] =
+                    (v + amount * (v - blur)).round().clamp(0.0, 255.0) as u8;
+            }
+        }
+    }
+    Rgb {
+        size: img.size,
+        data,
+    }
+}
+
+/// Nearest-neighbour 2x upscale (filter context for missing children, see `build.rs`).
+pub fn double(img: &Rgb) -> Rgb {
+    let n = img.size as usize;
+    let m = 2 * n;
+    let mut data = vec![0u8; m * m * 3];
+    for y in 0..m {
+        for x in 0..m {
+            let s = ((y / 2) * n + x / 2) * 3;
+            data[(y * m + x) * 3..(y * m + x) * 3 + 3].copy_from_slice(&img.data[s..s + 3]);
+        }
+    }
+    Rgb {
+        size: m as u32,
+        data,
     }
 }
 
@@ -107,6 +288,65 @@ mod tests {
         assert_eq!(parent.data[2 * 3], 15);
         assert_eq!(parent.data[0], 9, "other quadrants untouched");
         assert_eq!(parent.data[(2 * 4) * 3], 9);
+    }
+
+    #[test]
+    fn filters_keep_flat_colour_and_box_matches_half() {
+        let flat = Rgb::filled(16, [200, 120, 40]);
+        for f in [Filter::Box, Filter::CatmullRom, Filter::Lanczos3] {
+            let h = downsample(&flat, f);
+            assert_eq!(h.size, 8);
+            assert!(h.data.chunks(3).all(|p| p == [200, 120, 40]), "{f:?}");
+            let w = f.weights();
+            assert_eq!(w.len(), 4 * f.radius());
+            assert!((w.iter().sum::<f32>() - 1.0).abs() < 1e-5);
+        }
+        let mut img = Rgb::filled(8, [0, 0, 0]);
+        for (k, v) in img.data.iter_mut().enumerate() {
+            *v = (k * 37 % 251) as u8;
+        }
+        assert_eq!(downsample(&img, Filter::Box), img.half());
+        assert_eq!(Filter::parse("lanczos3"), Ok(Filter::Lanczos3));
+        assert!(Filter::parse("bicubic").is_err());
+    }
+
+    #[test]
+    fn lanczos_keeps_more_detail_contrast_than_box() {
+        // vertical stripes with an 8 px period, amplitude 100: the output samples them at
+        // +-cos(pi / 4), a range of 141 for a perfect filter. Box keeps cos(pi / 8) of that
+        // (130), Lanczos3 all of it
+        let n = 64usize;
+        let mut img = Rgb::filled(n as u32, [0, 0, 0]);
+        for y in 0..n {
+            for x in 0..n {
+                let v = 128.0 + 100.0 * (std::f64::consts::TAU * (x as f64 + 0.5) / 8.0).cos();
+                img.data[(y * n + x) * 3..(y * n + x) * 3 + 3].fill(v.round() as u8);
+            }
+        }
+        let contrast = |f: Filter| {
+            let h = downsample(&img, f);
+            let row: Vec<u8> = (8..24).map(|x| h.data[(16 * 32 + x) * 3]).collect();
+            row.iter().max().unwrap() - row.iter().min().unwrap()
+        };
+        let (b, c, l) = (
+            contrast(Filter::Box),
+            contrast(Filter::CatmullRom),
+            contrast(Filter::Lanczos3),
+        );
+        assert!(b < c && c <= l, "box {b} catmull-rom {c} lanczos3 {l}");
+        assert!(b <= 131 && l >= 139, "box {b} catmull-rom {c} lanczos3 {l}");
+    }
+
+    #[test]
+    fn unsharp_leaves_flat_colour_and_double_is_nearest() {
+        let flat = Rgb::filled(8, [10, 20, 30]);
+        assert_eq!(unsharp(&flat, 0.3), flat);
+        let d = double(&Rgb {
+            size: 1,
+            data: vec![1, 2, 3],
+        });
+        assert_eq!(d.size, 2);
+        assert!(d.data.chunks(3).all(|p| p == [1, 2, 3]));
     }
 
     #[test]

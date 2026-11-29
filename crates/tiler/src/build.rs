@@ -4,8 +4,12 @@
 //!    children. Encoder settings go into every hash.
 //! 2. A tile is *dirty* if its hash differs from `manifest.txt` of the previous build (or its
 //!    file is missing). Only dirty tiles are painted and encoded.
-//! 3. Levels go from z 8 up to z 0. A dirty parent is assembled from its children at half
-//!    size; a clean child of a dirty parent is read back from its WebP file.
+//! 3. Levels go from z 8 up to z 0. A dirty parent is made from its four children at full
+//!    resolution (a 1024 px mosaic over its base layer, so the filter sees across the
+//!    children's shared edges) halved with [`Options::filter`] (Lanczos3 by default, #164),
+//!    plus an optional light unsharp mask; a clean child of a dirty parent is read back from
+//!    its WebP file. The parent depends only on its children and its base, which its hash
+//!    already covers.
 //! 4. Tiles that no longer exist are deleted; `manifest.txt` lists every tile and its hash.
 //!
 //! Tiles with no content are never written: the viewer draws the background colour there.
@@ -17,13 +21,35 @@ use itaverso_shared::pyramid::{MAX_LEVEL, TILE_PX, TileId};
 use rayon::prelude::*;
 
 use crate::hash::Fnv;
-use crate::img::{Rgb, decode_webp, encode_webp};
+use crate::img::{Filter, Rgb, decode_webp, double, downsample, encode_webp, unsharp};
 use crate::source::{Coverage, Source};
 
 pub struct Options {
     pub out: PathBuf,
+    /// libwebp quality, 0-100 (`--quality`).
     pub quality: f32,
     pub background: [u8; 3],
+    /// How each level is halved from the one below (`--filter`).
+    pub filter: Filter,
+    /// Unsharp-mask amount on the downsampled levels, z <= 7 (`--sharpen`; 0 = off).
+    pub sharpen: f32,
+}
+
+/// The tiler's default WebP quality (#164: was 70).
+pub const DEFAULT_QUALITY: f32 = 85.0;
+/// The tiler's default unsharp-mask amount on z <= 7 (#164; `docs/perf/164-sharpness.md`).
+pub const DEFAULT_SHARPEN: f32 = 0.2;
+
+impl Default for Options {
+    fn default() -> Self {
+        Self {
+            out: PathBuf::new(),
+            quality: DEFAULT_QUALITY,
+            background: [232, 228, 220],
+            filter: Filter::default(),
+            sharpen: DEFAULT_SHARPEN,
+        }
+    }
 }
 
 #[derive(Debug, Default, Clone, Copy)]
@@ -40,6 +66,10 @@ pub fn hash_pyramid(src: &dyn Source, opt: &Options) -> Hashes {
     let mut settings = Fnv::new();
     settings.str("webp-m5");
     settings.u64(u64::from(opt.quality.to_bits()));
+    // #164: the downsampling filter and sharpening are part of every tile's inputs (a box
+    // filter build hashes "down-box-v2", so the first build after #164 rewrites every tile)
+    settings.str(&format!("down-{}-v2", opt.filter.name()));
+    settings.u64(u64::from(opt.sharpen.to_bits()));
     settings.bytes(&opt.background);
     let settings = settings.finish();
 
@@ -138,57 +168,67 @@ pub fn build(src: &dyn Source, opt: &Options) -> Result<Vec<LevelReport>, String
     }
 
     let mut reports = vec![LevelReport::default(); usize::from(MAX_LEVEL) + 1];
-    // half-size images of the previous (deeper) level, for dirty parents
-    let mut halves: HashMap<TileId, Rgb> = HashMap::new();
+    // finished images of the current level's dirty tiles, made from their children
+    let mut made: HashMap<TileId, Rgb> = HashMap::new();
     for z in (0..=MAX_LEVEL).rev() {
         let level: Vec<TileId> = new
             .range(TileId::new(z, 0, 0)..TileId::new(z + 1, 0, 0))
             .map(|(t, _)| *t)
             .collect();
         let parent_dirty = |t: TileId| t.parent().is_some_and(|p| dirty[&p]);
-        let results: Vec<Result<(TileId, bool, Option<Rgb>), String>> = level
-            .par_iter()
-            .filter(|t| dirty[t] || parent_dirty(**t))
-            .map(|&t| {
-                let path = file(t);
-                let img = if dirty[&t] {
-                    let img = if z == MAX_LEVEL {
-                        src.render(t, opt.background)?
-                    } else {
-                        let mut img = src
-                            .render_base(t, opt.background)?
-                            .unwrap_or_else(|| Rgb::filled(TILE_PX, opt.background));
-                        for (c, dx, dy) in t.children() {
-                            if let Some(h) = halves.get(&c) {
-                                img.paste(h, dx * TILE_PX / 2, dy * TILE_PX / 2);
-                            }
+        // the tiles to touch, grouped by parent (one group per tile at z 0)
+        let mut groups: BTreeMap<TileId, Vec<(TileId, Option<Rgb>)>> = BTreeMap::new();
+        for &t in level.iter().filter(|t| dirty[t] || parent_dirty(**t)) {
+            groups
+                .entry(t.parent().unwrap_or(t))
+                .or_default()
+                .push((t, made.remove(&t)));
+        }
+        let results: Vec<Result<(usize, Option<(TileId, Rgb)>), String>> = groups
+            .into_par_iter()
+            .map(|(p, kids)| {
+                let mut written = 0;
+                let mut imgs = Vec::with_capacity(kids.len());
+                for (t, pre) in kids {
+                    let path = file(t);
+                    let img = if dirty[&t] {
+                        let img = match pre {
+                            Some(img) => img,
+                            None if z == MAX_LEVEL => src.render(t, opt.background)?,
+                            // a dirty tile with no child to make it from: its base, or nothing
+                            None => src
+                                .render_base(t, opt.background)?
+                                .unwrap_or_else(|| Rgb::filled(TILE_PX, opt.background)),
+                        };
+                        let bytes = encode_webp(&img, opt.quality)?;
+                        if let Some(dir) = path.parent() {
+                            std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
                         }
+                        std::fs::write(&path, bytes)
+                            .map_err(|e| format!("{}: {e}", path.display()))?;
+                        written += 1;
                         img
+                    } else {
+                        let bytes =
+                            std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+                        decode_webp(&bytes).map_err(|e| format!("{}: {e}", path.display()))?
                     };
-                    let bytes = encode_webp(&img, opt.quality)?;
-                    if let Some(dir) = path.parent() {
-                        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-                    }
-                    std::fs::write(&path, bytes).map_err(|e| format!("{}: {e}", path.display()))?;
-                    img
-                } else {
-                    let bytes =
-                        std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-                    decode_webp(&bytes).map_err(|e| format!("{}: {e}", path.display()))?
-                };
-                Ok((t, dirty[&t], parent_dirty(t).then(|| img.half())))
+                    imgs.push((t, img));
+                }
+                if z == 0 || !dirty[&p] {
+                    return Ok((written, None));
+                }
+                Ok((written, Some((p, make_parent(src, opt, p, &imgs)?))))
             })
             .collect();
-        let mut next = HashMap::new();
         let r = &mut reports[usize::from(z)];
         for res in results {
-            let (t, written, half) = res?;
-            r.written += usize::from(written);
-            if let Some(h) = half {
-                next.insert(t, h);
+            let (written, parent) = res?;
+            r.written += written;
+            if let Some((p, img)) = parent {
+                made.insert(p, img);
             }
         }
-        halves = next;
         r.tiles = level.len();
         r.bytes = level
             .iter()
@@ -197,6 +237,54 @@ pub fn build(src: &dyn Source, opt: &Options) -> Result<Vec<LevelReport>, String
     }
     write_manifest(&manifest, &new, src.coverage().as_ref()).map_err(|e| e.to_string())?;
     Ok(reports)
+}
+
+/// Parent `p` from its children `kids` (each a full-size image at `p.z + 1`): the children
+/// laid out in a 2x mosaic over the parent's base (doubled, or the background), halved with
+/// the filter (and sharpened, if asked); then only the quadrants that have a child are pasted
+/// over the base, so the base stays exact where there is no child.
+fn make_parent(
+    src: &dyn Source,
+    opt: &Options,
+    p: TileId,
+    kids: &[(TileId, Rgb)],
+) -> Result<Rgb, String> {
+    let mut img = src
+        .render_base(p, opt.background)?
+        .unwrap_or_else(|| Rgb::filled(TILE_PX, opt.background));
+    let quadrant = |t: TileId| (t.x % 2, t.y % 2);
+    let half = if opt.filter == Filter::Box {
+        // the box filter never reads across a child's edge: halve each child on its own
+        let mut out = Rgb::filled(TILE_PX, opt.background);
+        for (t, k) in kids {
+            let (qx, qy) = quadrant(*t);
+            out.paste(&k.half(), qx * TILE_PX / 2, qy * TILE_PX / 2);
+        }
+        out
+    } else {
+        let mut mosaic = if kids.len() == 4 {
+            Rgb::filled(2 * TILE_PX, opt.background)
+        } else {
+            double(&img)
+        };
+        for (t, k) in kids {
+            let (qx, qy) = quadrant(*t);
+            mosaic.paste(k, qx * TILE_PX, qy * TILE_PX);
+        }
+        downsample(&mosaic, opt.filter)
+    };
+    let half = unsharp(&half, opt.sharpen);
+    let h = TILE_PX / 2;
+    for (t, _) in kids {
+        let (qx, qy) = quadrant(*t);
+        let (ox, oy) = (qx * h, qy * h);
+        let n = TILE_PX as usize;
+        for y in oy as usize..(oy + h) as usize {
+            let a = (y * n + ox as usize) * 3;
+            img.data[a..a + h as usize * 3].copy_from_slice(&half.data[a..a + h as usize * 3]);
+        }
+    }
+    Ok(img)
 }
 
 #[cfg(test)]
@@ -238,7 +326,7 @@ mod tests {
         let opt = Options {
             out: dir.clone(),
             quality: 70.0,
-            background: [232, 228, 220],
+            ..Options::default()
         };
         let src = Fake {
             version: 0,

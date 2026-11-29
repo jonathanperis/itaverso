@@ -1,0 +1,45 @@
+name: Server image
+
+# itaverso-server container image (#30) on GitHub Container Registry. Free (public repo); no
+# deploy from here: the VPS pulls the image by hand (docs/dev.md, "Live server").
+on:
+  workflow_dispatch:
+  push:
+    tags: ["server-v*"]
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: server-image
+  cancel-in-progress: false
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Tags
+        id: tags
+        run: |
+          img=ghcr.io/${{ github.repository_owner }}/itaverso-server
+          tags="$img:sha-${GITHUB_SHA::12},$img:latest"
+          if [[ "$GITHUB_REF" == refs/tags/server-v* ]]; then tags="$tags,$img:${GITHUB_REF#refs/tags/server-}"; fi
+          echo "tags=$tags" >> "$GITHUB_OUTPUT"
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: crates/server/Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.tags.outputs.tags }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

@@ -1,0 +1,9 @@
+# Build context of crates/server/Dockerfile: the workspace manifests and crates/ only
+*
+!Cargo.toml
+!Cargo.lock
+!rust-toolchain.toml
+!crates/
+crates/**/node_modules
+crates/**/dist
+crates/**/target

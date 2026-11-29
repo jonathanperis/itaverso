@@ -19,6 +19,9 @@
 // * Search (#43, `search.js`): the magnifier above the zoom buttons, or `/`, opens a search
 //   sheet over the places data; picking a result opens its place panel or moves the map to it.
 //   `?list=<ids>` opens the sheet on a list of places someone shared.
+// * Live layers (#155, `live.js`): only when the page names a server, with `?live=ws://…` or
+//   `<meta name="itaverso-live">`, a WebSocket to itaverso-server whose binary frames the wasm
+//   takes with `itaverso.liveTake()`. Without one, live.js is not even loaded.
 // * `?debug=1` adds the stats HUD and the benchmark links (the wasm calls
 //   `itaverso.stats(json)` twice a second and `itaverso.event(name, json)`).
 
@@ -289,6 +292,8 @@ function render() {
     lines.push(`tiles ${tl.loaded}/${tl.wanted} · shown ${tl.visible} · cache ${tl.cache} · req ${tl.requested} · evict ${tl.evicted}`);
     lines.push(`canvas ${s.canvas[0]}×${s.canvas[1]} @${s.dpr}x · depth ${s.depth[0]}×${s.depth[1]}`);
   }
+  const lv = s?.live;
+  if (live && lv) lines.push(`live ${lv.conn ? `conn ${lv.conn}` : 'offline'} · ${lv.entities} entities (${lv.moving} moving)${lv.weather ? ` · weather ${lv.temp_c ?? '–'} °C` : ''} · seq ${lv.seq ?? '–'} · snap ${lv.snapshots} · gaps ${lv.gaps}`);
   if (state.view) lines.push(`view ${state.view.map((v) => +v.toFixed(2)).join(',')}`);
   lines.push(`bundle ${size ? `${mb(size.br)} br / ${mb(size.gz)} gz (wasm+js)` : '–'}`);
   const jsHeap = performance.memory?.usedJSHeapSize;
@@ -419,6 +424,17 @@ startTiles().then((l) => {
   pendingWant = null;
 }).catch((e) => fail(`tile loader: ${e}`));
 
+// ---------------------------------------------------------------- live layers (#155)
+// `?live=` (local runs) or the deploy's <meta name="itaverso-live">. Neither: nothing happens.
+let live = null;
+const LIVE_HINT = q.get('live') ?? document.querySelector('meta[name="itaverso-live"]')?.content;
+if (LIVE_HINT) {
+  import('./live.js').then(({ liveUrl, createLiveSocket }) => {
+    const url = liveUrl(location.search, document.querySelector('meta[name="itaverso-live"]')?.content);
+    if (url) live = createLiveSocket({ url });
+  }).catch((e) => state.errors.push(`live: ${e}`));
+}
+
 // ---------------------------------------------------------------- URL state (#41)
 // `?view=x,y,scale` follows the map ~400 ms after it stops moving, with replaceState (no history
 // entries). Only after the visitor moves it: a plain load keeps its URL as it was, and a load
@@ -505,6 +521,14 @@ window.itaverso = {
     takenTile = null;
     return px;
   },
+  // live layers (#155): the open connection's id (0 = none), its queued frames, sends, close
+  liveConn() { return live ? live.conn : 0; },
+  liveTake() { return live?.take() ?? new Uint8Array(0); },
+  liveSend(bytes) { live?.send(bytes); },
+  liveClose() { live?.close(); },
+  // smoke test hooks, ?debug=1 only: the last stats, and dropping one Delta to force a seq gap
+  liveDebug() { return debug ? { stats: state.stats?.live ?? null, socket: live?.stats() ?? null } : null; },
+  liveDropNext() { if (debug) state.mod?.live_drop_next?.(); },
   marks: state.marks,
   stats(json) {
     if (!debug) return;

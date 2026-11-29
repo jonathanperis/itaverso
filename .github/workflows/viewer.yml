@@ -36,6 +36,8 @@ on:
       - crates/gen-tiles/**
       - crates/tiler/**
       - crates/shared/**
+      - crates/proto/**
+      - crates/server/**
       - pipeline/cells.json
       - tools/places/**
       - tools/grid/itaverso_grid.py
@@ -50,6 +52,8 @@ on:
       - crates/gen-tiles/**
       - crates/tiler/**
       - crates/shared/**
+      - crates/proto/**
+      - crates/server/**
       - pipeline/cells.json
       - tools/places/**
       - tools/grid/itaverso_grid.py

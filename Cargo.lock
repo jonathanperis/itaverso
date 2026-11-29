@@ -3485,7 +3485,9 @@ name = "itaverso-viewer"
 version = "0.1.0"
 dependencies = [
  "bevy",
+ "itaverso-proto",
  "itaverso-shared",
+ "js-sys",
  "wasm-bindgen",
  "web-sys",
 ]

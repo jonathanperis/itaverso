@@ -1,6 +1,7 @@
 // Free self-test (no network, no keys): grid maths against the docs/grid.md test
 // vectors, the tile order, and the seam / mosaic helpers on synthetic images.
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import * as g from "./grid.mjs";
 import { loadCells, buildOrder } from "./order.mjs";
 import { toneMatch, overlapMad } from "./seams.mjs";
@@ -65,7 +66,11 @@ console.log(`seams: overlap MAD ${before.toFixed(1)} -> ${after.toFixed(1)}`);
   const a = free.read(-1600, -1600, 3400, 3400), b = bound.read(-1600, -1600, 3400, 3400);
   assert.ok(Buffer.from(a.rgb).equals(Buffer.from(b.rgb)) && Buffer.from(a.filled).equals(Buffer.from(b.filled)), "paged canvas reads the same");
   assert.ok(bound.paged.in > 0);
+  // the exit hook holds only the page file (a dropped canvas must not stay pinned) and goes on close
+  const hooks = process.listenerCount("exit");
   bound.close();
+  assert.equal(process.listenerCount("exit"), hooks - 1, "close removes the exit hook");
+  assert.ok(!fs.existsSync(bound.file), "page file deleted");
   console.log(`canvas paging: ${bound.paged.out} blocks out, ${bound.paged.in} in, identical`);
 }
 

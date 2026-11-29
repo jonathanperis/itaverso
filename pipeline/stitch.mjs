@@ -85,9 +85,14 @@ export class Canvas {
       const [key, b] = this.blocks.entries().next().value;
       this.blocks.delete(key);
       if (this.fd === null) {
-        this.file = path.join(this.dir, `itaverso-canvas-${process.pid}-${crypto.randomBytes(4).toString("hex")}.bin`);
-        this.fd = fs.openSync(this.file, "w+");
-        process.once("exit", () => this.close());
+        const file = path.join(this.dir, `itaverso-canvas-${process.pid}-${crypto.randomBytes(4).toString("hex")}.bin`);
+        const fd = fs.openSync(file, "w+");
+        this.file = file;
+        this.fd = fd;
+        // the exit hook holds only the file, never the canvas: a canvas dropped mid-stitch
+        // (CacheError retry) is collected instead of staying pinned next to the new one
+        this._onExit = () => { try { fs.closeSync(fd); fs.unlinkSync(file); } catch { /* already gone */ } };
+        process.once("exit", this._onExit);
       }
       let slot = this.slots.get(key);
       if (slot === undefined) { slot = this.slots.size; this.slots.set(key, slot); }
@@ -106,7 +111,8 @@ export class Canvas {
   /** Delete the page file (also done at exit). */
   close() {
     if (this.fd === null) return;
-    try { fs.closeSync(this.fd); fs.unlinkSync(this.file); } catch { /* already gone */ }
+    process.removeListener("exit", this._onExit);
+    this._onExit();
     this.fd = null;
   }
   /** Copy a w x h region at global (x0, y0): { rgb, filled }. */

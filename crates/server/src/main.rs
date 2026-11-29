@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use itaverso_server::{
-    AppState, Config, DEFAULT_CHANGE_CAPACITY, adsb, demo, serve, weather, world::World,
+    AppState, Config, DEFAULT_CHANGE_CAPACITY, adsb, ais, demo, serve, weather, world::World,
 };
 use tracing::info;
 use tracing_subscriber::EnvFilter;
@@ -17,6 +17,8 @@ environment:
   ITAVERSO_ADDR             listen address (default 127.0.0.1:8080)
   ITAVERSO_ALLOWED_ORIGINS  comma-separated browser origins (default https://jonathanperis.dev,http://localhost,http://127.0.0.1)
   ITAVERSO_ADSB             off = no ADS-B feed (default on: adsb.fi, polled only while a viewer is connected)
+  ITAVERSO_AIS              off = no AIS feed (default on when AISSTREAM_API_KEY is set)
+  AISSTREAM_API_KEY         aisstream.io key; without it the AIS feed stays off
   ITAVERSO_WEATHER          on|off: the Open-Meteo weather feed (default on, ignored with --demo)
   RUST_LOG                  log filter (default info)";
 
@@ -71,7 +73,7 @@ async fn run(cfg: Config, demo_feed: bool) -> std::io::Result<()> {
     if demo_feed {
         tokio::spawn(demo::run(world, state.shutdown_rx()));
     } else {
-        if adsb_enabled() {
+        if switch_on("ITAVERSO_ADSB") {
             let metrics = state.metrics.clone();
             tokio::spawn(adsb::run(
                 world.clone(),
@@ -85,6 +87,21 @@ async fn run(cfg: Config, demo_feed: bool) -> std::io::Result<()> {
                 state.shutdown_rx(),
             ));
         }
+        if switch_on("ITAVERSO_AIS") {
+            match ais::ApiKey::from_env() {
+                Some(key) => {
+                    let feed = state.metrics.feeds.register(ais::FEED_NAME);
+                    tokio::spawn(ais::run(
+                        world.clone(),
+                        state.ais.clone(),
+                        feed,
+                        key,
+                        state.shutdown_rx(),
+                    ));
+                }
+                None => info!("ais: {} is not set, AIS feed off", ais::KEY_VAR),
+            }
+        }
         if weather_feed {
             let (metrics, shutdown) = (state.metrics.clone(), state.shutdown_rx());
             tokio::spawn(async move { weather::run(world, &metrics.feeds, shutdown).await });
@@ -93,9 +110,10 @@ async fn run(cfg: Config, demo_feed: bool) -> std::io::Result<()> {
     serve(listener, state, shutdown_signal()).await
 }
 
-/// `ITAVERSO_ADSB=off` (or `0`, `false`) turns the ADS-B feed off.
-fn adsb_enabled() -> bool {
-    std::env::var("ITAVERSO_ADSB").map_or(true, |v| {
+/// A default-on switch: `ITAVERSO_ADSB=off` (or `0`, `false`, `no`) turns the ADS-B feed off,
+/// `ITAVERSO_AIS=off` the AIS feed.
+fn switch_on(var: &str) -> bool {
+    std::env::var(var).map_or(true, |v| {
         !matches!(
             v.trim().to_ascii_lowercase().as_str(),
             "off" | "0" | "false" | "no"

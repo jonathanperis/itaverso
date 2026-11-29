@@ -4,6 +4,7 @@
 //! - [`world`]: the state and its change broadcast; ingestors (#51–#53) write into it.
 //! - [`session`]: one WebSocket client (snapshot, coalesced deltas, heartbeats, backpressure).
 //! - [`viewport`], [`coalesce`]: the per-subscription filter and the per-tick delta.
+//! - [`ais`]: the AIS ingestor (#51), ships from one aisstream.io WebSocket.
 //! - [`adsb`]: the ADS-B ingestor (#52), polling adsb.fi while someone watches.
 //! - [`demo`]: the `--demo` fake feed.
 //! - [`weather`]: the Open-Meteo weather / sea state / tide ingestor (#53); [`feed`] tracks the
@@ -12,6 +13,7 @@
 //! The protocol is described in the crate README.
 
 pub mod adsb;
+pub mod ais;
 pub mod coalesce;
 pub mod config;
 pub mod demo;
@@ -50,6 +52,8 @@ pub struct AppState {
     pub metrics: Arc<Metrics>,
     /// State of the ADS-B feed, for `/metrics` (#55).
     pub adsb: Arc<adsb::FeedState>,
+    /// State of the AIS feed, for `/metrics` (#55).
+    pub ais: Arc<ais::FeedState>,
     shutdown: Arc<watch::Sender<bool>>,
 }
 
@@ -60,6 +64,7 @@ impl AppState {
             cfg: Arc::new(cfg),
             metrics: Arc::default(),
             adsb: Arc::default(),
+            ais: Arc::default(),
             shutdown: Arc::new(watch::channel(false).0),
         }
     }
@@ -94,6 +99,7 @@ async fn metrics_handler(State(state): State<AppState>) -> Response {
         {
             let mut text = state.metrics.render(&state.world);
             state.adsb.render(&mut text);
+            state.ais.render(&mut text);
             text
         },
     )

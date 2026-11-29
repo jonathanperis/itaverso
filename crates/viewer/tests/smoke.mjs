@@ -200,8 +200,9 @@ try {
   if (clip !== PIX) problems.push(`Pix clipboard: ${clip}`);
   if (!(await page.evaluate(() => document.getElementById('about').open))) problems.push('Pix copy closed the About sheet');
   await page.keyboard.press('Escape');
-  await page.waitForTimeout(400);
-  if (await page.evaluate(() => document.getElementById('toast').parentNode !== document.body)) problems.push('toast not back in the body after closing the sheet');
+  // the dialog's close event can wait for a slow frame on SwiftShader: poll, don't sleep
+  await page.waitForFunction(() => !document.getElementById('about').open && document.getElementById('toast').parentNode === document.body, null, { timeout: 5000 })
+    .catch(() => problems.push('toast not back in the body after closing the sheet'));
   console.log('support', bmc.href, key);
 } catch (e) {
   problems.push(`support: ${e.message}`);

@@ -4,10 +4,12 @@
 //! - [`world`]: the state and its change broadcast; ingestors (#51–#53) write into it.
 //! - [`session`]: one WebSocket client (snapshot, coalesced deltas, heartbeats, backpressure).
 //! - [`viewport`], [`coalesce`]: the per-subscription filter and the per-tick delta.
+//! - [`adsb`]: the ADS-B ingestor (#52), polling adsb.fi while someone watches.
 //! - [`demo`]: the `--demo` fake feed.
 //!
 //! The protocol is described in the crate README.
 
+pub mod adsb;
 pub mod coalesce;
 pub mod config;
 pub mod demo;
@@ -42,6 +44,8 @@ pub struct AppState {
     pub world: Arc<World>,
     pub cfg: Arc<Config>,
     pub metrics: Arc<Metrics>,
+    /// State of the ADS-B feed, for `/metrics` (#55).
+    pub adsb: Arc<adsb::FeedState>,
     shutdown: Arc<watch::Sender<bool>>,
 }
 
@@ -51,6 +55,7 @@ impl AppState {
             world,
             cfg: Arc::new(cfg),
             metrics: Arc::default(),
+            adsb: Arc::default(),
             shutdown: Arc::new(watch::channel(false).0),
         }
     }
@@ -82,7 +87,11 @@ async fn metrics_handler(State(state): State<AppState>) -> Response {
             header::CONTENT_TYPE,
             HeaderValue::from_static("text/plain; version=0.0.4; charset=utf-8"),
         )],
-        state.metrics.render(&state.world),
+        {
+            let mut text = state.metrics.render(&state.world);
+            state.adsb.render(&mut text);
+            text
+        },
     )
         .into_response()
 }

@@ -2,17 +2,19 @@
 
 use std::sync::Arc;
 
-use itaverso_server::{AppState, Config, DEFAULT_CHANGE_CAPACITY, demo, serve, world::World};
+use itaverso_server::{AppState, Config, DEFAULT_CHANGE_CAPACITY, adsb, demo, serve, world::World};
 use tracing::info;
 use tracing_subscriber::EnvFilter;
 
 const USAGE: &str = "usage: itaverso-server [--demo]
 
   --demo   run a deterministic fake feed (ships, aircraft, weather around Itanhaém)
+           instead of the live feeds
 
 environment:
   ITAVERSO_ADDR             listen address (default 127.0.0.1:8080)
   ITAVERSO_ALLOWED_ORIGINS  comma-separated browser origins (default https://jonathanperis.dev,http://localhost,http://127.0.0.1)
+  ITAVERSO_ADSB             off = no ADS-B feed (default on: adsb.fi, polled only while a viewer is connected)
   RUST_LOG                  log filter (default info)";
 
 #[tokio::main]
@@ -63,8 +65,31 @@ async fn run(cfg: Config, demo_feed: bool) -> std::io::Result<()> {
     );
     if demo_feed {
         tokio::spawn(demo::run(world, state.shutdown_rx()));
+    } else if adsb_enabled() {
+        let metrics = state.metrics.clone();
+        tokio::spawn(adsb::run(
+            world,
+            state.adsb.clone(),
+            move || {
+                metrics
+                    .connections_open
+                    .load(std::sync::atomic::Ordering::Relaxed)
+                    .max(0) as usize
+            },
+            state.shutdown_rx(),
+        ));
     }
     serve(listener, state, shutdown_signal()).await
+}
+
+/// `ITAVERSO_ADSB=off` (or `0`, `false`) turns the ADS-B feed off.
+fn adsb_enabled() -> bool {
+    std::env::var("ITAVERSO_ADSB").map_or(true, |v| {
+        !matches!(
+            v.trim().to_ascii_lowercase().as_str(),
+            "off" | "0" | "false" | "no"
+        )
+    })
 }
 
 /// Ctrl-C, or SIGTERM on Unix (what container runtimes send).

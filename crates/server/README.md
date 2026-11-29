@@ -4,14 +4,14 @@ The live data server of Phase 3 (epic #49, this skeleton is #50). It keeps an in
 live entities (ships, aircraft, weather/tide) and pushes them to viewers over one WebSocket per
 viewer, in a compact binary FlatBuffers protocol.
 
-Ingestors are not here yet: AIS #51, ADS-B #52 and weather/tides #53 will write into
-`World::upsert` / `World::remove`. Until then, `--demo` runs a fake feed.
+Ingestors write into `World::upsert` / `World::remove`. ADS-B (#52, aircraft from adsb.fi) is
+here; AIS #51 and weather/tides #53 follow. `--demo` runs a fake feed instead of the live ones.
 
 ## Run
 
 ```sh
 cargo run -p itaverso-server -- --demo      # fake feed, ws://127.0.0.1:8080/ws
-cargo run -p itaverso-server                # empty world
+cargo run -p itaverso-server                # live feeds (ADS-B polls only while a viewer is connected)
 cargo run -p itaverso-server -- --help
 ```
 
@@ -19,19 +19,41 @@ cargo run -p itaverso-server -- --help
 |---|---|---|
 | `ITAVERSO_ADDR` | `127.0.0.1:8080` | Listen address. Use `0.0.0.0:8080` in a container |
 | `ITAVERSO_ALLOWED_ORIGINS` | `https://jonathanperis.dev,http://localhost,http://127.0.0.1` | Browser origins allowed on `/ws` and by CORS, comma separated. An entry without a port matches any port |
+| `ITAVERSO_ADSB` | on | `off` (or `0`, `false`, `no`) disables the ADS-B feed |
 | `RUST_LOG` | `info` | Log filter (`tracing-subscriber` syntax) |
 
 Ctrl-C or SIGTERM stops accepting connections, sends every session an `Error { Closing }` and a
 close frame with code 1001 (going away), waits up to 5 s for them, and exits.
 
-The server never calls an external service; the demo feed is computed locally.
+The demo feed is computed locally and makes no network request. The ADS-B feed calls adsb.fi
+(see below), and only while at least one viewer is connected.
+
+## ADS-B feed (`src/adsb.rs`, #52)
+
+| Item | Value |
+|---|---|
+| Source | `GET https://opendata.adsb.fi/api/v3/lat/-24.18321/lon/-46.78859/dist/25`: every aircraft within 25 NM of the Igreja Matriz (the map box reaches ~21 NM at its corners). No key |
+| Fallback | `https://api.adsb.lol/v2/point/{lat}/{lon}/{nm}` (same readsb JSON), used once adsb.fi has been failing for more than 10 min; adsb.fi is retried every 10 min and takes over again on success |
+| Rate | One request every 12 s, **only while at least one WebSocket session is open**; none at all otherwise (≤ 300 requests per viewer-hour; adsb.fi allows 1/s) |
+| Errors | Any failure (429, 5xx, other 4xx, network, bad body) backs that source off: 60 s, doubling to 10 min |
+| User-Agent | `itaverso-server/<version> (live map of Itanhaem; +https://github.com/jonathanperis/itaverso)` |
+| Mapping | `hex` → ICAO address and id (`~` non-ICAO addresses get bit 24), `flight` → callsign, `t` → type designator, `alt_baro` ft → `altitude_m` (`"ground"` or `ground: true` → on ground, no altitude), `gs` kt → m/s, `track` → heading, `now − seen_pos` → `updated_ms` |
+| Staleness | Positions with `seen_pos` > 60 s are dropped; an aircraft is removed 60 s after its last fresh position (also while paused) |
+
+Feed state is in `/metrics` as `itaverso_adsb_*`: enabled, polling, the current source,
+requests by source and outcome, aircraft held, aircraft in the last answer, last success time
+and the adsb.fi backoff.
+
+adsb.fi data is for personal, non-commercial use and must be credited ("Aviões: adsb.fi" with a
+link to https://adsb.fi, plus adsb.lol if the fallback is used); the credit goes in the About
+sheet with the plane layer (#58).
 
 ## Endpoints
 
 | Path | What |
 |---|---|
 | `GET /healthz` | `200 ok` |
-| `GET /metrics` | Prometheus text: open / total sessions, refused origins, resyncs, bad client frames, messages and bytes sent per type, entities per kind |
+| `GET /metrics` | Prometheus text: open / total sessions, refused origins, resyncs, bad client frames, messages and bytes sent per type, entities per kind, ADS-B feed state |
 | `GET /ws` | WebSocket upgrade. A browser `Origin` not in the allow list gets `403`. A missing `Origin` (CLI tools) is accepted |
 
 ## Protocol
@@ -108,6 +130,7 @@ change bumps `itaverso_proto::PROTOCOL_VERSION` (sent in every `Heartbeat`).
 | `src/viewport.rs` | Subscription validation, margin and the filter |
 | `src/coalesce.rs` | Per-tick delta: latest change per id, filtered, with the set of ids the client holds |
 | `src/session.rs` | One WebSocket: the select loop (client frames, world changes, tick, shutdown) |
+| `src/adsb.rs` | ADS-B feed: readsb parsing and mapping, scheduler (interval, backoff, fallback), expiry, feed metrics |
 | `src/demo.rs` | `--demo` paths (pure functions of time) |
 | `src/metrics.rs` | Counters and the Prometheus text |
 | `tests/ws.rs` | End-to-end tests on an ephemeral port with a real WebSocket client |

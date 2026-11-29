@@ -13,13 +13,17 @@ def pct(v, p):
 
 
 def main(path):
-    lag = defaultdict(list); back = defaultdict(int); last = {}; times = defaultdict(set); errs = defaultdict(int); t0 = t1 = None
+    lag = defaultdict(list); phase = defaultdict(list); back = defaultdict(int); last = {}; times = defaultdict(set); errs = defaultdict(int); t0 = t1 = None
     for line in open(path):
         try: r = json.loads(line)
         except ValueError: continue
         t0 = t0 or r["t"]; t1 = r["t"]
         if "lag_min" in r:
-            lag[r["layer"]].append(r["lag_min"]); times[r["layer"]].add(r["image_time"])
+            lag[r["layer"]].append(r["lag_min"])
+            # Itanhaém, late November: sunrise ~05:10 and sunset ~18:40 BRT (UTC-3), i.e. day ~08:10-21:40 UTC
+            m = (datetime.fromtimestamp(r["t"], timezone.utc).hour * 60 + datetime.fromtimestamp(r["t"], timezone.utc).minute)
+            phase[(r["layer"], "day" if 490 <= m < 1300 else "night")].append(r["lag_min"])
+            times[r["layer"]].add(r["image_time"])
             if r["layer"] in last and r["image_time"] < last[r["layer"]]:
                 back[r["layer"]] += 1  # "default" served an older image than the previous sample
             last[r["layer"]] = r["image_time"]
@@ -34,6 +38,14 @@ def main(path):
         steps = sorted((b - a).total_seconds() / 60 for a, b in zip(ts, ts[1:]))
         step = steps[len(steps) // 2] if steps else float("nan")
         print(f"| {k} | {len(v)} | {errs[k]} | {min(v):.0f} / {pct(v, .5):.0f} / {pct(v, .9):.0f} / {max(v):.0f} | {len(ts)} | {step:.0f} | {back[k]} |")
+    print("\n| Layer | Night samples | Night lag median / p90 / max (min) | Day samples | Day lag median / p90 / max (min) |")
+    print("|---|---|---|---|---|")
+    for k in lag:
+        cells = []
+        for ph in ("night", "day"):
+            v = phase[(k, ph)]
+            cells += [str(len(v)), f"{pct(v, .5):.0f} / {pct(v, .9):.0f} / {max(v):.0f}" if v else "n/a"]
+        print(f"| {k} | " + " | ".join(cells) + " |")
 
 
 if __name__ == "__main__":

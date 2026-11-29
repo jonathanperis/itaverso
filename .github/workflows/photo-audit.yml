@@ -8,7 +8,8 @@ name: Audit tiles against photos
 #   the work dir; nothing of either is committed, uploaded, cached, logged or shown;
 # - only numbers (tiles/qa/photo-audit.json), a ranked report with crops of our stylized cores
 #   and OSM only (tiles/qa/photo-audit.md, tiles/qa/photo-audit/<cell>.jpg) and a run record
-#   (tiles/runs/<run>.json) are pushed to the `tiles` branch;
+#   (tiles/runs/<run>.json) are pushed to the `tiles` branch; the stitched cores it reads come
+#   from the private source bucket (#142) and nothing is uploaded there;
 # - hard caps in code (pipeline/photo-audit.mjs, clamped): 60,000 3D tile requests and
 #   5,000 2D satellite tile requests per run, 30 cells per browser session, 300 cells per run,
 #   and the cumulative Google budget shared with Generate tiles (pipeline/budget.mjs, <= $325).
@@ -132,18 +133,30 @@ jobs:
       GOOGLE_TASK_BUDGET_USD: "325"
       GOOGLE_USD_PER_ROOT: "0.006"
       GOOGLE_USD_PER_2D_TILE: "0.0006"
-      TILES_DIR: ${{ github.workspace }}/tiles-out
+      TILES_DIR: ${{ github.workspace }}/tiles-out # metadata + pulled stitched cores
+      TILES_GIT: ${{ github.workspace }}/tiles-git # the tiles branch checkout (metadata only)
     steps:
       - name: Work dir for transient renders (runner temp, never uploaded)
         run: echo "WORK_DIR=$RUNNER_TEMP/work" >> "$GITHUB_ENV"
 
       - uses: actions/checkout@v7
 
-      - name: Check out the tiles branch
+      # Metadata only (#142): the images are in the private source bucket and are pulled below.
+      # Until the branch is slimmed it still tracks old copies of them; the sparse checkout
+      # leaves those out and `git add` never stages them.
+      - name: Check out the tiles branch (metadata only)
         uses: actions/checkout@v7
         with:
           ref: tiles
-          path: tiles-out
+          path: tiles-git
+          filter: blob:none
+          sparse-checkout: |
+            /*
+            !*.webp
+            !*.jpg
+            /tiles/qa/audit/*.jpg
+            /tiles/qa/photo-audit/*.jpg
+          sparse-checkout-cone-mode: false
 
       - uses: actions/setup-node@v4
         with:
@@ -154,6 +167,17 @@ jobs:
       - name: Install pipeline dependencies
         working-directory: pipeline
         run: npm ci --no-audit --no-fund
+
+      # Incremental (#142): only the images listed in tiles/objects.json whose local copy is
+      # missing or differs (SHA-256). The audit reads only the stitched cores. A failure stops
+      # the run before any paid call.
+      - name: Pull images from the private source bucket (free)
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_SOURCE_ACCESS_KEY_ID: ${{ secrets.R2_SOURCE_ACCESS_KEY_ID }}
+          R2_SOURCE_SECRET_ACCESS_KEY: ${{ secrets.R2_SOURCE_SECRET_ACCESS_KEY }}
+          R2_SOURCE_BUCKET: ${{ vars.R2_SOURCE_BUCKET }}
+        run: node pipeline/sourcesync.mjs pull --git "$TILES_GIT" --dir "$TILES_DIR" --only stitched
 
       - name: Self-test (free; includes the photo audit in mock mode)
         working-directory: pipeline
@@ -193,12 +217,17 @@ jobs:
 
       - name: Push scores, report and run record to the tiles branch
         if: always() && steps.audit.outcome != 'skipped'
-        working-directory: tiles-out
+        working-directory: tiles-git
         run: |
+          # copies the metadata back to the checkout. The audit writes no bucket image, so this
+          # step has no bucket credentials: an image to upload fails it, and objects.json is not
+          # in the guard below either
+          node "$GITHUB_WORKSPACE/pipeline/sourcesync.mjs" push --git "$TILES_GIT" --dir "$TILES_DIR"
           git config user.name "Jonathan Peris"
           git config user.email "13967942+jonathanperis@users.noreply.github.com"
           git add -A tiles
-          # Guard: numbers, our crops and the run record only; Google pixels never reach this dir
+          # Guard: numbers, our crops and the run record only; Google pixels never reach this dir,
+          # and no other image is committed (#142)
           if git diff --cached --name-only | grep -Ev '^tiles/(qa/(photo-audit\.json|photo-audit\.md|photo-audit-calibration\.json|photo-audit/x-?[0-9]+_y-?[0-9]+\.jpg)|runs/[0-9a-z-]+\.json)$'; then
             echo "Unexpected file staged; refusing to push"; exit 1
           fi

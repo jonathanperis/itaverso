@@ -1,7 +1,8 @@
 name: Viewer
 
 # Builds crates/viewer (WebGPU + WebGL2 wasm builds) with the real map pyramid (#36) and the
-# public progress page (#37), both made by crates/tiler from the `tiles` branch,
+# public progress page (#37), both made by crates/tiler from the stylized images in the
+# private source bucket (#142) and the metadata on the `tiles` branch,
 # smoke-tests it in headless Chromium, and deploys it to GitHub Pages so it can be
 # opened on real phones (#8, #12). Moved from poc/bevy-viewer in #27.
 #
@@ -15,10 +16,12 @@ name: Viewer
 # from Cloudflare R2 at tiles.jonathanperis.dev (#29, publish-tiles.sh). Pull requests build and
 # test only, on local tiles.
 #
-# The pyramid is cached by a hash of its inputs (stylized frames, coverage.json, tiler and grid
-# code). On a hit the tiler is not even compiled; on a miss the previous pyramid is restored and
-# only tiles whose inputs changed are re-encoded. The `tiles` branch is not a trigger (it holds
-# no workflows): after a generation run, run this workflow by hand to redeploy.
+# The pyramid is cached by a hash of its inputs (the SHA-256 of the stylized frames and cores from
+# tiles/objects.json, coverage.json, the stitched index, tiler and grid code). On a hit the images
+# are not even downloaded and the tiler is not compiled; on a miss the images are pulled from the
+# source bucket, the previous pyramid is restored and only tiles whose inputs changed are
+# re-encoded. The `tiles` branch is not a trigger (it holds no workflows): after a generation
+# run, run this workflow by hand to redeploy.
 #
 # The clickable places (#42) are built from OSM, Wikidata, Commons and Wikipedia by
 # tools/places/build_places.py on every run. Their raw API responses are cached per month, so
@@ -106,30 +109,61 @@ jobs:
           cargo clippy -p itaverso-viewer --target wasm32-unknown-unknown --no-default-features --features webgl2 -- -D warnings
           cargo clippy -p itaverso-viewer --target wasm32-unknown-unknown --no-default-features --features webgpu -- -D warnings
 
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
       # Stylized output only, and only what the tiler reads: the stitched cores (#35) if the
       # stitcher has written them, the base layer's cores (#137), the frames as a fallback,
-      # and the tracker. No previews,
-      # history or ledger.
-      - name: Check out the tiles branch (stitched cores, frames, coverage.json)
+      # and the tracker. No previews, history or ledger. The checkout is metadata only; the
+      # images come from the private source bucket (#142), and only on a pyramid cache miss.
+      - name: Check out the tiles branch (coverage.json, stitched/index.json, objects.json)
         uses: actions/checkout@v7
         with:
           ref: tiles
           path: tiles-src
+          filter: blob:none
           sparse-checkout: |
-            tiles/coverage.json
-            tiles/*/x*_y*.webp
-            tiles/stitched/index.json
-            tiles/stitched/*/x*_y*.webp
-            tiles/stitched/base/b*_*.webp
+            /tiles/coverage.json
+            /tiles/objects.json
+            /tiles/stitched/index.json
           sparse-checkout-cone-mode: false
+
+      # Until the first "Source bucket re-sync" commits tiles/objects.json, the images are read
+      # from the branch as before (so this workflow keeps working across the switch).
+      - name: Hash the tiler's image inputs
+        id: src
+        working-directory: .
+        run: |
+          if [ -f tiles-src/tiles/objects.json ]; then
+            echo "mode=bucket" >> "$GITHUB_OUTPUT"
+            echo "hash=$(node pipeline/sourcesync.mjs key --dir tiles-src --only frames,stitched)" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::no tiles/objects.json on the tiles branch yet (run Source bucket re-sync); reading the images from the branch"
+            git -C tiles-src sparse-checkout set --no-cone /tiles/coverage.json '/tiles/*/x*_y*.webp' /tiles/stitched/index.json \
+              '/tiles/stitched/*/x*_y*.webp' '/tiles/stitched/base/b*_*.webp'
+            echo "mode=git" >> "$GITHUB_OUTPUT"
+            echo "hash=$(cd tiles-src && git ls-files -s -- 'tiles/*.webp' | sha256sum | cut -c1-64)" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Restore map pyramid
         id: pyramid
         uses: actions/cache/restore@v4
         with:
           path: site-data
-          key: pyramid-v1-${{ hashFiles('tiles-src/tiles/coverage.json', 'tiles-src/tiles/*/x*_y*.webp', 'tiles-src/tiles/stitched/**', 'crates/tiler/**', 'crates/shared/src/**', 'pipeline/cells.json', 'Cargo.lock') }}
+          key: pyramid-v1-${{ steps.src.outputs.hash }}-${{ hashFiles('tiles-src/tiles/coverage.json', 'tiles-src/tiles/stitched/index.json', 'crates/tiler/**', 'crates/shared/src/**', 'pipeline/cells.json', 'Cargo.lock') }}
           restore-keys: pyramid-v1-
+
+      # incremental like every pull (#142), though on a fresh runner that means all of them
+      - name: Pull the frames and stitched cores from the private source bucket (free)
+        if: steps.pyramid.outputs.cache-hit != 'true' && steps.src.outputs.mode == 'bucket'
+        working-directory: .
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_SOURCE_ACCESS_KEY_ID: ${{ secrets.R2_SOURCE_ACCESS_KEY_ID }}
+          R2_SOURCE_SECRET_ACCESS_KEY: ${{ secrets.R2_SOURCE_SECRET_ACCESS_KEY }}
+          R2_SOURCE_BUCKET: ${{ vars.R2_SOURCE_BUCKET }}
+        run: node pipeline/sourcesync.mjs pull --dir tiles-src --only frames,stitched
 
       - name: Build map pyramid and progress page (changed tiles only)
         if: steps.pyramid.outputs.cache-hit != 'true'
@@ -194,10 +228,6 @@ jobs:
 
       - name: Size budget (fail above 8 MB compressed)
         run: ./check-size.sh
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
 
       - name: Headless smoke test (Chromium, WebGL2 via SwiftShader)
         run: |

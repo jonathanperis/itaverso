@@ -98,6 +98,19 @@ The **code hash** covers every module and data file the pixels depend on (`stitc
 
 **Tests.** `pipeline/test-incremental.mjs` (pipeline CI): a synthetic coast block stitched in full, again from the cache (nothing recomputed, identical), and after one frame changes (only that cell and the neighbours after it restitched; byte-identical to a fresh full stitch, metadata included); with a tint tolerance, within 1 level. The mock end-to-end run checks that a second stitch rewrites nothing.
 
+**Measured on the archived `tiles` branch** (2026-11-28, 1,138 cells, a laptop; a runner is about 1.4 × slower), with the cache filled by a full stitch:
+
+| Run | Restitched | Time |
+|---|---|---:|
+| full stitch (before #125) | everything | 1,427 s |
+| full stitch (`FULL_STITCH=1`, fills the cache) | everything | 1,597 s |
+| nothing changed (a QA mark) | 0 frames, 0 composites, 0 sea cells, 0 cores written | 58 s |
+| one inland cell re-rolled (`x-22_y-5`) | 17 of 904 frames, 18 cores written | 64 s |
+| one coast cell re-rolled (`x-53_y3`), default tolerance | 10 frames, 21 of 281 composites, 14 of 106 blended sea cells, 31 cores written | about 440 s |
+| the same, `STITCH_TINT_EPS=0` (exact) | 10 frames, 73 composites, 28 sea cells | about 470 s |
+
+Against a fresh full stitch of the same changed input, the exact run has 0 of 1,138 cores different (raw pixels) and identical index metadata; the default run differs in 5 cores, 336 pixels in all, by 1 level. The new full stitch's cores are byte-identical to the old stitcher's. The audit takes 107 s when every core changed and under 1 s when none did.
+
 ## Complete map: open sea and the base layer (#137)
 
 The coverage's bounding rectangle (i −64..41, j −17..4, the pyramid's extent) has 2,332 cells and only 969 are planned. Two free or capped layers fill the rest:

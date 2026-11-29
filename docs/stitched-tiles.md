@@ -96,7 +96,7 @@ The **code hash** covers every module and data file the pixels depend on (`stitc
 
 **The cache.** A directory, `STITCH_CACHE` (default `stitch-cache/` next to `TILES_DIR`, `off` for none), of lossless WebP + JSON files, about 2 GB for the whole map. In Actions it is an `actions/cache` entry (`stitch-cache-v1-<run>`, restored from the newest one), saved only when the run stored something new. Entries the run did not use are pruned. Losing the cache only costs time: every miss is recomputed, and the result is the same. The step summary and the log show what was recomputed (`placement: 904 model cells, 3 stitched, 901 from the cache`, `water: …`, `open sea: …`, `cores: …, 9 written`).
 
-**Tests.** `pipeline/test-incremental.mjs` (pipeline CI): a synthetic coast block stitched in full, again from the cache (nothing recomputed, identical), and after one frame changes (only that cell and the neighbours after it restitched; byte-identical to a fresh full stitch, metadata included); with a tint tolerance, within 1 level. The mock end-to-end run checks that a second stitch rewrites nothing. TIMINGS_PLACEHOLDER
+**Tests.** `pipeline/test-incremental.mjs` (pipeline CI): a synthetic coast block stitched in full, again from the cache (nothing recomputed, identical), and after one frame changes (only that cell and the neighbours after it restitched; byte-identical to a fresh full stitch, metadata included); with a tint tolerance, within 1 level. The mock end-to-end run checks that a second stitch rewrites nothing.
 
 ## Complete map: open sea and the base layer (#137)
 

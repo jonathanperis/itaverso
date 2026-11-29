@@ -35,7 +35,10 @@ use crate::tiles::TileSet;
 /// changes the tint by under 1.5% (see the shared tests).
 pub const REFRESH_SECS: f64 = 20.0;
 
-/// The tint layer: above the tiles (z −100 and below), under the paper (−60).
+/// The tint layer: above the tiles (z −100 and below), under the paper (−60). Sprites drawn
+/// above it (the benchmark fleet at z 10, the `?debug=1` live markers at z 30) are not tinted:
+/// neither is on the real map today. The live-layer sprites (#57 ships, #58 planes) must multiply
+/// their colour by [`Daylight::tint`] themselves.
 const LIGHT_Z: f32 = -70.0;
 
 #[derive(Asset, TypePath, AsBindGroup, Debug, Clone)]

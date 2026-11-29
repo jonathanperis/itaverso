@@ -80,9 +80,10 @@ pub fn is_neutral(t: [f32; 3]) -> bool {
 
 /// Unix seconds (UTC) for a `?time=` value: `YYYY-MM-DDTHH:MM[:SS][Z|±HH:MM|±HHMM]`, with a space
 /// allowed for the `T`. Without an offset the time is Itanhaém's (UTC−3). A `+` that the URL
-/// turned into a space, and `%2B` / `%3A`, are read back. `None` if it does not parse.
+/// turned into a space, and `%20` / `%2B` / `%3A`, are read back. `None` if it does not parse.
 pub fn parse_time(s: &str) -> Option<f64> {
     let s = s
+        .replace("%20", " ")
         .replace("%2B", "+")
         .replace("%2b", "+")
         .replace("%3A", ":")
@@ -284,5 +285,15 @@ mod tests {
         ] {
             assert_eq!(parse_time(bad), None, "{bad}");
         }
+    }
+
+    #[test]
+    fn parse_time_reads_a_percent_encoded_space() {
+        // a space typed in the address bar arrives as %20 in location.search
+        assert_eq!(
+            parse_time("2026-12-24%2019:30"),
+            parse_time("2026-12-24T19:30")
+        );
+        assert!(parse_time("2026-12-24%2019:30").is_some());
     }
 }

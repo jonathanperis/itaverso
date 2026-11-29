@@ -79,7 +79,7 @@ pyramid origin, half-open.
 ## Day and night (#59)
 
 The map is lit by the real sun over the Igreja Matriz: as drawn by day, warm at golden hour
-(the sun below about 6°), blue at dusk and a dark blue at night, blended smoothly. The sun's
+(the sun below about 10° (full golden tint at 4°)), blue at dusk and a dark blue at night, blended smoothly. The sun's
 elevation is the NOAA formula in `itaverso_shared::sun` (the server's `is_day`, #53, uses the
 same code), and `itaverso_shared::daylight::tint` turns it into a linear-RGB multiplier
 (unit-tested against NOAA's Solar Calculator). Everything is computed in the viewer, so it

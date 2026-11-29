@@ -28,7 +28,8 @@ use crate::{
 };
 
 /// The forecast point: Itanhaém centre (lon, lat).
-pub const TOWN: (f64, f64) = (-46.789, -24.183);
+/// The town point (lon, lat), shared with the viewer's sun grade so `is_day` and the lighting agree.
+pub const TOWN: (f64, f64) = itaverso_shared::daylight::TOWN;
 
 pub const FORECAST_URL: &str = "https://api.open-meteo.com/v1/forecast?latitude=-24.183&longitude=-46.789&current=temperature_2m,wind_speed_10m,wind_direction_10m,cloud_cover,precipitation,is_day";
 /// Offshore of Praia dos Sonhos; `cell_selection=sea` keeps Open-Meteo from picking a land cell.
@@ -675,5 +676,11 @@ mod tests {
         assert_eq!(count(), 0, "removed when stale on both sources");
         tx.send_replace(true);
         task.await.unwrap();
+    }
+
+    #[test]
+    fn forecast_url_uses_the_town_point() {
+        let (lon, lat) = TOWN;
+        assert!(FORECAST_URL.contains(&format!("latitude={lat}&longitude={lon}&")));
     }
 }

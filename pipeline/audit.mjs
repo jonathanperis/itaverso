@@ -7,7 +7,8 @@
 // around every OSM shoreline is ignored, because the model's waterline legitimately sits
 // up to about 40 m from OSM's line. Per cell, as a share of the core:
 //   land_offshore  not water or surf, more than 50 m (sea) / 11 m (river) into OSM water;
-//                  grey or white structures in a river (bridges, boats) do not count
+//                  grey or white structures in a river (bridges, boats) do not count, nor
+//                  anything on an OSM bridge deck (bridges.json; the composite keeps it, #165)
 //   water_on_land  solid water (not pools: 25 px blobs) more than 40 m / 18 m into OSM land
 //   dark           solid dark or black blotches (not line work)
 //   rock           rock, cliff or other non-sand ground on the sandy shore (OSM land
@@ -24,11 +25,11 @@ import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 import { CELL_PX } from "./grid.mjs";
 import { seaBinary, riverBinary, chamfer, boxBlur, OSM_ATTRIBUTION } from "./osmwater.mjs";
-import { isWater, isSurf, isSand, isDark, isBlack, isStructure } from "./water.mjs";
+import { isWater, isSurf, isSand, isDark, isBlack, isStructure, bridgeMask } from "./water.mjs";
 import { codeHash } from "./stitchcache.mjs";
 
 /** Everything a cell's audit row depends on besides its core (#125: unchanged rows are reused). */
-export const auditCodeHash = () => codeHash(["audit.mjs", "osmwater.mjs", "water.mjs", "river.mjs", "grid.mjs", "river.json", "../tools/grid/params.json", "../tools/grid/cache/overpass1.json"]);
+export const auditCodeHash = () => codeHash(["audit.mjs", "osmwater.mjs", "water.mjs", "river.mjs", "grid.mjs", "river.json", "bridges.json", "../tools/grid/params.json", "../tools/grid/cache/overpass1.json"]);
 
 export const AUDIT_VERSION = "audit-v1";
 const C = CELL_PX, H = C / 2, PAD = 256; // > every band, so capped distances never hide a pixel
@@ -48,8 +49,9 @@ export function osmCell(i, j) {
   const notSea = new Uint8Array(S * S);
   for (let q = 0; q < S * S; q++) { water[q] = sea[q] | riv[q]; land[q] = 1 - water[q]; notSea[q] = 1 - sea[q]; if (water[q]) any = true; }
   if (!any) return { S, sea, water, none: true };
+  const bridge = bridgeMask(X0, Y0, S);
   // dWater: into the water from land; dLand: into land from any water; dSea: from the sea
-  return { S, sea, water, dWater: chamfer(water, S, S, PAD), dLand: chamfer(land, S, S, PAD), dSea: chamfer(notSea, S, S, PAD), none: false };
+  return { S, sea, water, bridge, dWater: chamfer(water, S, S, PAD), dLand: chamfer(land, S, S, PAD), dSea: chamfer(notSea, S, S, PAD), none: false };
 }
 
 /**
@@ -78,7 +80,7 @@ export function auditCore(i, j, rgb, osm = osmCell(i, j)) {
     if (osm.water[q]) {
       mask[p] |= 16;
       const band = seaPx ? BANDS.sea_water : BANDS.river_water;
-      if (osm.dWater[q] > band && !(isWater(r, g, b) || isSurf(r, g, b)) && !isDark(r, g, b) && (seaPx || !isStructure(r, g, b))) { mask[p] |= 1; n.land_offshore++; }
+      if (osm.dWater[q] > band && !(isWater(r, g, b) || isSurf(r, g, b)) && !isDark(r, g, b) && (seaPx || !isStructure(r, g, b)) && !(osm.bridge && osm.bridge[q] > 0.5)) { mask[p] |= 1; n.land_offshore++; }
       if (seaPx && osm.dWater[q] <= BANDS.shore_sea && !(isWater(r, g, b) || isSurf(r, g, b) || isSandy(r, g, b) || isVeg(r, g, b))) { mask[p] |= 8; n.rock++; }
     } else {
       // land: the sea band applies when OSM sea lies within it

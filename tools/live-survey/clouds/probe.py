@@ -73,7 +73,8 @@ def main():
         crop, _, _ = get(f"{G}/wms/epsg4326/best/wms.cgi?SERVICE=WMS&REQUEST=GetMap&VERSION=1.3.0&LAYERS={layer}"
                          f"&CRS=EPSG:4326&BBOX={BOX[0]},{BOX[1]},{BOX[2]},{BOX[3]}&WIDTH={w}&HEIGHT={h}&FORMAT=image/png")  # TIME omitted: see doc (exact latest time can be empty in WMS)
         open(os.path.join(a.outdir, f"{layer}_crop_{it}.png".replace(":", "")), "wb").write(crop)
-        print(f"| {layer} | {len(times)} | {max(gaps) if gaps else '–':.0f} | {it} | {lag:.0f} | {len(tile)} | {dt:.2f} | {w}×{h} | {len(crop)} |")
+        num = lambda v: f"{v:.0f}" if v is not None else "–"  # no gaps / no layer-time-actual header
+        print(f"| {layer} | {len(times)} | {num(max(gaps) if gaps else None)} | {it or '–'} | {num(lag)} | {len(tile)} | {dt:.2f} | {w}×{h} | {len(crop)} |")
         time.sleep(1)
 
 

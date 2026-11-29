@@ -125,6 +125,8 @@ jobs:
 
       - name: Save the stitch cache
         if: always() && steps.stitch.outputs.cache_changed == 'true'
+        # a failed save only costs the next run time; it must never block the push
+        continue-on-error: true
         uses: actions/cache/save@v4
         with:
           path: stitch-cache

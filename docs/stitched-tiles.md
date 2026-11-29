@@ -139,7 +139,7 @@ The coverage's bounding rectangle (i −64..41, j −17..4, the pyramid's extent
 `itaverso-tiler atlas` (`crates/tiler/src/atlas.rs`), run by the free `Stitch tiles and QA` workflow after the stitch and the audit, writes **`tiles/atlas.gpkg`** (GeoPackage 1.4: SQLite that QGIS and GDAL open directly) and **`tiles/atlas.geojson`** (the same layers, for geojson.io) next to `coverage.json` on the `tiles` branch. It holds only geometry and metadata, no pixels (ADR-001), and it is never published to the site or to the public tile bucket. Each file is committed while it is at most 3 MB; above that the workflow warns and leaves it out, and the atlas should move to the private source bucket (#142). The same input gives byte-identical files, so a run that changes nothing commits nothing.
 
 ```sh
-itaverso-tiler atlas --tiles <tiles dir> --out <dir> [--cells pipeline/cells.json] [--quality 70] [--source auto] [--base auto]
+itaverso-tiler atlas --tiles <tiles dir> --out <dir> [--cells pipeline/cells.json] [--quality 85] [--filter lanczos3] [--sharpen 0.2] [--source auto] [--base auto]
 ```
 
 All geometry is EPSG:4326 (lon, lat), computed with the grid maths of `itaverso-shared` (`px_to_lonlat`, docs/grid.md), never a second projection. The GeoPackage keeps full double precision; GeoJSON coordinates are rounded to 1e-6° (about 0.1 m).

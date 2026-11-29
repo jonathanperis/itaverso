@@ -163,6 +163,27 @@ impl CamState {
     pub fn world_per_physical_px(&self) -> f32 {
         self.scale / self.dpr
     }
+    /// The centre the cameras render from: [`Self::center`] moved by less than half a
+    /// physical px so the screen's pixel grid sits on whole multiples of a physical px in
+    /// world space (#164). When a tile texel is exactly one physical px (or a whole number
+    /// of them: the home view on a 2x screen, zoom steps of 2 from it), texels then land
+    /// on pixels instead of straddling two, which bilinear sampling would blur into a
+    /// 50 / 50 mix. Elsewhere it changes nothing visible.
+    pub fn render_center(&self) -> Vec2 {
+        let w = f64::from(self.world_per_physical_px());
+        if w.is_nan() || w <= 0.0 {
+            return self.center;
+        }
+        // f64: world px / (world px per physical px) exceeds f32's exact range when zoomed in
+        let snap = |c: f32, size: f32| {
+            let h = f64::from(size * self.dpr) / 2.0; // half the screen, physical px
+            (((f64::from(c) / w - h).round() + h) * w) as f32
+        };
+        Vec2::new(
+            snap(self.center.x, self.viewport.x),
+            snap(self.center.y, self.viewport.y),
+        )
+    }
     fn screen_to_world(&self, p: Vec2) -> Vec2 {
         let d = p - self.viewport / 2.0;
         self.center + Vec2::new(d.x, -d.y) * self.scale
@@ -736,8 +757,9 @@ pub fn report_view(cam: Res<CamState>, mut last: Local<[f32; 4]>) {
 }
 
 pub fn sync_cameras(cam: Res<CamState>, mut q: Query<(&mut Transform, &mut Projection), AnyCam>) {
+    let c = cam.render_center();
     for (mut tf, mut proj) in &mut q {
-        tf.translation = cam.center.extend(0.0);
+        tf.translation = c.extend(0.0);
         if let Projection::Orthographic(o) = &mut *proj {
             o.scale = 1.0;
             o.scaling_mode = ScalingMode::Fixed {

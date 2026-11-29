@@ -3,7 +3,9 @@
 //! Every frame:
 //! 1. take up to [`Params::uploads`] decoded tiles from the shell and turn them into GPU
 //!    textures (a per-frame upload budget, so arrivals never spike a frame);
-//! 2. pick the pyramid level whose texels best match the screen's physical pixels;
+//! 2. pick the pyramid level whose texels best match the screen's physical pixels, biased to
+//!    the finer level once the first view is complete, so a texel covers at most about one
+//!    physical pixel ([`auto_lod_bias`], #164);
 //! 3. send the shell the tiles still missing, most urgent first: the tiles on screen (nearest
 //!    the centre first), the coarse levels (z <= [`COARSE_Z`], loaded at start and never
 //!    evicted, so there is always something to draw), a one-tile ring around the view, the
@@ -333,9 +335,22 @@ impl TileCache {
     }
 }
 
+/// Level-of-detail bias when `?lodbias=` is not given (#164), once the first view is complete
+/// (before that the level is rounded, bias 0, so the first view loads as fast as before and
+/// then sharpens). Bias 0 rounds to the nearest level, so a texel can cover up to 1.41
+/// physical px (magnified, soft). 0.45 takes the finer level unless the texel would be at
+/// most 2^0.05 = 1.035 px (so a view a hair off a power of two, like the home view at scale
+/// 3.98 on a 2x screen, does not fetch 4x the tiles for a 0.5 % gain): a texel covers 0.52 to
+/// 1.035 physical px. Screens at 3x and above (phones) have very small pixels and many of
+/// them, so they are capped at 0.2: at most 2^0.3 = 1.23 px, for fewer extra tiles.
+pub fn auto_lod_bias(dpr: f32) -> f32 {
+    if dpr >= 2.5 { 0.2 } else { 0.45 }
+}
+
 pub fn choose_level(cam: &CamState, bias: f32) -> u32 {
-    // texel size at level z is 2^(MAX_Z - z) world px; match it to one physical px
-    let k = (cam.world_per_physical_px().log2() - bias).round();
+    // texel size at level z is 2^(MAX_Z - z) world px; match it to one physical px, biased
+    // to the finer level by `bias` (0 = nearest, 0.5 = always the finer one)
+    let k = (cam.world_per_physical_px().log2() - bias + 0.5).floor();
     (MAX_Z as i32 - k as i32).clamp(0, MAX_Z as i32) as u32
 }
 
@@ -499,7 +514,12 @@ pub fn stream_tiles(
     cache.last_scale = cam.scale;
 
     // 2. level and on-screen tiles
-    let z = choose_level(&cam, params.lod_bias);
+    let bias = params.lod_bias.unwrap_or(if cache.first_full_sent {
+        auto_lod_bias(cam.dpr)
+    } else {
+        0.0
+    });
+    let z = choose_level(&cam, bias);
     cache.level = z;
     let view = cam.view_rect();
     let c = cam.center;

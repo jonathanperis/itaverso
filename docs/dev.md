@@ -79,10 +79,20 @@ python3 -m http.server -d crates/viewer/dist 8080
 [`stitched-tiles.md`](stitched-tiles.md)) when they exist; otherwise it stitches the frames
 listed in `coverage.json` (status `done` or `flagged`) with the v0 rule of `pipeline/seams.mjs`
 (14 px feather each side of the core edge). `--source stitched|frames` forces one. It cuts the 512 px pyramid of [`grid.md`](grid.md) (z 0 to 8, fixed origin) and writes lossy WebP
-(quality 70) only where something is drawn, plus `manifest.txt` (one line per tile with a hash
+only where something is drawn, plus `manifest.txt` (one line per tile with a hash
 of its inputs; with a base layer, `# rect` / `# base` comment lines first, see
 [`stitched-tiles.md`](stitched-tiles.md#complete-map-open-sea-and-the-base-layer-137)). Run it again into the same directory and it only re-encodes tiles whose inputs
-changed. The viewer reads `manifest.txt` so it never requests an empty tile, and clears to the
+changed.
+
+Sharpness settings (#164, measured in [`perf/164-sharpness.md`](perf/164-sharpness.md)). All
+three are tile inputs, so changing one rewrites the whole pyramid (and `atlas` must get the same
+values so its hashes match):
+
+| Flag | Default | What |
+|---|---|---|
+| `--quality` | 85 (was 70) | libwebp lossy quality, method 5 |
+| `--filter` | `lanczos3` (was a 2 x 2 box) | how each level is halved from the one below: `lanczos3`, `catmull-rom` or `box`. A parent is filtered from a 1024 px mosaic of its four children over its base layer, so the filter reads across their shared edges |
+| `--sharpen` | 0.2 | unsharp-mask amount (3 x 3 binomial blur) on the downsampled levels, z 7 and up; 0 turns it off | The viewer reads `manifest.txt` so it never requests an empty tile, and clears to the
 same background colour (232, 228, 220).
 
 `build.sh` builds both backends with the `wasm-release` profile (size-optimised, fat LTO, defined

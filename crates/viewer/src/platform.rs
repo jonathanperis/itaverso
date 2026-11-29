@@ -38,7 +38,8 @@ pub struct Params {
     /// Scripted benchmark duration in seconds (`?bench=`); 0 = interactive.
     pub bench_secs: f32,
     /// Level-of-detail bias in zoom levels (`?lodbias=`); positive = sharper, more tiles.
-    pub lod_bias: f32,
+    /// `None` = [`crate::tiles::auto_lod_bias`] (#164).
+    pub lod_bias: Option<f32>,
     /// Most decoded tiles turned into GPU textures per frame (`?uploads=`).
     pub uploads: usize,
     /// RNG seed for sprite paths (`?seed=`).
@@ -56,7 +57,7 @@ impl Default for Params {
             depth_scale: 0.5,
             dpr: None,
             bench_secs: 0.0,
-            lod_bias: 0.0,
+            lod_bias: None,
             uploads: 3,
             seed: 7,
             view: None,
@@ -101,7 +102,7 @@ impl Params {
                 "bench" => {
                     p.bench_secs = v.parse().map(|f: f32| f.clamp(0.0, 3600.0)).unwrap_or(30.0)
                 }
-                "lodbias" => p.lod_bias = v.parse().map(|f: f32| f.clamp(-2.0, 2.0)).unwrap_or(0.0),
+                "lodbias" => p.lod_bias = v.parse().ok().map(|f: f32| f.clamp(-2.0, 2.0)),
                 "seed" => p.seed = v.parse().unwrap_or(p.seed),
                 "view" => {
                     let f: Vec<f32> = v.split(',').filter_map(|x| x.parse().ok()).collect();

@@ -1,0 +1,103 @@
+{
+ "label": "before-r1",
+ "profile": "desktop",
+ "viewport": {
+  "width": 1440,
+  "height": 900
+ },
+ "dpr": 2,
+ "network": {
+  "latency_ms": 40,
+  "mbit_s": 40
+ },
+ "cpu_slowdown": 1,
+ "backend": "WebGL2",
+ "adapter": "ANGLE (Apple, ANGLE Metal Renderer: Apple M1, Unspecified Version)",
+ "time_to_first_full_view_ms": 508,
+ "motion_frames": 1539,
+ "frame_ms": {
+  "p50": 16.7,
+  "p95": 16.8,
+  "p99": 16.8,
+  "max": 16.8
+ },
+ "fps": {
+  "p50": 59.9,
+  "p5": 59.5
+ },
+ "frames_over_50ms": 0,
+ "blank_tile_frames_after_first_full": 0,
+ "frames_after_first_full": 1727,
+ "blank_tile_frames_total": 11,
+ "tile_requests": 265,
+ "tile_requests_cancelled": 13,
+ "tile_mb": 11.75,
+ "tiles": {
+  "cache": 64,
+  "wanted": 6,
+  "loaded": 6,
+  "visible": 6,
+  "requested": 252,
+  "evicted": 188,
+  "pending": 0,
+  "uploaded_mb": 252
+ },
+ "segments": [
+  [
+   "slow pan east",
+   2279,
+   3864
+  ],
+  [
+   "slow pan west",
+   3864,
+   5429
+  ],
+  [
+   "fling east",
+   5430,
+   7161
+  ],
+  [
+   "fling west",
+   7161,
+   8894
+  ],
+  [
+   "zoom out x2.5",
+   8895,
+   11958
+  ],
+  [
+   "pan zoomed out",
+   11959,
+   13527
+  ],
+  [
+   "fling zoomed out",
+   13529,
+   15260
+  ],
+  [
+   "zoom in x6",
+   15261,
+   19325
+  ],
+  [
+   "pan zoomed in",
+   19326,
+   20891
+  ],
+  [
+   "fling zoomed in",
+   20892,
+   22627
+  ],
+  [
+   "zoom out to the limit",
+   22627,
+   28109
+  ]
+ ],
+ "problems": []
+}

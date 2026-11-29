@@ -670,7 +670,7 @@ mod tests {
             &Options {
                 out: out.clone(),
                 quality: 90.0,
-                background: [232, 228, 220],
+                ..Options::default()
             },
         )
         .unwrap();
@@ -713,7 +713,7 @@ mod tests {
         let opt = Options {
             out: PathBuf::new(),
             quality: 70.0,
-            background: [232, 228, 220],
+            ..Default::default()
         };
         let inp = crate::atlas::Inputs {
             coverage: serde_json::json!({"cells": {}}),

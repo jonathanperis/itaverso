@@ -22,7 +22,9 @@
 // type designator, plane and shadow are both on screen with the plane above, a click on a plane
 // opens the panel with its callsign, type and altitude, and day / night screenshots
 // (`<screenshot>-planes-day.png`, `-planes-night.png`). SMOKE_LIVE=0 skips that part;
-// LIVE_SERVER_BIN uses a prebuilt server binary instead of `cargo build -p itaverso-server`.
+// Weather (#60): no sky layers without weather, `?weather=` and reduced motion turn them on and
+// off, and with the demo server the cloud mask is drawn and the About sheet shows "Imagem de
+// satélite das HH:MM". LIVE_SERVER_BIN uses a prebuilt server binary instead of `cargo build -p itaverso-server`.
 //
 //   node tests/smoke.mjs [dist] [query] [screenshot.png]
 //
@@ -191,6 +193,8 @@ const problems = [];
 const notFound = [];
 page.on('pageerror', (e) => problems.push(`pageerror: ${e.message}`));
 page.on('console', (m) => {
+  // Bevy logs a shader that fails to compile through console.log, and the layer is just not drawn
+  if (/failed to process shader/.test(m.text())) problems.push(`shader: ${m.text().slice(0, 300)}`);
   // while the live test has the server down on purpose, the browser logs each refused retry
   if (m.type() === 'error' && !(liveRestarting && /WebSocket|ERR_CONNECTION_REFUSED/.test(m.text()))) problems.push(`console.error: ${m.text()}`);
 });
@@ -479,6 +483,33 @@ if (!debug) {
   }
 }
 
+// ---- weather (#60): with no weather the sky layers stay hidden (the map is as before);
+// `?weather=rain,wind,fog,clouds` turns on the ground layer (shadows, fog, rain darkening) and the
+// air layer (streaks, specks), and under prefers-reduced-motion only the static ground layer
+// stays. Needs ?debug=1 for the stats; a shader that fails to compile shows up in the log.
+if (debug) {
+  const skyAt = async (extra) => {
+    await page.goto(`http://127.0.0.1:${port}/?view=57792,15680,4&time=2026-12-24T12:00-03:00${extra}&${query.replace(/^\?/, '')}`);
+    await page.waitForFunction(() => document.documentElement.dataset.phase === 'map', null, { timeout: 90_000 });
+    await page.waitForFunction(() => window.itaverso.skyDebug(), null, { timeout: 10_000 });
+    await page.waitForTimeout(800);
+    return page.evaluate(() => window.itaverso.skyDebug());
+  };
+  try {
+    const none = await skyAt('');
+    if (none.ground || none.air || none.mask) problems.push(`sky drawn with no weather: ${JSON.stringify(none)}`);
+    const all = await skyAt('&weather=rain,wind,fog,clouds');
+    if (!(all.ground && all.air && all.mask && all.rain > 0.1 && all.wind > 1.5)) problems.push(`?weather= sky: ${JSON.stringify(all)}`);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const still = await skyAt('&weather=rain,wind,fog,clouds');
+    if (!(still.reduced && still.ground && !still.air)) problems.push(`reduced-motion sky: ${JSON.stringify(still)}`);
+    await page.emulateMedia({ reducedMotion: null });
+    console.log('weather', JSON.stringify({ none, all, still }));
+  } catch (e) {
+    problems.push(`weather: ${e.message}`);
+  }
+}
+
 // ---- live layers (#155): itaverso-server --demo, markers, interpolation, seq gap, reconnect
 if (debug && process.env.SMOKE_LIVE !== '0') {
   const repo = resolve(fileURLToPath(new URL('../../..', import.meta.url)));
@@ -543,6 +574,12 @@ if (debug && process.env.SMOKE_LIVE !== '0') {
     if (!a.probe || !b.probe || a.probe.id !== b.probe.id) problems.push(`live probe: ${JSON.stringify([a.probe, b.probe])}`);
     else if (Math.hypot(b.probe.x - a.probe.x, b.probe.y - a.probe.y) < 0.05) problems.push(`live marker did not move in 5 s: ${JSON.stringify([a.probe, b.probe])}`);
     console.log('live', `${Math.round(tIn - t0)} ms after the first frame`, JSON.stringify(b));
+    // weather (#60): the demo's cloud mask is drawn, and the About sheet gives its image time
+    const sky = await page.evaluate(() => window.itaverso.skyDebug());
+    if (!(sky?.mask && sky.ground && sky.image_ms > 0)) problems.push(`demo sky: ${JSON.stringify(sky)}`);
+    const sat = await page.evaluate(() => { const el = document.getElementById('sat-time'); return el && !el.hidden ? el.textContent : null; });
+    if (!/^(Imagem de satélite das|Satellite image) \d\d:\d\d$/.test(sat ?? '')) problems.push(`satellite note: ${JSON.stringify(sat)}`);
+    console.log('sky', JSON.stringify(sky), sat);
     await page.waitForTimeout(1500);
     await page.screenshot({ path: shot.replace(/(\.png)?$/, '-live.png') });
 

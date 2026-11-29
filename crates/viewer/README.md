@@ -263,7 +263,7 @@ for the next visit). The About sheet reads the drawn percentage from
 
 | Path | What |
 |---|---|
-| `src/` | the Bevy app (`tiles.rs` streaming + LRU and drawn cells, `paper.rs` undrawn paper + grid, feather and frame, `vehicles.rs` sprites + occlusion, `camera.rs` input and commands, `light.rs` day / night tint (#59), `live.rs` live entity store, interpolation and `?debug=1` markers (#155), `stats.rs` overlay data) |
+| `src/` | the Bevy app (`tiles.rs` streaming + LRU and drawn cells, `paper.rs` undrawn paper + grid, feather and frame, `vehicles.rs` sprites + occlusion, `camera.rs` input and commands, `light.rs` day / night tint (#59), `sky.rs` rain, wind and cloud shadows (#60), `live.rs` live entity store, interpolation and `?debug=1` markers (#155), `stats.rs` overlay data) |
 | `web/` | `index.html` (chrome), `loader.js` (backend pick, splash, controls, About, share, URL state, debug overlay), `viewurl.js` (`?view=` format), `places.js` (building hit test, highlight, place panel), `search.js` (search sheet, shared lists), `live.js` (live-server WebSocket, loaded only when `?live=` or `<meta name="itaverso-live">` names a server, #155), `tiles.js` + `tile-worker.js` (tile queue and decode), `assets/shaders/` |
 | `../tiler/` (crate `itaverso-tiler`) | builds the map pyramid (`PYRAMID`) and the progress page (`PROGRESS`) that `build.sh` copies in; see `docs/dev.md` |
 | `../gen-tiles/` (crate `itaverso-gen-tiles`) | the benchmark sprite atlas (it also still makes the POC's placeholder pyramids, which the viewer no longer uses) |
@@ -289,7 +289,7 @@ context, so plain-HTTP LAN addresses get the WebGL2 build; use the Pages URL to 
 ## URL parameters
 
 `?debug=1` stats HUD and benchmark links · `?n=1000` sprites (default 0) · `?backend=webgpu|webgl2` · `?bench=30` (scripted pan/zoom,
-seconds) · `?cache=0` (LRU cap in tiles, 0 = 64 on phones / 96) · `?uploads=3` (texture uploads per frame) · `?dpr=2` · `?depthscale=0.5` · `?lodbias=0.45` (level bias; default 0 until the first full view, then 0.45, or 0.2 at 3x and above) · `?seed=7` · `?view=57792,15680,2` (start at pyramid px X,Y and zoom; that one is the Matriz; kept up to date while you move the map) · `?b=w444654386` (open that building's panel; kept while it is open) · `?list=w444654386,n4371192397` (open the search sheet on a shared list) · `?lang=en`
+seconds) · `?cache=0` (LRU cap in tiles, 0 = 64 on phones / 96) · `?uploads=3` (texture uploads per frame) · `?dpr=2` · `?depthscale=0.5` · `?lodbias=0.45` (level bias; default 0 until the first full view, then 0.45, or 0.2 at 3x and above) · `?seed=7` · `?view=57792,15680,2` (start at pyramid px X,Y and zoom; that one is the Matriz; kept up to date while you move the map) · `?b=w444654386` (open that building's panel; kept while it is open) · `?list=w444654386,n4371192397` (open the search sheet on a shared list) · `?weather=rain,wind,fog,clouds` (test sky, #60; `clear` for none) · `?lang=en`
 
 ## Live layers (#155)
 
@@ -312,6 +312,49 @@ heading and speed between reports, and drops ones whose report is older than a p
 (ships 6 min, aircraft 60 s, weather 3 h). With `?debug=1` it draws a plain marker per ship
 (yellow; aircraft have their real sprites, below) and adds a `live` line to the HUD; the
 real ship sprites are #57.
+
+## Weather: rain, wind and cloud shadows (#60)
+
+When the live server sends its `Weather` entity (#53, Open-Meteo) with the satellite cloud mask
+(#54, GOES-19 via NASA GIBS), the map shows the weather, subtly and never over the map's detail
+(`src/sky.rs`, `assets/shaders/sky-ground.wesl`, `sky-air.wesl`). With no weather entity, or
+clear, calm and dry weather, both layers are hidden and the map is exactly as before.
+
+* **Cloud shadows and fog** (the ground layer: one mesh over the drawn cells, under the day /
+  night layer, so the light tints it too). The mask is a 50 × 40 lon/lat grid (about 1.1 km a
+  cell) uploaded as a tiny texture and placed on the map by an affine map from world px to its
+  lon/lat box (the grid's camera is orthographic, so that is exact to tens of metres). Shadows
+  are soft value-noise patches (300 m and 75 m octaves) covering about the share of ground the
+  mask's cover gives, at most 20 % darker; an overcast sky gives a flat 10 % dimming instead of
+  crisp patches. Where the mask marks low cloud, a pale veil (at most 36 %) lies over the map.
+  Both drift with the wind: the mask is advected from its image time to now (capped at 1 h and
+  8 km), the patches drift continuously at 1.3 × the surface wind.
+* **Rain** (from 0.1 mm/h): screen-space streaks in two layers, denser with the rate, slanted by
+  the wind on screen, plus a slight darkening of the map (at most 10 %, at 8 mm/h).
+* **Wind** (from 1.5 m/s): small pale specks (foam, leaves) drifting with the wind, more of them
+  and faster as it blows harder, swaying a little and fading in and out. The wind's screen
+  direction is the ground vector it blows towards, projected with the grid's camera, the same
+  projection as the compass (`itaverso_shared::grid::north_on_screen_deg`, checked in the tests).
+* Streaks and specks are one screen-sized quad above the planes, so their colour is multiplied by
+  the daylight tint (#59). Their patterns move with the map when it is panned.
+* **Reduced motion:** under `prefers-reduced-motion` there are no streaks or specks, and the
+  shadows and fog stay still (they move only when a new satellite image arrives).
+* **About sheet:** credits "Tempo: Open-Meteo.com (CC BY 4.0)" and "Nuvens: NASA GIBS / NOAA
+  GOES-19 (GeoColor: NOAA/NESDIS/STAR)", and under them, while a mask is drawn, "Imagem de
+  satélite das HH:MM" / "Satellite image HH:MM" (Itanhaém time; the wasm reports the image time
+  with `itaverso.sky(ms)`). Nothing about the weather is written on the map.
+* **Testing:** `?weather=rain,wind,fog,clouds` (any subset; `clear` for none) replaces the live
+  weather with a fixed test sky: 4 mm/h, 7 m/s from 120°, a patchy cloud field, fog everywhere.
+  It works without a live server. With `?debug=1` the stats carry `sky` and
+  `itaverso.skyDebug()` returns it.
+* **Cost:** both layers are hidden when there is nothing to draw; the mask texture is re-uploaded
+  only when its bytes change. On the #135 phone profile (390 × 844 at 3x, CPU slowed 4x, ANGLE
+  Metal on an M1, `tests/stream-bench.mjs` with `BENCH_QUERY=...&weather=rain,wind,fog,clouds`)
+  the scripted run holds 60 fps with no frame over 16.8 ms, the same as without weather.
+
+Screenshots (`?time=` noon unless noted): [clear](../../docs/ui/weather-clear.jpg),
+[cloudy](../../docs/ui/weather-cloudy.jpg), [rain and wind](../../docs/ui/weather-rain.jpg),
+[fog at 07:00](../../docs/ui/weather-fog.jpg), [rain at night](../../docs/ui/weather-night.jpg).
 
 ## Live aircraft (#58)
 

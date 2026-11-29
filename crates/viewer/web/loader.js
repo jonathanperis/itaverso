@@ -78,6 +78,9 @@ const EN = {
   'c-map': 'Map',
   'c-osm': '© OpenStreetMap contributors',
   'c-planes': 'Aircraft',
+  'c-weather': 'Weather',
+  'c-clouds': 'Clouds',
+  'sat-time': (hm) => `Satellite image ${hm}`,
   'support-h': 'Support Itaverso',
   support: 'Every drawing on the map costs an AI call. If you would like to help draw more of Itanhaém:',
   'new-tab': '(opens in a new tab)',
@@ -487,6 +490,19 @@ const places = initPlaces({
   focusMap: () => canvas.focus({ preventScroll: true }),
 });
 
+// ---------------------------------------------------------------- weather (#60)
+// "Imagem de satélite das HH:MM" under the clouds credit, in Itanhaém time, while a cloud
+// mask is drawn. Nothing about the weather is written on the map itself.
+const satFmt = new Intl.DateTimeFormat(en ? 'en-GB' : 'pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit', hour12: false });
+function setSatTime(ms) {
+  const el = $('sat-time');
+  if (!el) return;
+  if (!(ms > 0)) { el.hidden = true; el.textContent = ''; return; }
+  const hm = satFmt.format(new Date(ms));
+  el.textContent = en ? EN['sat-time'](hm) : `Imagem de satélite das ${hm}`;
+  el.hidden = false;
+}
+
 // ---------------------------------------------------------------- wasm bridge
 let first = { tile: false };
 const setReducedMotion = () => state.mod?.set_reduced_motion?.(reduceMotion.matches);
@@ -534,6 +550,10 @@ window.itaverso = {
   lightDebug() { return debug ? state.stats?.light ?? null : null; },
   // ?debug=1 only: the planes drawn, with plane and shadow centres in CSS px (#58)
   planesDebug() { return debug ? state.stats?.planes ?? null : null; },
+  // ?debug=1 only: the weather drawn (rain, wind, cloud mask) and which layers are on (#60)
+  skyDebug() { return debug ? state.stats?.sky ?? null : null; },
+  // the cloud mask's satellite image time, Unix ms (0: none), for the About sheet (#60)
+  sky(imageMs) { setSatTime(imageMs); },
   marks: state.marks,
   stats(json) {
     if (!debug) return;

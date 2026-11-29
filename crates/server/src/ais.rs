@@ -830,6 +830,7 @@ pub async fn run_with(
             break;
         }
         state.connects_total.fetch_add(1, Relaxed);
+        feed.request();
         let mut ctx = Ctx {
             world: &world,
             state: &state,
@@ -849,7 +850,9 @@ pub async fn run_with(
             failures.saturating_add(1)
         };
         let wait = retry_delay(failures, settings.backoff_start, settings.backoff_cap);
-        if !healthy {
+        if healthy {
+            feed.backing_off();
+        } else {
             feed.error(unix_ms(), end.reason.clone());
         }
         state.reconnects_total.fetch_add(1, Relaxed);

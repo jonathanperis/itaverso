@@ -20,7 +20,7 @@ use itaverso_proto::{
 use itaverso_shared::sun;
 use serde_json::Value;
 use tokio::sync::watch;
-use tracing::{debug, info, warn};
+use tracing::{debug, warn};
 
 use crate::{
     feed::{Feed, Feeds},
@@ -273,11 +273,9 @@ async fn poll<T>(
         if attempt > 0 && !sleep_or_shutdown(RETRY_AFTER, shutdown).await {
             return None;
         }
+        feed.request();
         match fetch.get(url).await.and_then(|b| parse(&b)) {
             Ok(v) => {
-                if feed.status().successes_total == 0 {
-                    info!(feed = feed.name, "first Open-Meteo answer");
-                }
                 feed.success(clock());
                 return Some(v);
             }
@@ -305,7 +303,11 @@ async fn sleep_or_shutdown(d: Duration, shutdown: &mut watch::Receiver<bool>) ->
 pub async fn run(world: Arc<World>, feeds: &Feeds, shutdown: watch::Receiver<bool>) {
     match Http::new() {
         Ok(http) => run_with(world, feeds, http, now_ms, shutdown).await,
-        Err(e) => warn!("weather feed disabled: {e}"),
+        Err(e) => {
+            for name in [FORECAST_FEED, MARINE_FEED] {
+                feeds.register(name).disable(e.clone());
+            }
+        }
     }
 }
 

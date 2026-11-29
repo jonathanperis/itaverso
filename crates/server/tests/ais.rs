@@ -166,6 +166,7 @@ async fn dropping_feed_keeps_the_server_healthy_and_other_feeds_running() {
     tokio::spawn(adsb::run_with(
         world.clone(),
         state.adsb.clone(),
+        state.metrics.feeds.register(adsb::FEED_NAME),
         || 1,
         state.shutdown_rx(),
         move |_| {
@@ -222,6 +223,14 @@ async fn dropping_feed_keeps_the_server_healthy_and_other_feeds_running() {
     assert!(metric(&text, "itaverso_ais_consecutive_failures") >= 2);
     assert_eq!(metric(&text, "itaverso_ais_messages_total"), 0);
     assert!(metric(&text, "itaverso_feed_errors_total{feed=\"aisstream\"}") >= 2);
+    // One `itaverso_feed_up` per running feed: AIS down (no data), ADS-B up.
+    assert_eq!(metric(&text, "itaverso_feed_up{feed=\"aisstream\"}"), 0);
+    assert_eq!(metric(&text, "itaverso_feed_up{feed=\"adsb\"}"), 1);
+    assert_eq!(text.matches("\nitaverso_feed_up{").count(), 2);
+    assert_eq!(
+        metric(&text, "itaverso_feed_requests_total{feed=\"aisstream\"}"),
+        conns as u64
+    );
     // The key never reaches /metrics.
     assert!(!text.contains(KEY));
 

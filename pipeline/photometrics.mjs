@@ -328,7 +328,7 @@ export function scoreMetrics(m, cfg) {
     structure: noStructure ? 0 : 1 - clamp01((m.structure ?? 0) / (2 * th.structure_min)),
     land_water: m.land_water === null || waterCell ? 0 : 1 - m.land_water,
     class_agreement: m.class_agreement === null || waterCell ? 0 : 1 - m.class_agreement,
-    invented: m.invented, missing: m.missing, dark: m.dark,
+    invented: m.invented, missing: waterCell ? 0 : m.missing, dark: m.dark,
     road: m.roads && m.roads.share >= cfg.roads.min_road_share && m.roads.drawing !== null ? Math.max(0, (m.roads.render ?? 0) - m.roads.drawing) : 0,
     sat_land_water: sat?.land_water === null || sat?.land_water === undefined ? 0 : 1 - sat.land_water,
     sat_vegetation: sat?.vegetation === null || sat?.vegetation === undefined ? 0 : 1 - sat.vegetation,

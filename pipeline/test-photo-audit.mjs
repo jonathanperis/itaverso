@@ -145,6 +145,10 @@ const noOsm = { water: new Uint8Array(C * C), road: new Uint8Array(C * C), water
   // a mostly-water cell (OSM) skips the structure tests: its sea is procedural (#140)
   const water = scoreMetrics({ ...base, render_background: 0, osm_water_share: 0.9, shift_px: [32, 32] }, CONFIG);
   assert.ok(!water.reasons.includes("structure") && !water.reasons.includes("shift"), `water ${water.reasons}`);
+  // and its skipped tests add nothing to the ranking score (Bugbot on #169)
+  const waterMissing = scoreMetrics({ ...base, render_background: 0, osm_water_share: 0.9, missing: 0.9 }, CONFIG);
+  assert.equal(waterMissing.parts.missing, 0, "water cell: missing part");
+  assert.ok(!waterMissing.reasons.includes("missing"), `water missing ${waterMissing.reasons}`);
 }
 // OSM roads of a Centro cell
 {

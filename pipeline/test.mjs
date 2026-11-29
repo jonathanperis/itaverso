@@ -257,3 +257,5 @@ console.log("sea: procedural frames seamless,", SEA_IDS.size, "open-sea cells");
   assert.equal(rr.get("a|2"), 1); assert.equal(rr.get("a|6"), 1);
   console.log("qa: candidate names and re-roll counts OK");
 }
+// Photo audit (#149): synthetic cases, satellite reprojection, budget, mock end to end
+await import("./test-photo-audit.mjs");

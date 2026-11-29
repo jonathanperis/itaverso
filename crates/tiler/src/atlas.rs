@@ -4,8 +4,8 @@
 //!
 //! Inputs, all from the `tiles/` folder of the `tiles` branch (plus `pipeline/cells.json` for
 //! cells not drawn yet): `coverage.json`, `runs/*.json`, `ledger.jsonl`, `stitched/index.json`
-//! and, when the land/water audit has run, `qa/audit.json`. Only geometry and metadata: no
-//! pixels (ADR-001).
+//! and, when they have run, the land/water audit `qa/audit.json` and the photo audit
+//! `qa/photo-audit.json` (#149). Only geometry and metadata: no pixels (ADR-001).
 //!
 //! Footprints are at ground level (h = 0): the four core corners of a cell (or a tile's
 //! corners) through [`px_to_lonlat`]. A tall object drawn in a cell can stand on the ground of
@@ -77,6 +77,8 @@ pub struct Inputs {
     pub ledger: Vec<Value>,
     pub stitched: Option<Value>,
     pub audit: Option<Value>,
+    /// `qa/photo-audit.json` (#149): each cell against its Google photo, satellite and OSM roads.
+    pub photo_audit: Option<Value>,
 }
 
 impl Inputs {
@@ -124,6 +126,7 @@ impl Inputs {
             ledger,
             stitched: read(&tiles_dir.join("stitched/index.json"))?,
             audit: read(&tiles_dir.join("qa/audit.json"))?,
+            photo_audit: read(&tiles_dir.join("qa/photo-audit.json"))?,
         })
     }
 }
@@ -173,7 +176,7 @@ fn hex(h: u64) -> String {
     format!("{h:016x}")
 }
 
-const CELL_COLUMNS: [(&str, T); 48] = [
+const CELL_COLUMNS: [(&str, T); 63] = [
     ("id", T::Text),
     ("i", T::Int),
     ("j", T::Int),
@@ -214,6 +217,21 @@ const CELL_COLUMNS: [(&str, T); 48] = [
     ("audit_dark", T::Real),
     ("audit_rock", T::Real),
     ("osm_water_share", T::Real),
+    ("photo_score", T::Real),
+    ("photo_suspect", T::Bool),
+    ("photo_reasons", T::Text),
+    ("photo_structure", T::Real),
+    ("photo_shift_px", T::Text),
+    ("photo_land_water", T::Real),
+    ("photo_class_agreement", T::Real),
+    ("photo_invented", T::Real),
+    ("photo_missing", T::Real),
+    ("photo_dark", T::Real),
+    ("photo_road_drawing", T::Real),
+    ("photo_sat_land_water", T::Real),
+    ("photo_sat_vegetation", T::Real),
+    ("photo_run_id", T::Text),
+    ("photo_audited", T::DateTime),
     ("core_hash", T::Text),
     ("source_sha256", T::Text),
     ("procedural_sea", T::Bool),
@@ -377,6 +395,7 @@ pub fn build(inp: &Inputs, src: &dyn Source, opt: &build::Options) -> Result<Atl
             .clone()
     };
     let audit = |id: &str| inp.audit.as_ref().map_or(&null, |a| &a["cells"][id]);
+    let photo = |id: &str| inp.photo_audit.as_ref().map_or(&null, |a| &a["cells"][id]);
 
     let mut cell_rows = Vec::new();
     let mut link_rows = Vec::new();
@@ -385,6 +404,8 @@ pub fn build(inp: &Inputs, src: &dyn Source, opt: &build::Options) -> Result<Atl
         let (_, phase, issue) = areas.get(area).cloned().unwrap_or_default();
         let st = stitched(id);
         let au = audit(id);
+        let ph = photo(id);
+        let pm = &ph["metrics"];
         let ring = footprint(cell_core_px(*cell));
         let centre = px_to_lonlat(
             f64::from(cell.i) * CELL_PX,
@@ -467,6 +488,21 @@ pub fn build(inp: &Inputs, src: &dyn Source, opt: &build::Options) -> Result<Atl
             real(&au["metrics"]["dark"]),
             real(&au["metrics"]["rock"]),
             real(&au["osm_water_share"]),
+            real(&ph["score"]),
+            boolean(&ph["suspect"]),
+            text(&ph["reasons"]),
+            real(&pm["structure"]),
+            text(&pm["shift_px"]),
+            real(&pm["land_water"]),
+            real(&pm["class_agreement"]),
+            real(&pm["invented"]),
+            real(&pm["missing"]),
+            real(&pm["dark"]),
+            real(&pm["roads"]["drawing"]),
+            real(&pm["satellite"]["land_water"]),
+            real(&pm["satellite"]["vegetation"]),
+            text(&ph["run_id"]),
+            text(&ph["audited"]),
             core_hash
                 .get(cell)
                 .map_or(Val::Null, |h| Val::Text(hex(*h))),
@@ -573,11 +609,18 @@ pub fn build(inp: &Inputs, src: &dyn Source, opt: &build::Options) -> Result<Atl
         })
         .collect();
 
-    let osm = if inp.audit.is_some() {
+    let mut osm = if inp.audit.is_some() {
         " audit_* scores compare the stitched core with OpenStreetMap water (© OpenStreetMap contributors, ODbL)."
     } else {
         ""
-    };
+    }
+    .to_string();
+    if inp.photo_audit.is_some() {
+        osm.push_str(
+            " photo_* scores compare the stitched core with the Google 3D render and 2D satellite \
+             of the cell (used only inside the audit job, never stored) and OpenStreetMap roads (#149).",
+        );
+    }
     let layers = vec![
         Layer {
             name: "cells",
@@ -748,6 +791,12 @@ mod tests {
                 serde_json::json!({"cells": {"x1_y0": {"score": 0.5, "suspect": true,
                 "reasons": ["dark"], "metrics": {"dark": 0.2}}}}),
             ),
+            photo_audit: Some(
+                serde_json::json!({"cells": {"x0_y0": {"score": 1.2, "suspect": true,
+                "reasons": ["invented"], "run_id": "9-1", "audited": "2026-11-29T00:00:00.000Z",
+                "metrics": {"structure": 0.4, "shift_px": [-8, 4], "invented": 0.12,
+                    "roads": {"drawing": 0.7}, "satellite": {"land_water": 0.95}}}}}),
+            ),
         };
         let opt = build::Options {
             out: std::path::PathBuf::new(),
@@ -817,6 +866,14 @@ mod tests {
             q("SELECT count(*) FROM cells WHERE status = 'flagged' AND audit_suspect"),
             1
         );
+        assert_eq!(
+            q(
+                "SELECT count(*) FROM cells WHERE photo_suspect AND photo_reasons = 'invented' \
+               AND photo_shift_px = '-8,4' AND photo_sat_land_water > 0.9 AND photo_road_drawing = 0.7"
+            ),
+            1
+        );
+        assert_eq!(q("SELECT count(*) FROM cells WHERE photo_score IS NULL"), 3);
         assert_eq!(
             q("SELECT CAST(round(xai_usd_total * 100) AS INTEGER) FROM cells WHERE id = 'x0_y0'"),
             16

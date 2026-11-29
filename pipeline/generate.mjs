@@ -42,6 +42,7 @@ import { RIVER_IDS } from "./river.mjs";
 import { osmMaskRegion } from "./osmwater.mjs";
 import { writeCoverage, readLedger, rerollCounts } from "./coverage.mjs";
 import { BASE_XAI_TOTAL, BASE_GOOGLE_TOTAL, baseOrder, baseId, baseCamera } from "./base.mjs";
+import { googlePrices, googleSpend, loadRunRecords } from "./budget.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, "..");
@@ -68,9 +69,9 @@ const PROMPT_VERSION = (() => {
 })();
 let MAX_XAI_IMAGES = Math.floor(num("MAX_XAI_IMAGES", 40, 40));
 const MAX_GOOGLE_REQUESTS = Math.floor(num("MAX_GOOGLE_REQUESTS", 15000, 15000));
-const GOOGLE_TASK_BUDGET_USD = num("GOOGLE_TASK_BUDGET_USD", 325, 325); // owner: $150 -> $300 -> $325 on 2026-11-28 (trial credit ~US$330, no auto top-up)
-// Worst case: every tile request billed at the first paid tier (cost model #17).
-const GOOGLE_USD_PER_ROOT = num("GOOGLE_USD_PER_ROOT", 0.006);
+// cumulative cap and prices: budget.mjs, shared with the photo audit (#149)
+const PRICES = googlePrices();
+const GOOGLE_TASK_BUDGET_USD = PRICES.budgetUsd, GOOGLE_USD_PER_ROOT = PRICES.perRoot;
 const MIN_REQUESTS_PER_CELL = Math.floor(num("MIN_REQUESTS_PER_CELL", 600));
 const MAX_SSE = num("MAX_SSE", 8, 64);
 const CONCURRENCY = Math.max(1, Math.floor(num("CONCURRENCY", 3, 4)));
@@ -146,13 +147,10 @@ const coverageState = fs.existsSync(coveragePath) ? JSON.parse(fs.readFileSync(c
 const basePath = path.join(T, "base", "index.json");
 const state = !BASE ? coverageState : fs.existsSync(basePath) ? JSON.parse(fs.readFileSync(basePath, "utf8")) : { cells: {} };
 const RUNS_DIR = path.join(T, "runs");
-const pastRuns = fs.existsSync(RUNS_DIR)
-  ? fs.readdirSync(RUNS_DIR).filter((f) => f.endsWith(".json") && f !== `${RUN_ID}.json`).sort()
-    .map((f) => JSON.parse(fs.readFileSync(path.join(RUNS_DIR, f), "utf8")))
-  : [];
-const pastGoogleTiles = pastRuns.reduce((s, r) => s + (r.google?.requests || 0), 0);
-const pastGoogleRoots = pastRuns.reduce((s, r) => s + (r.google?.root_requests || 0), 0);
-const pastGoogleEst = pastGoogleRoots * GOOGLE_USD_PER_ROOT;
+const pastRuns = loadRunRecords(RUNS_DIR, RUN_ID);
+// every Google run so far, photo-audit runs (2D satellite tiles too) included
+const pastSpend = googleSpend(pastRuns, PRICES);
+const pastGoogleTiles = pastSpend.tiles, pastGoogleRoots = pastSpend.roots, pastGoogleEst = pastSpend.usd;
 // one session (root request) per run; stop if even that would cross the budget
 const budgetLeft = GOOGLE_TASK_BUDGET_USD - pastGoogleEst >= GOOGLE_USD_PER_ROOT;
 let runCap = budgetLeft ? MAX_GOOGLE_REQUESTS : 0;
@@ -431,7 +429,7 @@ try {
     `| Done / flagged / not rendered / no image | ${outcome.done.length} / ${outcome.flagged.length} / ${outcome.notRendered.length} / ${outcome.noImage.length} |`,
     `| xAI | ${xai.calls} calls (cap ${MAX_XAI_IMAGES}), ${xai.images} images, $${xai.costUsd.toFixed(2)} (API cost field) |`,
     `| Google | ${g.root_requests} root requests, est. $${g.est_usd.toFixed(3)} (billed per root); ${g.requests} tile requests ($0, cap ${runCap}) |`,
-    `| Google, task total | ${pastGoogleRoots + g.root_requests} root requests, est. $${((pastGoogleRoots + g.root_requests) * GOOGLE_USD_PER_ROOT).toFixed(3)} of $${GOOGLE_TASK_BUDGET_USD}; ${pastGoogleTiles + g.requests} tile requests |`,
+    `| Google, task total | ${pastGoogleRoots + g.root_requests} root requests, est. $${(pastGoogleEst + g.est_usd).toFixed(3)} of $${GOOGLE_TASK_BUDGET_USD} (incl. ${pastSpend.tiles2d} 2D satellite tiles of photo audits); ${pastGoogleTiles + g.requests} tile requests |`,
     `| Stop reason | ${stopReason || "-"} |`, `| ZDR confirmed | ${ZDR} |`, "",
   ].join("\n");
   log(summary);

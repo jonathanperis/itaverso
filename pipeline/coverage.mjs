@@ -4,6 +4,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { cellId } from "./grid.mjs";
+import { googleSpend } from "./budget.mjs";
 
 const round = (v, d = 4) => +Number(v).toFixed(d);
 
@@ -66,7 +67,9 @@ export function writeCoverage({ T, state, cellsDef, order, runs }) {
     xai_calls: sum((r) => r.xai?.calls), xai_images: sum((r) => r.xai?.images), xai_usd: round(sum((r) => r.xai?.cost_usd)),
     google_requests: sum((r) => r.google?.requests), google_root_requests: sum((r) => r.google?.root_requests),
     // Google bills per root request (session); tile requests are $0 (billing report, #2/#17)
-    google_tile_requests: sum((r) => r.google?.requests), google_est_usd: round(sum((r) => r.google?.root_requests) * 0.006),
+    // photo audits (#149) also fetch Map Tiles API 2D satellite tiles, estimated as budget.mjs does
+    google_tile_requests: sum((r) => r.google?.requests), google_2d_tile_requests: sum((r) => r.google?.tiles_2d),
+    google_est_usd: round(googleSpend(runs).usd),
   };
   const cov = {
     updated: new Date().toISOString(), seed: cellsDef.seed,

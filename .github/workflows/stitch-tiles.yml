@@ -53,7 +53,7 @@ jobs:
     permissions:
       actions: read
     steps:
-      - name: Wait for earlier Generate tiles, Stitch tiles and photo audit runs
+      - name: Wait for earlier Generate tiles, Stitch tiles, photo audit and source re-sync runs
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -67,7 +67,7 @@ jobs:
           clear=0
           while :; do
             ahead=""
-            for wf in generate-tiles.yml stitch-tiles.yml photo-audit.yml; do
+            for wf in generate-tiles.yml stitch-tiles.yml photo-audit.yml source-resync.yml; do
               # one query per unfinished status, so an old unfinished run is never missed
               for st in queued in_progress waiting requested pending; do
                 ids=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows/$wf/runs?status=$st&per_page=100" \

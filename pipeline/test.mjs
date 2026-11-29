@@ -50,6 +50,24 @@ const after = overlapMad(toned.px, [{ di: -1, dj: 0, px: left }]);
 assert.ok(after < before / 3, `tone match: ${before} -> ${after}`);
 console.log(`seams: overlap MAD ${before.toFixed(1)} -> ${after.toFixed(1)}`);
 
+// coreOnly (#178 spot 4): a sea cell's frame margin never paints over the neighbour already drawn
+{
+  const flat = (v) => new Uint8Array(1024 * 1024 * 3).fill(v);
+  const run = (coreOnly) => {
+    const cv = new Canvas();
+    placeTile(cv, 0, 0, flat(60), { tone: false });
+    placeTile(cv, 0, 1, flat(200), { tone: false, coreOnly });
+    // the bottom 64 px of cell (0, 0)'s core: global y 448 - 64 .. 448
+    const { rgb } = cv.read(-448, 448 - 64, 896, 64);
+    let mx = 0;
+    for (const v of rgb) if (v > mx) mx = v;
+    return mx;
+  };
+  assert.equal(run(true), 60, "coreOnly keeps the neighbour's pixels");
+  assert.ok(run(false) > 60, "without coreOnly the margin blends in (control)");
+  console.log("coreOnly: a sea cell's margin leaves its neighbour untouched");
+}
+
 // Canvas paging (#176): a canvas bounded to 1 MB (16 blocks) pages blocks out to its file and
 // back, and reads exactly what an unbounded one does, after the same random writes
 {

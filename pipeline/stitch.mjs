@@ -41,7 +41,7 @@ import { baseOrder, baseRect, BASE_STEP, BASE_MPP } from "./base.mjs";
 import { seaRegions } from "./seapool.mjs";
 import { SEA, SEA_IDS, SEA_MODEL, drawSea, drawSeaRegion } from "./sea.mjs";
 import { RIVER_IDS, RIVER_RECOLOUR, recolourRiver } from "./river.mjs";
-import { OSM_WATER_MODEL, isWater, isSurf, classifyCore, cellWater, compositeWater, fitWaterTints, offsetSampler } from "./water.mjs";
+import { OSM_WATER_MODEL, SEA_CELL_SHARE, isWater, isSurf, classifyCore, cellWater, cellSeaShare, compositeWater, fitWaterTints, offsetSampler } from "./water.mjs";
 import { StepCache, stitchCodeHash, sha256 } from "./stitchcache.mjs";
 
 export const STITCH_VERSION = "stitch-v2";
@@ -336,7 +336,7 @@ function distToUnfilled(filled, cap, W = FRAME_PX) {
  * Place frame `px` (raw RGB 1024 x 1024) of cell (i, j) on the canvas.
  * Returns stitch metadata for the index (tone stats, seams per side).
  */
-export function placeTile(canvas, i, j, px, { tone = true } = {}) {
+export function placeTile(canvas, i, j, px, { tone = true, coreOnly = false } = {}) {
   const [x0, y0] = frameOrigin(i, j);
   const { rgb: C, filled } = canvas.read(x0, y0, W, W);
   let T = px instanceof Uint8Array ? px : new Uint8Array(px.buffer, px.byteOffset, px.length);
@@ -361,8 +361,12 @@ export function placeTile(canvas, i, j, px, { tone = true } = {}) {
   }
   const dU = distToUnfilled(filled, 2 * F);
   const out = new Uint8Array(W * W * 3);
+  const inCore = (q) => { const x = q % W, y = (q - x) / W; return x >= HALF && x < HALF + CELL_PX && y >= HALF && y < HALF + CELL_PX; };
   for (let q = 0; q < W * W; q++) {
-    const cw = filled[q] ? (1 - wT[q]) * (dU[q] / (2 * F)) : 0;
+    // coreOnly (a sea cell, whose drawing the OSM water composite discards): its frame margin
+    // never paints over a neighbour already drawn there, so an invented village in the sea
+    // cannot leak into the beach cell next to it as "land" (owner's #178 spot 4, ghost houses)
+    const cw = filled[q] ? (coreOnly && !inCore(q) ? 1 : (1 - wT[q]) * (dU[q] / (2 * F))) : 0;
     for (let ch = 0; ch < 3; ch++) out[q * 3 + ch] = Math.round(T[q * 3 + ch] * (1 - cw) + C[q * 3 + ch] * cw);
   }
   canvas.write(x0, y0, W, W, out);
@@ -459,7 +463,7 @@ export function fitSeaTint(canvas, seaCells) {
  * in the cache is not recomputed, its stored output frame is written. Returns the number
  * of frames actually stitched.
  */
-export async function placeFrames(canvas, cells, meta, { cache = new StepCache(null), code = stitchCodeHash(), ns = "place", log = () => {} } = {}) {
+export async function placeFrames(canvas, cells, meta, { cache = new StepCache(null), code = stitchCodeHash(), ns = "place", log = () => {}, coreOnly = () => false } = {}) {
   const placed = new Map(); // "i,j" -> { rank, id, out }
   let computed = 0;
   for (const c of cells) {
@@ -470,7 +474,8 @@ export async function placeFrames(canvas, cells, meta, { cache = new StepCache(n
     }
     earlier.sort((a, b) => a.rank - b.rank);
     const sha = c.sha ?? sha256(c.buf);
-    const key = sha256(JSON.stringify([ns, code, c.id, c.i, c.j, sha, c.riverRecolour ? RIVER_RECOLOUR : null, earlier.map((e) => [e.id, e.out])]));
+    const only = coreOnly(c);
+    const key = sha256(JSON.stringify([ns, code, c.id, c.i, c.j, sha, c.riverRecolour ? RIVER_RECOLOUR : null, only, earlier.map((e) => [e.id, e.out])]));
     let m, out;
     const hit = await cache.get(key, W, W);
     if (hit) {
@@ -485,7 +490,7 @@ export async function placeFrames(canvas, cells, meta, { cache = new StepCache(n
         const r = recolourRiver(c.i, c.j, px);
         if (r) { px = r.px; river = { recolour: RIVER_RECOLOUR, changed_share: r.changed_share }; }
       }
-      const { out: frame, ...rest } = placeTile(canvas, c.i, c.j, px);
+      const { out: frame, ...rest } = placeTile(canvas, c.i, c.j, px, { coreOnly: only });
       m = rest;
       if (river) m.river = river;
       out = sha256(frame);
@@ -515,7 +520,8 @@ export async function stitchAll(cells, { log = () => {}, osmWater = true, cache 
   const nextToModel = (c) => [-1, 0, 1].some((di) => [-1, 0, 1].some((dj) => modelIds.has(`${c.i + di},${c.j + dj}`)));
   const code = stitchCodeHash();
   let t = Date.now();
-  const computed = await placeFrames(canvas, model, meta, { cache, code, ns: "place", log });
+  const computed = await placeFrames(canvas, model, meta, { cache, code, ns: "place", log,
+    coreOnly: (c) => osmWater && cellSeaShare(c.i, c.j) >= SEA_CELL_SHARE });
   timings.place = Date.now() - t;
   log(`placement: ${model.length} model cells, ${computed} stitched, ${model.length - computed} from the cache (${(timings.place / 1000).toFixed(1)} s) [rss ${(process.memoryUsage().rss / 2 ** 30).toFixed(2)} GB]`);
   t = Date.now();

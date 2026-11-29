@@ -92,6 +92,14 @@ export function isStructure(r, g, b) {
 }
 
 // ---------------- OSM water of a cell ----------------
+/** Share of the core of cell (i, j) that is OSM sea (sampled every 8 px). */
+export function cellSeaShare(i, j) {
+  const m = seaBinary(i * C - H, j * C - H, C, C);
+  let n = 0;
+  for (let y = 0; y < C; y += 8) for (let x = 0; x < C; x += 8) n += m[y * C + x];
+  return (n * 64) / (C * C);
+}
+
 /**
  * OSM water around the core of cell (i, j), on the core plus PAD px: sea, river (polygons,
  * not the sea), distance into the water from OSM land, riverness (0 sea .. 1 river).

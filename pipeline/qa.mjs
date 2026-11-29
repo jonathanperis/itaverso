@@ -18,6 +18,7 @@ import sharp from "sharp";
 import { CELL_PX, lonlatToPx, cellId } from "./grid.mjs";
 import { loadCells, buildOrder } from "./order.mjs";
 import { writeCoverage, loadRuns, readLedger as ledgerRows, rerollCounts } from "./coverage.mjs";
+import { codeHash, sha256 } from "./stitchcache.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const TILES_DIR = path.resolve(process.env.TILES_DIR || path.join(here, "..", "tiles-out"));
@@ -171,6 +172,17 @@ export async function sheet() {
   const rr = rerollCounts(readLedger());
   for (const [id, s] of Object.entries(cov.cells)) s.rerolls = rr.get(`${id}|${byId.get(id)?.phase}`) || 0;
   fs.mkdirSync(path.join(T, "qa"), { recursive: true });
+  // incremental (#125): an area's sheet is redrawn only when one of its inputs changed (its
+  // cells' tracker entries, their stitched cores and those of the review neighbourhoods,
+  // the kept candidates, the QA code and the OSM overlay); hashes in qa/sheets.json
+  const qaCode = codeHash(["qa.mjs", "grid.mjs", ...["overpass1.json", "overpass2.json"].map((f) => `../tools/grid/cache/${f}`).filter((f) => fs.existsSync(path.join(here, f)))]);
+  const sheetsPath = path.join(T, "qa", "sheets.json");
+  let prevSheets = null;
+  try { prevSheets = JSON.parse(fs.readFileSync(sheetsPath, "utf8")); } catch { /* first sheet */ }
+  const full = ["1", "true"].includes(String(process.env.FULL_STITCH || "").toLowerCase());
+  const sheets = { code: qaCode, areas: {} };
+  const coreOf = (id) => index.cells[id] ? index.cells[id].core_raw_sha256 ?? index.cells[id].file : null;
+  const histOf = (c) => { const d = path.join(T, c.area, "history"); return fs.existsSync(d) ? fs.readdirSync(d).filter((f) => f.startsWith(`${c.id}__`)).sort() : []; };
   const md = ["# Manual QA (#38)", "",
     `Updated ${new Date().toISOString()}. Stylized tiles, stitched cores and OpenStreetMap only (ADR-003 section 5); raw renders are never shown.`, "",
     "Each sheet lists the cells that need review first (rejected, flagged, or re-rolled and not reviewed yet): the stitched cell with 40 m of its neighbours (dashed square = the cell), the same with an OSM overlay (cyan coastline, blue river, orange main road, pink dashed residential areas), and the kept candidates. All other cells follow as small thumbnails.", "",
@@ -181,6 +193,10 @@ export async function sheet() {
     if (!cells.length) continue;
     const review = cells.filter((c) => needsReview(cov.cells[c.id]) < 9).sort((p, q) => needsReview(cov.cells[p.id]) - needsReview(cov.cells[q.id]) || p.rank - q.rank);
     const rest = cells.filter((c) => needsReview(cov.cells[c.id]) === 9);
+    const hash = sha256(JSON.stringify([qaCode, a.key, cells.map((c) => [c.id, cov.cells[c.id], coreOf(c.id)]),
+      review.map((c) => [c.id, [-1, 0, 1].flatMap((dj) => [-1, 0, 1].map((di) => coreOf(cellId(c.i + di, c.j + dj)))), histOf(c)])]));
+    sheets.areas[a.key] = hash;
+    const draw = full || prevSheets?.areas?.[a.key] !== hash || !fs.existsSync(path.join(T, "qa", `${a.key}.jpg`));
     const comps = [];
     const P = 304, scale = P / (CELL_PX + 2 * CTX), HEAD = 58, TH = 150, GAP = 12, ENTRY_W = 3 * P + 2 * 4, PER_ROW = 2;
     const W = PER_ROW * ENTRY_W + (PER_ROW + 1) * GAP;
@@ -193,7 +209,7 @@ export async function sheet() {
       const c = review[k], s = cov.cells[c.id];
       const x = GAP + (k % PER_ROW) * (ENTRY_W + GAP);
       if (k && k % PER_ROW === 0) y += HEAD + P + GAP;
-      const n = await neighbourhood(c.id, index, scale);
+      const n = draw ? await neighbourhood(c.id, index, scale) : null;
       const histDir = path.join(T, c.area, "history");
       const hist = fs.existsSync(histDir) ? fs.readdirSync(histDir).filter((f) => f.startsWith(`${c.id}__`)).sort().reverse() : [];
       const cands = [{ name: "current", file: path.join(T, s.file) }, ...hist.slice(0, 3).map((h) => ({ name: h.replace(`${c.id}__`, "").replace(".webp", ""), file: path.join(histDir, h) }))];
@@ -202,8 +218,8 @@ export async function sheet() {
         `${s.model || ""} ${s.prompt_version || ""}, ${s.attempts ?? "?"} attempt(s), ${s.rerolls || 0} manual re-roll(s) of 3`,
         `${s.review?.note ? `note: ${s.review.note}` : `left: stitched neighbourhood; middle: OSM overlay; right: current + ${Math.min(3, hist.length)} kept`}`,
       ]), left: x, top: y });
-      comps.push({ input: n.base, left: x, top: y + HEAD }, { input: n.overlay, left: x + P + 4, top: y + HEAD });
-      for (let q = 0; q < cands.length; q++) {
+      if (draw) comps.push({ input: n.base, left: x, top: y + HEAD }, { input: n.overlay, left: x + P + 4, top: y + HEAD });
+      for (let q = 0; draw && q < cands.length; q++) {
         const tx = x + 2 * (P + 4) + (q % 2) * (TH + 4), ty = y + HEAD + Math.floor(q / 2) * (TH + 4);
         comps.push({ input: await sharp(cands[q].file).resize(TH, TH).png().toBuffer(), left: tx, top: ty });
         comps.push({ input: label(TH, 18, [cands[q].name.slice(0, 26)], "#000", 0.65), left: tx, top: ty + TH - 18 });
@@ -214,18 +230,24 @@ export async function sheet() {
     md.push("");
     // the rest: small stitched thumbnails in tile order
     const RT = 150, perRow = Math.floor((W - GAP) / (RT + 6));
-    for (let k = 0; k < rest.length; k++) {
+    for (let k = 0; draw && k < rest.length; k++) {
       const c = rest[k], s = cov.cells[c.id];
       const x = GAP + (k % perRow) * (RT + 6), ty = y + Math.floor(k / perRow) * (RT + 6);
       comps.push({ input: await sharp(path.join(T, "stitched", index.cells[c.id].file)).resize(RT, RT).png().toBuffer(), left: x, top: ty });
       comps.push({ input: label(RT, 18, [`${c.id}${s.review?.mark === "accept" ? " (accepted)" : ""}`], "#000", 0.65), left: x, top: ty + RT - 18 });
     }
     y += Math.ceil(rest.length / perRow) * (RT + 6) + GAP;
+    if (!draw) { console.log(`qa/${a.key}.jpg: unchanged`); continue; }
     await sharp({ create: { width: W, height: y, channels: 3, background: { r: 245, g: 243, b: 238 } } }).composite(comps).jpeg({ quality: 82 }).toFile(path.join(T, "qa", `${a.key}.jpg`));
     console.log(`qa/${a.key}.jpg: ${review.length} to review, ${rest.length} other (${W}x${y})`);
   }
   md.push("Attribution: 3D base data: Google. Image model: xAI Grok Imagine. Map overlay: © OpenStreetMap contributors, ODbL.", "");
-  fs.writeFileSync(path.join(T, "qa", "README.md"), md.join("\n"));
+  // a run that changes nothing leaves README.md as it was (only its date line would differ)
+  const readme = path.join(T, "qa", "README.md");
+  const old = fs.existsSync(readme) ? fs.readFileSync(readme, "utf8") : null;
+  const strip = (s) => s.replace(/^Updated [^ ]+\. /m, "");
+  if (old === null || strip(old) !== strip(md.join("\n"))) fs.writeFileSync(readme, md.join("\n"));
+  fs.writeFileSync(sheetsPath, JSON.stringify(sheets, null, 1) + "\n");
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

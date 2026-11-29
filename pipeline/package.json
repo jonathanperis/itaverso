@@ -4,7 +4,7 @@
   "type": "module",
   "description": "Tile generation pipeline: base render (#33), stylization job runner (#34), seams and stitch (#35), coverage tracker (#37).",
   "scripts": {
-    "test": "node test.mjs",
+    "test": "node test.mjs && node test-incremental.mjs",
     "plan": "node generate.mjs --plan",
     "generate": "node generate.mjs",
     "stitch": "node stitch.mjs"

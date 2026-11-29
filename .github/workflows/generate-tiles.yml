@@ -51,7 +51,7 @@ on:
         required: true
         default: "8"
       stitch:
-        description: "Re-stitch the whole map and QA sheets after this batch (9-14 min at ~500 cells; skip on intermediate batches and run it on the last one)"
+        description: "Stitch and QA sheets after this batch (incremental, #125: only the new cells and what they reach; a full restitch is Stitch tiles and QA with full_stitch)"
         type: boolean
         default: true
 
@@ -59,15 +59,48 @@ permissions:
   contents: write
   actions: write # dispatch Viewer after a push to `tiles`
 
-concurrency:
-  group: generate-tiles
-  cancel-in-progress: false
+# no concurrency group: see the queue job (a paid run is never cancelled by a newer dispatch)
 
 jobs:
-  generate:
+  # One FIFO queue for every writer of the `tiles` branch (#125). GitHub keeps only one
+  # pending run per concurrency group and cancels the older one when a third arrives, so
+  # these workflows use no concurrency group; instead this job waits until every earlier
+  # unfinished run (lower run id) of Generate tiles, Stitch tiles or the photo audit has finished. Runs are
+  # never cancelled; they start in dispatch order. Waiting costs runner minutes (one poll a
+  # minute), not money from the paid APIs.
+  queue:
     runs-on: ubuntu-latest
-    # generation (<= 30 cells) plus an optional full re-stitch, which takes ~25 min since #137 added
-    # the open-sea cores (Stitch tiles and QA has 60 for the stitch alone)
+    timeout-minutes: 360
+    permissions:
+      actions: read
+    steps:
+      - name: Wait for earlier Generate tiles, Stitch tiles and photo audit runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          me=$GITHUB_RUN_ID
+          while :; do
+            ahead=""
+            # one query per unfinished status (not the newest page of all runs), so an old
+            # unfinished run is never missed however many runs came after it
+            for wf in generate-tiles.yml stitch-tiles.yml photo-audit.yml; do
+              for st in queued in_progress waiting requested pending; do
+                ids=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows/$wf/runs?status=$st&per_page=100" \
+                  --jq ".workflow_runs[] | select(.id < $me) | .id") || { echo "API error; retrying"; ids="?"; }
+                ahead="$ahead $ids"
+              done
+            done
+            ahead=$(echo $ahead)
+            [ -z "$ahead" ] && { echo "no earlier run is unfinished; starting"; exit 0; }
+            echo "$(date -u +%H:%M:%S) waiting for earlier runs: $ahead"
+            sleep 60
+          done
+
+  generate:
+    needs: queue
+    runs-on: ubuntu-latest
+    # generation (<= 30 cells) plus the stitch, incremental since #125 (minutes; a full stitch,
+    # after a stitch code change or with an empty cache, takes 35+ min)
     timeout-minutes: 150
     env:
       AREA: ${{ inputs.area || 'centro' }}
@@ -88,6 +121,7 @@ jobs:
       # makes no xAI call (repository variable; empty = not paused).
       XAI_PAUSED_UNTIL: ${{ vars.XAI_PAUSED_UNTIL || '' }}
       TILES_DIR: ${{ github.workspace }}/tiles-out
+      STITCH_CACHE: ${{ github.workspace }}/stitch-cache
     steps:
       - name: Work dir for transient renders (runner temp, never uploaded)
         run: echo "WORK_DIR=$RUNNER_TEMP/work" >> "$GITHUB_ENV"
@@ -163,11 +197,28 @@ jobs:
           XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
         run: node generate.mjs
 
-      - name: Stitch and QA sheets (free; from the stored stylized tiles)
+      - name: Restore the stitch cache
+        if: always() && steps.gen.outcome != 'skipped' && inputs.stitch
+        uses: actions/cache/restore@v4
+        with:
+          path: stitch-cache
+          key: stitch-cache-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: stitch-cache-v1-
+
+      - name: Stitch and QA sheets (free; from the stored stylized tiles; incremental, #125)
+        id: stitch
         if: always() && steps.gen.outcome != 'skipped' && inputs.stitch
         continue-on-error: true
         working-directory: pipeline
         run: node stitch.mjs && node qa.mjs sheet
+
+      - name: Save the stitch cache
+        if: always() && steps.stitch.outputs.cache_changed == 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: stitch-cache
+          key: stitch-cache-v1-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Push stylized tiles, ledger and tracker to the tiles branch
         if: always() && steps.gen.outcome != 'skipped'
@@ -178,12 +229,17 @@ jobs:
           git add -A tiles
           # Guard: only stylized output and logs may be committed; raw renders are JPEGs
           # named after cells and live in $WORK_DIR, never here.
-          if git diff --cached --name-only | grep -Ev '^tiles/([a-z0-9-]+/(x-?[0-9]+_y-?[0-9]+\.webp|preview\.jpg|history/[^/]+\.webp)|stitched/([a-z0-9-]+/x-?[0-9]+_y-?[0-9]+\.webp|base/b[0-9]+_[0-9]+\.webp|index\.json|phase2-seams\.jpg)|base/(b[0-9]+_[0-9]+\.webp|index\.json)|qa/([a-z0-9-]+\.jpg|README\.md)|phase2-preview\.jpg|ledger\.jsonl|runs/[0-9a-z-]+\.json|coverage\.json|COVERAGE\.md)$'; then
+          if git diff --cached --name-only | grep -Ev '^tiles/([a-z0-9-]+/(x-?[0-9]+_y-?[0-9]+\.webp|preview\.jpg|history/[^/]+\.webp)|stitched/([a-z0-9-]+/x-?[0-9]+_y-?[0-9]+\.webp|base/b[0-9]+_[0-9]+\.webp|index\.json|phase2-seams\.jpg)|base/(b[0-9]+_[0-9]+\.webp|index\.json)|qa/([a-z0-9-]+\.jpg|README\.md|sheets\.json)|phase2-preview\.jpg|ledger\.jsonl|runs/[0-9a-z-]+\.json|coverage\.json|COVERAGE\.md)$'; then
             echo "Unexpected file staged; refusing to push"; exit 1
           fi
           git diff --cached --quiet && { echo "nothing to commit"; exit 0; }
           git commit -q -m "chore(tiles): run $GITHUB_RUN_ID ($AREA, batch $BATCH_SIZE)" -m "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          for k in 1 2 3; do git push origin HEAD:tiles && exit 0; git pull --rebase origin tiles; done
+          # runs are queued (see the queue job), so this only retries a push that raced another
+          # writer; a rebase that conflicts is aborted and the run fails loudly
+          for k in 1 2 3; do
+            git push origin HEAD:tiles && exit 0
+            git pull --rebase origin tiles || { git rebase --abort || true; echo "::error::the tiles branch changed under this run and the rebase conflicts; the stylized tiles of this run are lost; tell the owner before re-dispatching"; exit 1; }
+          done
           exit 1
 
       - name: Delete raw renders

@@ -21,7 +21,7 @@ env:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: pipeline
@@ -34,6 +34,8 @@ jobs:
           cache-dependency-path: pipeline/package-lock.json
       - run: npm ci --no-audit --no-fund
       - run: node test.mjs
+      - name: Incremental stitch equals a full stitch (#125)
+        run: node test-incremental.mjs
       - name: cells.json is up to date with the coverage
         run: python3 build_cells.py && python3 build_sea.py >/dev/null && python3 build_river.py >/dev/null && git diff --exit-code cells.json sea.json river.json
       - name: End-to-end with mocks
@@ -51,6 +53,14 @@ jobs:
           test -f "$TILES_DIR/tiles/stitched/phase2-seams.jpg"
           test "$(jq '.cells | length' "$TILES_DIR/tiles/stitched/index.json")" -eq 11
           test "$(ls "$TILES_DIR"/tiles/stitched/centro/*.webp | wc -l)" -eq 11
+          # incremental (#125): a second stitch with nothing changed restitches and rewrites nothing
+          cp "$TILES_DIR/tiles/stitched/index.json" "$RUNNER_TEMP/index1.json"
+          node stitch.mjs | tee "$RUNNER_TEMP/stitch2.log"
+          grep -q "placement: 11 model cells, 0 stitched, 11 from the cache" "$RUNNER_TEMP/stitch2.log"
+          grep -q "cores: 11, 0 written, 11 unchanged" "$RUNNER_TEMP/stitch2.log"
+          cmp "$TILES_DIR/tiles/stitched/index.json" "$RUNNER_TEMP/index1.json"
+          test "$(jq -r '.cells["x0_y0"].inputs.place | length' "$TILES_DIR/tiles/stitched/index.json")" -eq 64
+          FULL_STITCH=1 node stitch.mjs | grep -q "placement: 11 model cells, 11 stitched"
           node audit.mjs
           test "$(jq '.totals.cells' "$TILES_DIR/tiles/qa/audit.json")" -eq 11
           # base layer (#137): 3 base frames, stitched into stitched/base/, detail untouched

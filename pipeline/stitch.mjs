@@ -16,8 +16,19 @@
 // with one shared tint field fitted to the water of the model-drawn cells around them,
 // so the sea has no per-cell tone steps.
 //
+// Incremental (#125, stitchcache.mjs): every step (placing a frame, compositing the OSM
+// water of a core, drawing an open-sea cell, fitting the tint fields) is keyed by a hash of
+// all its inputs and kept in a step cache; a step whose key is cached is not recomputed.
+// Cores whose pixels did not change are not re-encoded, previews only when one of their
+// cores changed. The result is the full stitch's, byte for byte, except that reused water
+// and open-sea results may have been drawn with tint fields up to TINT_EPS levels away from
+// this run's (at most 1 level per pixel; STITCH_TINT_EPS=0 makes it exact).
+//
 //   node stitch.mjs            reads TILES_DIR/tiles (coverage.json + tiles), writes
 //                              TILES_DIR/tiles/stitched/ and the previews
+//   env STITCH_CACHE           step cache directory (default TILES_DIR/../stitch-cache; off = none)
+//   env FULL_STITCH=1          ignore the cache and the stored cores (and refill the cache)
+//   env STITCH_TINT_EPS        tint tolerance for reused water / open sea (default TINT_EPS)
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
@@ -29,7 +40,8 @@ import { baseOrder, baseRect, BASE_STEP, BASE_MPP } from "./base.mjs";
 import { seaRegions } from "./seapool.mjs";
 import { SEA, SEA_IDS, SEA_MODEL, drawSea, drawSeaRegion } from "./sea.mjs";
 import { RIVER_IDS, RIVER_RECOLOUR, recolourRiver } from "./river.mjs";
-import { OSM_WATER_MODEL, isWater, isSurf, classifyCore, cellWater, compositeWater, fitWaterTints } from "./water.mjs";
+import { OSM_WATER_MODEL, isWater, isSurf, classifyCore, cellWater, compositeWater, fitWaterTints, offsetSampler } from "./water.mjs";
+import { StepCache, stitchCodeHash, sha256 } from "./stitchcache.mjs";
 
 export const STITCH_VERSION = "stitch-v2";
 const W = FRAME_PX, HALF = (FRAME_PX - CELL_PX) / 2, K = FRAME_PX - CELL_PX; // 1024, 64, 128
@@ -298,7 +310,7 @@ export function placeTile(canvas, i, j, px, { tone = true } = {}) {
     for (let ch = 0; ch < 3; ch++) out[q * 3 + ch] = Math.round(T[q * 3 + ch] * (1 - cw) + C[q * 3 + ch] * cw);
   }
   canvas.write(x0, y0, W, W, out);
-  return { tone: toneStats, seams };
+  return { tone: toneStats, seams, out };
 }
 
 // ---------------- sea tint field and blend ----------------
@@ -384,12 +396,60 @@ export function fitSeaTint(canvas, seaCells) {
   };
 }
 
+/**
+ * Place stored frames [{ id, i, j, buf, sha?, riverRecolour? }] in the given order with the
+ * seam stitcher, filling meta[id]. Incremental (#125, stitchcache.mjs): each placement is
+ * keyed by its own inputs and the output hashes of the 8-neighbours placed before it; a key
+ * in the cache is not recomputed, its stored output frame is written. Returns the number
+ * of frames actually stitched.
+ */
+export async function placeFrames(canvas, cells, meta, { cache = new StepCache(null), code = stitchCodeHash(), ns = "place", log = () => {} } = {}) {
+  const placed = new Map(); // "i,j" -> { rank, id, out }
+  let computed = 0;
+  for (const c of cells) {
+    const earlier = [];
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+      const p = (di || dj) && placed.get(`${c.i + di},${c.j + dj}`);
+      if (p) earlier.push(p);
+    }
+    earlier.sort((a, b) => a.rank - b.rank);
+    const sha = c.sha ?? sha256(c.buf);
+    const key = sha256(JSON.stringify([ns, code, c.id, c.i, c.j, sha, c.riverRecolour ? RIVER_RECOLOUR : null, earlier.map((e) => [e.id, e.out])]));
+    let m, out;
+    const hit = await cache.get(key, W, W);
+    if (hit) {
+      canvas.write(...frameOrigin(c.i, c.j), W, W, hit.rgb);
+      m = hit.meta; out = hit.out;
+    } else {
+      computed++;
+      const raw = await sharp(c.buf).removeAlpha().resize(W, W, { fit: "fill" }).raw().toBuffer();
+      let px = new Uint8Array(raw.buffer, raw.byteOffset, raw.length), river = null;
+      // river cells drawn before the river prompt: recolour their river water (river.mjs)
+      if (c.riverRecolour) {
+        const r = recolourRiver(c.i, c.j, px);
+        if (r) { px = r.px; river = { recolour: RIVER_RECOLOUR, changed_share: r.changed_share }; }
+      }
+      const { out: frame, ...rest } = placeTile(canvas, c.i, c.j, px);
+      m = rest;
+      if (river) m.river = river;
+      out = sha256(frame);
+      await cache.put(key, frame, W, W, m, { out });
+      log(`${c.id}: tone ${m.tone ? m.tone.mean_abs_change : "-"}, seams ${Object.entries(m.seams).map(([s, v]) => `${s} ${v.cost}`).join(", ") || "-"}`);
+    }
+    m.inputs = { place: key, out };
+    meta[c.id] = m;
+    placed.set(`${c.i},${c.j}`, { rank: placed.size, id: c.id, out });
+  }
+  await cache.flush();
+  return computed;
+}
+
 // ---------------- whole set ----------------
 /**
  * Stitch cells [{ id, i, j, buf (stored tile), sea }] in the given order; model cells
  * first, then procedural sea cells. Returns { canvas, meta }.
  */
-export async function stitchAll(cells, { log = () => {}, osmWater = true } = {}) {
+export async function stitchAll(cells, { log = () => {}, osmWater = true, cache = new StepCache(null), timings = {}, tintEps = 0 } = {}) {
   const canvas = new Canvas();
   const meta = {};
   const model = cells.filter((c) => !c.sea), sea = cells.filter((c) => c.sea);
@@ -397,51 +457,184 @@ export async function stitchAll(cells, { log = () => {}, osmWater = true } = {})
   // neighbours of a sea cell can put model pixels into its window
   const modelIds = new Set(model.map((c) => `${c.i},${c.j}`));
   const nextToModel = (c) => [-1, 0, 1].some((di) => [-1, 0, 1].some((dj) => modelIds.has(`${c.i + di},${c.j + dj}`)));
-  for (const c of model) {
-    const raw = await sharp(c.buf).removeAlpha().resize(W, W, { fit: "fill" }).raw().toBuffer();
-    let px = new Uint8Array(raw.buffer, raw.byteOffset, raw.length), river = null;
-    // river cells drawn before the river prompt: recolour their river water (river.mjs)
-    if (c.riverRecolour) {
-      const r = recolourRiver(c.i, c.j, px);
-      if (r) { px = r.px; river = { recolour: RIVER_RECOLOUR, changed_share: r.changed_share }; }
-    }
-    meta[c.id] = placeTile(canvas, c.i, c.j, px);
-    if (river) meta[c.id].river = river;
-    log(`${c.id}: tone ${meta[c.id].tone ? meta[c.id].tone.mean_abs_change : "-"}, seams ${Object.entries(meta[c.id].seams).map(([s, v]) => `${s} ${v.cost}`).join(", ") || "-"}`);
-  }
-  // water from OSM (#138, water.mjs): procedural water over the OSM water of model cells
-  let tint = null;
+  const code = stitchCodeHash();
+  let t = Date.now();
+  const computed = await placeFrames(canvas, model, meta, { cache, code, ns: "place", log });
+  timings.place = Date.now() - t;
+  log(`placement: ${model.length} model cells, ${computed} stitched, ${model.length - computed} from the cache (${(timings.place / 1000).toFixed(1)} s)`);
+  t = Date.now();
+  // water from OSM (#138, water.mjs): procedural water over the OSM water of model cells.
+  // Incremental (#125): the tint fields are keyed by the cores they are fitted to; each
+  // composite and each open-sea cell by the canvas region it reads. A stored result is
+  // reused when its key matches and the tint it was made with differs from this run's by
+  // at most `tintEps` over the pixels it covers (0 = only where the fields are identical,
+  // which is exact).
+  const regionSha = (x0, y0, w, h) => { const { rgb, filled } = canvas.read(x0, y0, w, h); return sha256(rgb, filled); };
+  const tintCache = new Map();
+  const tintsOf = (key) => {
+    if (!tintCache.has(key)) tintCache.set(key, key ? loadTints(cache, key) : null);
+    return tintCache.get(key);
+  };
+  const tintOk = (old, cur, x0, y0, w, h, kinds) => !!old && kinds.every((k) => tintDelta(old[k], cur[k], x0, y0, w, h) <= tintEps);
+  const stats = { water: [0, 0], open: [0, 0], blend: [0, 0] }; // [reused, computed]
+  let tint = null, tk = null, cur = null;
+  const waterKeyOf = new Map(), seaKeyOf = new Map();
   if (osmWater) {
     // model cells, and the open-sea cells too: their cores already hold the margins of the
     // model frames around them, which must become the same procedural water before the
     // open sea is blended over them
-    const wetModel = model.filter((c) => cellWater(c.i, c.j));
+    const wetKey = sha256(JSON.stringify(["wetcells", code]));
+    const wetMap = cache.getJson(wetKey) ?? {};
+    let wetNew = false;
+    for (const c of model) if (!(c.id in wetMap)) { wetMap[c.id] = !!cellWater(c.i, c.j); wetNew = true; }
+    if (wetNew || !cache.read) cache.putJson(wetKey, wetMap); else cache.keep(wetKey);
+    const wetModel = model.filter((c) => wetMap[c.id]);
     // open-sea cells next to a model cell hold the margins of its frame (cells with no
     // model neighbour hold only procedural water already)
     const wet = [...wetModel, ...sea.filter((c) => nextToModel(c))];
-    const t = fitWaterTints(canvas, wetModel, [...wetModel, ...sea]);
-    tint = t.seaTint;
-    const classes = new Map(wet.map((c) => [c.id, classifyCore(canvas, c.i, c.j)]));
-    for (const c of wet) {
-      const r = compositeWater(canvas, c.i, c.j, { classes, cellIdOf: cellId, seaTint: t.seaTint, riverTint: t.riverTint });
-      if (r && !c.sea) { meta[c.id].osm_water = r; log(`${c.id}: ${OSM_WATER_MODEL}, OSM water ${r.osm_water_share}, replaced ${r.replaced_share}`); }
+    const extent = [...wetModel, ...sea];
+    tk = sha256(JSON.stringify(["tints", code, extent.map((c) => c.id), wetModel.map((c) => [c.id, regionSha(c.i * CELL_PX - CELL_PX / 2, c.j * CELL_PX - CELL_PX / 2, CELL_PX, CELL_PX)])]));
+    cur = tintsOf(tk);
+    if (!cur) { cur = fitWaterTints(canvas, wetModel, extent); saveTints(cache, tk, cur); tintCache.set(tk, cur); }
+    tint = cur.seaTint;
+    timings.tints = Date.now() - t;
+    // keys and reuse decisions before any composite is written (each reads the canvas as
+    // the model cells left it, like the classification below)
+    const wetIds = new Set(wet.map((c) => c.id)), M = 32;
+    const plan = wet.map((c) => {
+      const nb = [];
+      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) nb.push(wetIds.has(cellId(c.i + di, c.j + dj)) ? 1 : 0);
+      const key = sha256(JSON.stringify(["water", code, c.id, !!c.sea, nb, regionSha(c.i * CELL_PX - CELL_PX / 2 - M, c.j * CELL_PX - CELL_PX / 2 - M, CELL_PX + 2 * M, CELL_PX + 2 * M)]));
+      const e = cache.getJson(key);
+      const reuse = !!e && tintOk(tintsOf(e.extra?.tint), cur, c.i * CELL_PX - CELL_PX / 2, c.j * CELL_PX - CELL_PX / 2, CELL_PX, CELL_PX, ["seaTint", "riverTint"]);
+      return { c, key, reuse };
+    });
+    // the "foreign" classes are taken before any composite, for the cells recomputed and
+    // their wet neighbours (the only ones a composite reads)
+    const need = new Set();
+    for (const p of plan) if (!p.reuse) for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) need.add(cellId(p.c.i + di, p.c.j + dj));
+    const classes = new Map(wet.filter((c) => need.has(c.id)).map((c) => [c.id, classifyCore(canvas, c.i, c.j)]));
+    // a wet cell that is not classified here is only ever read by reused composites, which
+    // do not read it; recomputed composites see every wet neighbour classified
+    for (const { c, key, reuse } of plan) {
+      const x0 = c.i * CELL_PX - CELL_PX / 2, y0 = c.j * CELL_PX - CELL_PX / 2;
+      let r;
+      if (reuse) {
+        const hit = await cache.get(key, CELL_PX, CELL_PX);
+        if (!hit) throw new CacheError(`water ${c.id}`);
+        r = hit.meta.r;
+        if (hit.rgb) canvas.write(x0, y0, CELL_PX, CELL_PX, hit.rgb, canvas.read(x0, y0, CELL_PX, CELL_PX).filled);
+        stats.water[0]++;
+      } else {
+        r = compositeWater(canvas, c.i, c.j, { classes, cellIdOf: cellId, seaTint: cur.seaTint, riverTint: cur.riverTint });
+        await cache.put(key, r ? canvas.read(x0, y0, CELL_PX, CELL_PX).rgb : null, CELL_PX, CELL_PX, { r }, { extra: { tint: tk } });
+        stats.water[1]++;
+        if (r && !c.sea) log(`${c.id}: ${OSM_WATER_MODEL}, OSM water ${r.osm_water_share}, replaced ${r.replaced_share}`);
+      }
+      if (r && !c.sea) meta[c.id].osm_water = r;
+      if (c.sea) waterKeyOf.set(c.id, key); else meta[c.id].inputs.water = key;
     }
+    await cache.flush();
+    timings.water = Date.now() - t - timings.tints;
+    log(`water: ${wet.length} cells, ${stats.water[1]} composited, ${stats.water[0]} from the cache (${((Date.now() - t) / 1000).toFixed(1)} s with the tint fit)`);
   }
-  // fitted on the sea cells next to model-drawn ones (only those see model water)
+  t = Date.now();
+  // fitted on the sea cells next to model-drawn ones (only those see model water); not
+  // cached (OSM_WATER=0 is for tests)
+  const cacheSea = osmWater;
   if (!tint && sea.some(nextToModel)) tint = fitSeaTint(canvas, sea.filter(nextToModel));
   // far offshore (no model-drawn neighbour, #137): everything around is the same
   // procedural sea with the same tint, so the core is simply drawn (in parallel), with no
   // blend window; the others are blended as before
   const far = sea.filter((c) => !nextToModel(c));
-  const farPx = await seaRegions(far.map((c) => ({ X0: c.i * CELL_PX - CELL_PX / 2, Y0: c.j * CELL_PX - CELL_PX / 2, w: CELL_PX, h: CELL_PX })));
-  const farById = new Map(far.map((c, k) => [c.id, farPx[k]]));
+  const farKey = (c) => sha256(JSON.stringify(["opensea", code, c.id]));
+  if (cacheSea) for (const c of far) seaKeyOf.set(c.id, farKey(c));
+  const farReuse = new Set(cacheSea ? far.filter((c) => {
+    const e = cache.getJson(farKey(c));
+    return !!e && tintOk(tintsOf(e.extra?.tint), cur, c.i * CELL_PX - CELL_PX / 2, c.j * CELL_PX - CELL_PX / 2, CELL_PX, CELL_PX, ["seaTint"]);
+  }).map((c) => c.id) : []);
+  const farTodo = far.filter((c) => !farReuse.has(c.id));
+  const farPx = await seaRegions(farTodo.map((c) => ({ X0: c.i * CELL_PX - CELL_PX / 2, Y0: c.j * CELL_PX - CELL_PX / 2, w: CELL_PX, h: CELL_PX })));
+  const farById = new Map(farTodo.map((c, k) => [c.id, farPx[k]]));
+  const S = W + 2 * SEA_MARGIN;
   for (const c of sea) {
-    const r = farById.has(c.id) ? drawSeaCore(canvas, c.i, c.j, tint, farById.get(c.id)) : placeSea(canvas, c.i, c.j, tint);
-    meta[c.id] = { tone: null, seams: {}, sea: r };
+    let r;
+    if (farReuse.has(c.id)) {
+      const hit = await cache.get(farKey(c), CELL_PX, CELL_PX);
+      if (!hit) throw new CacheError(`open sea ${c.id}`);
+      canvas.write(c.i * CELL_PX - CELL_PX / 2, c.j * CELL_PX - CELL_PX / 2, CELL_PX, CELL_PX, hit.rgb);
+      r = hit.meta.r; stats.open[0]++;
+    } else if (farById.has(c.id)) {
+      r = drawSeaCore(canvas, c.i, c.j, tint, farById.get(c.id));
+      farById.delete(c.id);
+      if (cacheSea) await cache.put(farKey(c), readCore(canvas, c.i, c.j), CELL_PX, CELL_PX, { r }, { extra: { tint: tk } });
+      stats.open[1]++;
+    } else {
+      const [fx, fy] = frameOrigin(c.i, c.j), x0 = fx - SEA_MARGIN, y0 = fy - SEA_MARGIN;
+      const key = cacheSea && sha256(JSON.stringify(["seablend", code, c.id, regionSha(x0, y0, S, S)]));
+      if (key) seaKeyOf.set(c.id, key);
+      const e = key && cache.getJson(key);
+      const hit = e && tintOk(tintsOf(e.extra?.tint), cur, x0, y0, S, S, ["seaTint"]) ? await cache.get(key, S, S) : null;
+      if (hit) {
+        canvas.write(x0, y0, S, S, hit.rgb, seaMask(canvas.read(x0, y0, S, S).filled, S));
+        r = hit.meta.r; stats.blend[0]++;
+      } else {
+        const { out, ...rest } = placeSea(canvas, c.i, c.j, tint);
+        r = rest;
+        if (key) await cache.put(key, out, S, S, { r }, { extra: { tint: tk } });
+        stats.blend[1]++;
+        log(`${c.id}: procedural sea, blended ${r.blended_px} px`);
+      }
+    }
+    meta[c.id] = { tone: null, seams: {}, sea: { ...r }, inputs: { water: waterKeyOf.get(c.id), sea: seaKeyOf.get(c.id) } };
     meta[c.id].sea.tint_at_centre = tint ? tint(c.i * CELL_PX, c.j * CELL_PX).map((v) => +v.toFixed(1)) : null;
-    log(`${c.id}: procedural sea, tint ${meta[c.id].sea.tint_at_centre}, blended ${meta[c.id].sea.blended_px} px`);
   }
-  return { canvas, meta };
+  await cache.flush();
+  timings.sea = Date.now() - t;
+  log(`open sea: ${far.length} far cells (${stats.open[1]} drawn, ${stats.open[0]} from the cache), ${sea.length - far.length} blended (${stats.blend[1]} drawn, ${stats.blend[0]} from the cache) (${(timings.sea / 1000).toFixed(1)} s)`);
+  return { canvas, meta, stats, placed: computed, modelCount: model.length };
+}
+
+/** A cache entry that was there when planned could not be read: rerun without the cache. */
+export class CacheError extends Error {}
+
+/** Store / load the two tint fields of a fit (water.mjs fitWaterTints) by key. */
+function saveTints(cache, key, t) {
+  const kinds = ["seaTint", "riverTint"], head = {}, arrays = [];
+  for (const k of kinds) {
+    const s = t[k]?.state;
+    head[k] = s ? { S: s.S, gx0: s.gx0, gy0: s.gy0, GW: s.GW, GH: s.GH } : null;
+    if (s) arrays.push(...s.fields);
+  }
+  cache.putArrays(key, head, arrays);
+}
+function loadTints(cache, key) {
+  const r = cache.getArrays(key);
+  if (!r) return null;
+  const out = {};
+  let n = 0;
+  for (const k of ["seaTint", "riverTint"]) out[k] = r.head[k] ? offsetSampler({ ...r.head[k], fields: r.arrays.slice(n, (n += 3)) }) : null;
+  return out;
+}
+/**
+ * Largest per-channel difference between two fitted offset fields over the bins that the
+ * pixels of a region sample (bilinear, so it bounds the difference at every pixel).
+ * Infinity when they cannot be compared.
+ */
+export function tintDelta(a, b, x0, y0, w, h) {
+  if (!a && !b) return 0;
+  if (!a?.state || !b?.state) return Infinity;
+  const A = a.state, B = b.state;
+  if (A.S !== B.S || A.gx0 !== B.gx0 || A.gy0 !== B.gy0 || A.GW !== B.GW || A.GH !== B.GH) return Infinity;
+  if (A.fields === B.fields) return 0;
+  const bx = (X) => clamp(Math.floor(X / A.S - A.gx0 - 0.5), 0, A.GW - 1), by = (Y) => clamp(Math.floor(Y / A.S - A.gy0 - 0.5), 0, A.GH - 1);
+  const xa = bx(x0), xb = Math.min(A.GW - 1, bx(x0 + w) + 1), ya = by(y0), yb = Math.min(A.GH - 1, by(y0 + h) + 1);
+  let m = 0;
+  for (let ch = 0; ch < 3; ch++) {
+    const fa = A.fields[ch], fb = B.fields[ch];
+    for (let y = ya; y <= yb; y++) for (let x = xa; x <= xb; x++) { const d = Math.abs(fa[y * A.GW + x] - fb[y * A.GW + x]); if (d > m) m = d; }
+  }
+  return m;
 }
 
 /**
@@ -472,14 +665,17 @@ export function placeSea(canvas, i, j, tint) {
     if (filled[q] && ws < 1) blended++;
     for (let ch = 0; ch < 3; ch++) out[q * 3 + ch] = Math.round(T[q * 3 + ch] * ws + C[q * 3 + ch] * (1 - ws));
   }
-  // pixels outside the frame are only written where the canvas already had content
+  canvas.write(x0, y0, S, S, out, seaMask(filled, S));
+  return { blended_px: blended, out };
+}
+/** Pixels placeSea writes: its frame, and outside it only where the canvas already had content. */
+export function seaMask(filled, S = W + 2 * SEA_MARGIN) {
   const mask = new Uint8Array(S * S);
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
     const inFrame = x >= SEA_MARGIN && y >= SEA_MARGIN && x < SEA_MARGIN + W && y < SEA_MARGIN + W;
     mask[y * S + x] = inFrame || filled[y * S + x] ? 1 : 0;
   }
-  canvas.write(x0, y0, S, S, out, mask);
-  return { blended_px: blended };
+  return mask;
 }
 
 /** Procedural sea straight into the core of cell (i, j) (cells with no model-drawn neighbour). */
@@ -547,36 +743,50 @@ export function seamPolylines(i, j, seams) {
  * base canvas (1 px = 8 canvas px), and write one 896 px core per base cell to
  * stitched/base/<id>.webp. Returns the `base` entry of index.json, or null.
  */
-export async function stitchBase(T, OUT, log = () => {}) {
+export async function stitchBase(T, OUT, log = () => {}, { cache = new StepCache(null), prev = null, force = false } = {}) {
   const p = path.join(T, "base", "index.json");
   if (!fs.existsSync(p)) return null;
   const st = JSON.parse(fs.readFileSync(p, "utf8"));
   const r = baseRect();
   const canvas = new Canvas(), cells = {};
   fs.mkdirSync(path.join(OUT, "base"), { recursive: true });
-  const placed = [];
+  const frames = [];
   for (const c of baseOrder(r)) {
     const s = st.cells?.[c.id];
     if (!s?.file || !["done", "flagged"].includes(s.status)) continue;
     const f = path.join(T, s.file);
     if (!fs.existsSync(f)) continue;
     const buf = fs.readFileSync(f);
-    const raw = await sharp(buf).removeAlpha().resize(W, W, { fit: "fill" }).raw().toBuffer();
-    const m = placeTile(canvas, c.i, c.j, new Uint8Array(raw.buffer, raw.byteOffset, raw.length));
-    placed.push({ c, s, sha: crypto.createHash("sha256").update(buf).digest("hex"), m });
+    frames.push({ id: c.id, i: c.i, j: c.j, buf, sha: sha256(buf), s });
   }
-  for (const { c, s, sha, m } of placed) {
-    const file = path.join("base", `${c.id}.webp`);
-    await sharp(readCore(canvas, c.i, c.j), { raw: { width: CELL_PX, height: CELL_PX, channels: 3 } }).webp({ quality: 90 }).toFile(path.join(OUT, file));
-    cells[c.id] = { I: c.i, J: c.j, file, status: s.status, source: s.file, source_sha256: sha, model: s.model, prompt_version: s.prompt_version,
-      tone: m.tone, seams: Object.fromEntries(Object.entries(m.seams).map(([k, v]) => [k, { cost: v.cost }])) };
+  const meta = {};
+  const computed = await placeFrames(canvas, frames, meta, { cache, ns: "base" });
+  let written = 0;
+  for (const c of frames) {
+    const file = path.join("base", `${c.id}.webp`), m = meta[c.id];
+    const rgb = readCore(canvas, c.i, c.j), core = sha256(rgb);
+    if (await writeCore(rgb, path.join(OUT, file), core, force ? null : prev?.cells?.[c.id])) written++;
+    cells[c.id] = { I: c.i, J: c.j, file, status: c.s.status, source: c.s.file, source_sha256: c.sha, model: c.s.model, prompt_version: c.s.prompt_version,
+      tone: m.tone, seams: Object.fromEntries(Object.entries(m.seams).map(([k, v]) => [k, { cost: v.cost }])), inputs: m.inputs, core_raw_sha256: core };
   }
-  log(`base layer: ${placed.length} frames stitched`);
-  return placed.length ? {
+  log(`base layer: ${frames.length} frames, ${computed} stitched, ${frames.length - computed} from the cache, ${written} cores written`);
+  return frames.length ? {
     step_cells: BASE_STEP, metres_per_px: BASE_MPP, core_px: CELL_PX, origin_canvas_px: [r.ox, r.oy], span_canvas_px: BASE_STEP * CELL_PX,
     placement: "core of base cell (I, J) covers canvas px x in [ox + 7168 I, ox + 7168 (I + 1)), y in [oy + 7168 J, oy + 7168 (J + 1)); 1 core px = 8 x 8 canvas px",
     rect_cells: { i: [r.i0, r.i1], j: [r.j0, r.j1] }, cells,
   } : null;
+}
+
+/**
+ * Encode a raw core to WebP unless the stored file is already this core: prev (the cell's
+ * previous index entry, from the same code hash, which covers the encoder version) has the
+ * same raw-pixel hash and the file exists. Returns true when it wrote the file.
+ */
+export async function writeCore(rgb, file, core, prev) {
+  if (prev && prev.core_raw_sha256 === core && fs.existsSync(file)) return false;
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  await sharp(rgb, { raw: { width: CELL_PX, height: CELL_PX, channels: 3 } }).webp({ quality: 90 }).toFile(file);
+  return true;
 }
 
 // ---------------- CLI ----------------
@@ -586,6 +796,9 @@ function riverAwarePrompt(version) {
   try { return JSON.parse(fs.readFileSync(f, "utf8")).river_teal === true; } catch { return false; }
 }
 
+/** Largest tint difference (colour levels) a reused water or open-sea result may have (#125). */
+export const TINT_EPS = 0.02;
+
 async function main() {
   const here = path.dirname(fileURLToPath(import.meta.url));
   const TILES_DIR = path.resolve(process.env.TILES_DIR || path.join(here, "..", "tiles-out"));
@@ -594,6 +807,17 @@ async function main() {
   const cellsDef = loadCells();
   const order = buildOrder(cellsDef);
   const t0 = Date.now();
+  // incremental (#125): STITCH_CACHE is the step cache (default ../stitch-cache next to
+  // TILES_DIR; "off" = none); FULL_STITCH=1 ignores it and the stored cores (and refills it)
+  const full = ["1", "true"].includes(String(process.env.FULL_STITCH || "").toLowerCase());
+  const cacheDir = process.env.STITCH_CACHE === "off" ? null : path.resolve(process.env.STITCH_CACHE || path.join(TILES_DIR, "..", "stitch-cache"));
+  const tintEps = process.env.STITCH_TINT_EPS !== undefined && process.env.STITCH_TINT_EPS !== "" ? Number(process.env.STITCH_TINT_EPS) : TINT_EPS;
+  const code = stitchCodeHash();
+  const OUT = path.join(T, "stitched");
+  let prev = null;
+  try { prev = JSON.parse(fs.readFileSync(path.join(OUT, "index.json"), "utf8")); } catch { /* first stitch */ }
+  // stored cores are only reused when they came from the same code and encoder
+  const prevCells = !full && prev?.code === code ? prev : null;
   const cells = [];
   for (const c of order) {
     const s = cov.cells[c.id];
@@ -603,7 +827,7 @@ async function main() {
     const sea = SEA_IDS.has(c.id) && String(s.model || "").startsWith("procedural-sea");
     const buf = fs.readFileSync(f);
     const riverRecolour = RIVER_IDS.has(c.id) && !sea && !riverAwarePrompt(s.prompt_version);
-    cells.push({ ...c, sea, riverRecolour, buf, sha: crypto.createHash("sha256").update(buf).digest("hex"), s });
+    cells.push({ ...c, sea, riverRecolour, buf, sha: sha256(buf), s });
   }
   // open sea in the rest of the coverage rectangle (#137, sea.json area "open-sea"): no
   // stored tile, drawn here
@@ -615,48 +839,99 @@ async function main() {
       s: { status: "done", file: null, model: SEA_MODEL, prompt_version: SEA_MODEL } });
   }
   const log = (m) => console.log(m);
-  log(`${STITCH_VERSION}: ${cells.length} cells (${cells.filter((c) => c.sea).length} procedural sea, ${SEA_MODEL})`);
-  const { canvas, meta } = await stitchAll(cells, { log, osmWater: process.env.OSM_WATER !== "0" });
+  log(`${STITCH_VERSION}: ${cells.length} cells (${cells.filter((c) => c.sea).length} procedural sea, ${SEA_MODEL}); ${full ? "full stitch" : `incremental, cache ${cacheDir ?? "off"}, tint tolerance ${tintEps}`}`);
+  const osmWater = process.env.OSM_WATER !== "0";
+  let cache = new StepCache(cacheDir, { read: !full }), timings = {}, res;
+  try {
+    res = await stitchAll(cells, { log, osmWater, cache, timings, tintEps });
+  } catch (e) {
+    if (!(e instanceof CacheError)) throw e;
+    log(`stitch cache unreadable (${e.message}); stitching everything`);
+    cache = new StepCache(cacheDir, { read: false }); timings = {};
+    res = await stitchAll(cells, { log, osmWater, cache, timings, tintEps });
+  }
+  const { canvas, meta } = res;
 
-  const OUT = path.join(T, "stitched");
+  let t = Date.now();
   const index = {
     version: STITCH_VERSION, updated: new Date().toISOString(), format: "docs/stitched-tiles.md",
     core_px: CELL_PX, metres_per_px: 0.25, feather_px: F, sea_model: SEA_MODEL,
     placement: "core of cell (i, j) covers canvas px x in [896 i - 448, 896 i + 448), y in [896 j - 448, 896 j + 448)",
     attribution: "3D base data: Google. Image model: xAI Grok Imagine. Open sea and OSM water: procedural. Water mask: © OpenStreetMap contributors, ODbL.",
-    osm_water: process.env.OSM_WATER !== "0" ? OSM_WATER_MODEL : null,
+    osm_water: osmWater ? OSM_WATER_MODEL : null,
+    code, // hash of the stitch code, data and encoder (stitchcache.mjs); a change restitches everything
     cells: {},
   };
-  const cores = [];
+  const coreSha = new Map();
+  let written = 0;
   for (const c of cells) {
-    const rgb = readCore(canvas, c.i, c.j);
+    const rgb = readCore(canvas, c.i, c.j), core = sha256(rgb);
+    coreSha.set(c.id, core);
+    // test aid: raw cores, to compare an incremental and a full stitch pixel by pixel
+    if (process.env.STITCH_RAW_DIR) {
+      fs.mkdirSync(process.env.STITCH_RAW_DIR, { recursive: true });
+      await sharp(rgb, { raw: { width: CELL_PX, height: CELL_PX, channels: 3 } }).webp({ lossless: true, effort: 0 }).toFile(path.join(process.env.STITCH_RAW_DIR, `${c.id}.webp`));
+    }
     const file = path.join(c.area, `${c.id}.webp`);
-    fs.mkdirSync(path.join(OUT, c.area), { recursive: true });
-    await sharp(rgb, { raw: { width: CELL_PX, height: CELL_PX, channels: 3 } }).webp({ quality: 90 }).toFile(path.join(OUT, file));
-    cores.push({ i: c.i, j: c.j, area: c.area, phase: c.phase, id: c.id, rgb });
+    if (await writeCore(rgb, path.join(OUT, file), core, prevCells?.cells?.[c.id])) written++;
     const m = meta[c.id];
     index.cells[c.id] = {
       i: c.i, j: c.j, area: c.area, file, status: c.s.status, source: c.s.file, source_sha256: c.sha,
       model: c.s.model, prompt_version: c.s.prompt_version, procedural_sea: c.sea, tone: m.tone, sea: m.sea ?? undefined, river: m.river ?? undefined, osm_water: m.osm_water ?? undefined,
       seams: Object.fromEntries(Object.entries(m.seams).map(([k, v]) => [k, { cost: v.cost, overlap_share: v.overlap_share, cut_every_16px: v.cut }])),
+      inputs: m.inputs, core_raw_sha256: core,
     };
   }
-  index.base = await stitchBase(T, OUT, log);
-  fs.writeFileSync(path.join(OUT, "index.json"), JSON.stringify(index, null, 1) + "\n");
+  timings.cores = Date.now() - t;
+  log(`cores: ${cells.length}, ${written} written, ${cells.length - written} unchanged (${(timings.cores / 1000).toFixed(1)} s)`);
+  t = Date.now();
+  index.base = await stitchBase(T, OUT, log, { cache, prev: prevCells?.base, force: full });
+  timings.base = Date.now() - t;
 
-  // previews (1 m/px): per area, Phase 2, and a Phase 2 seam QA view
+  // previews (1 m/px): per area, Phase 2, and a Phase 2 seam QA view; each only when one
+  // of its cores (or seam paths) changed
+  t = Date.now();
   const SCALE = 0.25;
-  const write = async (list, file, opts) => {
+  index.previews = {};
+  let previews = 0;
+  const write = async (list, file, opts = {}) => {
     if (!list.length) return;
-    const m = await coreMosaic(list, SCALE, opts);
+    const h = sha256(JSON.stringify([code, file, list.map((c) => [c.id, coreSha.get(c.id)]), opts.seams ? list.map((c) => meta[c.id].seams) : null]));
+    index.previews[file] = h;
+    if (prevCells?.previews?.[file] === h && fs.existsSync(path.join(T, file))) return;
+    const m = await coreMosaic(list.map((c) => ({ ...c, rgb: readCore(canvas, c.i, c.j) })), SCALE, opts.seams ? { seams: list.flatMap((c) => seamPolylines(c.i, c.j, meta[c.id].seams)) } : {});
     await m.img.jpeg({ quality: 85 }).toFile(path.join(T, file));
+    previews++;
     log(`wrote ${file} (${m.width}x${m.height})`);
   };
-  for (const a of cellsDef.areas) await write(cores.filter((c) => c.area === a.key), path.join(a.key, "preview.jpg"));
-  const p2 = cores.filter((c) => c.phase === 2);
+  for (const a of cellsDef.areas) await write(cells.filter((c) => c.area === a.key), path.join(a.key, "preview.jpg"));
+  const p2 = cells.filter((c) => c.phase === 2);
   await write(p2, "phase2-preview.jpg");
-  await write(p2, path.join("stitched", "phase2-seams.jpg"), { seams: p2.flatMap((c) => seamPolylines(c.i, c.j, meta[c.id].seams)) });
-  log(`stitched ${cells.length} cells in ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+  await write(p2, path.join("stitched", "phase2-seams.jpg"), { seams: true });
+  timings.previews = Date.now() - t;
+
+  // a run that changes nothing leaves index.json as it was
+  const same = prev && JSON.stringify({ ...prev, updated: null }) === JSON.stringify({ ...JSON.parse(JSON.stringify(index)), updated: null });
+  if (same) index.updated = prev.updated;
+  fs.writeFileSync(path.join(OUT, "index.json"), JSON.stringify(index, null, 1) + "\n");
+  const pruned = cache.prune();
+  const total = (Date.now() - t0) / 1000;
+  log(`stitched ${cells.length} cells in ${total.toFixed(0)} s (${Object.entries(timings).map(([k, v]) => `${k} ${(v / 1000).toFixed(1)} s`).join(", ")}); cache: ${cache.hits} hits, ${cache.misses} misses, ${pruned} stale files pruned`);
+  // for the workflow: save a new cache entry only when this run stored or dropped something
+  if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `cache_changed=${cache.puts > 0 || pruned > 0}\n`);
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    const st = res.stats;
+    fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, [
+      `### Stitch (${full ? "full" : "incremental"}, ${total.toFixed(0)} s)`, "",
+      "| Step | Recomputed | From the cache |", "|---|---:|---:|",
+      `| model frames | ${res.placed} | ${res.modelCount - res.placed} |`,
+      `| OSM water composites | ${st.water[1]} | ${st.water[0]} |`,
+      `| open sea, far | ${st.open[1]} | ${st.open[0]} |`,
+      `| open sea, blended | ${st.blend[1]} | ${st.blend[0]} |`,
+      `| cores encoded | ${written} | ${cells.length - written} unchanged |`,
+      `| previews | ${previews} | ${Object.keys(index.previews).length - previews} unchanged |`, "",
+      `Time per step: ${Object.entries(timings).map(([k, v]) => `${k} ${(v / 1000).toFixed(1)} s`).join(", ")}.`, ""].join("\n"));
+  }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await main();

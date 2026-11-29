@@ -1,6 +1,7 @@
 // Free self-test (no network, no keys): grid maths against the docs/grid.md test
 // vectors, the tile order, and the seam / mosaic helpers on synthetic images.
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import * as g from "./grid.mjs";
 import { loadCells, buildOrder } from "./order.mjs";
 import { toneMatch, overlapMad } from "./seams.mjs";
@@ -48,6 +49,30 @@ const toned = toneMatch(right, [{ di: -1, dj: 0, px: left }]);
 const after = overlapMad(toned.px, [{ di: -1, dj: 0, px: left }]);
 assert.ok(after < before / 3, `tone match: ${before} -> ${after}`);
 console.log(`seams: overlap MAD ${before.toFixed(1)} -> ${after.toFixed(1)}`);
+
+// Canvas paging (#176): a canvas bounded to 1 MB (16 blocks) pages blocks out to its file and
+// back, and reads exactly what an unbounded one does, after the same random writes
+{
+  let seed = 7;
+  const r = () => ((seed = (seed * 1103515245 + 12345) >>> 0) / 2 ** 32);
+  const free = new Canvas({ maxMB: 0 }), bound = new Canvas({ maxMB: 1 });
+  for (let k = 0; k < 60; k++) {
+    const x0 = Math.floor(r() * 3000) - 1500, y0 = Math.floor(r() * 3000) - 1500, w = 1 + Math.floor(r() * 400), h = 1 + Math.floor(r() * 400);
+    const rgb = Uint8Array.from({ length: w * h * 3 }, () => Math.floor(r() * 256));
+    const mask = k % 3 ? null : Uint8Array.from({ length: w * h }, () => (r() > 0.5 ? 1 : 0));
+    free.write(x0, y0, w, h, rgb, mask); bound.write(x0, y0, w, h, rgb, mask);
+  }
+  assert.ok(bound.paged.out > 0 && bound.blocks.size <= 16, `paged ${JSON.stringify(bound.paged)}, ${bound.blocks.size} in memory`);
+  const a = free.read(-1600, -1600, 3400, 3400), b = bound.read(-1600, -1600, 3400, 3400);
+  assert.ok(Buffer.from(a.rgb).equals(Buffer.from(b.rgb)) && Buffer.from(a.filled).equals(Buffer.from(b.filled)), "paged canvas reads the same");
+  assert.ok(bound.paged.in > 0);
+  // the exit hook holds only the page file (a dropped canvas must not stay pinned) and goes on close
+  const hooks = process.listenerCount("exit");
+  bound.close();
+  assert.equal(process.listenerCount("exit"), hooks - 1, "close removes the exit hook");
+  assert.ok(!fs.existsSync(bound.file), "page file deleted");
+  console.log(`canvas paging: ${bound.paged.out} blocks out, ${bound.paged.in} in, identical`);
+}
 
 // Stitcher: the right frame has a colour cast that drifts along y and a 3 px shift; after
 // placing both, the cores must meet without a tone step at the shared core edge.

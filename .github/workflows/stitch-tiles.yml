@@ -103,6 +103,7 @@ jobs:
       TILES_DIR: ${{ github.workspace }}/tiles-out # metadata + pulled images: what the pipeline reads and writes
       TILES_GIT: ${{ github.workspace }}/tiles-git # the tiles branch checkout (metadata only)
       STITCH_CACHE: ${{ github.workspace }}/stitch-cache
+      STITCH_CANVAS_MB: "3000" # page the canvas past 3 GB (#176)
       FULL_STITCH: ${{ inputs.full_stitch && '1' || '' }}
     steps:
       - uses: actions/checkout@v7

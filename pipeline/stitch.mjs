@@ -30,6 +30,7 @@
 //   env FULL_STITCH=1          ignore the cache and the stored cores (and refill the cache)
 //   env STITCH_TINT_EPS        tint tolerance for reused water / open sea (default TINT_EPS)
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
@@ -51,13 +52,68 @@ const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
 // ---------------- sparse canvas (global px, 128 px blocks) ----------------
 const CB = 128;
+// The whole drawn map does not fit a hosted runner's memory once every cell of the rectangle is
+// planned (#176: ~2,300 cells x 896^2 px x 4 B = ~7.5 GB). With a limit (STITCH_CANVAS_MB, or
+// `maxMB`), the least recently used blocks are paged out to fixed 64 KiB slots of one temporary
+// file and paged back in on use. Paging only moves bytes, so the output is identical.
+const SLOT = CB * CB * 4; // rgb (3) + filled mask (1) per px = 65,536 B
 export class Canvas {
-  constructor() { this.blocks = new Map(); }
+  constructor({ maxMB = Number(process.env.STITCH_CANVAS_MB) || 0, dir = process.env.RUNNER_TEMP || os.tmpdir() } = {}) {
+    this.blocks = new Map(); // key -> block, least recently used first when bounded
+    this.maxBlocks = maxMB > 0 ? Math.max(16, Math.floor((maxMB * 2 ** 20) / SLOT)) : 0;
+    this.dir = dir;
+    this.fd = null;
+    this.slots = new Map(); // key -> slot index in the page file
+    this.paged = { out: 0, in: 0 };
+  }
   _blk(bx, by, create) {
     const key = `${bx},${by}`;
     let b = this.blocks.get(key);
-    if (!b && create) { b = { rgb: new Uint8Array(CB * CB * 3), m: new Uint8Array(CB * CB) }; this.blocks.set(key, b); }
+    if (b) {
+      if (this.maxBlocks) { this.blocks.delete(key); this.blocks.set(key, b); }
+      return b;
+    }
+    if (this.slots.has(key)) b = this._pageIn(key);
+    else if (create) b = { rgb: new Uint8Array(CB * CB * 3), m: new Uint8Array(CB * CB) };
+    else return undefined;
+    this.blocks.set(key, b);
+    this._trim();
     return b;
+  }
+  _trim() {
+    while (this.maxBlocks && this.blocks.size > this.maxBlocks) {
+      const [key, b] = this.blocks.entries().next().value;
+      this.blocks.delete(key);
+      if (this.fd === null) {
+        const file = path.join(this.dir, `itaverso-canvas-${process.pid}-${crypto.randomBytes(4).toString("hex")}.bin`);
+        const fd = fs.openSync(file, "w+");
+        this.file = file;
+        this.fd = fd;
+        // the exit hook holds only the file, never the canvas: a canvas dropped mid-stitch
+        // (CacheError retry) is collected instead of staying pinned next to the new one
+        this._onExit = () => { try { fs.closeSync(fd); fs.unlinkSync(file); } catch { /* already gone */ } };
+        process.once("exit", this._onExit);
+      }
+      let slot = this.slots.get(key);
+      if (slot === undefined) { slot = this.slots.size; this.slots.set(key, slot); }
+      fs.writeSync(this.fd, b.rgb, 0, b.rgb.length, slot * SLOT);
+      fs.writeSync(this.fd, b.m, 0, b.m.length, slot * SLOT + b.rgb.length);
+      this.paged.out++;
+    }
+  }
+  _pageIn(key) {
+    const slot = this.slots.get(key), b = { rgb: new Uint8Array(CB * CB * 3), m: new Uint8Array(CB * CB) };
+    fs.readSync(this.fd, b.rgb, 0, b.rgb.length, slot * SLOT);
+    fs.readSync(this.fd, b.m, 0, b.m.length, slot * SLOT + b.rgb.length);
+    this.paged.in++;
+    return b;
+  }
+  /** Delete the page file (also done at exit). */
+  close() {
+    if (this.fd === null) return;
+    process.removeListener("exit", this._onExit);
+    this._onExit();
+    this.fd = null;
   }
   /** Copy a w x h region at global (x0, y0): { rgb, filled }. */
   read(x0, y0, w, h) {
@@ -601,6 +657,7 @@ export async function stitchAll(cells, { log = () => {}, osmWater = true, cache 
   }
   await cache.flush();
   timings.sea = Date.now() - t;
+  if (canvas.maxBlocks) log(`canvas: at most ${canvas.maxBlocks} blocks in memory; ${canvas.paged.out} paged out, ${canvas.paged.in} in`);
   log(`open sea: ${far.length} far cells (${stats.open[1]} drawn, ${stats.open[0]} from the cache), ${sea.length - far.length} blended (${stats.blend[1]} drawn, ${stats.blend[0]} from the cache) (${(timings.sea / 1000).toFixed(1)} s) [rss ${(process.memoryUsage().rss / 2 ** 30).toFixed(2)} GB]`);
   return { canvas, meta, stats, placed: computed, modelCount: model.length };
 }

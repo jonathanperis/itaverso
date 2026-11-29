@@ -4,6 +4,7 @@
 //! See `README.md` in this directory and `docs/research/viewer-poc-protocol.md`.
 
 mod camera;
+mod live;
 mod paper;
 mod platform;
 mod stats;
@@ -67,6 +68,7 @@ fn main() {
         .insert_resource(tile_set)
         .init_resource::<tiles::TileCache>()
         .init_resource::<stats::Startup>()
+        .init_resource::<live::LiveStore>()
         .add_systems(Startup, (setup, paper::setup, vehicles::setup_fleet))
         .add_systems(
             Update,
@@ -77,6 +79,8 @@ fn main() {
                 camera::sync_cameras,
                 camera::report_view,
                 tiles::stream_tiles,
+                live::pump,
+                live::draw_markers.run_if(|p: Res<Params>| p.debug),
                 paper::toggle,
                 vehicles::resize_depth_target,
                 vehicles::simulate,

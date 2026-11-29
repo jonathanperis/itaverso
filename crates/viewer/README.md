@@ -243,12 +243,12 @@ for the next visit). The About sheet reads the drawn percentage from
 
 | Path | What |
 |---|---|
-| `src/` | the Bevy app (`tiles.rs` streaming + LRU and drawn cells, `paper.rs` undrawn paper + grid, feather and frame, `vehicles.rs` sprites + occlusion, `camera.rs` input and commands, `stats.rs` overlay data) |
-| `web/` | `index.html` (chrome), `loader.js` (backend pick, splash, controls, About, share, URL state, debug overlay), `viewurl.js` (`?view=` format), `places.js` (building hit test, highlight, place panel), `search.js` (search sheet, shared lists), `tiles.js` + `tile-worker.js` (tile queue and decode), `assets/shaders/` |
+| `src/` | the Bevy app (`tiles.rs` streaming + LRU and drawn cells, `paper.rs` undrawn paper + grid, feather and frame, `vehicles.rs` sprites + occlusion, `camera.rs` input and commands, `live.rs` live entity store, interpolation and `?debug=1` markers (#155), `stats.rs` overlay data) |
+| `web/` | `index.html` (chrome), `loader.js` (backend pick, splash, controls, About, share, URL state, debug overlay), `viewurl.js` (`?view=` format), `places.js` (building hit test, highlight, place panel), `search.js` (search sheet, shared lists), `live.js` (live-server WebSocket, loaded only when `?live=` or `<meta name="itaverso-live">` names a server, #155), `tiles.js` + `tile-worker.js` (tile queue and decode), `assets/shaders/` |
 | `../tiler/` (crate `itaverso-tiler`) | builds the map pyramid (`PYRAMID`) and the progress page (`PROGRESS`) that `build.sh` copies in; see `docs/dev.md` |
 | `../gen-tiles/` (crate `itaverso-gen-tiles`) | the benchmark sprite atlas (it also still makes the POC's placeholder pyramids, which the viewer no longer uses) |
 | `build.sh` | builds everything into `dist/` and writes `dist/sizes.json` |
-| `tests/smoke.mjs` | headless Chromium smoke test used by CI (also the `?view=` URL state, the place panel and search) |
+| `tests/smoke.mjs` | headless Chromium smoke test used by CI (also the `?view=` URL state, the place panel, search, and the live client against `itaverso-server --demo`) |
 | `tests/sweep.mjs` | whole-map sweep, run by hand: a grid of views over the rectangle, paper share and failed tiles per view, and an overview image |
 | `tests/stream-bench.mjs` | tile-streaming benchmark, run by hand (`docs/perf/`) |
 | `tests/sharpness.mjs` | sharpness benchmark, run by hand: fixed views at phone and desktop size, variance of the Laplacian and edge acutance (`docs/perf/164-sharpness.md`) |
@@ -270,3 +270,24 @@ context, so plain-HTTP LAN addresses get the WebGL2 build; use the Pages URL to 
 
 `?debug=1` stats HUD and benchmark links · `?n=1000` sprites (default 0) · `?backend=webgpu|webgl2` · `?bench=30` (scripted pan/zoom,
 seconds) · `?cache=0` (LRU cap in tiles, 0 = 64 on phones / 96) · `?uploads=3` (texture uploads per frame) · `?dpr=2` · `?depthscale=0.5` · `?lodbias=0.45` (level bias; default 0 until the first full view, then 0.45, or 0.2 at 3x and above) · `?seed=7` · `?view=57792,15680,2` (start at pyramid px X,Y and zoom; that one is the Matriz; kept up to date while you move the map) · `?b=w444654386` (open that building's panel; kept while it is open) · `?list=w444654386,n4371192397` (open the search sheet on a shared list) · `?lang=en`
+
+## Live layers (#155)
+
+The viewer connects to `itaverso-server` (`crates/server`) only when the page names one:
+`?live=ws://127.0.0.1:8080/ws` for a local run, otherwise `<meta name="itaverso-live"
+content="wss://…">`, which the deploy adds once the server is hosted (#30). With neither, `live.js`
+is not loaded, no socket is opened and nothing changes on screen.
+
+```sh
+cargo run -p itaverso-server -- --demo        # fake ships, aircraft and weather
+# then open the built site with ?live=ws://127.0.0.1:8080/ws&debug=1
+```
+
+`live.js` owns the socket: reconnects with backoff (1 s doubling to 60 s), pauses while the tab
+is hidden, and queues binary frames. `src/live.rs` takes them each frame, decodes them with
+`itaverso-proto`, keeps the entity store (Snapshot replaces, Delta upserts / removes, a `seq` gap
+re-sends `Subscribe` for a fresh Snapshot, `Error { Closing }` closes and reconnects), subscribes
+with the viewport in canvas px (debounced while the view moves), dead-reckons moving entities from
+heading and speed between reports, and drops ones whose report is older than a per-kind limit
+(ships 6 min, aircraft 60 s, weather 3 h). With `?debug=1` it draws a plain marker per entity
+(ships yellow, aircraft red) and adds a `live` line to the HUD; real sprites are #57 / #58.

@@ -16,6 +16,8 @@ webgpu = ["bevy/webgpu"]
 
 [dependencies]
 itaverso-shared.workspace = true
+# live layers (#155): the FlatBuffers protocol shared with crates/server
+itaverso-proto.workspace = true
 bevy = { version = "=0.20.1", default-features = false, features = [
   "std",
   "web",
@@ -41,6 +43,8 @@ bevy = { version = "=0.20.1", default-features = false, features = [
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 # Must match the wasm-bindgen-cli version used by build.sh / CI (see Cargo.lock).
 wasm-bindgen = "=0.2.130"
+# Date.now() for the live entities' report ages (#155)
+js-sys = "0.3.107"
 web-sys = { version = "0.3.107", features = ["Window", "Location"] }
 
 # Build profiles live in the workspace Cargo.toml (`wasm-release` for this crate).

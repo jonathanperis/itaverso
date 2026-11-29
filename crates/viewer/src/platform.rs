@@ -15,6 +15,12 @@
 //! wasm sends the tiles it wants in priority order with `itaverso.tileWant()` and takes
 //! decoded RGBA pixels back with `itaverso.tileTake()` / `itaverso.tilePixels()`, a few per
 //! frame. So the wasm carries no image decoder for tiles.
+//!
+//! Live layers (#155) follow the same pattern: the shell owns the WebSocket (`web/live.js`)
+//! and queues its binary frames; the wasm reads `itaverso.liveConn()` (the open connection's
+//! id, 0 when there is none), takes frames with `itaverso.liveTake()`, sends with
+//! `itaverso.liveSend()` and asks for a close with `itaverso.liveClose()`. With no live server
+//! configured, `liveConn()` is always 0 and nothing else is called.
 
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -46,6 +52,8 @@ pub struct Params {
     pub seed: u64,
     /// Initial view `?view=X,Y,scale`: image-pixel centre and world px per CSS px.
     pub view: Option<[f32; 3]>,
+    /// `?debug=1`: the stats HUD in the shell, and here the live-entity markers (#155).
+    pub debug: bool,
 }
 
 impl Default for Params {
@@ -61,6 +69,7 @@ impl Default for Params {
             uploads: 3,
             seed: 7,
             view: None,
+            debug: false,
         }
     }
 }
@@ -104,6 +113,7 @@ impl Params {
                 }
                 "lodbias" => p.lod_bias = v.parse().ok().map(|f: f32| f.clamp(-2.0, 2.0)),
                 "seed" => p.seed = v.parse().unwrap_or(p.seed),
+                "debug" => p.debug = v == "1",
                 "view" => {
                     let f: Vec<f32> = v.split(',').filter_map(|x| x.parse().ok()).collect();
                     if let [x, y, s] = f[..] {
@@ -222,6 +232,13 @@ mod exports {
         itaverso_shared::grid::north_on_screen_deg()
     }
 
+    /// Smoke test (#155): drop the next live `Delta` as if it were lost, so the one after it
+    /// shows a `seq` gap and the viewer asks for a fresh `Snapshot`.
+    #[wasm_bindgen]
+    pub fn live_drop_next() {
+        crate::live::drop_next_delta();
+    }
+
     #[wasm_bindgen]
     pub fn set_reduced_motion(on: bool) {
         super::REDUCED_MOTION.store(on, super::Ordering::Relaxed);
@@ -253,7 +270,48 @@ mod js {
         pub fn tile_take() -> Vec<u32>;
         #[wasm_bindgen(js_namespace = itaverso, js_name = tilePixels)]
         pub fn tile_pixels() -> Vec<u8>;
+        #[wasm_bindgen(js_namespace = itaverso, js_name = liveConn)]
+        pub fn live_conn() -> u32;
+        #[wasm_bindgen(js_namespace = itaverso, js_name = liveTake)]
+        pub fn live_take() -> Vec<u8>;
+        #[wasm_bindgen(js_namespace = itaverso, js_name = liveSend)]
+        pub fn live_send(bytes: &[u8]);
+        #[wasm_bindgen(js_namespace = itaverso, js_name = liveClose)]
+        pub fn live_close();
     }
+}
+
+/// The open live connection's id (a new one after every reconnect), or 0 when there is none.
+pub fn live_conn() -> u32 {
+    #[cfg(target_arch = "wasm32")]
+    return js::live_conn();
+    #[cfg(not(target_arch = "wasm32"))]
+    0
+}
+
+/// The next queued live frame (one `ServerMessage`), if any.
+pub fn live_take() -> Option<Vec<u8>> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let f = js::live_take();
+        (!f.is_empty()).then_some(f)
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    None
+}
+
+/// Sends one `ClientMessage` frame on the open live connection (dropped if there is none).
+pub fn live_send(bytes: &[u8]) {
+    #[cfg(target_arch = "wasm32")]
+    js::live_send(bytes);
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = bytes;
+}
+
+/// Closes the live connection (after `Error { Closing }`); the shell reconnects with backoff.
+pub fn live_close() {
+    #[cfg(target_arch = "wasm32")]
+    js::live_close();
 }
 
 /// Tells the shell which tiles to fetch, most urgent first, as flat `[z, x, y, ...]`. Requests

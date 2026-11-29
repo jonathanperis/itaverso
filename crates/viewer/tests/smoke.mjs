@@ -12,16 +12,25 @@
 // opens the sheet, typing "matriz" lists the Igreja Matriz, choosing it with the keyboard opens
 // the place panel and sets `?b=`, Esc closes the sheet, and a `?list=` link opens the shared list.
 // Wikimedia photos are answered locally, so the test needs no network.
+// Live layers (#155): `live.js`'s URL and backoff rules; a load without `?live=` opens no
+// WebSocket and does not even fetch live.js; and, on a `?debug=1` run, it builds and starts
+// `itaverso-server --demo` on a free port, then checks that demo entities arrive within 2 s of
+// the first frame, that a marker moves between server reports (interpolated, not stepping),
+// that a dropped Delta (a `seq` gap) brings a fresh Snapshot, and that killing and restarting
+// the server reconnects without a reload. It saves a second screenshot with the markers
+// (`<screenshot>-live.png`). SMOKE_LIVE=0 skips that part; LIVE_SERVER_BIN uses a prebuilt
+// server binary instead of `cargo build -p itaverso-server`.
 //
 //   node tests/smoke.mjs [dist] [query] [screenshot.png]
 //
 // Needs `playwright-core` (or `playwright`) resolvable and a Chromium; set
 // CHROME_PATH to use a specific binary.
-import { createServer } from 'node:http';
+import { createServer, get as httpGet } from 'node:http';
+import { spawn, spawnSync } from 'node:child_process';
 import { readFile, stat } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { extname, join, normalize, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
 
 const pw = await import('playwright-core').catch(() => import('playwright'));
@@ -124,6 +133,21 @@ const se = await import(pathToFileURL(resolve(dist, 'search.js')).href);
 }
 console.log('search.js OK');
 
+// ---- live.js URL and backoff rules (#155), no browser needed
+const lj = await import(pathToFileURL(resolve(dist, 'live.js')).href);
+{
+  assert.equal(lj.liveUrl('', undefined), null);
+  assert.equal(lj.liveUrl('', ''), null);
+  assert.equal(lj.liveUrl('?live=ws://127.0.0.1:8080/ws', undefined), 'ws://127.0.0.1:8080/ws');
+  assert.equal(lj.liveUrl('', 'wss://live.example/ws'), 'wss://live.example/ws');
+  assert.equal(lj.liveUrl('?live=ws://127.0.0.1:9/ws', 'wss://live.example/ws'), 'ws://127.0.0.1:9/ws'); // ?live= wins
+  assert.equal(lj.liveUrl('?live=off', 'wss://live.example/ws'), null);
+  assert.equal(lj.liveUrl('?live=https://x/ws', undefined), null);
+  assert.equal(lj.liveUrl('?live=javascript:alert(1)', undefined), null);
+  assert.deepEqual([0, 1, 2, 5, 6, 7, 20].map(lj.backoffMs), [1000, 2000, 4000, 32000, 60000, 60000, 60000]);
+}
+console.log('live.js OK');
+
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.png': 'image/png', '.json': 'application/json', '.wesl': 'text/plain', '.webp': 'image/webp', '.txt': 'text/plain' };
 
 const server = createServer(async (req, res) => {
@@ -153,9 +177,15 @@ const problems = [];
 const notFound = [];
 page.on('pageerror', (e) => problems.push(`pageerror: ${e.message}`));
 page.on('console', (m) => {
-  if (m.type() === 'error') problems.push(`console.error: ${m.text()}`);
+  // while the live test has the server down on purpose, the browser logs each refused retry
+  if (m.type() === 'error' && !(liveRestarting && /WebSocket|ERR_CONNECTION_REFUSED/.test(m.text()))) problems.push(`console.error: ${m.text()}`);
 });
 page.on('response', (r) => { if (r.status() >= 400) notFound.push(`${r.status()} ${r.url()}`); });
+// live layers (#155): without ?live= (and no meta tag) no socket opens and live.js is not loaded
+let liveExpected = false;
+let liveRestarting = false;
+page.on('websocket', (ws) => { if (!liveExpected) problems.push(`WebSocket opened without a live server: ${ws.url()}`); });
+page.on('request', (r) => { if (!liveExpected && /\/live\.js(\?|$)/.test(r.url())) problems.push('live.js loaded without a live server'); });
 
 const url = `http://127.0.0.1:${port}/${query}`;
 console.log('opening', url);
@@ -385,6 +415,95 @@ if (!debug) {
     console.log('pick while easing', await page.evaluate(() => location.search));
   } catch (e) {
     problems.push(`search: ${e.message}`);
+  }
+}
+// ---- live layers (#155): itaverso-server --demo, markers, interpolation, seq gap, reconnect
+if (debug && process.env.SMOKE_LIVE !== '0') {
+  const repo = resolve(fileURLToPath(new URL('../../..', import.meta.url)));
+  let bin = process.env.LIVE_SERVER_BIN;
+  if (!bin) {
+    console.log('building itaverso-server');
+    const b = spawnSync('cargo', ['build', '--quiet', '-p', 'itaverso-server'], { cwd: repo, stdio: 'inherit' });
+    if (b.status !== 0) problems.push(`cargo build -p itaverso-server failed (${b.status})`);
+    bin = join(process.env.CARGO_TARGET_DIR || join(repo, 'target'), 'debug', 'itaverso-server');
+  }
+  const livePort = await new Promise((r) => { const s = createServer().listen(0, () => { const p = s.address().port; s.close(() => r(p)); }); });
+  const startServer = () => spawn(bin, ['--demo'], { env: { ...process.env, ITAVERSO_ADDR: `127.0.0.1:${livePort}`, RUST_LOG: 'warn' }, stdio: ['ignore', 'inherit', 'inherit'] });
+  const healthy = async (ms) => {
+    const until = Date.now() + ms;
+    while (Date.now() < until) {
+      const ok = await new Promise((r) => httpGet(`http://127.0.0.1:${livePort}/healthz`, (res) => { res.resume(); r(res.statusCode === 200); }).on('error', () => r(false)));
+      if (ok) return true;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    return false;
+  };
+  const stopServer = (p) => new Promise((r) => { if (p.exitCode != null) { r(); return; } p.once('exit', r); p.kill('SIGTERM'); });
+  let srv = startServer();
+  const liveStats = () => page.evaluate(() => window.itaverso.liveDebug()?.stats ?? null);
+  // the stats come twice a second: poll for a condition on them
+  const waitLive = async (fn, timeout) => {
+    const until = Date.now() + timeout;
+    for (;;) {
+      const s = await liveStats();
+      if (s && fn(s)) return s;
+      if (Date.now() > until) throw new Error(`timeout: ${JSON.stringify(s)}`);
+      await page.waitForTimeout(50);
+    }
+  };
+  try {
+    if (!(await healthy(20_000))) throw new Error('itaverso-server --demo did not answer /healthz');
+    liveExpected = true;
+    // centred off the Matriz over the sea, where the demo fishing boat circles (canvas ~(0, 3600)),
+    // without the benchmark sprites so the screenshot shows the markers
+    const lq = new URLSearchParams(query);
+    lq.delete('n');
+    lq.set('live', `ws://127.0.0.1:${livePort}/ws`);
+    lq.set('view', '57900,19000,2');
+    const liveQ = `?${lq.toString().replace(/%2C/g, ',').replace(/%3A/g, ':').replace(/%2F/g, '/')}`;
+    await page.goto(`http://127.0.0.1:${port}/${liveQ}`);
+    await page.waitForFunction(() => window.itaverso?.marks?.first_frame, null, { timeout: 90_000 });
+    const t0 = await page.evaluate(() => window.itaverso.marks.first_frame);
+    await waitLive((s) => s.entities > 0 && s.moving > 0 && s.weather, 30_000);
+    const tIn = await page.evaluate(() => performance.now());
+    // within 2 s of the first frame (the wasm subscribes on it)
+    if (tIn - t0 > 2000) problems.push(`live entities took ${Math.round(tIn - t0)} ms after the first frame (> 2000)`);
+    const a = await liveStats();
+    // markers move between the server's 1 Hz reports: two looks 150 ms apart differ
+    await page.waitForTimeout(150);
+    const b = await page.evaluate(() => new Promise((r) => setTimeout(() => r(window.itaverso.liveDebug().stats), 600)));
+    if (!a.probe || !b.probe || a.probe.id !== b.probe.id) problems.push(`live probe: ${JSON.stringify([a.probe, b.probe])}`);
+    else if (Math.hypot(b.probe.x - a.probe.x, b.probe.y - a.probe.y) < 0.05) problems.push(`live marker did not move: ${JSON.stringify([a.probe, b.probe])}`);
+    console.log('live', `${Math.round(tIn - t0)} ms after the first frame`, JSON.stringify(b));
+    await page.waitForTimeout(1500);
+    await page.screenshot({ path: shot.replace(/(\.png)?$/, '-live.png') });
+
+    // a lost Delta: the next one shows a seq gap, the viewer resubscribes, a fresh Snapshot comes
+    const before = await liveStats();
+    await page.evaluate(() => window.itaverso.liveDropNext());
+    await waitLive((s) => s.gaps > before.gaps && s.snapshots > before.snapshots && s.seq != null, 10_000)
+      .catch((e) => problems.push(`seq gap did not bring a Snapshot: ${e.message}`));
+
+    // kill and restart the server: the page reconnects by itself (Error Closing, then backoff)
+    const c0 = await page.evaluate(() => window.itaverso.liveDebug().socket.opens);
+    const snaps = (await liveStats()).snapshots;
+    liveRestarting = true;
+    await stopServer(srv);
+    await page.waitForFunction(() => window.itaverso.liveDebug().socket.conn === 0, null, { timeout: 5000 })
+      .catch(() => problems.push('socket still open after the server stopped'));
+    await page.waitForTimeout(1500);
+    srv = startServer();
+    if (!(await healthy(20_000))) throw new Error('itaverso-server did not come back');
+    await page.waitForFunction((n) => window.itaverso.liveDebug().socket.opens > n, c0, { timeout: 30_000 });
+    liveRestarting = false;
+    await waitLive((s) => s.conn > 0 && s.snapshots > snaps && s.entities > 0, 10_000)
+      .catch((e) => problems.push(`no Snapshot after reconnect: ${e.message}`));
+    console.log('live reconnect', JSON.stringify(await page.evaluate(() => window.itaverso.liveDebug())));
+  } catch (e) {
+    problems.push(`live: ${e.message} ${JSON.stringify(await liveStats().catch(() => null))}`);
+  } finally {
+    liveRestarting = false;
+    await stopServer(srv);
   }
 }
 await browser.close();

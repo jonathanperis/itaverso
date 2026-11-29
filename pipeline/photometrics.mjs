@@ -317,25 +317,30 @@ export function scoreMetrics(m, cfg) {
   const th = cfg.thresholds, w = cfg.weights, reasons = [];
   // a near-empty render (open sea without mesh) has no structure to match: no structure deficit or tests
   const flatPhoto = (m.render_background ?? 0) > 0.8;
+  // a cell that OSM says is mostly water is drawn as procedural sea at stitch time (#140): its waves
+  // can't match the photo's, so structure, orientation, shift, land/water and class tests don't apply;
+  // dark blotches and invented land still do (calibration 46210159025: x0_y2, x1_y2, x2_y2)
+  const waterCell = (m.osm_water_share ?? 0) >= (th.water_cell_osm_share ?? 0.5);
+  const noStructure = flatPhoto || waterCell;
   // satellite metrics count only when the warped tiles cover enough of the core (the 2D cap can leave a sliver)
   const sat = m.satellite && (m.satellite.coverage ?? 0) >= (cfg.satellite.min_coverage ?? 0.5) ? m.satellite : null;
   const parts = {
-    structure: flatPhoto ? 0 : 1 - clamp01((m.structure ?? 0) / (2 * th.structure_min)),
-    land_water: m.land_water === null ? 0 : 1 - m.land_water,
-    class_agreement: m.class_agreement === null ? 0 : 1 - m.class_agreement,
+    structure: noStructure ? 0 : 1 - clamp01((m.structure ?? 0) / (2 * th.structure_min)),
+    land_water: m.land_water === null || waterCell ? 0 : 1 - m.land_water,
+    class_agreement: m.class_agreement === null || waterCell ? 0 : 1 - m.class_agreement,
     invented: m.invented, missing: m.missing, dark: m.dark,
     road: m.roads && m.roads.share >= cfg.roads.min_road_share && m.roads.drawing !== null ? Math.max(0, (m.roads.render ?? 0) - m.roads.drawing) : 0,
     sat_land_water: sat?.land_water === null || sat?.land_water === undefined ? 0 : 1 - sat.land_water,
     sat_vegetation: sat?.vegetation === null || sat?.vegetation === undefined ? 0 : 1 - sat.vegetation,
   };
   const score = Object.entries(w).reduce((s, [k, v]) => s + v * (parts[k] || 0), 0);
-  if (!flatPhoto && m.structure !== null && m.structure < th.structure_min) reasons.push("structure");
-  if (!flatPhoto && m.orientation !== null && m.orientation < th.orientation_min) reasons.push("orientation");
-  if (Math.max(Math.abs(m.shift_px[0]), Math.abs(m.shift_px[1])) > th.shift_max_px) reasons.push("shift");
-  if (m.land_water !== null && m.land_water < th.land_water_min) reasons.push(m.water_invented >= m.water_missing ? "water_invented" : "water_missing");
-  if (m.class_agreement !== null && m.class_agreement < th.class_agreement_min) reasons.push("classes");
+  if (!noStructure && m.structure !== null && m.structure < th.structure_min) reasons.push("structure");
+  if (!noStructure && m.orientation !== null && m.orientation < th.orientation_min) reasons.push("orientation");
+  if (!noStructure && Math.max(Math.abs(m.shift_px[0]), Math.abs(m.shift_px[1])) > th.shift_max_px) reasons.push("shift");
+  if (!waterCell && m.land_water !== null && m.land_water < th.land_water_min) reasons.push(m.water_invented >= m.water_missing ? "water_invented" : "water_missing");
+  if (!waterCell && m.class_agreement !== null && m.class_agreement < th.class_agreement_min) reasons.push("classes");
   if (m.invented > th.invented_max) reasons.push("invented");
-  if (m.missing > th.missing_max) reasons.push("missing");
+  if (!waterCell && m.missing > th.missing_max) reasons.push("missing");
   if (m.dark > th.dark_max) reasons.push("dark");
   if (m.roads && m.roads.share >= cfg.roads.min_road_share && m.roads.drawing !== null && m.roads.drawing < th.road_agreement_min && (m.roads.render ?? 0) >= m.roads.drawing + 0.2) reasons.push("roads");
   if (sat?.land_water !== null && sat?.land_water !== undefined && sat.land_water < th.sat_land_water_min) reasons.push("sat_land_water");

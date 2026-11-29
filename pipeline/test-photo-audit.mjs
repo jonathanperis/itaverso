@@ -137,7 +137,14 @@ const noOsm = { water: new Uint8Array(C * C), road: new Uint8Array(C * C), water
   const sliver = scoreMetrics({ ...base, render_background: 0.95, satellite: { coverage: 0.1, land_water: 0, vegetation: 0 } }, CONFIG);
   const full = scoreMetrics({ ...base, render_background: 0.95, satellite: { coverage: 0.9, land_water: 0, vegetation: 0 } }, CONFIG);
   assert.ok(!sliver.suspect && sliver.score === sea.score, `sliver ${JSON.stringify(sliver)}`);
-  assert.ok(full.reasons.includes("sat_land_water") && full.reasons.includes("sat_vegetation"), `full ${full.reasons}`);
+  // config v2: satellite metrics are recorded but do not flag (thresholds 0); with thresholds set they do
+  assert.ok(!full.reasons.includes("sat_land_water") && !full.reasons.includes("sat_vegetation"), `full ${full.reasons}`);
+  const strict = { ...CONFIG, thresholds: { ...CONFIG.thresholds, sat_land_water_min: 0.8, sat_vegetation_min: 0.4 } };
+  const fullStrict = scoreMetrics({ ...base, render_background: 0.95, satellite: { coverage: 0.9, land_water: 0, vegetation: 0 } }, strict);
+  assert.ok(fullStrict.reasons.includes("sat_land_water") && fullStrict.reasons.includes("sat_vegetation"), `strict ${fullStrict.reasons}`);
+  // a mostly-water cell (OSM) skips the structure tests: its sea is procedural (#140)
+  const water = scoreMetrics({ ...base, render_background: 0, osm_water_share: 0.9, shift_px: [32, 32] }, CONFIG);
+  assert.ok(!water.reasons.includes("structure") && !water.reasons.includes("shift"), `water ${water.reasons}`);
 }
 // OSM roads of a Centro cell
 {

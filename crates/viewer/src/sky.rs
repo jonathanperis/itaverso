@@ -389,6 +389,9 @@ pub struct SkyLayer {
     /// Image time last told to the shell (`None`: never told).
     told_image_ms: Option<u64>,
     advect: Vec2,
+    /// The image time the ground layer showed last frame (`None` while hidden): a layer
+    /// appearing starts at its advection target instead of easing from zero.
+    shown_ms: Option<u64>,
     /// Under reduced motion: the advection held for this image time.
     frozen: Option<(u64, Vec2)>,
     drift: Vec2,
@@ -502,6 +505,7 @@ pub fn setup(
         uploaded: None,
         told_image_ms: None,
         advect: Vec2::ZERO,
+        shown_ms: None,
         frozen: None,
         drift: Vec2::ZERO,
         pan: Vec2::ZERO,
@@ -517,6 +521,9 @@ fn wrap(v: Vec2, period: f32) -> Vec2 {
 }
 
 /// Follows the weather, moves the patterns and shows or hides the two layers.
+/// The air quad covers a little more than the viewport, so its edges never show while panning.
+const AIR_OVERSCAN: f32 = 1.02;
+
 #[allow(clippy::too_many_arguments)]
 pub fn update(
     time: Res<Time<Real>>,
@@ -534,7 +541,12 @@ pub fn update(
         Some(s) => s.clone(),
         None => Sky::from_live(store.weather.as_ref()),
     };
-    let image_ms = sky.mask.as_ref().map_or(0, |m| m.image_ms);
+    // the About sheet's time only while a mask is actually drawn
+    let image_ms = sky
+        .mask
+        .as_ref()
+        .filter(|m| m.any)
+        .map_or(0, |m| m.image_ms);
     if layer.told_image_ms != Some(image_ms) {
         layer.told_image_ms = Some(image_ms);
         platform::send_sky(image_ms as f64);
@@ -572,18 +584,29 @@ pub fn update(
         let age_s = if image_ms == 0 {
             0.0
         } else {
-            ((crate::live::now_ms() - image_ms as f64) / 1000.0).clamp(0.0, f64::from(ADVECT_MAX_S))
+            ((store.server_now_ms() - image_ms as f64) / 1000.0).clamp(0.0, f64::from(ADVECT_MAX_S))
                 as f32
         };
         let target = (cloud_vel * age_s).clamp_length_max(ADVECT_MAX_PX);
         if reduced {
             // static: frozen where it was when this image arrived; only a new image moves it
             if layer.frozen.is_none_or(|(ms, _)| ms != image_ms) {
-                layer.frozen = Some((image_ms, target));
+                // a new image is placed at its target; toggling mid-session freezes where it is
+                let at = if layer.frozen.is_some() || layer.shown_ms == Some(image_ms) {
+                    layer.advect
+                } else {
+                    target
+                };
+                layer.frozen = Some((image_ms, at));
             }
             layer.advect = layer.frozen.map_or(target, |(_, a)| a);
         } else {
             layer.frozen = None;
+            if layer.shown_ms.is_none() {
+                // first shown (load, or the layer turning back on): start where the clouds are,
+                // not at zero, so the field does not sweep kilometres in the first seconds
+                layer.advect = target;
+            }
             layer.advect += (target - layer.advect) * (dt / ADVECT_EASE_S).min(1.0);
             layer.drift = wrap(layer.drift + cloud_vel * dt, NOISE_PERIOD_PX);
         }
@@ -629,7 +652,13 @@ pub fn update(
         let [r, g, b] = light.tint;
         if let Some(mut mat) = air_mats.get_mut(&layer.air_mat) {
             mat.params = AirParams {
-                view: Vec4::new(cam.viewport.x, cam.viewport.y, cam.dpr, clock),
+                // the quad's real CSS size (overscanned), so the pattern pans 1:1 with the map
+                view: Vec4::new(
+                    cam.viewport.x * AIR_OVERSCAN,
+                    cam.viewport.y * AIR_OVERSCAN,
+                    cam.dpr,
+                    clock,
+                ),
                 offset: Vec4::new(layer.pan.x, layer.pan.y, layer.specks.x, layer.specks.y),
                 rain: Vec4::new(rain, 0.3 + 0.15 * (rain / 0.75), fall.x, fall.y),
                 wind: Vec4::new(
@@ -645,7 +674,7 @@ pub fn update(
             let c = cam.render_center();
             tf.translation = Vec3::new(c.x, c.y, AIR_Z);
             // a little larger than the screen, so a pixel-snapped edge never shows
-            tf.scale = (cam.viewport * cam.scale * 1.02).extend(1.0);
+            tf.scale = (cam.viewport * cam.scale * AIR_OVERSCAN).extend(1.0);
         }
     }
 
@@ -662,6 +691,7 @@ pub fn update(
         }
     }
     layer.ground_on = ground_on;
+    layer.shown_ms = ground_on.then_some(image_ms);
     layer.air_on = air_on;
     layer.sky = sky;
 }

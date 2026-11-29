@@ -503,10 +503,12 @@ if (debug) {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     const still = await skyAt('&weather=rain,wind,fog,clouds');
     if (!(still.reduced && still.ground && !still.air)) problems.push(`reduced-motion sky: ${JSON.stringify(still)}`);
-    await page.emulateMedia({ reducedMotion: null });
     console.log('weather', JSON.stringify({ none, all, still }));
   } catch (e) {
     problems.push(`weather: ${e.message}`);
+  } finally {
+    // never leave the rest of the run in reduced motion
+    await page.emulateMedia({ reducedMotion: null });
   }
 }
 

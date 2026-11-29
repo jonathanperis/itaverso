@@ -615,6 +615,12 @@ if (debug && process.env.SMOKE_LIVE !== '0') {
     await page.screenshot({ path: shot.replace(/(\.png)?$/, '-planes.png') });
     // the trainer (SDIM) and the jets mostly fly outside the drawn map, where the view can't go
     await visit('55594,11814,10');
+    // the untyped plane circles ~1.3 km around this view's centre (5 min a lap), so it can be
+    // outside a ~2 km view for part of the lap: look again for up to 3 min before failing
+    for (let k = 0; k < 36 && !seen.unknown; k++) {
+      await page.waitForTimeout(5000);
+      for (const d of (await planes())?.list ?? []) seen[d.g] = true;
+    }
     if (!seen.heli || !seen.unknown) problems.push(`demo planes not all seen: ${JSON.stringify(seen)}`);
     // day and night: the planes and shadows take the map's tint (#59)
     await visit(HELI, '2026-12-24T12:00-03:00');

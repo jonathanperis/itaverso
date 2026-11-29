@@ -216,6 +216,11 @@ async function main() {
       return r && r.version === PHOTO_AUDIT_VERSION && r.core_sha256 === coreSha(c.id) && !r.error;
     };
     batch = order.filter((c) => index.cells[c.id] && (areas.includes("all") || areas.includes(c.area)) && (REAUDIT || !done(c)));
+    // never-audited cells first, then those whose core changed (each group in tile order): a
+    // restitch changes every core, and re-auditing the seed area first kept coverage from
+    // growing past it (run 46267432295 re-audited Centro)
+    const never = (c) => !prev.cells[c.id];
+    batch = [...batch.filter(never), ...batch.filter((c) => !never(c))];
   }
   batch = batch.slice(0, MAX_CELLS);
   const runs = loadRunRecords(RUNS, RUN_ID);

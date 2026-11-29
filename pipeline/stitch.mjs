@@ -974,6 +974,8 @@ async function main() {
     index.previews[file] = h;
     if (prevCells?.previews?.[file] === h && fs.existsSync(path.join(T, file))) return;
     const m = await coreMosaic(list.map((c) => ({ ...c, rgb: readCore(canvas, c.i, c.j) })), SCALE, opts.seams ? { seams: list.flatMap((c) => seamPolylines(c.i, c.j, meta[c.id].seams)) } : {});
+    // an area may have no stored tile yet (its folder is missing; #176 "outer", the slim branch)
+    fs.mkdirSync(path.dirname(path.join(T, file)), { recursive: true });
     await m.img.jpeg({ quality: 85 }).toFile(path.join(T, file));
     previews++;
     log(`wrote ${file} (${m.width}x${m.height})`);

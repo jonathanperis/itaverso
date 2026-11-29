@@ -159,6 +159,10 @@ pub struct LiveStore {
     /// Server clock minus local clock, ms: the largest `updated_ms` / `server_time_ms` seen
     /// ahead of the local clock, so a phone with a wrong clock does not drop everything.
     clock_offset_ms: Option<f64>,
+    /// Set on a new connection: the next server timestamp replaces the offset instead of
+    /// raising it. The old offset stays in use until then, so pruning across a reconnect
+    /// keeps using a sane clock (no blink on a device whose clock is ahead).
+    clock_renew: bool,
     pub stats: LiveStats,
     /// Connection id the last `Subscribe` went to (0: none).
     conn: u32,
@@ -176,6 +180,8 @@ impl LiveStore {
                 self.stats.snapshots += 1;
                 self.seq = Some(s.seq);
                 let old = std::mem::take(&mut self.entities);
+                // the snapshot is the whole state: weather it omits is gone too
+                self.weather = None;
                 for e in s.entities.unwrap_or_default() {
                     let prev = old.get(&e.id).cloned();
                     self.upsert(e, prev, now, now_ms);
@@ -236,7 +242,11 @@ impl LiveStore {
 
     fn see_clock(&mut self, server_ms: f64, now_ms: f64) {
         let d = server_ms - now_ms;
-        self.clock_offset_ms = Some(self.clock_offset_ms.map_or(d, |o| o.max(d)));
+        self.clock_offset_ms = Some(match self.clock_offset_ms {
+            Some(o) if !self.clock_renew => o.max(d),
+            _ => d,
+        });
+        self.clock_renew = false;
     }
 
     /// Inserts `e`, easing from where `prev` (its last report) drew it.
@@ -296,12 +306,13 @@ impl LiveStore {
         }
     }
 
-    /// A new connection: forget the sequence and the clock (the server may have restarted).
+    /// A new connection: forget the sequence and re-learn the clock from the next server
+    /// timestamp (the server may have restarted); until then the old offset keeps pruning sane.
     /// Entities stay until the first `Snapshot` replaces them, so a reconnect does not blink.
     fn connected(&mut self, conn: u32) {
         self.conn = conn;
         self.seq = None;
-        self.clock_offset_ms = None;
+        self.clock_renew = true;
         self.sent = None;
         self.stats.connects += 1;
     }
@@ -738,5 +749,36 @@ mod tests {
         );
         s.prune(local);
         assert_eq!(s.entities.len(), 1);
+    }
+
+    #[test]
+    fn snapshot_without_weather_clears_it() {
+        let mut s = LiveStore::default();
+        s.apply(snapshot(1, vec![weather(T0 as u64)]), 0.0, T0);
+        assert!(s.weather.is_some());
+        s.apply(snapshot(2, vec![]), 1.0, T0 + 1000.0);
+        assert!(s.weather.is_none(), "a snapshot is the whole state");
+    }
+
+    #[test]
+    fn reconnect_keeps_the_clock_until_the_next_timestamp() {
+        // the device clock is 20 min ahead of the server (ships go stale after 6 min)
+        let ahead = 1_200_000.0;
+        let mut s = LiveStore::default();
+        let ship = vessel(1, 0.0, 0.0, None, None, T0 as u64);
+        s.apply(snapshot(1, vec![ship]), 0.0, T0 + ahead);
+        s.connected(2);
+        s.prune(T0 + ahead + 1_000.0);
+        assert_eq!(s.entities.len(), 1, "no blink across a reconnect");
+        // the next server timestamp replaces the offset (not max with the old one)
+        s.apply(
+            snapshot(
+                1,
+                vec![vessel(1, 0.0, 0.0, None, None, (T0 + 5_000.0) as u64)],
+            ),
+            2.0,
+            T0 + 2_000.0,
+        );
+        assert_eq!(s.clock_offset_ms, Some(3_000.0));
     }
 }

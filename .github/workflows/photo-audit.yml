@@ -1,0 +1,193 @@
+name: Audit tiles against photos
+
+# Photo audit (#149): every drawn cell against real imagery. PAID (Google only: Photorealistic
+# 3D Tiles and, optionally, Map Tiles API 2D satellite tiles); no xAI call at all. Manual
+# dispatch only. Guardrails (ADR-001, amendment of 2026-11-29):
+# - the 3D render of a cell exists only in $RUNNER_TEMP/work while that cell is analysed and
+#   is deleted right after; satellite tiles are held in memory only; an always-run step deletes
+#   the work dir; nothing of either is committed, uploaded, cached, logged or shown;
+# - only numbers (tiles/qa/photo-audit.json), a ranked report with crops of our stylized cores
+#   and OSM only (tiles/qa/photo-audit.md, tiles/qa/photo-audit/<cell>.jpg) and a run record
+#   (tiles/runs/<run>.json) are pushed to the `tiles` branch;
+# - hard caps in code (pipeline/photo-audit.mjs, clamped): 60,000 3D tile requests and
+#   5,000 2D satellite tile requests per run, 30 cells per browser session, 300 cells per run,
+#   and the cumulative Google budget shared with Generate tiles (pipeline/budget.mjs, <= $325).
+# The atlas columns (photo_*) are refreshed by the next "Stitch tiles and QA" run.
+run-name: "Audit tiles against photos [paid, Google] (${{ inputs.calibrate && 'calibration' || inputs.cells || inputs.areas }}, ${{ inputs.max_cells }} cells${{ inputs.satellite && ', satellite' || '' }})"
+
+on:
+  workflow_dispatch:
+    inputs:
+      areas:
+        description: "Areas to audit (space separated): all, centro, sonhos-boca, inner-ring, south-strip, river-forest. Cells not audited yet (or whose core changed) come first, in tile order"
+        required: true
+        default: all
+      cells:
+        description: "Optional: explicit cell ids instead, e.g. 'x0_y0 x1_y0' (audited again even if unchanged)"
+        required: false
+        default: ""
+      max_cells:
+        description: "Cells in this run (max 300; about 1 min each, 150 min job)"
+        required: true
+        default: "30"
+      batch_size:
+        description: "Cells per browser session (one Google root request each; max 30)"
+        required: true
+        default: "30"
+      max_google_requests:
+        description: "3D tile requests cap for this run (max 60000; about 500 per cell)"
+        required: true
+        default: "15000"
+      max_2d_tile_requests:
+        description: "2D satellite tile requests cap for this run (max 5000; about 6-16 per cell, billed $0.60/1000 after 100k free a month)"
+        required: true
+        default: "1500"
+      satellite:
+        description: "Also compare with Google 2D satellite"
+        type: boolean
+        default: true
+      calibrate:
+        description: "Calibration run: the known-good cells and known-bad history candidates of pipeline/photo-audit.config.json; writes tiles/qa/photo-audit-calibration.json"
+        type: boolean
+        default: false
+      reaudit:
+        description: "Audit cells again even when their core has not changed"
+        type: boolean
+        default: false
+      max_sse:
+        description: "Cesium maximumScreenSpaceError (same as generation: 8)"
+        required: true
+        default: "8"
+
+permissions:
+  contents: write
+
+# No concurrency group: the queue job below gives FIFO order with the other writers of the
+# `tiles` branch (the same mechanism as #125/#163), so no queued run is ever cancelled.
+
+jobs:
+  queue:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    permissions:
+      actions: read
+    steps:
+      - name: Wait for earlier Generate tiles, Stitch tiles and photo audit runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          me=$GITHUB_RUN_ID
+          while :; do
+            ahead=""
+            for wf in generate-tiles.yml stitch-tiles.yml photo-audit.yml; do
+              ids=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$wf/runs?per_page=100" \
+                --jq ".workflow_runs[] | select(.status != \"completed\" and .id < $me) | .id") || { echo "API error; retrying"; ids="?"; }
+              ahead="$ahead $ids"
+            done
+            ahead=$(echo $ahead)
+            [ -z "$ahead" ] && { echo "no earlier run is unfinished; starting"; exit 0; }
+            echo "$(date -u +%H:%M:%S) waiting for earlier runs: $ahead"
+            sleep 60
+          done
+
+  audit:
+    needs: queue
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      AREAS: ${{ inputs.areas }}
+      CELLS: ${{ inputs.cells }}
+      MAX_CELLS: ${{ inputs.max_cells }}
+      BATCH_SIZE: ${{ inputs.batch_size }}
+      MAX_GOOGLE_REQUESTS: ${{ inputs.max_google_requests }}
+      MAX_2D_TILE_REQUESTS: ${{ inputs.max_2d_tile_requests }}
+      SATELLITE: ${{ inputs.satellite && '1' || '0' }}
+      CALIBRATE: ${{ inputs.calibrate && '1' || '0' }}
+      REAUDIT: ${{ inputs.reaudit && '1' || '0' }}
+      MAX_SSE: ${{ inputs.max_sse }}
+      # stop starting renders well inside the 150 min job
+      RUN_DEADLINE_MIN: "120"
+      GOOGLE_TASK_BUDGET_USD: "325"
+      GOOGLE_USD_PER_ROOT: "0.006"
+      GOOGLE_USD_PER_2D_TILE: "0.0006"
+      TILES_DIR: ${{ github.workspace }}/tiles-out
+    steps:
+      - name: Work dir for transient renders (runner temp, never uploaded)
+        run: echo "WORK_DIR=$RUNNER_TEMP/work" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@v4
+
+      - name: Check out the tiles branch
+        uses: actions/checkout@v4
+        with:
+          ref: tiles
+          path: tiles-out
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: pipeline/package-lock.json
+
+      - name: Install pipeline dependencies
+        working-directory: pipeline
+        run: npm ci --no-audit --no-fund
+
+      - name: Self-test (free; includes the photo audit in mock mode)
+        working-directory: pipeline
+        run: node test.mjs
+
+      - name: Plan (free)
+        working-directory: pipeline
+        run: node photo-audit.mjs --plan
+
+      - name: Check the Google key is present
+        env:
+          GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
+        run: test -n "$GOOGLE_MAPS_API_KEY" || { echo "GOOGLE_MAPS_API_KEY is empty"; exit 1; }
+
+      - name: Cache Playwright Chromium
+        id: pw-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('pipeline/package-lock.json') }}
+
+      - name: Install Chromium
+        working-directory: pipeline
+        run: |
+          if [ "${{ steps.pw-cache.outputs.cache-hit }}" = "true" ]; then
+            npx playwright install-deps chromium
+          else
+            npx playwright install --with-deps chromium
+          fi
+
+      - name: Audit (render, compare, score; capped; no xAI)
+        id: audit
+        working-directory: pipeline
+        env:
+          GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
+        run: node photo-audit.mjs
+
+      - name: Push scores, report and run record to the tiles branch
+        if: always() && steps.audit.outcome != 'skipped'
+        working-directory: tiles-out
+        run: |
+          git config user.name "Jonathan Peris"
+          git config user.email "13967942+jonathanperis@users.noreply.github.com"
+          git add -A tiles
+          # Guard: numbers, our crops and the run record only; Google pixels never reach this dir
+          if git diff --cached --name-only | grep -Ev '^tiles/(qa/(photo-audit\.json|photo-audit\.md|photo-audit-calibration\.json|photo-audit/x-?[0-9]+_y-?[0-9]+\.jpg)|runs/[0-9a-z-]+\.json)$'; then
+            echo "Unexpected file staged; refusing to push"; exit 1
+          fi
+          git diff --cached --quiet && { echo "nothing to commit"; exit 0; }
+          git commit -q -m "chore(tiles): photo audit ($GITHUB_RUN_ID)" -m "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          for k in 1 2 3; do
+            git push origin HEAD:tiles && exit 0
+            git pull --rebase origin tiles || { git rebase --abort || true; echo "::error::the tiles branch changed under this run and the rebase conflicts; re-dispatch it"; exit 1; }
+          done
+          exit 1
+
+      - name: Delete transient Google imagery
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/work" && echo "transient renders deleted"

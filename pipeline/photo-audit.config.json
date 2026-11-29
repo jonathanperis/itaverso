@@ -1,0 +1,74 @@
+{
+  "version": "photo-audit-config-v1",
+  "note": "Thresholds of the photo audit (#149, pipeline/photo-audit.mjs). Initial values from synthetic tests; recalibrate from tiles/qa/photo-audit-calibration.json after the first calibration run (docs/photo-audit.md) and commit the new values here.",
+  "analysis": {
+    "downscale": 4,
+    "block_px": 8,
+    "max_shift_px": 8
+  },
+  "photo_classes": {
+    "dark_luma_max": 40,
+    "water_hue_min": 150,
+    "water_hue_max": 250,
+    "water_sat_min": 0.08,
+    "water_luma_max": 175,
+    "water_std_max": 9,
+    "veg_hue_min": 55,
+    "veg_hue_max": 150,
+    "veg_sat_min": 0.1,
+    "sand_luma_min": 130,
+    "sand_rb_min": 18,
+    "background_tolerance": 6
+  },
+  "edges": {
+    "rich_min": 55,
+    "flat_max": 18
+  },
+  "blocks": {
+    "water_min": 0.6,
+    "land_max_water": 0.2,
+    "built_min": 0.35,
+    "built_max_natural": 0.1,
+    "natural_min": 0.7
+  },
+  "satellite": {
+    "zoom": 18,
+    "edge_down_weight": 40
+  },
+  "roads": {
+    "min_road_share": 0.01
+  },
+  "thresholds": {
+    "structure_min": 0.12,
+    "orientation_min": 0.15,
+    "shift_max_px": 24,
+    "land_water_min": 0.85,
+    "class_agreement_min": 0.55,
+    "invented_max": 0.04,
+    "missing_max": 0.06,
+    "dark_max": 0.003,
+    "road_agreement_min": 0.35,
+    "sat_land_water_min": 0.8,
+    "sat_vegetation_min": 0.4
+  },
+  "weights": {
+    "structure": 1,
+    "land_water": 2,
+    "class_agreement": 1,
+    "invented": 4,
+    "missing": 2,
+    "dark": 20,
+    "road": 0.5,
+    "sat_land_water": 1,
+    "sat_vegetation": 0.5
+  },
+  "calibration": {
+    "good": ["x2_y-14", "x-6_y-6", "x0_y-9", "x0_y0", "x1_y0", "x2_y0", "x0_y1", "x1_y1", "x2_y1", "x0_y2", "x1_y2", "x2_y2"],
+    "bad": [
+      { "cell": "x18_y-5", "file": "river-forest/history/x18_y-5__tile-v6__46171806724-1__a1.webp", "why": "copy of the style reference" },
+      { "cell": "x18_y-5", "file": "river-forest/history/x18_y-5__tile-v6__46171806724-1__a2.webp", "why": "copy of the style reference" },
+      { "cell": "x2_y-17", "file": "river-forest/history/x2_y-17__tile-v6__46172215571-1__a1.webp", "why": "surf drawn inland" },
+      { "cell": "x2_y-17", "file": "river-forest/history/x2_y-17__tile-v6-noref__46172215571-1__a2.webp", "why": "surf drawn inland" }
+    ]
+  }
+}

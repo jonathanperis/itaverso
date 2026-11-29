@@ -57,3 +57,28 @@ This is not legal advice. Revisit the decision if Google gets in touch, or if th
 - **Pipeline:** #33 (headless base render per tile) uses the CesiumJS + Google 3D Tiles setup from #2, with these guardrails built in.
 - **Lighting:** shadows are baked into the photogrammetry (#2). The style prompt or a relighting pass has to deal with them.
 - **#3 is plan B, not a blocker.** It can run after the main pipeline exists.
+
+## Amendment (2026-11-29): Google imagery in audit jobs (#149)
+
+**Decision.** The project owner approved, on 2026-11-29, using Google imagery **transiently inside audit jobs** to check the map against reality. Two sources are allowed:
+
+1. **The same 3D render used for generation:** Photorealistic 3D Tiles, the grid camera and the same SSE, rendered again by the `Audit tiles against photos` workflow (`pipeline/photo-audit.mjs`).
+2. **Google 2D satellite tiles** from the Map Tiles API: `https://tile.googleapis.com/v1/2dtiles/{z}/{x}/{y}`, with a session from `createSession` with `mapType: satellite`.
+
+**Guardrails.** These extend the ones above.
+
+- **Transient only.** Both kinds of imagery exist only inside the job.
+  - A 3D render is written to the job's temp dir (`$RUNNER_TEMP/work`), read once and deleted as soon as its cell is scored.
+  - Satellite tiles are held in memory only and never touch the disk.
+  - An always-run step deletes the work dir.
+- **Never kept or shown.** Neither is ever committed, uploaded, cached (no `actions/cache`, no artifact), logged or shown.
+- **Only numbers are stored.** Per-cell scores, reasons and request counts go to `tiles/qa/photo-audit.json`, and a run record to `tiles/runs/`.
+  - The report `tiles/qa/photo-audit.md` shows crops of **our stylized cores and OpenStreetMap only**.
+  - The workflow's push step refuses any other file.
+- **Caps.** Every Google request is counted, and the satellite tile requests are added to that count.
+  - Each run has a hard cap on 3D tile requests and on 2D tile requests.
+  - The cumulative Google budget (`GOOGLE_TASK_BUDGET_USD`, at most $325, `pipeline/budget.mjs`) counts audit runs as well as generation runs.
+  - Audits use manual dispatch only and make no xAI calls.
+- **Attribution stays as it is:** "3D base data: Google" on the About page. The audit adds no public content derived from Google imagery.
+
+This is the same accepted risk as above (§3.2.3(c), no caching, no image analysis): analysing the imagery is machine interpretation of Google content. The guardrails keep the use as small and invisible as the generation's.

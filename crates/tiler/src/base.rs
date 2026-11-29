@@ -722,6 +722,7 @@ mod tests {
             ledger: Vec::new(),
             stitched: None,
             audit: None,
+            photo_audit: None,
         };
         let a = crate::atlas::build(&inp, &src, &opt).unwrap();
         let hashes = crate::build::hash_pyramid(&src, &opt);

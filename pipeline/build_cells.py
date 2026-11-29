@@ -57,6 +57,14 @@ def main():
             taken.add(tuple(c))
         area["cells"].sort()
         print(f"{add['area']:<14} +{len(add['cells'])} edge cells (#{add['issue']})")
+    # every other cell of the rectangle (#176, owner 2026-11-29: "draw all in detail"): the
+    # cells only the low-res base layer covered. Fully seaward ones become open sea in
+    # build_sea.py (procedural, no model call), like every planned cell.
+    xs = [c[0] for c in taken]
+    ys = [c[1] for c in taken]
+    outer = [[i, j] for i in range(min(xs), max(xs) + 1) for j in range(min(ys), max(ys) + 1) if (i, j) not in taken]
+    areas.append({"key": "outer", "name": "Rest of the map rectangle", "phase": 6, "issue": 176, "cells": sorted(outer)})
+    print(f"outer          #176  {len(outer)} cells (the rest of the rectangle)")
     out = {"source": "docs/grid/coverage.geojson via tools/grid/count_tiles.py (#4), plus ADDED edge cells (build_cells.py, #165)",
            "seed": [0, 0], "areas": areas, "added": ADDED}
     with open(os.path.join(HERE, "cells.json"), "w", encoding="utf-8") as fh:

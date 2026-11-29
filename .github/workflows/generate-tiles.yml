@@ -18,9 +18,9 @@ on:
   workflow_dispatch:
     inputs:
       area:
-        description: "Area: centro (#46), sonhos-boca (#47), phase2 (#46 then #47), inner-ring (#76), south-strip (#77), river-forest (#78), base (#137: low-zoom base layer, 42 frames of 8 x 8 cells; prompt_version tile-base-v1)"
+        description: "Area: centro (#46), sonhos-boca (#47), phase2 (#46 then #47), inner-ring (#76), south-strip (#77), river-forest (#78), outer (#176: the rest of the map rectangle), base (#137: low-zoom base layer, 42 frames of 8 x 8 cells; prompt_version tile-base-v1)"
         type: choice
-        options: [phase2, centro, sonhos-boca, inner-ring, south-strip, river-forest, base]
+        options: [phase2, centro, sonhos-boca, inner-ring, south-strip, river-forest, outer, base]
         default: phase2
       batch_size:
         description: "Cells in this run (max 30; the next ones in breadth-first order from the seed, resuming from the tracker)"

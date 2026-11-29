@@ -227,11 +227,14 @@ console.log("sea: procedural frames seamless,", SEA_IDS.size, "open-sea cells");
   assert.equal(bc.frustumWidthM, 2048);
   assert.ok(bc.position.every((v, k) => Math.abs(v - cc.position[k]) < 1e-6) && bc.direction.every((v, k) => v === cam.direction[k]));
   assert.ok(g.cellCamera(3, -2).position.every((v, k) => Math.abs(v - g.cameraAtPx(3 * 896, -2 * 896).position[k]) < 1e-9));
-  // open sea: the unplanned offshore cells of the rectangle, never a planned cell
+  // the plan covers the whole rectangle (#176: area "outer" holds every cell no other area
+  // has), so every open-sea cell is a planned cell and none is left to the base layer
   const { SEA } = await import("./sea.mjs");
   const planned = new Set(order.map((o) => o.id));
-  const extra = SEA.cells.filter((e) => e.area === "open-sea");
-  assert.ok(extra.length > 100 && extra.every((e) => !planned.has(e.id)), `${extra.length} open-sea cells`);
+  const [ri, rj] = [SEA.rect.i, SEA.rect.j];
+  assert.equal(planned.size, (ri[1] - ri[0] + 1) * (rj[1] - rj[0] + 1), "every rectangle cell is planned");
+  const extra = SEA.cells.filter((e) => e.area === "outer");
+  assert.ok(extra.length > 100 && SEA.cells.every((e) => planned.has(e.id)), `${extra.length} outer open-sea cells`);
   // worker pool = drawSeaRegion
   const { seaRegions } = await import("./seapool.mjs");
   const { drawSeaRegion } = await import("./sea.mjs");
@@ -241,7 +244,7 @@ console.log("sea: procedural frames seamless,", SEA_IDS.size, "open-sea cells");
   let md = 0;
   for (let q = 0; q < 1200; q++) for (let k = 0; k < 3; k++) md = Math.max(md, Math.abs(Math.max(0, Math.min(255, Math.round(pr.rgb[q * 3 + k] + tint()[k] * pr.keep[q]))) - ref[q * 3 + k]));
   assert.equal(md, 0, "worker sea matches drawSeaRegion");
-  console.log(`base: 42 frames of 8 x 8 cells from b8_2; open sea: ${extra.length} unplanned cells; worker pool exact`);
+  console.log(`base: 42 frames of 8 x 8 cells from b8_2; open sea: ${extra.length} outer cells; worker pool exact`);
 }
 // QA: kept-candidate file names
 {

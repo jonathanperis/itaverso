@@ -296,8 +296,14 @@ pub fn build(src: &dyn Source, opt: &Options) -> Result<Vec<LevelReport>, String
                 if let Some(dir) = path.parent() {
                     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
                 }
+                // a tile pass 2 reads back from WebP (every z 8 tile) gives its edges from the
+                // same decoded pixels, so both parents along an edge mosaic identical pixels
+                let e = if z == MAX_LEVEL {
+                    Edges::of(&decode_webp(&bytes).map_err(|e| format!("{}: {e}", path.display()))?)
+                } else {
+                    Edges::of(&img)
+                };
                 std::fs::write(&path, bytes).map_err(|e| format!("{}: {e}", path.display()))?;
-                let e = Edges::of(&img);
                 Ok((t, true, e, (z < MAX_LEVEL).then_some(img)))
             })
             .collect();

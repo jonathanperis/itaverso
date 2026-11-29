@@ -37,7 +37,7 @@ jobs:
       # Hard cap on tile.googleapis.com requests for the run.
       REQUEST_BUDGET: ${{ inputs.request_budget }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -49,7 +49,7 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Render areas
         run: node render.mjs "$GITHUB_WORKSPACE/renders"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: 3d-tiles-renders

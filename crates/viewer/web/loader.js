@@ -77,6 +77,7 @@ const EN = {
   'c-art': 'Illustration',
   'c-map': 'Map',
   'c-osm': '© OpenStreetMap contributors',
+  'c-planes': 'Aircraft',
   'support-h': 'Support Itaverso',
   support: 'Every drawing on the map costs an AI call. If you would like to help draw more of Itanhaém:',
   'new-tab': '(opens in a new tab)',
@@ -531,6 +532,8 @@ window.itaverso = {
   liveDropNext() { if (debug) state.mod?.live_drop_next?.(); },
   // ?debug=1 only: the sun and the map's tint from the last stats (#59)
   lightDebug() { return debug ? state.stats?.light ?? null : null; },
+  // ?debug=1 only: the planes drawn, with plane and shadow centres in CSS px (#58)
+  planesDebug() { return debug ? state.stats?.planes ?? null : null; },
   marks: state.marks,
   stats(json) {
     if (!debug) return;
@@ -557,6 +560,12 @@ window.itaverso = {
     if (root.dataset.phase !== 'map') return;
     setPin(null);
     places.tap(x, y, scale).catch((e) => state.errors.push(`places: ${e}`));
+  },
+  // a single tap on a live aircraft (#58): the wasm's hit test won over the buildings
+  aircraft(json) {
+    if (root.dataset.phase !== 'map') return;
+    setPin(null);
+    try { places.aircraft(JSON.parse(json)); } catch (e) { state.errors.push(`aircraft: ${e}`); }
   },
   view(x, y, scale, min, max) {
     state.view = [x, y, scale];
@@ -832,7 +841,7 @@ function trapTab(dlg) {
 trapTab(about);
 
 window.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && !about.open && !search.isOpen() && places.selected()) {
+  if (e.key === 'Escape' && !about.open && !search.isOpen() && (places.selected() || $('place').open)) {
     e.preventDefault();
     places.close();
     canvas.focus({ preventScroll: true });

@@ -8,6 +8,7 @@ use bevy::render::renderer::RenderAdapterInfo;
 use crate::camera::CamState;
 use crate::light::Daylight;
 use crate::live::LiveStore;
+use crate::planes::PlaneStats;
 use crate::platform::{BACKEND, Params, send_event, send_stats};
 use crate::tiles::TileCache;
 use crate::vehicles::Fleet;
@@ -68,6 +69,7 @@ pub fn collect(
     fleet: Option<Res<Fleet>>,
     live: Res<LiveStore>,
     light: Option<Res<Daylight>>,
+    planes: Option<Res<PlaneStats>>,
     adapter: Option<Res<RenderAdapterInfo>>,
     mut start: ResMut<Startup>,
     mut log: Local<FrameLog>,
@@ -155,7 +157,7 @@ pub fn collect(
     send_stats(&format!(
         "{{\"fps\":{fps_now:.1},\"all\":{},\"moving\":{},\"n\":{n},\"backend\":\"{BACKEND}\",\"adapter\":\"{adapter_name}\",\
          \"z\":{},\"scale\":{:.3},\"tiles\":{{\"cache\":{},\"wanted\":{},\"loaded\":{},\"visible\":{},\"requested\":{},\"evicted\":{},\"pending\":{},\"uploaded_mb\":{:.1}}},\"blank\":{{\"frames\":{},\"total\":{},\"after_full\":{}}},\
-         \"canvas\":[{:.0},{:.0}],\"dpr\":{:.2},\"depth\":[{},{}],\"occlusion\":{},\"uptime\":{now:.1},\"bench\":{bench},\"live\":{},\"light\":{}}}",
+         \"canvas\":[{:.0},{:.0}],\"dpr\":{:.2},\"depth\":[{},{}],\"occlusion\":{},\"uptime\":{now:.1},\"bench\":{bench},\"live\":{},\"light\":{},\"planes\":{}}}",
         pct_json(all),
         pct_json(moving),
         tiles.level,
@@ -179,5 +181,6 @@ pub fn collect(
         params.occlusion,
         live.stats_json(now),
         light.map_or("null".into(), |l| l.stats_json()),
+        planes.map_or("null".into(), |p| p.json()),
     ));
 }

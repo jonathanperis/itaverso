@@ -7,6 +7,7 @@ mod camera;
 mod light;
 mod live;
 mod paper;
+mod planes;
 mod platform;
 mod stats;
 mod tiles;
@@ -65,6 +66,7 @@ fn main() {
         .add_plugins(Material2dPlugin::<paper::FeatherMaterial>::default())
         .add_plugins(Material2dPlugin::<paper::FrameMaterial>::default())
         .add_plugins(Material2dPlugin::<light::LightMaterial>::default())
+        .add_plugins(Material2dPlugin::<planes::PlaneMaterial>::default())
         .insert_resource(params)
         .insert_resource(cam)
         .insert_resource(tile_set)
@@ -73,7 +75,13 @@ fn main() {
         .init_resource::<live::LiveStore>()
         .add_systems(
             Startup,
-            (setup, paper::setup, light::setup, vehicles::setup_fleet),
+            (
+                setup,
+                paper::setup,
+                light::setup,
+                planes::setup,
+                vehicles::setup_fleet,
+            ),
         )
         .add_systems(
             Update,
@@ -88,6 +96,7 @@ fn main() {
                 live::draw_markers.run_if(|p: Res<Params>| p.debug),
                 paper::toggle,
                 light::update,
+                planes::draw,
                 vehicles::resize_depth_target,
                 vehicles::simulate,
                 stats::collect,

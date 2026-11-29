@@ -63,7 +63,8 @@ def main():
     ap.add_argument("--lon", default="-46.30")
     a = ap.parse_args()
     dhn = load_dhn()
-    times, vals, cell = fetch_om(a.lat, a.lon, dhn[0]["t"].date(), dhn[-1]["t"].date())
+    # one extra day each side, so extremes near midnight keep their full +-3 h window and a following hour
+    times, vals, cell = fetch_om(a.lat, a.lon, (dhn[0]["t"] - timedelta(days=1)).date(), (dhn[-1]["t"] + timedelta(days=1)).date())
     pairs = []
     for r in dhn:
         m = om_extreme(times, vals, r["t"], r["kind"])

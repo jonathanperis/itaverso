@@ -829,11 +829,11 @@ async function main() {
     const riverRecolour = RIVER_IDS.has(c.id) && !sea && !riverAwarePrompt(s.prompt_version);
     cells.push({ ...c, sea, riverRecolour, buf, sha: sha256(buf), s });
   }
-  // open sea in the rest of the coverage rectangle (#137, sea.json area "open-sea"): no
-  // stored tile, drawn here
+  // open sea with no stored tile (#137 the rest of the rectangle; #176 planned "outer" sea
+  // cells not generated yet): drawn here, so the sea never has holes
   const listed = new Set(cells.map((c) => c.id));
   for (const e of SEA.cells) {
-    if (e.area !== "open-sea" || listed.has(e.id) || process.env.OPEN_SEA === "0") continue;
+    if (listed.has(e.id) || process.env.OPEN_SEA === "0") continue;
     const [i, j] = e.id.slice(1).split("_y").map(Number);
     cells.push({ id: e.id, i, j, area: "open-sea", phase: null, sea: true, riverRecolour: false, buf: null, sha: null,
       s: { status: "done", file: null, model: SEA_MODEL, prompt_version: SEA_MODEL } });

@@ -54,6 +54,9 @@ pub struct Params {
     pub view: Option<[f32; 3]>,
     /// `?debug=1`: the stats HUD in the shell, and here the live-entity markers (#155).
     pub debug: bool,
+    /// `?time=2026-12-24T19:30-03:00`: light the map for that moment instead of now (#59), Unix
+    /// seconds. Without an offset the time is Itanhaém's (UTC−3).
+    pub time: Option<f64>,
 }
 
 impl Default for Params {
@@ -70,6 +73,7 @@ impl Default for Params {
             seed: 7,
             view: None,
             debug: false,
+            time: None,
         }
     }
 }
@@ -114,6 +118,7 @@ impl Params {
                 "lodbias" => p.lod_bias = v.parse().ok().map(|f: f32| f.clamp(-2.0, 2.0)),
                 "seed" => p.seed = v.parse().unwrap_or(p.seed),
                 "debug" => p.debug = v == "1",
+                "time" => p.time = itaverso_shared::daylight::parse_time(v),
                 "view" => {
                     let f: Vec<f32> = v.split(',').filter_map(|x| x.parse().ok()).collect();
                     if let [x, y, s] = f[..] {

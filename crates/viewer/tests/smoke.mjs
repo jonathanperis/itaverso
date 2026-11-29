@@ -428,6 +428,54 @@ if (!debug) {
     problems.push(`search: ${e.message}`);
   }
 }
+// ---- day / night (#59): `?time=` lights the map for that moment. At noon the map is as drawn;
+// at night the drawn map is darker and bluer, while the chrome (the zoom buttons) is not tinted.
+// With ?debug=1 the stats also report the sun's elevation and the tint.
+{
+  // mean sRGB of a screenshot region, decoded by the browser
+  const meanOf = async (clip) => {
+    const png = (await page.screenshot({ clip })).toString('base64');
+    return page.evaluate(async (b64) => {
+      const img = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob());
+      const c = new OffscreenCanvas(img.width, img.height).getContext('2d');
+      c.drawImage(img, 0, 0);
+      const d = c.getImageData(0, 0, img.width, img.height).data;
+      const m = [0, 0, 0];
+      for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 3; k++) m[k] += d[i + k];
+      return m.map((v) => v / (d.length / 4));
+    }, png);
+  };
+  const shotAt = async (time) => {
+    await page.goto(`http://127.0.0.1:${port}/?view=57792,15680,1&time=${time}&${query.replace(/^\?/, '')}`);
+    await page.waitForFunction(() => document.documentElement.dataset.phase === 'map', null, { timeout: 90_000 });
+    await page.waitForFunction(() => window.itaverso.marks.viewport_complete, null, { timeout: 30_000 }).catch(() => {});
+    await page.waitForTimeout(1500);
+    const box = await page.locator('#zoom-in').boundingBox();
+    return {
+      map: await meanOf({ x: 350, y: 250, width: 200, height: 200 }),
+      chrome: await meanOf({ x: box.x + 2, y: box.y + 2, width: box.width - 4, height: box.height - 4 }),
+      light: debug ? await page.evaluate(() => window.itaverso.lightDebug()) : null,
+    };
+  };
+  try {
+    const noon = await shotAt('2026-12-24T12:00-03:00');
+    const night = await shotAt('2026-12-24T22:00-03:00');
+    const lum = (c) => c[0] + c[1] + c[2];
+    if (!(lum(night.map) < lum(noon.map) * 0.85)) problems.push(`night map not darker: ${noon.map} -> ${night.map}`);
+    if (!(night.map[2] / night.map[0] > (noon.map[2] / noon.map[0]) * 1.1)) problems.push(`night map not bluer: ${noon.map} -> ${night.map}`);
+    // the buttons are frosted glass, so a little of the darker map shows through: allow that,
+    // but nothing like the map's change
+    if (noon.chrome.some((v, k) => Math.abs(v - night.chrome[k]) > 10)) problems.push(`chrome tinted: ${noon.chrome} -> ${night.chrome}`);
+    if (debug) {
+      if (!(noon.light?.elev > 80 && noon.light.tint.every((v) => v === 1))) problems.push(`noon light: ${JSON.stringify(noon.light)}`);
+      if (!(night.light?.elev < -20 && night.light.tint[2] > night.light.tint[0])) problems.push(`night light: ${JSON.stringify(night.light)}`);
+    }
+    console.log('day/night', JSON.stringify({ noon, night }));
+  } catch (e) {
+    problems.push(`day/night: ${e.message}`);
+  }
+}
+
 // ---- live layers (#155): itaverso-server --demo, markers, interpolation, seq gap, reconnect
 if (debug && process.env.SMOKE_LIVE !== '0') {
   const repo = resolve(fileURLToPath(new URL('../../..', import.meta.url)));

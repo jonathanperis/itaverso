@@ -319,6 +319,8 @@ pub async fn run_with(
     let forecast_feed = feeds.register(FORECAST_FEED);
     let marine_feed = feeds.register(MARINE_FEED);
     let mut state = State::default();
+    // whether the world holds our Weather entity (so it is removed once, when it goes stale)
+    let mut published = false;
     let mut every = tokio::time::interval(INTERVAL);
     every.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
@@ -356,14 +358,22 @@ pub async fn run_with(
             state.marine = Some((m, now));
         }
         // Upsert after a success only, so `updated_ms` keeps the age of the data; when every
-        // call failed the world keeps the previous entity as it was.
-        if (f.is_some() || m.is_some())
-            && let Some(e) = state.entity(now)
-        {
-            if let Some(Payload::Weather(w)) = &e.payload {
-                debug!(?w, "weather updated");
+        // call failed the world keeps the previous entity as it was, until neither source has
+        // values younger than KEEP_FOR: then the entity is removed, so viewers do not keep it.
+        match state.entity(now) {
+            Some(e) if f.is_some() || m.is_some() => {
+                if let Some(Payload::Weather(w)) = &e.payload {
+                    debug!(?w, "weather updated");
+                }
+                world.upsert(e);
+                published = true;
             }
-            world.upsert(e);
+            None if published => {
+                debug!("weather stale on both sources; removed");
+                world.remove(WEATHER_ID);
+                published = false;
+            }
+            _ => {}
         }
     }
 }
@@ -618,6 +628,51 @@ mod tests {
             (2, 1, 0)
         );
 
+        tx.send_replace(true);
+        task.await.unwrap();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn weather_is_removed_once_both_sources_are_stale() {
+        let world = Arc::new(World::new(64));
+        let fake = Arc::new(Fake::default());
+        {
+            let mut script = fake.script.lock().unwrap();
+            script.push((FORECAST_URL, Ok(FORECAST)));
+            script.push((MARINE_URL, Ok(MARINE)));
+            // then every call fails, for longer than KEEP_FOR
+            let cycles = (KEEP_FOR.as_secs() / INTERVAL.as_secs()) as usize + 2;
+            for _ in 0..cycles {
+                for url in [FORECAST_URL, FORECAST_URL, MARINE_URL, MARINE_URL] {
+                    script.push((url, Err("HTTP 503")));
+                }
+            }
+        }
+        let (tx, rx) = watch::channel(false);
+        let start = tokio::time::Instant::now();
+        let clock = move || T0_MS + start.elapsed().as_millis() as u64;
+        let feeds = Arc::new(Feeds::default());
+        let task = tokio::spawn({
+            let (world, feeds, fake) = (world.clone(), feeds.clone(), fake.clone());
+            async move { run_with(world, &feeds, fake, clock, rx).await }
+        });
+        let everywhere = Area {
+            rect: Rect {
+                min_x: -1e6,
+                min_y: -1e6,
+                max_x: 1e6,
+                max_y: 1e6,
+            },
+        };
+        let count = || world.snapshot(&everywhere).0.len();
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        assert_eq!(count(), 1, "published after the first cycle");
+        // still kept just inside KEEP_FOR
+        tokio::time::sleep(KEEP_FOR - INTERVAL).await;
+        assert_eq!(count(), 1, "kept while younger than KEEP_FOR");
+        // gone once both sources are older than KEEP_FOR
+        tokio::time::sleep(INTERVAL * 2 + RETRY_AFTER).await;
+        assert_eq!(count(), 0, "removed when stale on both sources");
         tx.send_replace(true);
         task.await.unwrap();
     }

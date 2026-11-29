@@ -8,7 +8,7 @@ use std::{
 
 use itaverso_proto::Kind;
 
-use crate::world::World;
+use crate::{feed::Feeds, world::World};
 
 /// Server→client message types, as the `type` label.
 #[derive(Clone, Copy, Debug)]
@@ -30,6 +30,8 @@ pub struct Metrics {
     pub bad_client_messages_total: AtomicU64,
     sent_messages: [AtomicU64; 4],
     sent_bytes: [AtomicU64; 4],
+    /// Upstream feeds (ingestors) register here; rendered as `itaverso_feed_*`.
+    pub feeds: Feeds,
 }
 
 impl Metrics {
@@ -114,6 +116,7 @@ impl Metrics {
             "Entities in the world state, by kind.",
             &entities,
         );
+        self.feeds.render(&mut s);
         s
     }
 }

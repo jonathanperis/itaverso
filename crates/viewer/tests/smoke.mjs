@@ -150,12 +150,23 @@ console.log('live.js OK');
 
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.png': 'image/png', '.json': 'application/json', '.wesl': 'text/plain', '.webp': 'image/webp', '.txt': 'text/plain' };
 
+// the production live server tag must be in the built page (#30)
+const LIVE_META = /<meta name="itaverso-live" content="wss:\/\/live\.jonathanperis\.dev\/ws">\n?/;
+if (!LIVE_META.test(await readFile(join(dist, 'index.html'), 'utf8'))) {
+  console.error('FAILED: dist/index.html has no <meta name="itaverso-live" content="wss://live.jonathanperis.dev/ws">');
+  process.exit(1);
+}
+console.log('live meta tag OK');
+
 const server = createServer(async (req, res) => {
   const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^(\.\.[/\\])+/, '');
   let file = join(dist, path);
   try {
     if ((await stat(file)).isDirectory()) file = join(file, 'index.html');
-    const body = await readFile(file);
+    let body = await readFile(file);
+    // the deployed page points at the production live server (#30); the smoke test stays
+    // hermetic, so its copy of index.html has no live tag (a ?live= run uses the local server)
+    if (extname(file) === '.html') body = Buffer.from(body.toString('utf8').replace(LIVE_META, ''));
     res.writeHead(200, { 'content-type': types[extname(file)] ?? 'application/octet-stream' });
     res.end(body);
   } catch {

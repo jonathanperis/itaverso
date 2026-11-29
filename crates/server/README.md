@@ -24,6 +24,7 @@ cargo run -p itaverso-server -- --help
 | `ITAVERSO_AIS` | on | `off` (or `0`, `false`, `no`) disables the AIS feed |
 | `AISSTREAM_API_KEY` | unset | aisstream.io key. Without it the AIS feed stays off (one info log line). Never logged |
 | `ITAVERSO_WEATHER` | `on` | `off` disables the Open-Meteo weather feed (it never runs with `--demo`) |
+| `ITAVERSO_LOG_FORMAT` | `text` | `json` writes one JSON object per log line (fields flattened), for production; anything else but `text` exits with code 2 |
 | `RUST_LOG` | `info` | Log filter (`tracing-subscriber` syntax) |
 
 Ctrl-C or SIGTERM stops accepting connections, sends every session an `Error { Closing }` and a
@@ -45,7 +46,8 @@ only while at least one viewer is connected; the weather feed calls Open-Meteo e
 
 Feed state is in `/metrics` as `itaverso_ais_*` (enabled, connected, connection attempts,
 reconnects, consecutive failures, current backoff, last message time, messages, vessels) and as
-`itaverso_feed_*{feed="aisstream"}` (one success per message, one error per failed connection).
+`itaverso_feed_*{feed="aisstream"}` (one request per connection attempt, one success per
+message, one error per failed connection; see [Feed health](#feed-health-srcfeedrs-55)).
 
 The #20 survey (`docs/research/ais.md`) found aisstream dropping every connection ~0.8 s after
 the subscription with no data. With that behaviour the feed settles at one attempt every 5 min,
@@ -67,7 +69,7 @@ aisstream.io") is added with the ship layer (#57).
 
 Feed state is in `/metrics` as `itaverso_adsb_*`: enabled, polling, the current source,
 requests by source and outcome, aircraft held, aircraft in the last answer, last success time
-and the adsb.fi backoff.
+and the adsb.fi backoff; and as `itaverso_feed_*{feed="adsb"}` (both sources together).
 
 adsb.fi data is for personal, non-commercial use and must be credited ("Aviões: adsb.fi" with a
 link to https://adsb.fi, plus adsb.lol if the fallback is used); the credit goes in the About
@@ -89,12 +91,69 @@ sea level vs MSL): about 200 calls a day of the free 10,000, no key.
   entity is not touched); a source's values older than 3 h are sent as null.
 - `is_day` comes from the local NOAA solar formula in `itaverso_shared::sun` (also used by the
   viewer for #59), not from the API.
-- Feed health is on `/metrics` as `itaverso_feed_*{feed="open_meteo_forecast"|"open_meteo_marine"}`:
-  last success and attempt (Unix ms), successes, errors, consecutive errors.
+- Feed health is on `/metrics` as `itaverso_feed_*{feed="open_meteo_forecast"|"open_meteo_marine"}`
+  (see [Feed health](#feed-health-srcfeedrs-55)).
 
 Data: Open-Meteo.com (CC BY 4.0); waves and sea level generated using E.U. Copernicus Marine
 Service information. The sea level is modelled (tide + surge) and **not for navigation**; label
 it so wherever it is shown. The free tier is non-commercial only (#72).
+
+## Feed health (`src/feed.rs`, #55)
+
+Every running ingestor registers one feed and reports each upstream call into it. A feed that
+is switched off (`ITAVERSO_ADSB=off`, no `AISSTREAM_API_KEY`, `--demo`, …) is not registered, so
+`/metrics` has exactly one `itaverso_feed_up` series per enabled feed:
+
+| Feed | Upstream | One request is | Goes down |
+|---|---|---|---|
+| `adsb` | adsb.fi, adsb.lol fallback | one HTTP poll (every 12 s, only with a viewer) | on the first failed poll, so ≤ 12 s + the 10 s timeout after the network goes. Without viewers there are no polls: the feed stays `starting` (0) until the first viewer, then keeps the last result. While adsb.fi is probed in fallback mode, the probe's failure shows as down until the next adsb.lol poll |
+| `aisstream` | aisstream.io WebSocket | one connection attempt | as soon as the connection ends (any reason); a dead network that leaves the socket open is caught by the 10 min no-frame timeout |
+| `open_meteo_forecast`, `open_meteo_marine` | Open-Meteo | one HTTP call (every 15 min, one retry after 60 s) | on the first failed call |
+
+Health: `starting` (no call finished yet) → `up` (last call succeeded) ⇄ `backing_off` (last call
+failed or the connection ended; the ingestor waits before the next try); `disabled` when the
+ingestor cannot run at all (for example its HTTP client cannot be built) and stays so until a
+restart. Each change is logged once (`feed up`, `feed down`, `feed disabled`, with the feed name
+and the error).
+
+| Metric | Type | What |
+|---|---|---|
+| `itaverso_feed_up{feed}` | gauge | 1 while the health is `up`, else 0 |
+| `itaverso_feed_state{feed,state}` | gauge | 1 for the current health (`starting`, `up`, `backing_off`, `disabled`) |
+| `itaverso_feed_last_success_seconds{feed}` | gauge | Unix time of the last success (0 = never) |
+| `itaverso_feed_last_attempt_seconds{feed}` | gauge | Unix time of the last finished call (0 = never) |
+| `itaverso_feed_requests_total{feed}` | counter | Upstream calls started: what upstream rate caps count (adsb.fi 1/s, Open-Meteo 10,000/day, aisstream 3 connections per IP) |
+| `itaverso_feed_successes_total{feed}` | counter | Successful calls (aisstream: messages received) |
+| `itaverso_feed_errors_total{feed}` | counter | Failed calls |
+| `itaverso_feed_consecutive_errors{feed}` | gauge | Failed calls since the last success |
+
+```sh
+curl -s https://live.jonathanperis.dev/metrics | grep -E '^itaverso_feed_(up|requests_total)'
+```
+
+**Stale data never freezes on the map.** Each feed removes what it can no longer vouch for, and
+the removals reach viewers as ordinary deltas: an aircraft 60 s after its last fresh position, a
+vessel 30 min after its last report (6 h at anchor or moored), the weather entity once neither
+Open-Meteo source has values younger than 3 h. A feed that is down therefore empties its layer on
+its own.
+
+**Logs.** `ITAVERSO_LOG_FORMAT=json` in production (`deploy/itaverso/compose.yml` sets it).
+Nothing logs a key: the aisstream key only goes into the subscription frame, prints as `***`, and
+every server message is passed through its redaction before it is logged or stored as a feed
+error. The other upstream URLs carry no key.
+
+**Uptime alert.** `/healthz` answers `200 ok` while the process serves HTTP. An outside check on
+`https://live.jonathanperis.dev/healthz` reports an outage to the owner. It must run off the VPS
+(a check on the same host cannot report the host being down) and be free. Options, each within
+the 10 min target:
+
+| Option | How | Notes |
+|---|---|---|
+| UptimeRobot free plan | HTTP(s) keyword monitor on `/healthz`, keyword `ok`, 5 min interval, email alert | 50 monitors free, no card needed; nothing on the VPS |
+| Healthchecks.io free plan | VPS cron every 5 min: `curl -fsS …/healthz && curl -fsS <ping URL>`; alert when a ping is 5 min late | 20 checks free; also catches a dead cron/VPS; the ping URL stays in the VPS crontab, not the repo |
+| The owner's n8n | Schedule (5 min) → HTTP Request → on error, email/Telegram | Only valid if n8n does not run on the same VPS |
+
+No paid plan. Which one runs is the owner's choice (#55).
 
 ## Endpoints
 
@@ -182,7 +241,9 @@ change bumps `itaverso_proto::PROTOCOL_VERSION` (sent in every `Heartbeat`).
 | `src/adsb.rs` | ADS-B feed: readsb parsing and mapping, scheduler (interval, backoff, fallback), expiry, feed metrics |
 | `src/demo.rs` | `--demo` paths (pure functions of time) |
 | `src/metrics.rs` | Counters and the Prometheus text |
+| `src/feed.rs` | Feed health shared by every ingestor (#55) and its `itaverso_feed_*` metrics |
 | `tests/ws.rs` | End-to-end tests on an ephemeral port with a real WebSocket client |
 | `tests/ais.rs` | The AIS feed against a fake aisstream that drops every connection after 0.8 s |
 
-Hosting is #30; full observability (logs, feed health) is #55.
+
+Hosting is #30; observability (logs, feed health) is #55.

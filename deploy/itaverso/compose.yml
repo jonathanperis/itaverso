@@ -12,6 +12,7 @@ services:
       ITAVERSO_ADDR: 0.0.0.0:8080
       ITAVERSO_ALLOWED_ORIGINS: https://jonathanperis.dev
       RUST_LOG: info
+      ITAVERSO_LOG_FORMAT: json
     env_file:
       - path: .env
         required: false

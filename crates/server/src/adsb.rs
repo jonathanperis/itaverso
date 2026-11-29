@@ -40,7 +40,7 @@ use serde::Deserialize;
 use tokio::{sync::watch, time::Instant};
 use tracing::{debug, info, warn};
 
-use crate::world::World;
+use crate::{feed::Feed, world::World};
 
 /// Centre of the query: the Igreja Matriz (the canvas origin, `docs/grid.md`).
 pub const CENTER_LAT: f64 = -24.18321;
@@ -57,6 +57,9 @@ pub const STALE: Duration = Duration::from_secs(60);
 pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 /// How often the feed re-checks the viewer count and expires aircraft while it waits.
 const RECHECK: Duration = Duration::from_secs(1);
+/// The `itaverso_feed_*` name of this feed (both sources; per-source counts are in
+/// `itaverso_adsb_requests_total`).
+pub const FEED_NAME: &str = "adsb";
 /// Sent with every request, as adsb.fi asks: who is calling and where to read about it.
 pub const USER_AGENT: &str = concat!(
     "itaverso-server/",
@@ -574,6 +577,7 @@ fn unix_ms() -> u64 {
 pub async fn run(
     world: Arc<World>,
     state: Arc<FeedState>,
+    feed: Arc<Feed>,
     viewers: impl Fn() -> usize,
     shutdown: watch::Receiver<bool>,
 ) {
@@ -584,11 +588,11 @@ pub async fn run(
     {
         Ok(c) => c,
         Err(e) => {
-            warn!("adsb: cannot build the HTTP client, feed disabled: {e}");
+            feed.disable(format!("cannot build the HTTP client: {e}"));
             return;
         }
     };
-    run_with(world, state, viewers, shutdown, |src| {
+    run_with(world, state, feed, viewers, shutdown, |src| {
         let client = client.clone();
         async move { fetch(&client, src).await }
     })
@@ -599,6 +603,7 @@ pub async fn run(
 pub async fn run_with<F, Fut>(
     world: Arc<World>,
     state: Arc<FeedState>,
+    feed: Arc<Feed>,
     viewers: impl Fn() -> usize,
     mut shutdown: watch::Receiver<bool>,
     mut fetch: F,
@@ -645,6 +650,7 @@ pub async fn run_with<F, Fut>(
                         last_source = src;
                     }
                     state.source.store(src as u8, Relaxed);
+                    feed.request();
                     let result = tokio::select! {
                         r = fetch(src) => r,
                         _ = shutdown.changed() => break,
@@ -660,10 +666,12 @@ pub async fn run_with<F, Fut>(
                             state.count(src, Outcome::Ok);
                             state.last_poll_aircraft.store(total as u64, Relaxed);
                             state.last_success_ms.store(unix_ms(), Relaxed);
+                            feed.success(unix_ms());
                             sched.record(src, now, true);
                         }
                         Err(e) => {
                             state.count(src, e.outcome());
+                            feed.error(unix_ms(), format!("{}: {e}", src.label()));
                             sched.record(src, now, false);
                             warn!(
                                 source = src.label(),
@@ -1065,6 +1073,7 @@ mod tests {
                 run_with(
                     world,
                     state,
+                    Arc::new(Feed::new(FEED_NAME)),
                     move || viewers.load(Relaxed),
                     stop_rx,
                     move |_| {
@@ -1131,12 +1140,15 @@ mod tests {
         let log = Arc::new(std::sync::Mutex::new(Vec::new()));
         let body = SAMPLE.lines().next().unwrap().to_owned();
         let start = Instant::now();
+        let feed = Arc::new(Feed::new(FEED_NAME));
         let task = tokio::spawn({
-            let (world, state, log) = (world.clone(), state.clone(), log.clone());
+            let (world, state, log, feed) =
+                (world.clone(), state.clone(), log.clone(), feed.clone());
             async move {
                 run_with(
                     world,
                     state,
+                    feed,
                     || 1,
                     stop_rx,
                     move |src| {
@@ -1168,5 +1180,64 @@ mod tests {
         assert_eq!(state.source.load(Relaxed), Source::AdsbLol as u8);
         assert_eq!(state.backoff_s.load(Relaxed), 480);
         assert!(state.requests[0][Outcome::RateLimited as usize].load(Relaxed) == 4);
+        assert_eq!(feed.status().requests_total, log.len() as u64);
+        assert_eq!(feed.status().errors_total, 4);
+    }
+
+    /// #55: once the network goes away, the feed reports down at the next poll (12 s), and its
+    /// aircraft leave the world 60 s after their last fresh position.
+    #[tokio::test(start_paused = true)]
+    async fn network_loss_flips_the_feed_down_within_one_interval() {
+        let world = Arc::new(World::new(1024));
+        let state = Arc::new(FeedState::default());
+        let feed = Arc::new(Feed::new(FEED_NAME));
+        let online = Arc::new(AtomicBool::new(true));
+        let (stop, stop_rx) = watch::channel(false);
+        let body = SAMPLE.lines().next().unwrap().to_owned();
+        let task = tokio::spawn({
+            let (world, state, feed, online) =
+                (world.clone(), state.clone(), feed.clone(), online.clone());
+            async move {
+                run_with(
+                    world,
+                    state,
+                    feed,
+                    || 1,
+                    stop_rx,
+                    move |_| {
+                        // Fresh positions: rewrite the sample's `now` to the wall clock.
+                        let mut v: serde_json::Value = serde_json::from_str(&body).unwrap();
+                        v["now"] = serde_json::json!(unix_ms() as f64);
+                        let ok = online.load(Relaxed);
+                        async move {
+                            if ok {
+                                Ok(v.to_string())
+                            } else {
+                                Err(FetchError::Network("connection refused".into()))
+                            }
+                        }
+                    },
+                )
+                .await;
+            }
+        });
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        assert_eq!(feed.health(), crate::feed::Health::Up);
+        assert!(!world_ids(&world).is_empty());
+
+        online.store(false, Relaxed);
+        tokio::time::sleep(INTERVAL).await;
+        assert_eq!(feed.health(), crate::feed::Health::BackingOff);
+        assert_eq!(feed.status().errors_total, 1);
+        tokio::time::sleep(STALE + RECHECK).await;
+        assert!(world_ids(&world).is_empty(), "no frozen planes");
+
+        // Back online: up again at the next retry (the backoff has doubled by now).
+        online.store(true, Relaxed);
+        tokio::time::sleep(BACKOFF_CAP).await;
+        assert_eq!(feed.health(), crate::feed::Health::Up);
+
+        stop.send_replace(true);
+        task.await.unwrap();
     }
 }

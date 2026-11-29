@@ -20,13 +20,33 @@ environment:
   ITAVERSO_AIS              off = no AIS feed (default on when AISSTREAM_API_KEY is set)
   AISSTREAM_API_KEY         aisstream.io key; without it the AIS feed stays off
   ITAVERSO_WEATHER          on|off: the Open-Meteo weather feed (default on, ignored with --demo)
+  ITAVERSO_LOG_FORMAT       text|json: log lines for a terminal or one JSON object per line (default text)
   RUST_LOG                  log filter (default info)";
 
 #[tokio::main]
 async fn main() -> std::process::ExitCode {
-    tracing_subscriber::fmt()
-        .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
-        .init();
+    let json_logs = match std::env::var("ITAVERSO_LOG_FORMAT")
+        .as_deref()
+        .map(str::trim)
+    {
+        Err(_) | Ok("" | "text") => false,
+        Ok("json") => true,
+        Ok(other) => {
+            eprintln!("ITAVERSO_LOG_FORMAT={other:?}: use text or json");
+            return std::process::ExitCode::from(2);
+        }
+    };
+    let logs = tracing_subscriber::fmt()
+        .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()));
+    if json_logs {
+        // One JSON object per line, fields flattened, for log shippers (#55).
+        logs.json()
+            .flatten_event(true)
+            .with_current_span(false)
+            .init();
+    } else {
+        logs.init();
+    }
 
     let mut demo_feed = false;
     for arg in std::env::args().skip(1) {
@@ -78,6 +98,7 @@ async fn run(cfg: Config, demo_feed: bool) -> std::io::Result<()> {
             tokio::spawn(adsb::run(
                 world.clone(),
                 state.adsb.clone(),
+                state.metrics.feeds.register(adsb::FEED_NAME),
                 move || {
                     metrics
                         .connections_open

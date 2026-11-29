@@ -341,6 +341,13 @@ impl CamState {
                 self.move_to((center + Vec2::new(dx, -dy) * scale, scale), animate, now)
             }
             Command::Home { animate } => self.move_to(self.home, animate, now),
+            // pyramid px are world px with y down (see report_view)
+            Command::GoTo {
+                x,
+                y,
+                scale,
+                animate,
+            } => self.move_to((Vec2::new(x, -y), scale), animate, now),
         }
     }
 

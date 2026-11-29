@@ -8,6 +8,9 @@
 // name and `?b=` (a double click does not), Esc closes it, and a `?b=` link opens it on load.
 // The About sheet's support section (#72): the Buy Me a Coffee link and the Pix key, whose copy
 // button fills the clipboard and shows the toast over the open sheet.
+// Search (#43): the matching in `search.js` (also on the real index when the dist has one), `/`
+// opens the sheet, typing "matriz" lists the Igreja Matriz, choosing it with the keyboard opens
+// the place panel and sets `?b=`, Esc closes the sheet, and a `?list=` link opens the shared list.
 // Wikimedia photos are answered locally, so the test needs no network.
 //
 //   node tests/smoke.mjs [dist] [query] [screenshot.png]
@@ -16,6 +19,7 @@
 // CHROME_PATH to use a specific binary.
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { extname, join, normalize, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
@@ -75,6 +79,50 @@ const pl = await import(pathToFileURL(resolve(dist, 'places.js')).href);
   assert.ok(pl.validId('n1') && !pl.validId('x1') && !pl.validId('w1<'));
 }
 console.log('places.js OK');
+
+// ---- search.js matching, no browser needed
+const se = await import(pathToFileURL(resolve(dist, 'search.js')).href);
+{
+  assert.equal(se.fold('Itanhaém'), 'itanhaem');
+  assert.equal(se.fold("  Sant’Anna, Praça D'água "), 'santanna praca dagua');
+  const E = () => [
+    { i: 'w1', n: 'Igreja Matriz de Santana', e: 'Parish Church of Santana', t: 'amenity=place_of_worship', b: 'church', a: 'Praça Narciso de Andrade', s: 'Centro', r: '28_7', l: 1 },
+    { i: 'w2', n: 'Rua da Matriz', p: [1, 2], k: 'highway' },
+    { i: 'n3', t: 'amenity=pharmacy', a: 'Rua João Mariano, 12', r: '0_0' },
+    { i: 'n4', n: 'Itanhaém', p: [3, 4], k: 'place=locality' },
+    { i: 'w5', n: 'Praia do Sonho', o: ['Praia dos Sonhos'], p: [5, 6], k: 'natural=beach' },
+  ];
+  const ids = (q) => se.search(E(), q).map((e) => e.i);
+  assert.deepEqual(ids('matriz'), ['w1', 'w2']); // the landmark first
+  assert.deepEqual(ids('MATRIZ'), ['w1', 'w2']);
+  assert.deepEqual(ids('itanhaem'), ['n4']);
+  assert.deepEqual(ids('igreja santana'), ['w1']);
+  assert.deepEqual(ids('farmacia'), ['n3']); // by its type, unnamed
+  assert.deepEqual(ids('joao mariano'), ['n3']); // by its address
+  assert.deepEqual(ids('church'), ['w1']); // the English name
+  assert.deepEqual(ids('sonhos'), ['w5']); // an alias
+  assert.deepEqual(ids('atriz'), []); // words match from their start
+  assert.deepEqual(ids('  '), []);
+  assert.equal(se.kindLabel({ k: 'natural=beach' }, false), 'Praia');
+  assert.equal(se.kindLabel({ k: 'highway' }, true), 'Street');
+  assert.equal(se.entryName({ t: 'amenity=pharmacy' }, false), 'Farmácia');
+  assert.equal(se.entryName({ n: 'Igreja', e: 'Church' }, true), 'Church');
+  assert.deepEqual(se.parseList('w1,n2,x3,w1,r4%2Cw5'), ['w1', 'n2', 'r4', 'w5']);
+  assert.deepEqual(se.parseList('%E0'), []);
+  assert.equal(se.parseList(Array.from({ length: 50 }, (_, i) => `n${i + 1}`).join(',')).length, se.MAX_LIST);
+  // the real index, when this dist was built with places data
+  const idx = resolve(dist, 'assets/places/search.json');
+  if (existsSync(idx)) {
+    const j = JSON.parse(await readFile(idx, 'utf8'));
+    if (j.f?.length) {
+      assert.equal(se.search(j.f, 'matriz')[0]?.i, 'w444654386');
+      assert.ok(se.search(j.f, 'itanhaem').length > 0);
+      assert.ok(j.list.includes('w444654386'));
+      console.log(`search index: ${j.f.length} entries`);
+    }
+  }
+}
+console.log('search.js OK');
 
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.png': 'image/png', '.json': 'application/json', '.wesl': 'text/plain', '.webp': 'image/webp', '.txt': 'text/plain' };
 
@@ -152,8 +200,11 @@ try {
   if (clip !== PIX) problems.push(`Pix clipboard: ${clip}`);
   if (!(await page.evaluate(() => document.getElementById('about').open))) problems.push('Pix copy closed the About sheet');
   await page.keyboard.press('Escape');
-  await page.waitForTimeout(400);
-  if (await page.evaluate(() => document.getElementById('toast').parentNode !== document.body)) problems.push('toast not back in the body after closing the sheet');
+  // the dialog's close event can wait for a slow frame on SwiftShader: poll, don't sleep
+  await page.waitForFunction(() => !document.getElementById('about').open, null, { timeout: 5000 })
+    .catch(() => problems.push('Esc did not close the About sheet'));
+  await page.waitForFunction(() => document.getElementById('toast').parentNode === document.body, null, { timeout: 5000 })
+    .catch(async () => problems.push(`toast not back in the body after closing the sheet (in ${await page.evaluate(() => document.getElementById('toast').parentNode?.id || 'body?')})`));
   console.log('support', bmc.href, key);
 } catch (e) {
   problems.push(`support: ${e.message}`);
@@ -239,6 +290,101 @@ if (!debug) {
     console.log('?b= link', en);
   } catch (e) {
     problems.push(`place panel: ${e.message}`);
+  }
+}
+// ---- search (#43): `/` opens the sheet; "matriz" lists the Igreja Matriz; picking it with the
+// keyboard opens the place panel and sets ?b=; Esc closes the sheet; ?list= opens a shared list.
+// Input is paced by rendered frames (like the double click above): on SwiftShader in CI the map
+// runs at ~6 fps and the main thread is busy, so each key waits for a frame.
+if (!debug) {
+  const nextFrame = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0))));
+  const typeSlowly = async (text) => {
+    for (const ch of text) {
+      await page.keyboard.type(ch);
+      await nextFrame();
+    }
+  };
+  try {
+    await page.goto(`http://127.0.0.1:${port}/?lang=pt&${query.replace(/^\?/, '')}`);
+    await page.waitForFunction(() => document.documentElement.dataset.phase === 'map', null, { timeout: 90_000 });
+    await page.waitForTimeout(1000);
+    if (!(await page.isVisible('#search-btn'))) problems.push('#search-btn not visible');
+    if (await page.evaluate(() => document.getElementById('search').open)) problems.push('search open before asked');
+    await page.evaluate(() => document.getElementById('bevy').focus());
+    await nextFrame();
+    await page.keyboard.press('/');
+    await page.waitForSelector('#search[open]', { timeout: 5000 });
+    if (!(await page.evaluate(() => document.activeElement?.id === 'search-input'))) problems.push('search input not focused');
+    // the empty state: the curated list, Matriz first
+    await page.waitForSelector('#search-results [role=option]', { timeout: 10_000 });
+    const first = await page.textContent('#search-results [role=option] .nm');
+    if (first !== 'Igreja Matriz de Santana') problems.push(`Lugares list starts with: ${first}`);
+    await typeSlowly('matriz');
+    await page.waitForFunction(() => document.querySelector('#search-results [role=option] .nm')?.textContent === 'Igreja Matriz de Santana'
+      && !document.querySelector('#search-results .grp'), null, { timeout: 5000 });
+    await page.keyboard.press('ArrowDown');
+    await nextFrame();
+    const sel = await page.evaluate(() => {
+      const i = document.getElementById('search-input');
+      return { ad: i.getAttribute('aria-activedescendant'), on: document.querySelector('[role=option][aria-selected=true] .nm')?.textContent, exp: i.getAttribute('aria-expanded') };
+    });
+    if (sel.on !== 'Igreja Matriz de Santana' || !sel.ad || sel.exp !== 'true') problems.push(`arrow key selection: ${JSON.stringify(sel)}`);
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('#place[open]', { timeout: 10_000 });
+    if (await page.evaluate(() => document.getElementById('search').open)) problems.push('search still open after picking');
+    const name = await page.textContent('#place-title');
+    if (name !== 'Igreja Matriz de Santana') problems.push(`search pick opened: ${name}`);
+    await page.waitForFunction(() => /[?&]b=w444654386(&|$)/.test(location.search) && /[?&]view=/.test(location.search), null, { timeout: 8000 })
+      .catch(async () => problems.push(`search pick URL: ${await page.evaluate(() => location.search)}`));
+    console.log('search pick', name, await page.evaluate(() => location.search));
+
+    // the button opens it too; Esc closes it and gives focus back to the button, and leaves the
+    // place panel alone
+    await page.click('#search-btn');
+    await page.waitForSelector('#search[open]', { timeout: 5000 });
+    await nextFrame();
+    // Tab stays in the sheet: back from the input wraps to its last control, forward to the input
+    await page.keyboard.press('Shift+Tab');
+    await nextFrame();
+    const back = await page.evaluate(() => document.getElementById('search').contains(document.activeElement) && document.activeElement.id !== 'search-input');
+    await page.keyboard.press('Tab');
+    await nextFrame();
+    const fwd = await page.evaluate(() => document.activeElement?.id);
+    if (!back || fwd !== 'search-input') problems.push(`search Tab trap: back ${back}, forward ${fwd}`);
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.getElementById('search').open, null, { timeout: 3000 })
+      .catch(() => problems.push('Esc did not close the search'));
+    await nextFrame();
+    if (!(await page.evaluate(() => document.activeElement?.id === 'search-btn'))) problems.push(`focus after Esc: ${await page.evaluate(() => document.activeElement?.id)}`);
+    if (!(await page.evaluate(() => document.getElementById('place').open))) problems.push('Esc in the search also closed the place panel');
+
+    // ?list= opens the shared list on load (in English), above the curated one
+    await page.goto(`http://127.0.0.1:${port}/?list=n4371192397,w444654386,w0&lang=en&${query.replace(/^\?/, '')}`);
+    await page.waitForSelector('#search[open]', { timeout: 90_000 });
+    await page.waitForSelector('#search-results [role=option]', { timeout: 10_000 });
+    const groups = await page.$$eval('#search-results .grp .h', (els) => els.map((e) => e.textContent));
+    const names = await page.$$eval('#search-results [role=option] .nm', (els) => els.map((e) => e.textContent));
+    if (groups[0] !== 'Shared list' || groups[1] !== 'Places') problems.push(`?list= groups: ${groups}`);
+    if (names[0] !== 'Cama do Anchieta' || names[1] !== 'Parish Church of Santana') problems.push(`?list= names: ${names.slice(0, 3)}`);
+    if (!(await page.isVisible('#search-results .note'))) problems.push('?list= with an unknown id: no note');
+    console.log('?list=', groups, names.slice(0, 2));
+
+    // a pick while the camera is still easing (here: back to Centro) lands on the result
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.getElementById('search').open, null, { timeout: 3000 });
+    await page.evaluate(() => document.getElementById('bevy').focus());
+    await page.keyboard.press('0');
+    await page.keyboard.press('/');
+    await page.waitForSelector('#search[open]', { timeout: 5000 });
+    await typeSlowly('praia do sonho');
+    await page.waitForFunction(() => document.querySelector('#search-results [role=option] .nm')?.textContent === 'Praia do Sonho', null, { timeout: 5000 });
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => /[?&]view=519\d\d,173\d\d,/.test(location.search), null, { timeout: 10_000 })
+      .catch(async () => problems.push(`pick while easing: ${await page.evaluate(() => location.search)}`));
+    if (!(await page.isVisible('#pin'))) problems.push('no pin on a picked beach');
+    console.log('pick while easing', await page.evaluate(() => location.search));
+  } catch (e) {
+    problems.push(`search: ${e.message}`);
   }
 }
 await browser.close();

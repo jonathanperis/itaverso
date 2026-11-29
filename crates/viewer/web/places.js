@@ -229,8 +229,8 @@ export function placeName(f, en) {
 // ---------------------------------------------------------------- runtime
 
 /**
- * opts: { base, en, isDrawn(x, y), panBy(dx, dy), zoomBy(factor), onSelect(id | null), share(), focusMap(), panel, wrap }
- * Returns { view(x, y, scale), tap(x, y, scale), open(id, { center }), close(), selected() }.
+ * opts: { base, en, isDrawn(x, y), goTo(x, y, scale), onSelect(id | null), share(), focusMap(), panel, wrap }
+ * Returns { view(x, y, scale), tap(x, y, scale), open(id, { center, region }), close(), selected() }.
  */
 export function initPlaces(opts) {
   const w = WORDS[opts.en ? 'en' : 'pt'];
@@ -430,15 +430,10 @@ export function initPlaces(opts) {
     const pad = 24;
     const inside = sx >= free[0] + pad && sx <= free[2] - pad && sy >= free[1] + 72 && sy <= free[3] - pad;
     if (inside && !center) return;
-    // a shared link (`?b=` without `?view=`) also zooms in to street level; commands chain, so
-    // the pan below runs at the new scale
-    let k = 1;
-    if (center && s > 1.2) {
-      k = 1 / s;
-      opts.zoomBy(k);
-    }
-    const ns = s * k;
-    opts.panBy((fx - x) / ns + innerWidth / 2 - (free[0] + free[2]) / 2, (fy - y) / ns + innerHeight / 2 - (free[1] + free[3]) / 2);
+    // a shared link (`?b=` without `?view=`) or a search pick also zooms in to street level.
+    // An absolute move, so it lands right even if the camera is still easing somewhere else.
+    const ns = center && s > 1.2 ? 1 : s;
+    opts.goTo(fx - ((free[0] + free[2]) / 2 - innerWidth / 2) * ns, fy - ((free[1] + free[3]) / 2 - innerHeight / 2) * ns, ns);
   }
 
   function select(f, { center = false } = {}) {
@@ -483,11 +478,14 @@ export function initPlaces(opts) {
       const f = opts.isDrawn(x, y) ? hitTest(feats, x, y, scale) : null;
       if (f) select(f); else close();
     },
-    async open(id, { center = false } = {}) {
+    // `region`: the region key of the feature when the caller knows it (search, #43), so it is
+    // fetched straight away instead of the regions around the view and `ids.json`
+    async open(id, { center = false, region: key = null } = {}) {
       if (!validId(id)) return false;
       const g = ++gen;
       await indexP;
-      if (view) {
+      if (key) await region(String(key));
+      if (!byId.has(id) && view) {
         const [x, y, s] = view;
         await near(x - innerWidth * s, y - innerHeight * s, x + innerWidth * s, y + innerHeight * s);
       }

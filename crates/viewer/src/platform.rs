@@ -145,6 +145,14 @@ pub enum Command {
     Pan { dx: f32, dy: f32, animate: bool },
     /// Back to the starting view on the Igreja Matriz (Centro).
     Home { animate: bool },
+    /// Centre the view on pyramid px (x right, y down) at this scale, within the zoom and pan
+    /// limits: a search result (#43). Absolute, so it lands right even while a move is easing.
+    GoTo {
+        x: f32,
+        y: f32,
+        scale: f32,
+        animate: bool,
+    },
 }
 
 static COMMANDS: Mutex<Vec<Command>> = Mutex::new(Vec::new());
@@ -186,6 +194,18 @@ mod exports {
     pub fn pan_by(dx: f32, dy: f32, animate: bool) {
         if dx.is_finite() && dy.is_finite() {
             push_command(Command::Pan { dx, dy, animate });
+        }
+    }
+
+    #[wasm_bindgen]
+    pub fn go_to(x: f32, y: f32, scale: f32, animate: bool) {
+        if x.is_finite() && y.is_finite() && scale.is_finite() && scale > 0.0 {
+            push_command(Command::GoTo {
+                x,
+                y,
+                scale,
+                animate,
+            });
         }
     }
 

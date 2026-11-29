@@ -37,7 +37,7 @@ import { CELL_PX } from "./grid.mjs";
 import { seaBinary, riverBinary, chamfer, boxBlur } from "./osmwater.mjs";
 import { waterColour, coastPy, riverPixel, seaPixel } from "./sea.mjs";
 
-export const OSM_WATER_MODEL = "osm-water-v3";
+export const OSM_WATER_MODEL = "osm-water-v4";
 export const SEA_FAR_M = 128, SEA_FAR_F = 96; // px from OSM land: procedural water from 128 px, fully from 224 px
 export const RIVER_FAR_M = 20, RIVER_FAR_F = 24;
 export const SEA_CELL_SHARE = 0.75, SEA_CELL_F = 48;
@@ -132,7 +132,11 @@ export function cellWater(i, j) {
       seaCell[y * S + x] = seaShare(ci, cj) >= SEA_CELL_SHARE ? 1 : 0;
     }
   }
-  seaCell = boxBlur(seaCell, S, S, SEA_CELL_F, 0);
+  // full strength inside a sea cell (a feather centred on the cell edge left the top strip of
+  // a sea cell half-replaced: faint ghost houses at the waterline, owner's #178 spot 4), fading
+  // only into the neighbouring cell over SEA_CELL_F px
+  const edge = boxBlur(seaCell, S, S, SEA_CELL_F, 0);
+  for (let q = 0; q < S * S; q++) seaCell[q] = Math.min(1, 2 * edge[q]);
   return { S, X0, Y0, sea, riv, water, dist, river: rv, seaCell, bridge: bridgeMask(X0, Y0, S), coreWaterShare: (coreWater * 16) / (C * C) };
 }
 

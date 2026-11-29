@@ -12,7 +12,7 @@ One Cargo workspace at the repo root (#27). The Rust toolchain is pinned in
 | `itaverso-shared` | [`crates/shared`](../crates/shared) | Tile grid and pyramid maths from [`grid.md`](grid.md), shared types. No dependencies, builds for wasm32 and native | #4 |
 | `itaverso-proto` | [`crates/proto`](../crates/proto) | Live WebSocket protocol: FlatBuffers schema [`live.fbs`](../crates/proto/schema/live.fbs), Rust code generated at build time by planus. Builds for wasm32 and native | #50 |
 | `itaverso-server` | [`crates/server`](../crates/server) | Live server, Axum + Tokio: world state, `/ws` (snapshot + viewport deltas), `/healthz`, `/metrics`, `--demo` fake feed. Protocol in its [README](../crates/server/README.md) | #50 |
-| `itaverso-tiler` | [`crates/tiler`](../crates/tiler) | Pyramid builder: stylized frames from the `tiles` branch → 512 px WebP pyramid (incremental), and the public progress page | #36, #37 |
+| `itaverso-tiler` | [`crates/tiler`](../crates/tiler) | Pyramid builder: stylized frames and cores (private source bucket, #142) → 512 px WebP pyramid (incremental), and the public progress page | #36, #37 |
 | `itaverso-gen-tiles` | [`crates/gen-tiles`](../crates/gen-tiles) | Generates the POC's placeholder tile, depth and sprite assets; the viewer now only uses its sprite atlas | #9 |
 
 Not here yet, added when their issues start: the city simulation (#64, `sim`), and the non-Rust
@@ -63,8 +63,10 @@ extra tool: `build.rs` regenerates the Rust code with planus on the next build.
 ```sh
 cargo install wasm-bindgen-cli --version =0.2.130 --locked   # must match wasm-bindgen in Cargo.lock
 cargo install wasm-opt --locked                               # or binaryen from a package manager
-# the map pyramid and progress page, from the stylized tiles on the `tiles` branch
-git fetch origin tiles && mkdir -p /tmp/itaverso-src && git archive origin/tiles tiles | tar -x -C /tmp/itaverso-src
+# the map pyramid and progress page: metadata from the `tiles` branch, images from the private
+# source bucket (#142, docs/source-bucket.md; needs the R2_SOURCE_* variables)
+git fetch origin tiles && mkdir -p /tmp/itaverso-git && git archive origin/tiles tiles | tar -x -C /tmp/itaverso-git
+node pipeline/sourcesync.mjs pull --git /tmp/itaverso-git --dir /tmp/itaverso-src --only frames,stitched
 cargo run --release -p itaverso-tiler -- build --tiles /tmp/itaverso-src/tiles --out /tmp/itaverso-pyramid
 cargo run --release -p itaverso-tiler -- progress --cells pipeline/cells.json \
   --coverage /tmp/itaverso-src/tiles/coverage.json --out /tmp/itaverso-progress
@@ -133,7 +135,7 @@ Two workflows, so that each change runs only what it touches (Actions minutes ar
 | Workflow | Runs when | Does |
 |---|---|---|
 | [`ci.yml`](../.github/workflows/ci.yml) | PRs and pushes to main touching `crates/**`, `Cargo.*`, `rust-toolchain.toml`, `tools/grid/params.json` | `cargo fmt --all --check`, `cargo clippy --all-targets -D warnings` (native crates) plus `itaverso-shared` and `itaverso-proto` for wasm32, `cargo test` (includes the server's WebSocket integration tests) |
-| [`viewer.yml`](../.github/workflows/viewer.yml) | PRs and pushes to main touching `crates/viewer/**`, `crates/gen-tiles/**`, `crates/tiler/**`, `crates/shared/**`, `pipeline/cells.json`, `tools/places/**`, the grid maths, `Cargo.*`, `rust-toolchain.toml`; by hand after a generation run | Viewer clippy for both backends; the map pyramid and progress page from the `tiles` branch (cached by a hash of their inputs, incremental on a miss); the places data (`tools/places`, API responses cached per month); `build.sh`; the 8 MB size check; headless Chromium smoke tests; on main, deploys to Pages |
+| [`viewer.yml`](../.github/workflows/viewer.yml) | PRs and pushes to main touching `crates/viewer/**`, `crates/gen-tiles/**`, `crates/tiler/**`, `crates/shared/**`, `pipeline/cells.json`, `tools/places/**`, the grid maths, `Cargo.*`, `rust-toolchain.toml`; by hand after a generation run | Viewer clippy for both backends; the map pyramid and progress page from the source bucket and the `tiles` branch metadata (cached by a hash of their inputs, incremental on a miss); the places data (`tools/places`, API responses cached per month); `build.sh`; the 8 MB size check; headless Chromium smoke tests; on main, deploys to Pages |
 
 - Both workflows cache with `Swatinem/rust-cache`.
 - Both cancel an older run on the same branch when a new commit arrives.

@@ -10,7 +10,8 @@
 //                       QA_NOTE (optional), QA_PICK (optional, one candidate per cell: files in
 //                       <area>/history/ that becomes the cell's tile; the current tile
 //                       moves to history, so nothing is lost).
-// Reads and writes TILES_DIR/tiles (a checkout of the `tiles` branch).
+// Reads and writes TILES_DIR/tiles (the `tiles` branch metadata plus the images pulled from the
+// private source bucket, pipeline/sourcesync.mjs).
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -203,7 +204,8 @@ export async function sheet() {
     let y = GAP;
     comps.push({ input: label(W - 2 * GAP, 26, [`${a.name} (${a.key}): ${review.length} to review, ${rest.length} other cells`], "#000", 0), left: GAP, top: y });
     y += 30;
-    md.push(`## ${a.name} (\`${a.key}\`)`, "", `![contact sheet](${a.key}.jpg)`, "");
+    // the sheets live in the private source bucket (#142), not on the branch: a presigned link opens one
+    md.push(`## ${a.name} (\`${a.key}\`)`, "", `Contact sheet: \`qa/${a.key}.jpg\` in the private source bucket; open it with \`node pipeline/sourcesync.mjs presign qa/${a.key}.jpg\` (docs/source-bucket.md).`, "");
     if (review.length) md.push("| Cell | Status | Reasons | Prompt | Re-rolls | Review | Candidates kept |", "|---|---|---|---|---|---|---|");
     for (let k = 0; k < review.length; k++) {
       const c = review[k], s = cov.cells[c.id];

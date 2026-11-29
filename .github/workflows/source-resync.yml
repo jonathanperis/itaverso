@@ -1,0 +1,155 @@
+name: Source bucket re-sync
+
+# Free, one shot (#142): copies every image of the `tiles` branch HEAD to the private R2 source
+# bucket (R2_SOURCE_BUCKET, under tiles/), uploading only what is missing or differs (size and
+# MD5 ETag), writes tiles/objects.json (size, SHA-256 and MD5 of each image), checks the bucket
+# against it (every object present with its size and MD5; object count and bytes equal), and
+# commits only tiles/objects.json to the `tiles` branch. From then on Generate tiles, Stitch tiles
+# and QA, the photo audit and Viewer read and write the images in the bucket
+# (pipeline/sourcesync.mjs, docs/source-bucket.md).
+#
+# Run it once after the workflows switched to the bucket, while no other tiles run is queued.
+# Once tiles/objects.json exists the branch's own images are no longer updated (the bucket is
+# the source of truth), so a second run refuses unless `force` is set; `verify_only` just checks
+# the bucket against the committed objects.json. Only stylized output is on the branch; raw
+# Google renders are never stored anywhere (ADR-001), and an image outside the layout fails the run.
+run-name: "Source bucket re-sync (free)${{ inputs.verify_only && ', verify only' || '' }}${{ inputs.prune && ', prune' || '' }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      verify_only:
+        description: "Only check the bucket against the committed tiles/objects.json (no upload, no commit)"
+        type: boolean
+        default: false
+      prune:
+        description: "After a clean check, delete objects under tiles/ that objects.json does not list (e.g. files deleted from the branch since the first copy)"
+        type: boolean
+        default: false
+      force:
+        description: "Re-sync even though tiles/objects.json already exists (only while the branch's images are still current)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  actions: read
+
+# no concurrency group: see the queue job
+
+jobs:
+  # The same FIFO queue as the other writers of the `tiles` branch: this run starts only once
+  # every earlier Generate tiles, Stitch tiles or photo audit run has finished.
+  queue:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    permissions:
+      actions: read
+    steps:
+      - name: Wait for earlier Generate tiles, Stitch tiles, photo audit and source re-sync runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          me=$GITHUB_RUN_ID
+          # The runs list (and its status filter) is served from an index that lags a few
+          # seconds behind dispatch: two runs dispatched 3 s apart both saw an empty queue
+          # and raced on the tiles branch (run 46214678355). So: let the index settle first,
+          # union the status queries with the newest page of all runs, and start only after
+          # two consecutive empty checks 30 s apart.
+          sleep 30
+          clear=0
+          while :; do
+            ahead=""
+            for wf in generate-tiles.yml stitch-tiles.yml photo-audit.yml source-resync.yml; do
+              # one query per unfinished status, so an old unfinished run is never missed
+              for st in queued in_progress waiting requested pending; do
+                ids=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows/$wf/runs?status=$st&per_page=100" \
+                  --jq ".workflow_runs[] | select(.id < $me) | .id") || { echo "API error; retrying"; ids="?"; }
+                ahead="$ahead $ids"
+              done
+              # and the newest page unfiltered, which catches runs the status index has not seen yet
+              ids=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$wf/runs?per_page=100" \
+                --jq ".workflow_runs[] | select(.status != \"completed\" and .id < $me) | .id") || { echo "API error; retrying"; ids="?"; }
+              ahead="$ahead $ids"
+            done
+            ahead=$(echo $ahead | tr ' ' '\n' | sort -u | tr '\n' ' ')
+            ahead=$(echo $ahead)
+            if [ -z "$ahead" ]; then
+              clear=$((clear + 1))
+              [ "$clear" -ge 2 ] && { echo "no earlier run is unfinished (two checks 30 s apart); starting"; exit 0; }
+              echo "$(date -u +%H:%M:%S) queue looks clear; checking once more in 30 s"
+              sleep 30
+              continue
+            fi
+            clear=0
+            echo "$(date -u +%H:%M:%S) waiting for earlier runs: $ahead"
+            sleep 60
+          done
+
+  resync:
+    needs: queue
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_SOURCE_ACCESS_KEY_ID: ${{ secrets.R2_SOURCE_ACCESS_KEY_ID }}
+      R2_SOURCE_SECRET_ACCESS_KEY: ${{ secrets.R2_SOURCE_SECRET_ACCESS_KEY }}
+      R2_SOURCE_BUCKET: ${{ vars.R2_SOURCE_BUCKET }}
+    steps:
+      - uses: actions/checkout@v7
+
+      # the whole branch HEAD, images included (about 0.8 GB); history is not needed
+      - name: Check out the tiles branch (full tree)
+        if: ${{ !inputs.verify_only }}
+        uses: actions/checkout@v7
+        with:
+          ref: tiles
+          path: tiles-full
+
+      - name: Check out the tiles branch (objects.json)
+        if: inputs.verify_only
+        uses: actions/checkout@v7
+        with:
+          ref: tiles
+          path: tiles-full
+          filter: blob:none
+          sparse-checkout: /tiles/objects.json
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Verify the bucket against tiles/objects.json
+        if: inputs.verify_only
+        run: node pipeline/sourcesync.mjs verify --dir tiles-full ${{ inputs.prune && '--prune' || '' }}
+
+      - name: Re-sync and verify (count, bytes, size and MD5 of every object)
+        if: ${{ !inputs.verify_only }}
+        env:
+          FORCE: ${{ inputs.force && '1' || '' }}
+        run: |
+          if [ -f tiles-full/tiles/objects.json ] && [ -z "$FORCE" ]; then
+            echo "::error::tiles/objects.json already exists: the bucket is the source of truth now and the branch's images may be stale. Use verify_only, or force if you are sure."
+            exit 1
+          fi
+          node pipeline/sourcesync.mjs resync --from tiles-full ${{ inputs.prune && '--prune' || '' }}
+
+      - name: Commit tiles/objects.json to the tiles branch
+        if: ${{ !inputs.verify_only }}
+        working-directory: tiles-full
+        run: |
+          git config user.name "Jonathan Peris"
+          git config user.email "13967942+jonathanperis@users.noreply.github.com"
+          git add tiles/objects.json
+          # Guard: this run commits the manifest and nothing else
+          if git diff --cached --name-only | grep -Ev '^tiles/objects\.json$'; then
+            echo "Unexpected file staged; refusing to push"; exit 1
+          fi
+          git diff --cached --quiet && { echo "objects.json unchanged"; exit 0; }
+          git commit -q -m "chore(tiles): source bucket re-sync ($GITHUB_RUN_ID)" -m "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          for k in 1 2 3; do
+            git push origin HEAD:tiles && exit 0
+            git pull --rebase origin tiles || { git rebase --abort || true; echo "::error::the tiles branch changed under this run and the rebase conflicts; re-dispatch it"; exit 1; }
+          done
+          exit 1

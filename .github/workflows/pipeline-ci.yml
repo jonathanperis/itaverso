@@ -9,6 +9,9 @@ on:
       - pipeline/**
       - tools/grid/**
       - .github/workflows/generate-tiles.yml
+      - .github/workflows/stitch-tiles.yml
+      - .github/workflows/photo-audit.yml
+      - .github/workflows/source-resync.yml
       - .github/workflows/pipeline-ci.yml
 
 permissions:
@@ -34,6 +37,8 @@ jobs:
           cache-dependency-path: pipeline/package-lock.json
       - run: npm ci --no-audit --no-fund
       - run: node test.mjs
+      - name: Source bucket sync against a mock S3 (#142)
+        run: node test-sourcesync.mjs
       - name: Incremental stitch equals a full stitch (#125)
         run: node test-incremental.mjs
       - name: cells.json is up to date with the coverage

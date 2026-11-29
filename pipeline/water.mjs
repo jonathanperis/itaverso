@@ -17,6 +17,9 @@
 //    seaward of the coastline (a second, invented coast: beach, houses, a dark band) is
 //    replaced like the far zone. The per-cell factor is feathered over SEA_CELL_F px across
 //    cell edges, so neighbouring cores agree (owner screenshot 2026-11-29, x-28_y2/x-27_y2).
+//  - bridges (#165): over OSM bridges (bridges.json, bridge=* highway ways projected at the
+//    deck height) the drawing is kept, within the road half-width plus BRIDGE_PAD px, feathered
+//    over BRIDGE_F px, so procedural water never washes a real bridge out.
 //  - rivers: grey and white structures (bridges, boats, piers) in the river are kept.
 //  - the boundary is feathered everywhere and the sea fades into the river colour over
 //    about 80 px where a river polygon meets the coastline.
@@ -27,14 +30,41 @@
 // composite is written, so neighbouring cores agree on their shared edges. Deterministic
 // and free: OSM data and stylized pixels only, no Google, no xAI.
 // Map data (c) OpenStreetMap contributors, ODbL 1.0.
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { CELL_PX } from "./grid.mjs";
 import { seaBinary, riverBinary, chamfer, boxBlur } from "./osmwater.mjs";
 import { waterColour, coastPy, riverPixel, seaPixel } from "./sea.mjs";
 
-export const OSM_WATER_MODEL = "osm-water-v2";
+export const OSM_WATER_MODEL = "osm-water-v3";
 export const SEA_FAR_M = 128, SEA_FAR_F = 96; // px from OSM land: procedural water from 128 px, fully from 224 px
 export const RIVER_FAR_M = 20, RIVER_FAR_F = 24;
 export const SEA_CELL_SHARE = 0.75, SEA_CELL_F = 48;
+export const BRIDGE_PAD = 24, BRIDGE_F = 6;
+const BRIDGES = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "bridges.json"), "utf8")).lines_px;
+/** Soft mask (0..1, S x S) of OSM bridge decks around canvas (X0, Y0). */
+export function bridgeMask(X0, Y0, S) {
+  const m = new Float32Array(S * S);
+  let any = false;
+  for (const ln of BRIDGES) {
+    const r = ln.half_width_px + BRIDGE_PAD;
+    for (let k = 0; k + 1 < ln.pts.length; k++) {
+      const [ax, ay] = ln.pts[k], [bx, by] = ln.pts[k + 1];
+      const x0 = Math.max(0, Math.floor(Math.min(ax, bx) - r - X0)), x1 = Math.min(S - 1, Math.ceil(Math.max(ax, bx) + r - X0));
+      const y0 = Math.max(0, Math.floor(Math.min(ay, by) - r - Y0)), y1 = Math.min(S - 1, Math.ceil(Math.max(ay, by) + r - Y0));
+      if (x0 > x1 || y0 > y1) continue;
+      const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy || 1;
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+        const px = X0 + x + 0.5, py = Y0 + y + 0.5;
+        const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / L2));
+        const ex = px - ax - t * dx, ey = py - ay - t * dy;
+        if (ex * ex + ey * ey <= r * r) { m[y * S + x] = 1; any = true; }
+      }
+    }
+  }
+  return any ? boxBlur(m, S, S, BRIDGE_F) : null;
+}
 const NEAR_RAMP = 16, FOREIGN_GROW = 8, FOREIGN_SOFT = 4, RIVER_FADE = 40;
 const PAD = 256; // >= SEA_FAR_M + SEA_FAR_F and every blur radius: values inside the core do not depend on the window
 const C = CELL_PX, H = C / 2;
@@ -103,7 +133,7 @@ export function cellWater(i, j) {
     }
   }
   seaCell = boxBlur(seaCell, S, S, SEA_CELL_F, 0);
-  return { S, X0, Y0, sea, riv, water, dist, river: rv, seaCell, coreWaterShare: (coreWater * 16) / (C * C) };
+  return { S, X0, Y0, sea, riv, water, dist, river: rv, seaCell, bridge: bridgeMask(X0, Y0, S), coreWaterShare: (coreWater * 16) / (C * C) };
 }
 
 /** Composite weight of procedural water at window pixel q, given foreign (0..1) and structure (0..1). */
@@ -113,7 +143,7 @@ export function waterWeight(w, q, foreign, structure) {
   const m = SEA_FAR_M + (RIVER_FAR_M - SEA_FAR_M) * r, f = SEA_FAR_F + (RIVER_FAR_F - SEA_FAR_F) * r;
   const far = smooth01((d - m) / f);
   const near = smooth01(d / NEAR_RAMP) * Math.max(foreign, w.seaCell ? w.seaCell[q] : 0) * (1 - r);
-  return Math.max(far, near) * (1 - r * structure);
+  return Math.max(far, near) * (1 - r * structure) * (w.bridge ? 1 - w.bridge[q] : 1);
 }
 
 /**

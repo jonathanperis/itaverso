@@ -3,7 +3,8 @@
 use std::sync::Arc;
 
 use itaverso_server::{
-    AppState, Config, DEFAULT_CHANGE_CAPACITY, adsb, ais, demo, serve, weather, world::World,
+    AppState, Config, DEFAULT_CHANGE_CAPACITY, adsb, ais, clouds, demo, serve, weather,
+    world::World,
 };
 use tracing::info;
 use tracing_subscriber::EnvFilter;
@@ -20,6 +21,7 @@ environment:
   ITAVERSO_AIS              off = no AIS feed (default on when AISSTREAM_API_KEY is set)
   AISSTREAM_API_KEY         aisstream.io key; without it the AIS feed stays off
   ITAVERSO_WEATHER          on|off: the Open-Meteo weather feed (default on, ignored with --demo)
+  ITAVERSO_CLOUDS           off = no cloud mask feed (default on: NASA GIBS GOES-East, every 10 min)
   ITAVERSO_LOG_FORMAT       text|json: log lines for a terminal or one JSON object per line (default text)
   RUST_LOG                  log filter (default info)";
 
@@ -127,16 +129,27 @@ async fn run(cfg: Config, demo_feed: bool) -> std::io::Result<()> {
                 None => info!("ais: {} is not set, AIS feed off", ais::KEY_VAR),
             }
         }
+        // Both feeds write the one Weather entity.
+        let sky = Arc::new(weather::Sky::new(world.clone()));
         if weather_feed {
-            let (metrics, shutdown) = (state.metrics.clone(), state.shutdown_rx());
-            tokio::spawn(async move { weather::run(world, &metrics.feeds, shutdown).await });
+            let (metrics, shutdown, sky) =
+                (state.metrics.clone(), state.shutdown_rx(), sky.clone());
+            tokio::spawn(async move { weather::run(sky, &metrics.feeds, shutdown).await });
+        }
+        if switch_on("ITAVERSO_CLOUDS") {
+            let (metrics, shutdown, st) = (
+                state.metrics.clone(),
+                state.shutdown_rx(),
+                state.clouds.clone(),
+            );
+            tokio::spawn(async move { clouds::run(sky, &metrics.feeds, st, shutdown).await });
         }
     }
     serve(listener, state, shutdown_signal()).await
 }
 
 /// A default-on switch: `ITAVERSO_ADSB=off` (or `0`, `false`, `no`) turns the ADS-B feed off,
-/// `ITAVERSO_AIS=off` the AIS feed.
+/// `ITAVERSO_AIS=off` the AIS feed, `ITAVERSO_CLOUDS=off` the clouds feed.
 fn switch_on(var: &str) -> bool {
     std::env::var(var).map_or(true, |v| {
         !matches!(

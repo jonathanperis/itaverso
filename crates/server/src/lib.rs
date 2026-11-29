@@ -9,11 +9,13 @@
 //! - [`demo`]: the `--demo` fake feed.
 //! - [`weather`]: the Open-Meteo weather / sea state / tide ingestor (#53); [`feed`] tracks the
 //!   health of every upstream feed.
+//! - [`clouds`]: the GOES-East cloud / fog mask from NASA GIBS (#54), carried by the weather entity.
 //!
 //! The protocol is described in the crate README.
 
 pub mod adsb;
 pub mod ais;
+pub mod clouds;
 pub mod coalesce;
 pub mod config;
 pub mod demo;
@@ -54,6 +56,8 @@ pub struct AppState {
     pub adsb: Arc<adsb::FeedState>,
     /// State of the AIS feed, for `/metrics` (#55).
     pub ais: Arc<ais::FeedState>,
+    /// State of the clouds feed, for `/metrics` (#55).
+    pub clouds: Arc<clouds::CloudsState>,
     shutdown: Arc<watch::Sender<bool>>,
 }
 
@@ -65,6 +69,7 @@ impl AppState {
             metrics: Arc::default(),
             adsb: Arc::default(),
             ais: Arc::default(),
+            clouds: Arc::default(),
             shutdown: Arc::new(watch::channel(false).0),
         }
     }
@@ -100,6 +105,10 @@ async fn metrics_handler(State(state): State<AppState>) -> Response {
             let mut text = state.metrics.render(&state.world);
             state.adsb.render(&mut text);
             state.ais.render(&mut text);
+            let now_ms = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_millis() as u64);
+            state.clouds.render(&mut text, now_ms);
             text
         },
     )

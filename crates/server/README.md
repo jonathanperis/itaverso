@@ -5,7 +5,8 @@ live entities (ships, aircraft, weather/tide) and pushes them to viewers over on
 viewer, in a compact binary FlatBuffers protocol.
 
 Ingestors write into `World::upsert` / `World::remove`. AIS (#51, ships from aisstream.io),
-ADS-B (#52, aircraft from adsb.fi) and weather / sea state / tide (#53, Open-Meteo) are here.
+ADS-B (#52, aircraft from adsb.fi), weather / sea state / tide (#53, Open-Meteo) and the
+satellite cloud mask (#54, GOES-East via NASA GIBS) are here.
 `--demo` runs a fake feed instead of the live ones.
 
 ## Run
@@ -24,6 +25,7 @@ cargo run -p itaverso-server -- --help
 | `ITAVERSO_AIS` | on | `off` (or `0`, `false`, `no`) disables the AIS feed |
 | `AISSTREAM_API_KEY` | unset | aisstream.io key. Without it the AIS feed stays off (one info log line). Never logged |
 | `ITAVERSO_WEATHER` | `on` | `off` disables the Open-Meteo weather feed (it never runs with `--demo`) |
+| `ITAVERSO_CLOUDS` | on | `off` (or `0`, `false`, `no`) disables the NASA GIBS cloud mask feed (it never runs with `--demo`, which sends a fake mask) |
 | `ITAVERSO_LOG_FORMAT` | `text` | `json` writes one JSON object per log line (fields flattened), for production; anything else but `text` exits with code 2 |
 | `RUST_LOG` | `info` | Log filter (`tracing-subscriber` syntax) |
 
@@ -32,7 +34,8 @@ close frame with code 1001 (going away), waits up to 5 s for them, and exits.
 
 The demo feed is computed locally and makes no network request. The AIS feed keeps one
 WebSocket to aisstream.io open (when a key is set); the ADS-B feed calls adsb.fi (see below), and
-only while at least one viewer is connected; the weather feed calls Open-Meteo every 15 min.
+only while at least one viewer is connected; the weather feed calls Open-Meteo every 15 min; the
+clouds feed calls NASA GIBS every 10 min (4 small requests).
 
 ## AIS feed (`src/ais.rs`, #51)
 
@@ -82,7 +85,7 @@ sheet with the plane layer (#58).
 centre; it passes every viewport) from [Open-Meteo](https://open-meteo.com/), as recommended by
 the survey [`docs/research/weather-marine-tides.md`](../../docs/research/weather-marine-tides.md).
 Every 15 min it makes one Forecast call (town, −24.183, −46.789: temperature, wind, cloud cover,
-precipitation) and one Marine call (offshore, −24.22, −46.78, `cell_selection=sea`: wave height,
+precipitation, visibility) and one Marine call (offshore, −24.22, −46.78, `cell_selection=sea`: wave height,
 sea level vs MSL): about 200 calls a day of the free 10,000, no key.
 
 - Units: wind km/h → m/s, precipitation mm per 15 min → mm/h. A missing, null or
@@ -97,6 +100,32 @@ sea level vs MSL): about 200 calls a day of the free 10,000, no key.
 Data: Open-Meteo.com (CC BY 4.0); waves and sea level generated using E.U. Copernicus Marine
 Service information. The sea level is modelled (tide + surge) and **not for navigation**; label
 it so wherever it is shown. The free tier is non-commercial only (#72).
+
+## Clouds feed (`src/clouds.rs`, #54)
+
+Adds a coarse cloud / fog mask to the same `Weather` entity (field `clouds`, a `CloudMask`), from
+GOES-East (GOES-19) imagery that [NASA GIBS](https://www.earthdata.nasa.gov/engage/open-data-services-software/earthdata-developer-portal/gibs-api)
+serves for free with no key, as recommended by the survey
+[`docs/research/clouds-gibs.md`](../../docs/research/clouds-gibs.md) (#23). The server fetches,
+not the browser: one fetch per 10 min serves every viewer, and GIBS sees one client.
+
+| Item | Value |
+|---|---|
+| Layers | `GOES-East_ABI_Band13_Clean_Infrared` (10.3 µm, 2 km, day and night: the main source) and `GOES-East_ABI_GeoColor` (1 km: a low-cloud / fog hint, often older) |
+| Every 10 min, per layer | One WMTS `DescribeDomains` (EPSG:4326, last 3 h of image times), then at most one WMS `GetMap` crop of the box −24.35…−23.95, −47.10…−46.55 at 50 × 40 px (0.5–5 KB) with an explicit `TIME`. At most 2 × 144 crops a day |
+| Which time | The newest listed time that is newer than the image held, was already listed one cycle earlier (WMS serves a time minutes after WMTS lists it, and answers an 88-byte transparent PNG until then), and has not come back empty in the last 20 min; on the first cycle after start, a time ≥ 20 min older than the newest. Never GIBS' `default` time (not monotonic) and never an older image than the one held |
+| Empty or failed | The previous image is kept. The mask is dropped when its Band 13 image is older than 3 h. With 20–50 min of GIBS latency the image held is ~30–70 min old |
+| Pixels → mask | Band 13 colours → brightness temperature through GIBS' colormap (`Clean_Longwave_Infrared_Window_Band`). Cover: a top 4 °C colder than the Open-Meteo surface temperature (22 °C without one) starts to count, 14 °C is full. Low: a cloud with a top warmer than about −8…+2 °C, GeoColor white over a warm top by day, GeoColor light blue by night (not used in twilight), and Open-Meteo visibility under 3 km within 8–20 km of the town (a 1–2 km pixel misses shallow coastal fog) |
+| Grid | Regular in lon/lat, row 0 to the north, row-major; `cover` and `low` are 0…255 per cell; `image_ms` is the Band 13 image time, which the viewer shows ("imagem de satélite das HH:MM", #60) |
+
+Feed state is in `/metrics` as `itaverso_clouds_*` (image time and lag, DescribeDomains calls,
+crops by outcome `image` / `empty` / `error`, per layer) and as
+`itaverso_feed_*{feed="gibs_band13"|"gibs_geocolor"}` (an empty crop counts as a success: GIBS
+answered).
+
+Credit (About sheet, with the cloud layer #60): "Nuvens: NASA GIBS / NOAA GOES-19 (GeoColor:
+NOAA/NESDIS/STAR)". NASA imagery is open; GOES ABI is NOAA (public domain); GeoColor is a
+NOAA/NESDIS/STAR (CIRA) product that asks for credit.
 
 ## Feed health (`src/feed.rs`, #55)
 
@@ -200,7 +229,10 @@ address in the low 56 bits: `itaverso_proto::entity_id`), `pos`, optional `headi
 `speed_ms` and `altitude_m`, `updated_ms` (Unix ms of the source report) and a `payload`:
 `Vessel` (MMSI, name, AIS ship type and navigational status), `Aircraft` (ICAO address,
 callsign, type designator for sprite selection, on ground) or `Weather` (temperature, wind,
-cloud cover, rain, wave height, sea level vs MSL, day/night; every field optional).
+cloud cover, rain, wave height, sea level vs MSL, day/night, and the satellite `clouds` mask
+of #54: a lon/lat box, `cols` × `rows`, `cover` and `low` bytes and the image time; every field
+optional). The mask was appended to `Weather`, so no `PROTOCOL_VERSION` bump: older viewers
+ignore it.
 
 ### Session rules
 

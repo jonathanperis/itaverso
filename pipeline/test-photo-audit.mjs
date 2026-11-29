@@ -36,12 +36,14 @@ const photoOf = (core, dx, dy, bg = [42, 93, 110]) => img(F, (x, y) => {
 });
 // an inland cell with no OSM water and no roads, so only the photo comparison counts
 const noOsm = { water: new Uint8Array(C * C), road: new Uint8Array(C * C), waterA: new Float32Array(224 * 224), roadA: new Float32Array(224 * 224) };
+// the same with OSM streets under the drawn town (full-res mask only), so roofs_no_road (#178) stays quiet
+const townOsm = { ...noOsm, road: Uint8Array.from({ length: C * C }, (_, q) => (Math.floor(q / C) % 64 < 4 ? 1 : 0)) };
 
 // alignment: the drawing is the render's core shifted by (12, -8) px; the audit finds it
 {
   const core = img(C, (x, y) => town(x, y));
   const render = photoOf(core, 12, -8);
-  const r = auditCell({ i: 0, j: 0, core, render, background: [42, 93, 110], osm: noOsm });
+  const r = auditCell({ i: 0, j: 0, core, render, background: [42, 93, 110], osm: townOsm });
   assert.deepEqual(r.metrics.shift_px, [-12, 8], `shift ${r.metrics.shift_px}`);
   assert.ok(r.metrics.structure > 0.8 && r.metrics.structure > r.metrics.structure_unaligned, `structure ${r.metrics.structure} vs ${r.metrics.structure_unaligned}`);
   assert.ok(r.metrics.orientation > 0.6, `orientation ${r.metrics.orientation}`);
@@ -142,6 +144,12 @@ const noOsm = { water: new Uint8Array(C * C), road: new Uint8Array(C * C), water
   const strict = { ...CONFIG, thresholds: { ...CONFIG.thresholds, sat_land_water_min: 0.8, sat_vegetation_min: 0.4 } };
   const fullStrict = scoreMetrics({ ...base, render_background: 0.95, satellite: { coverage: 0.9, land_water: 0, vegetation: 0 } }, strict);
   assert.ok(fullStrict.reasons.includes("sat_land_water") && fullStrict.reasons.includes("sat_vegetation"), `strict ${fullStrict.reasons}`);
+  // houses where OSM has no road (#178): flagged on land, not with roads, not in sea cells
+  const town = (roofs, road, extra = {}) => scoreMetrics({ ...base, render_background: 0, settlement: { roofs, road }, ...extra }, CONFIG).reasons.includes("roofs_no_road");
+  assert.ok(town(0.1, 0), "roofs and no road");
+  assert.ok(!town(0.1, 0.05), "roofs with OSM roads");
+  assert.ok(!town(0.01, 0), "a few roofs");
+  assert.ok(!town(0.1, 0, { osm_water_share: 0.9 }), "sea cell (kiosks)");
   // a mostly-water cell (OSM) skips the structure tests: its sea is procedural (#140)
   const water = scoreMetrics({ ...base, render_background: 0, osm_water_share: 0.9, shift_px: [32, 32] }, CONFIG);
   assert.ok(!water.reasons.includes("structure") && !water.reasons.includes("shift"), `water ${water.reasons}`);

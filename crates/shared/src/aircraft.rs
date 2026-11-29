@@ -98,7 +98,9 @@ const TABLE: &[(Group, &[&str])] = &[
             "C25A", "C25B", "C25C", "C510", "C525", "C550", "C560", "C56X", "C680", "C68A", "C700",
             "C750", "E50P", "E55P", "E545", "E550", "LJ35", "LJ45", "LJ60", "LJ75", "CL30", "CL35",
             "CL60", "GL5T", "GL7T", "GLEX", "GLF4", "GLF5", "GLF6", "G280", "F2TH", "F900", "FA7X",
-            "FA8X", "H25B", "PC24", "HDJT",
+            "FA8X", "H25B", "PC24", "HDJT", "SF50",
+            // military jet transports (checked before the Cessna C1xx–C4xx fallback)
+            "C390",
         ],
     ),
     (
@@ -107,17 +109,17 @@ const TABLE: &[(Group, &[&str])] = &[
             "A306", "A30B", "A310", "A332", "A333", "A337", "A338", "A339", "A342", "A343", "A345",
             "A346", "A359", "A35K", "A388", "B742", "B744", "B748", "B762", "B763", "B764", "B772",
             "B773", "B77L", "B77W", "B778", "B779", "B788", "B789", "B78X", "MD11", "DC10", "IL96",
-            "IL76", "C17", "A400",
+            "IL76", "C17", "C135", "C141", "C5M",
         ],
     ),
     (
         Group::Turboprop,
         &[
             "AT43", "AT45", "AT46", "AT72", "AT73", "AT75", "AT76", "DH8A", "DH8B", "DH8C", "DH8D",
-            "E110", "E120", "E121", "SF34", "SF50", "JS31", "JS32", "JS41", "D228", "D328", "L410",
-            "B190", "BE20", "BE30", "BE9L", "BE9T", "BE10", "BE99", "C208", "C212", "C295", "CN35",
-            "C130", "C30J", "PC6T", "PC12", "TBM7", "TBM8", "TBM9", "P46T", "PAY1", "PAY2", "PAY3",
-            "M28", "AN26", "AN28", "DHC6", "MU2", "T6", "PC7", "PC9", "E314", "E312",
+            "E110", "E120", "E121", "SF34", "JS31", "JS32", "JS41", "D228", "D328", "L410", "B190",
+            "BE20", "BE30", "BE9L", "BE9T", "BE10", "BE99", "C208", "C212", "C295", "CN35", "C130",
+            "C30J", "PC6T", "PC12", "TBM7", "TBM8", "TBM9", "P46T", "PAY1", "PAY2", "PAY3", "M28",
+            "AN26", "AN28", "DHC6", "MU2", "T6", "PC7", "PC9", "E314", "E312", "A400", "C160",
         ],
     ),
     (
@@ -354,5 +356,17 @@ mod tests {
             assert!(s.blur >= prev.blur && s.scale >= prev.scale && s.opacity <= prev.opacity);
             prev = s;
         }
+    }
+
+    #[test]
+    fn military_and_mislabelled_types_are_not_light_aircraft() {
+        assert_eq!(group_of(Some("C390")), Group::NarrowBody);
+        assert_eq!(group_of(Some("C135")), Group::WideBody);
+        assert_eq!(group_of(Some("C141")), Group::WideBody);
+        assert_eq!(group_of(Some("C160")), Group::Turboprop);
+        assert_eq!(group_of(Some("A400")), Group::Turboprop);
+        assert_eq!(group_of(Some("SF50")), Group::NarrowBody);
+        // the Cessna fallback still covers unlisted piston types
+        assert_eq!(group_of(Some("C188")), Group::Light);
     }
 }

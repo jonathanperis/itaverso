@@ -583,11 +583,12 @@ if (debug && process.env.SMOKE_LIVE !== '0') {
       await waitLive((s) => s.entities > 0, 15_000).catch(() => {});
       await page.waitForTimeout(2500);
       const p = await planes();
+      // the group is checked on every aircraft in the store; "seen" counts only drawn sprites
       for (const d of [...(p?.list ?? []), ...(p?.all ?? [])]) {
         const want = EXPECT[d.id.slice(-6)];
         if (want && d.g !== want) problems.push(`plane ${d.id} drawn as ${d.g}, expected ${want}`);
-        seen[d.g] = true;
       }
+      for (const d of p?.list ?? []) seen[d.g] = true;
       return p;
     };
     // the helicopter circles the beach by the Matriz at 150 m, the untyped one inland at
@@ -602,7 +603,7 @@ if (debug && process.env.SMOKE_LIVE !== '0') {
       if (!on(heli.plane) || !on(heli.shadow)) problems.push(`plane or shadow off screen: ${JSON.stringify(heli)}`);
       if (!(heli.shadow[1] > heli.plane[1])) problems.push(`plane not above its shadow: ${JSON.stringify(heli)}`);
       // a tap on it opens the place panel with its callsign, type and altitude
-      const now = (await planes()).list.find((d) => d.g === 'heli');
+      const now = (await planes())?.list.find((d) => d.g === 'heli') ?? heli;
       await page.mouse.click(now.plane[0], now.plane[1]);
       await page.waitForFunction(() => document.getElementById('place').open, null, { timeout: 3000 })
         .catch(() => problems.push('a tap on a plane did not open the panel'));

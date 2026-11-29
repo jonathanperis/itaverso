@@ -347,12 +347,15 @@ pub fn draw(
         if t.kind != Kind::Aircraft {
             continue;
         }
-        let Some(Payload::Aircraft(a)) = &t.entity.payload else {
-            continue;
+        // a report without its payload (kind taken from the id) is still an aircraft: draw it as
+        // an untyped plane, so it keeps moving and stays tappable instead of freezing on screen
+        let (on_ground, type_code, callsign) = match &t.entity.payload {
+            Some(Payload::Aircraft(a)) => (a.on_ground, a.type_code.clone(), a.callsign.clone()),
+            _ => (false, None, None),
         };
         let p = t.position(now);
         let ground = Vec2::new(p.x + ox, -(p.y + oy));
-        let alt = if a.on_ground {
+        let alt = if on_ground {
             0.0
         } else {
             t.entity
@@ -361,7 +364,7 @@ pub fn draw(
                 .unwrap_or(0.0)
                 .max(0.0)
         };
-        let group = aircraft::group_of(a.type_code.as_deref());
+        let group = aircraft::group_of(type_code.as_deref());
         // pyramid px (x right, y down)
         stats.all.push((*id, group, Vec2::new(ground.x, -ground.y)));
         let plane = ground + Vec2::Y * aircraft::lift_css(alt) * scale;
@@ -450,11 +453,11 @@ pub fn draw(
                 PlaneHit {
                     center: plane,
                     radius: half + TAP_SLACK_CSS * scale,
-                    callsign: a.callsign.clone().unwrap_or_default(),
-                    type_code: a.type_code.clone().unwrap_or_default(),
+                    callsign: callsign.clone().unwrap_or_default(),
+                    type_code: type_code.clone().unwrap_or_default(),
                     group,
                     altitude_m: t.entity.altitude_m,
-                    on_ground: a.on_ground,
+                    on_ground,
                 },
             ));
         }

@@ -3,7 +3,7 @@
 
 Usage: python3 tools/live-survey/ais/finalize.py recordings/ais.jsonl
 """
-import json, statistics as st, sys
+import json, os, statistics as st, sys
 from collections import Counter, defaultdict
 from datetime import datetime, timezone, timedelta
 
@@ -27,6 +27,9 @@ def ship_kind(code):
 
 
 def main(path):
+    if not os.path.exists(path):  # record.mjs only creates the file when a message arrives
+        print(f"No AIS records: {path} does not exist (no message was received).")
+        return
     n = 0; t0 = t1 = None
     types = Counter(); kind = {}; names = {}
     pos_t = defaultdict(list); in_ita = set(); in_anc = set(); hourly = defaultdict(set); hourly_ita = defaultdict(set)
@@ -37,7 +40,7 @@ def main(path):
         n += 1; t0 = t0 or r["t"]; t1 = r["t"]
         m = r.get("mmsi"); types[r["type"]] += 1
         if r.get("name"): names[m] = r["name"]
-        if r.get("Type") is not None: kind[m] = r["Type"]
+        if r.get("Type"): kind[m] = r["Type"]  # 0 = "not available": don't overwrite a known type
         if r["type"] in POS:
             pos_t[m].append(r["t"])
             if "ClassB" in r["type"]: classb.add(m)
@@ -45,7 +48,10 @@ def main(path):
             if inb(ITA_BOX, r.get("lat"), r.get("lon")): in_ita.add(m); hourly_ita[hr].add(m)
             if inb(ANCHORAGE, r.get("lat"), r.get("lon")): in_anc.add(m)
             if (r.get("Sog") or 0) > 1: moving.add(m)
-    hrs = (t1 - t0) / 3600 if n else 0
+    if not n:
+        print(f"No AIS records in {path}: nothing to summarize.")
+        return
+    hrs = (t1 - t0) / 3600
     f = lambda t: datetime.fromtimestamp(t, timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     ivals = [st.median([b - a for a, b in zip(ts, ts[1:])]) for ts in pos_t.values() if len(ts) > 2]
     print("## Recording\n\n| Item | Value |\n|---|---|")

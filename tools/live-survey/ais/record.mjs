@@ -30,15 +30,15 @@ function connect() {
     const text = typeof ev.data === "string" ? ev.data : Buffer.from(await new Response(ev.data).arrayBuffer()).toString();
     let m;
     try { m = JSON.parse(text); } catch { return; }
+    if (m.error) { log("server error: " + String(m.error).slice(0, 200)); return; } // keep backing off
     backoff = 5; // data is flowing again
-    if (m.error) { log("server error: " + String(m.error).slice(0, 200)); return; }
     const body = m.Message?.[m.MessageType] ?? {};
     const rec = { t: Date.now() / 1000, type: m.MessageType, mmsi: m.MetaData?.MMSI, name: m.MetaData?.ShipName?.trim(),
       lat: m.MetaData?.latitude, lon: m.MetaData?.longitude, ts: m.MetaData?.time_utc };
     for (const k of ["Sog", "Cog", "TrueHeading", "NavigationalStatus", "Type", "Destination", "Dimension", "MaximumStaticDraught"])
       if (body[k] !== undefined) rec[k] = body[k];
-    if (body.ReportA?.ShipType !== undefined) rec.Type = body.ReportA.ShipType; // StaticDataReport part A/B
-    if (body.ReportB?.ShipType !== undefined) rec.Type = body.ReportB.ShipType;
+    // StaticDataReport carries both parts; only the one marked Valid holds data (part A has no ship type)
+    if (body.ReportB?.Valid && body.ReportB.ShipType !== undefined) rec.Type = body.ReportB.ShipType;
     appendFileSync(OUT, JSON.stringify(rec) + "\n");
     if (Date.now() >= END) { ws.close(); log("done"); process.exit(0); }
   };
@@ -48,4 +48,6 @@ function connect() {
     setTimeout(connect, backoff * 1000); backoff = Math.min(backoff * 2, 300);
   };
 }
+// Stop at the deadline even if a socket stays open without messages or hangs without closing.
+setTimeout(() => { log("done"); process.exit(0); }, Math.max(0, END - Date.now()));
 connect();

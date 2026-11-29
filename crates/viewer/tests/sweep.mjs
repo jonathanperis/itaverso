@@ -22,7 +22,7 @@ const [url = 'https://jonathanperis.dev/itaverso/', out = 'sweep-out'] = args.fi
 const [vw, vh] = flag('viewport', '1440x900').split('x').map(Number);
 const CELL = 896;
 const RECT = { w: 106 * CELL, h: 22 * CELL }; // cells i -64..41, j -17..4
-const SCALE = Number(flag('scale', '4.4')); // close to the desktop zoom-out limit
+const SCALE = Number(flag('scale', '4.4')); // a mid zoom-out on desktop (the limit is about 8.9 at 1440 x 900, #135)
 const cols = Number(flag('cols', String(Math.ceil(RECT.w / (vw * SCALE)))));
 const rows = Number(flag('rows', String(Math.ceil(RECT.h / (vh * SCALE)))));
 const PAPER = [232, 228, 220];

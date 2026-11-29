@@ -194,6 +194,19 @@ The map never shows blank paper where something is drawn, and tiles do not pop i
   frame into GPU textures. The wasm has no WebP decoder;
 * an LRU cache caps GPU memory at 64 tiles (64 MiB) on phones and 96 on larger screens.
 
+**Sharpness (#164).** Once the first view is complete, the level is biased to the finer one,
+so a texel covers at most about one physical px (`tiles.rs`, `auto_lod_bias`: bias 0.45, a
+texel of at most 1.035 px; screens at 3x and above, phones, are capped at 0.2, at most 1.23 px;
+`?lodbias=` overrides it, from the start). Until then the level is rounded, so the first view
+loads as fast as before, then sharpens with the usual cross-fade. The cameras render from the view centre
+snapped to the physical pixel grid (`CamState::render_center`), so at a 1 : 1 texel ratio (the
+home view on a 2x screen, zoom steps of 2 from it) texels land on pixels instead of being
+blurred 50 / 50 by bilinear sampling. Tiles are sampled linearly with no mipmaps, which is
+enough with texels of 0.5 to 1 px; a settled view draws no faded or upscaled fallback over the
+chosen level. The tiler side (WebP quality 85, Lanczos3 downsampling, a light unsharp mask) is
+in `docs/dev.md`. `tests/sharpness.mjs` measures it; results in
+[`docs/perf/164-sharpness.md`](../../docs/perf/164-sharpness.md).
+
 **Where tiles come from (#29).** On the deployed site the pyramid is served from Cloudflare R2
 behind the CDN at `https://tiles.jonathanperis.dev`, content-addressed and immutable
 (`t/z/x/y-<hash>.webp`, the hash being the tile's input hash from `manifest.txt`; cached for a
@@ -238,6 +251,7 @@ for the next visit). The About sheet reads the drawn percentage from
 | `tests/smoke.mjs` | headless Chromium smoke test used by CI (also the `?view=` URL state, the place panel and search) |
 | `tests/sweep.mjs` | whole-map sweep, run by hand: a grid of views over the rectangle, paper share and failed tiles per view, and an overview image |
 | `tests/stream-bench.mjs` | tile-streaming benchmark, run by hand (`docs/perf/`) |
+| `tests/sharpness.mjs` | sharpness benchmark, run by hand: fixed views at phone and desktop size, variance of the Laplacian and edge acutance (`docs/perf/164-sharpness.md`) |
 
 ## Run locally
 
@@ -255,4 +269,4 @@ context, so plain-HTTP LAN addresses get the WebGL2 build; use the Pages URL to 
 ## URL parameters
 
 `?debug=1` stats HUD and benchmark links · `?n=1000` sprites (default 0) · `?backend=webgpu|webgl2` · `?bench=30` (scripted pan/zoom,
-seconds) · `?cache=0` (LRU cap in tiles, 0 = 64 on phones / 96) · `?uploads=3` (texture uploads per frame) · `?dpr=2` · `?depthscale=0.5` · `?lodbias=0` · `?seed=7` · `?view=57792,15680,2` (start at pyramid px X,Y and zoom; that one is the Matriz; kept up to date while you move the map) · `?b=w444654386` (open that building's panel; kept while it is open) · `?list=w444654386,n4371192397` (open the search sheet on a shared list) · `?lang=en`
+seconds) · `?cache=0` (LRU cap in tiles, 0 = 64 on phones / 96) · `?uploads=3` (texture uploads per frame) · `?dpr=2` · `?depthscale=0.5` · `?lodbias=0.45` (level bias; default 0 until the first full view, then 0.45, or 0.2 at 3x and above) · `?seed=7` · `?view=57792,15680,2` (start at pyramid px X,Y and zoom; that one is the Matriz; kept up to date while you move the map) · `?b=w444654386` (open that building's panel; kept while it is open) · `?list=w444654386,n4371192397` (open the search sheet on a shared list) · `?lang=en`

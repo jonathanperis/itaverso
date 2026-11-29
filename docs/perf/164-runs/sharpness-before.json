@@ -1,0 +1,553 @@
+{
+ "label": "before",
+ "dist": "/private/tmp/claude-501/-Users-jonathanperis--t3-worktrees-itaverso-feature-a66c37c4-b4124da21a89520d/a5d80292-2cbc-40e0-b56d-20f2c5829242/scratchpad/dist-base",
+ "tiles": "/private/tmp/claude-501/-Users-jonathanperis--t3-worktrees-itaverso-feature-a66c37c4-b4124da21a89520d/a5d80292-2cbc-40e0-b56d-20f2c5829242/scratchpad/pyr-base",
+ "query": "",
+ "runs": 3,
+ "results": [
+  {
+   "profile": "phone",
+   "view": "centro",
+   "at": "57792,15680,4",
+   "level": 8,
+   "lap": 1.61,
+   "acut": 25.6,
+   "scale": 4,
+   "tiles": 38,
+   "kb": 349,
+   "runs": [
+    {
+     "lap": 1.61,
+     "acut": 25.6,
+     "tiles": 38,
+     "kb": 238,
+     "scale": 4
+    },
+    {
+     "lap": 1.61,
+     "acut": 25.6,
+     "tiles": 38,
+     "kb": 360,
+     "scale": 4
+    },
+    {
+     "lap": 1.61,
+     "acut": 25.6,
+     "tiles": 38,
+     "kb": 349,
+     "scale": 4
+    }
+   ]
+  },
+  {
+   "profile": "phone",
+   "view": "centro-off",
+   "at": "57793,15681,4",
+   "level": 8,
+   "lap": 1.59,
+   "acut": 25.58,
+   "scale": 4,
+   "tiles": 38,
+   "kb": 359,
+   "runs": [
+    {
+     "lap": 1.59,
+     "acut": 25.58,
+     "tiles": 38,
+     "kb": 323,
+     "scale": 4
+    },
+    {
+     "lap": 1.59,
+     "acut": 25.58,
+     "tiles": 38,
+     "kb": 442,
+     "scale": 4
+    },
+    {
+     "lap": 1.59,
+     "acut": 25.58,
+     "tiles": 38,
+     "kb": 359,
+     "scale": 4
+    }
+   ]
+  },
+  {
+   "profile": "phone",
+   "view": "centro-close",
+   "at": "57600,15800,2",
+   "level": 8,
+   "lap": 0.33,
+   "acut": 16.41,
+   "scale": 2,
+   "tiles": 30,
+   "kb": 170,
+   "runs": [
+    {
+     "lap": 0.33,
+     "acut": 16.41,
+     "tiles": 30,
+     "kb": 161,
+     "scale": 2
+    },
+    {
+     "lap": 0.33,
+     "acut": 16.41,
+     "tiles": 30,
+     "kb": 170,
+     "scale": 2
+    },
+    {
+     "lap": 0.33,
+     "acut": 16.41,
+     "tiles": 30,
+     "kb": 305,
+     "scale": 2
+    }
+   ]
+  },
+  {
+   "profile": "phone",
+   "view": "beach",
+   "at": "58868,17100,3",
+   "level": 8,
+   "lap": 0.09,
+   "acut": 5.48,
+   "scale": 3,
+   "tiles": 38,
+   "kb": 212,
+   "runs": [
+    {
+     "lap": 0.09,
+     "acut": 5.48,
+     "tiles": 38,
+     "kb": 212,
+     "scale": 3
+    },
+    {
+     "lap": 0.09,
+     "acut": 5.48,
+     "tiles": 38,
+     "kb": 216,
+     "scale": 3
+    },
+    {
+     "lap": 0.09,
+     "acut": 5.48,
+     "tiles": 38,
+     "kb": 178,
+     "scale": 3
+    }
+   ]
+  },
+  {
+   "profile": "phone",
+   "view": "river",
+   "at": "56702,10457,6",
+   "level": 7,
+   "lap": 0.7,
+   "acut": 15.87,
+   "scale": 6,
+   "tiles": 38,
+   "kb": 368,
+   "runs": [
+    {
+     "lap": 0.7,
+     "acut": 15.87,
+     "tiles": 38,
+     "kb": 462,
+     "scale": 6
+    },
+    {
+     "lap": 0.7,
+     "acut": 15.87,
+     "tiles": 38,
+     "kb": 368,
+     "scale": 6
+    },
+    {
+     "lap": 0.7,
+     "acut": 15.87,
+     "tiles": 38,
+     "kb": 353,
+     "scale": 6
+    }
+   ]
+  },
+  {
+   "profile": "phone",
+   "view": "airport",
+   "at": "63251,9622,8.5",
+   "level": 6,
+   "lap": 0.14,
+   "acut": 9.55,
+   "scale": 8.5,
+   "tiles": 47,
+   "kb": 504,
+   "runs": [
+    {
+     "lap": 0.14,
+     "acut": 9.55,
+     "tiles": 47,
+     "kb": 628,
+     "scale": 8.5
+    },
+    {
+     "lap": 0.14,
+     "acut": 9.55,
+     "tiles": 47,
+     "kb": 394,
+     "scale": 8.5
+    },
+    {
+     "lap": 0.14,
+     "acut": 9.55,
+     "tiles": 47,
+     "kb": 504,
+     "scale": 8.5
+    }
+   ]
+  },
+  {
+   "profile": "phone",
+   "view": "base",
+   "at": "27328,4928,12",
+   "level": 6,
+   "lap": 0.06,
+   "acut": 7.54,
+   "scale": 12,
+   "tiles": 28,
+   "kb": 153,
+   "runs": [
+    {
+     "lap": 0.06,
+     "acut": 7.54,
+     "tiles": 28,
+     "kb": 153,
+     "scale": 12
+    },
+    {
+     "lap": 0.06,
+     "acut": 7.54,
+     "tiles": 28,
+     "kb": 153,
+     "scale": 12
+    },
+    {
+     "lap": 0.06,
+     "acut": 7.54,
+     "tiles": 28,
+     "kb": 142,
+     "scale": 12
+    }
+   ]
+  },
+  {
+   "profile": "phone",
+   "view": "limit",
+   "at": "57792,15680,200",
+   "level": 4,
+   "lap": 0.39,
+   "acut": 13.65,
+   "scale": 39.755,
+   "tiles": 37,
+   "kb": 333,
+   "runs": [
+    {
+     "lap": 0.39,
+     "acut": 13.65,
+     "tiles": 37,
+     "kb": 333,
+     "scale": 39.755
+    },
+    {
+     "lap": 0.39,
+     "acut": 13.65,
+     "tiles": 37,
+     "kb": 434,
+     "scale": 39.755
+    },
+    {
+     "lap": 0.39,
+     "acut": 13.65,
+     "tiles": 37,
+     "kb": 261,
+     "scale": 39.755
+    }
+   ]
+  },
+  {
+   "profile": "desktop",
+   "view": "centro",
+   "at": "57792,15680,4",
+   "level": 7,
+   "lap": 2.9,
+   "acut": 30.52,
+   "scale": 4,
+   "tiles": 43,
+   "kb": 325,
+   "runs": [
+    {
+     "lap": 2.9,
+     "acut": 30.52,
+     "tiles": 43,
+     "kb": 374,
+     "scale": 4
+    },
+    {
+     "lap": 2.9,
+     "acut": 30.52,
+     "tiles": 43,
+     "kb": 325,
+     "scale": 4
+    },
+    {
+     "lap": 2.9,
+     "acut": 30.52,
+     "tiles": 43,
+     "kb": 256,
+     "scale": 4
+    }
+   ]
+  },
+  {
+   "profile": "desktop",
+   "view": "centro-off",
+   "at": "57793,15681,4",
+   "level": 7,
+   "lap": 0.76,
+   "acut": 22.52,
+   "scale": 4,
+   "tiles": 43,
+   "kb": 307,
+   "runs": [
+    {
+     "lap": 0.76,
+     "acut": 22.52,
+     "tiles": 43,
+     "kb": 307,
+     "scale": 4
+    },
+    {
+     "lap": 0.76,
+     "acut": 22.52,
+     "tiles": 43,
+     "kb": 392,
+     "scale": 4
+    },
+    {
+     "lap": 0.76,
+     "acut": 22.52,
+     "tiles": 43,
+     "kb": 238,
+     "scale": 4
+    }
+   ]
+  },
+  {
+   "profile": "desktop",
+   "view": "centro-close",
+   "at": "57600,15800,2",
+   "level": 8,
+   "lap": 3.6,
+   "acut": 36.03,
+   "scale": 2,
+   "tiles": 43,
+   "kb": 376,
+   "runs": [
+    {
+     "lap": 3.6,
+     "acut": 36.03,
+     "tiles": 43,
+     "kb": 376,
+     "scale": 2
+    },
+    {
+     "lap": 3.6,
+     "acut": 36.03,
+     "tiles": 43,
+     "kb": 242,
+     "scale": 2
+    },
+    {
+     "lap": 3.6,
+     "acut": 36.03,
+     "tiles": 43,
+     "kb": 505,
+     "scale": 2
+    }
+   ]
+  },
+  {
+   "profile": "desktop",
+   "view": "beach",
+   "at": "58868,17100,3",
+   "level": 7,
+   "lap": 0.13,
+   "acut": 11.59,
+   "scale": 3,
+   "tiles": 38,
+   "kb": 188,
+   "runs": [
+    {
+     "lap": 0.13,
+     "acut": 11.59,
+     "tiles": 38,
+     "kb": 195,
+     "scale": 3
+    },
+    {
+     "lap": 0.13,
+     "acut": 11.59,
+     "tiles": 38,
+     "kb": 173,
+     "scale": 3
+    },
+    {
+     "lap": 0.13,
+     "acut": 11.59,
+     "tiles": 38,
+     "kb": 188,
+     "scale": 3
+    }
+   ]
+  },
+  {
+   "profile": "desktop",
+   "view": "river",
+   "at": "56702,10457,6",
+   "level": 6,
+   "lap": 0.28,
+   "acut": 12.42,
+   "scale": 6,
+   "tiles": 38,
+   "kb": 260,
+   "runs": [
+    {
+     "lap": 0.28,
+     "acut": 12.42,
+     "tiles": 38,
+     "kb": 198,
+     "scale": 6
+    },
+    {
+     "lap": 0.28,
+     "acut": 12.42,
+     "tiles": 38,
+     "kb": 470,
+     "scale": 6
+    },
+    {
+     "lap": 0.28,
+     "acut": 12.42,
+     "tiles": 38,
+     "kb": 260,
+     "scale": 6
+    }
+   ]
+  },
+  {
+   "profile": "desktop",
+   "view": "airport",
+   "at": "63251,9622,8.5",
+   "level": 6,
+   "lap": 0.85,
+   "acut": 20.92,
+   "scale": 8.5,
+   "tiles": 50,
+   "kb": 538,
+   "runs": [
+    {
+     "lap": 0.85,
+     "acut": 20.92,
+     "tiles": 50,
+     "kb": 423,
+     "scale": 8.5
+    },
+    {
+     "lap": 0.85,
+     "acut": 20.92,
+     "tiles": 50,
+     "kb": 591,
+     "scale": 8.5
+    },
+    {
+     "lap": 0.85,
+     "acut": 20.92,
+     "tiles": 50,
+     "kb": 538,
+     "scale": 8.5
+    }
+   ]
+  },
+  {
+   "profile": "desktop",
+   "view": "base",
+   "at": "27328,4928,12",
+   "level": 5,
+   "lap": 0.32,
+   "acut": 13.85,
+   "scale": 12,
+   "tiles": 39,
+   "kb": 294,
+   "runs": [
+    {
+     "lap": 0.32,
+     "acut": 13.85,
+     "tiles": 39,
+     "kb": 365,
+     "scale": 12
+    },
+    {
+     "lap": 0.32,
+     "acut": 13.85,
+     "tiles": 39,
+     "kb": 276,
+     "scale": 12
+    },
+    {
+     "lap": 0.32,
+     "acut": 13.85,
+     "tiles": 39,
+     "kb": 294,
+     "scale": 12
+    }
+   ]
+  },
+  {
+   "profile": "desktop",
+   "view": "limit",
+   "at": "57792,15680,200",
+   "level": 5,
+   "lap": 0.82,
+   "acut": 20.53,
+   "scale": 13.357,
+   "tiles": 51,
+   "kb": 336,
+   "runs": [
+    {
+     "lap": 0.82,
+     "acut": 20.53,
+     "tiles": 51,
+     "kb": 304,
+     "scale": 13.357
+    },
+    {
+     "lap": 0.82,
+     "acut": 20.53,
+     "tiles": 50,
+     "kb": 336,
+     "scale": 13.357
+    },
+    {
+     "lap": 0.82,
+     "acut": 20.53,
+     "tiles": 51,
+     "kb": 607,
+     "scale": 13.357
+    }
+   ]
+  }
+ ]
+}

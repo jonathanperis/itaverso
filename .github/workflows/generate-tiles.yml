@@ -81,10 +81,14 @@ jobs:
           me=$GITHUB_RUN_ID
           while :; do
             ahead=""
+            # one query per unfinished status (not the newest page of all runs), so an old
+            # unfinished run is never missed however many runs came after it
             for wf in generate-tiles.yml stitch-tiles.yml photo-audit.yml; do
-              ids=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$wf/runs?per_page=100" \
-                --jq ".workflow_runs[] | select(.status != \"completed\" and .id < $me) | .id") || { echo "API error; retrying"; ids="?"; }
-              ahead="$ahead $ids"
+              for st in queued in_progress waiting requested pending; do
+                ids=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows/$wf/runs?status=$st&per_page=100" \
+                  --jq ".workflow_runs[] | select(.id < $me) | .id") || { echo "API error; retrying"; ids="?"; }
+                ahead="$ahead $ids"
+              done
             done
             ahead=$(echo $ahead)
             [ -z "$ahead" ] && { echo "no earlier run is unfinished; starting"; exit 0; }

@@ -1,6 +1,6 @@
 {
-  "version": "photo-audit-config-v1",
-  "note": "Thresholds of the photo audit (#149, pipeline/photo-audit.mjs). Initial values from synthetic tests; recalibrate from tiles/qa/photo-audit-calibration.json after the first calibration run (docs/photo-audit.md) and commit the new values here.",
+  "version": "photo-audit-config-v2",
+  "note": "Thresholds of the photo audit (#149, pipeline/photo-audit.mjs). Initial values from synthetic tests; recalibrate from tiles/qa/photo-audit-calibration.json after the first calibration run (docs/photo-audit.md) and commit the new values here. v2 (2026-11-29): calibrated on run 46210159025 (12 good cells, 4 bad drafts): on land cells structure and orientation separate good (>= 0.43 / 0.38) from bad (<= 0.03 / 0.02, shift at the search limit); mostly-water cells skip the structure tests; land/water, class and satellite metrics did not separate and are kept loose. Satellite metrics are recorded but do not flag (thresholds 0): in calibration they flagged good forest and sea cells and caught nothing the structure tests missed.",
   "analysis": {
     "downscale": 4,
     "block_px": 8,
@@ -40,17 +40,18 @@
     "min_road_share": 0.01
   },
   "thresholds": {
-    "structure_min": 0.12,
-    "orientation_min": 0.15,
+    "structure_min": 0.25,
+    "orientation_min": 0.2,
     "shift_max_px": 24,
-    "land_water_min": 0.85,
-    "class_agreement_min": 0.55,
+    "land_water_min": 0.5,
+    "class_agreement_min": 0.2,
     "invented_max": 0.04,
-    "missing_max": 0.06,
+    "missing_max": 0.15,
     "dark_max": 0.003,
     "road_agreement_min": 0.35,
-    "sat_land_water_min": 0.8,
-    "sat_vegetation_min": 0.4
+    "sat_land_water_min": 0,
+    "sat_vegetation_min": 0,
+    "water_cell_osm_share": 0.5
   },
   "weights": {
     "structure": 1,
@@ -64,12 +65,41 @@
     "sat_vegetation": 0.5
   },
   "calibration": {
-    "good": ["x2_y-14", "x-6_y-6", "x0_y-9", "x0_y0", "x1_y0", "x2_y0", "x0_y1", "x1_y1", "x2_y1", "x0_y2", "x1_y2", "x2_y2"],
+    "good": [
+      "x2_y-14",
+      "x-6_y-6",
+      "x0_y-9",
+      "x0_y0",
+      "x1_y0",
+      "x2_y0",
+      "x0_y1",
+      "x1_y1",
+      "x2_y1",
+      "x0_y2",
+      "x1_y2",
+      "x2_y2"
+    ],
     "bad": [
-      { "cell": "x18_y-5", "file": "river-forest/history/x18_y-5__tile-v6__46171806724-1__a1.webp", "why": "copy of the style reference" },
-      { "cell": "x18_y-5", "file": "river-forest/history/x18_y-5__tile-v6__46171806724-1__a2.webp", "why": "copy of the style reference" },
-      { "cell": "x2_y-17", "file": "river-forest/history/x2_y-17__tile-v6__46172215571-1__a1.webp", "why": "surf drawn inland" },
-      { "cell": "x2_y-17", "file": "river-forest/history/x2_y-17__tile-v6-noref__46172215571-1__a2.webp", "why": "surf drawn inland" }
+      {
+        "cell": "x18_y-5",
+        "file": "river-forest/history/x18_y-5__tile-v6__46171806724-1__a1.webp",
+        "why": "copy of the style reference"
+      },
+      {
+        "cell": "x18_y-5",
+        "file": "river-forest/history/x18_y-5__tile-v6__46171806724-1__a2.webp",
+        "why": "copy of the style reference"
+      },
+      {
+        "cell": "x2_y-17",
+        "file": "river-forest/history/x2_y-17__tile-v6__46172215571-1__a1.webp",
+        "why": "surf drawn inland"
+      },
+      {
+        "cell": "x2_y-17",
+        "file": "river-forest/history/x2_y-17__tile-v6-noref__46172215571-1__a2.webp",
+        "why": "surf drawn inland"
+      }
     ]
   }
 }

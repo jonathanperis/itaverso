@@ -20,7 +20,7 @@ on:
   workflow_dispatch:
     inputs:
       areas:
-        description: "Areas to audit (space separated): all, centro, sonhos-boca, inner-ring, south-strip, river-forest, outer. Cells not audited yet (or whose core changed) come first, in tile order"
+        description: "Areas to audit (space separated): all, centro, sonhos-boca, inner-ring, south-strip, river-forest, outer. Cells never audited come first, then those whose core changed, each in tile order"
         required: true
         default: all
       cells:

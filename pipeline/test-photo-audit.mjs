@@ -161,6 +161,9 @@ const noOsm = { water: new Uint8Array(C * C), road: new Uint8Array(C * C), water
   fs.writeFileSync(path.join(T, "stitched", "index.json"), JSON.stringify({ version: "stitch-v2", cells }));
   const env = { ...process.env, PHOTO_AUDIT_MOCK: "1", TILES_DIR: dir, WORK_DIR: path.join(dir, "work"), AREAS: "centro", BATCH_SIZE: "2", MAX_CELLS: "10", GITHUB_RUN_ID: "", XAI_API_KEY: "" };
   delete env.GITHUB_STEP_SUMMARY;
+  // the workflow's run inputs (e.g. CALIBRATE=1 on a calibration dispatch) must not leak into
+  // this self-contained mock run
+  for (const k of ["CELLS", "CALIBRATE", "REAUDIT", "SATELLITE", "MAX_GOOGLE_REQUESTS", "MAX_2D_TILE_REQUESTS", "MAX_SSE"]) delete env[k];
   const run = () => spawnSync(process.execPath, [path.join(here, "photo-audit.mjs")], { env, encoding: "utf8" });
   const r1 = run();
   assert.equal(r1.status, 0, r1.stdout + r1.stderr);

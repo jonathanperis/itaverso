@@ -74,6 +74,9 @@ const FOOT_M: f64 = 0.3048;
 // Sources
 // ---------------------------------------------------------------------------------------------
 
+/// While adsb.lol answered this recently, a failed adsb.fi probe does not mark the feed down.
+const FALLBACK_FRESH: Duration = Duration::from_secs(60);
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Source {
     AdsbFi = 0,
@@ -614,6 +617,8 @@ pub async fn run_with<F, Fut>(
     state.enabled.store(true, Relaxed);
     let mut sched = Scheduler::new(INTERVAL);
     let mut tracker = Tracker::default();
+    // when adsb.lol last answered: while it serves, a failed adsb.fi probe is not a feed outage
+    let mut fallback_ok_at: Option<Instant> = None;
     let mut was_polling = false;
     let mut last_source = Source::AdsbFi;
     loop {
@@ -667,11 +672,20 @@ pub async fn run_with<F, Fut>(
                             state.last_poll_aircraft.store(total as u64, Relaxed);
                             state.last_success_ms.store(unix_ms(), Relaxed);
                             feed.success(unix_ms());
+                            if src == Source::AdsbLol {
+                                fallback_ok_at = Some(now);
+                            }
                             sched.record(src, now, true);
                         }
                         Err(e) => {
                             state.count(src, e.outcome());
-                            feed.error(unix_ms(), format!("{}: {e}", src.label()));
+                            let probe = src == Source::AdsbFi
+                                && fallback_ok_at.is_some_and(|t| {
+                                    now.saturating_duration_since(t) < FALLBACK_FRESH
+                                });
+                            if !probe {
+                                feed.error(unix_ms(), format!("{}: {e}", src.label()));
+                            }
                             sched.record(src, now, false);
                             warn!(
                                 source = src.label(),

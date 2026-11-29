@@ -122,10 +122,12 @@ impl Feed {
         if was != Health::Disabled {
             s.health = Health::BackingOff;
         }
-        if was == Health::Up {
+        s.last_error = Some(message.clone());
+        drop(s);
+        // down from up, and a feed that never came up at all, are both logged once
+        if was == Health::Up || was == Health::Starting {
             warn!(feed = self.name, error = %message, "feed down");
         }
-        s.last_error = Some(message);
     }
 
     /// A long-lived connection ended without counting as an error; the feed is not up until the
@@ -143,8 +145,9 @@ impl Feed {
     pub fn disable(&self, reason: String) {
         let mut s = self.lock();
         s.health = Health::Disabled;
+        s.last_error = Some(reason.clone());
+        drop(s);
         warn!(feed = self.name, reason = %reason, "feed disabled");
-        s.last_error = Some(reason);
     }
 }
 

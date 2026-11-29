@@ -29,8 +29,12 @@ async fn main() -> std::process::ExitCode {
         .as_deref()
         .map(str::trim)
     {
-        Err(_) | Ok("" | "text") => false,
+        Err(std::env::VarError::NotPresent) | Ok("" | "text") => false,
         Ok("json") => true,
+        Err(std::env::VarError::NotUnicode(_)) => {
+            eprintln!("ITAVERSO_LOG_FORMAT is not valid UTF-8: use text or json");
+            return std::process::ExitCode::from(2);
+        }
         Ok(other) => {
             eprintln!("ITAVERSO_LOG_FORMAT={other:?}: use text or json");
             return std::process::ExitCode::from(2);

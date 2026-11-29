@@ -340,6 +340,14 @@ if (!debug) {
     await page.click('#search-btn');
     await page.waitForSelector('#search[open]', { timeout: 5000 });
     await nextFrame();
+    // Tab stays in the sheet: back from the input wraps to its last control, forward to the input
+    await page.keyboard.press('Shift+Tab');
+    await nextFrame();
+    const back = await page.evaluate(() => document.getElementById('search').contains(document.activeElement) && document.activeElement.id !== 'search-input');
+    await page.keyboard.press('Tab');
+    await nextFrame();
+    const fwd = await page.evaluate(() => document.activeElement?.id);
+    if (!back || fwd !== 'search-input') problems.push(`search Tab trap: back ${back}, forward ${fwd}`);
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => !document.getElementById('search').open, null, { timeout: 3000 })
       .catch(() => problems.push('Esc did not close the search'));
@@ -357,6 +365,21 @@ if (!debug) {
     if (names[0] !== 'Cama do Anchieta' || names[1] !== 'Parish Church of Santana') problems.push(`?list= names: ${names.slice(0, 3)}`);
     if (!(await page.isVisible('#search-results .note'))) problems.push('?list= with an unknown id: no note');
     console.log('?list=', groups, names.slice(0, 2));
+
+    // a pick while the camera is still easing (here: back to Centro) lands on the result
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.getElementById('search').open, null, { timeout: 3000 });
+    await page.evaluate(() => document.getElementById('bevy').focus());
+    await page.keyboard.press('0');
+    await page.keyboard.press('/');
+    await page.waitForSelector('#search[open]', { timeout: 5000 });
+    await typeSlowly('praia do sonho');
+    await page.waitForFunction(() => document.querySelector('#search-results [role=option] .nm')?.textContent === 'Praia do Sonho', null, { timeout: 5000 });
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => /[?&]view=519\d\d,173\d\d,/.test(location.search), null, { timeout: 10_000 })
+      .catch(async () => problems.push(`pick while easing: ${await page.evaluate(() => location.search)}`));
+    if (!(await page.isVisible('#pin'))) problems.push('no pin on a picked beach');
+    console.log('pick while easing', await page.evaluate(() => location.search));
   } catch (e) {
     problems.push(`search: ${e.message}`);
   }

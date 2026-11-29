@@ -212,7 +212,7 @@ the top of that file. The bridge to the wasm is small:
 
 | Direction | Call | What |
 |---|---|---|
-| JS → wasm | `zoom_by(factor, animate)`, `pan_by(dx, dy, animate)`, `go_home(animate)` | exported by `src/platform.rs`; queued and applied by `camera::handle_input`, eased unless `prefers-reduced-motion` |
+| JS → wasm | `zoom_by(factor, animate)`, `pan_by(dx, dy, animate)`, `go_home(animate)`, `go_to(x, y, scale, animate)` | exported by `src/platform.rs`; queued and applied by `camera::handle_input`, eased unless `prefers-reduced-motion`; `go_to` (pyramid px, clamped to the limits) moves to a place panel or a search result |
 | JS → wasm | `set_reduced_motion(on)` | `prefers-reduced-motion`, sent at the first frame and on change (no tile fade, no eased overscroll, no eased double-tap zoom) |
 | JS → wasm | `north_deg()` | where north points, degrees clockwise from screen-up, for the compass |
 | wasm → JS | `itaverso.tileWant(Uint32Array)` | tiles still needed, flat `[z, x, y, ...]`, most urgent first; the rest are cancelled |

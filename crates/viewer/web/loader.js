@@ -464,8 +464,7 @@ const places = initPlaces({
   isDrawn,
   panel: $('place'),
   wrap: $('wrap'),
-  panBy: (dx, dy) => cmd('pan_by', dx, dy),
-  zoomBy: (k) => cmd('zoom_by', k),
+  goTo: (x, y, scale) => cmd('go_to', x, y, scale),
   onSelect: writePlaceUrl,
   share: () => shareView(),
   focusMap: () => canvas.focus({ preventScroll: true }),
@@ -535,7 +534,6 @@ window.itaverso = {
   },
   view(x, y, scale, min, max) {
     state.view = [x, y, scale];
-    state.range = [min, max];
     places.view(x, y, scale);
     placePin();
     if (pendingPlace && root.dataset.phase === 'map') openPendingPlace();
@@ -716,15 +714,9 @@ function placePin() {
 }
 // streets close up, bairros, beaches and rivers a little further out (world px per CSS px)
 const PICK_SCALE = { highway: 1.5, 'place=suburb': 3, 'place=neighbourhood': 3, 'place=quarter': 3, 'natural=beach': 3, 'waterway=river': 3, 'natural=water': 3 };
-function goTo([px, py], target) {
-  if (!state.view) return;
-  const [x, y, s] = state.view;
-  const [min, max] = state.range ?? [target, target];
-  const ns = Math.min(Math.max(target, min), max);
-  // commands chain on the camera's target, so the pan runs at the new scale (see places.js)
-  if (Math.abs(ns / s - 1) > 0.01) cmd('zoom_by', ns / s);
-  cmd('pan_by', (px - x) / ns, (py - y) / ns);
-}
+// an absolute move (the wasm clamps it to the zoom and pan limits), so a pick made while the
+// camera is still easing lands on the result
+const goTo = ([px, py], scale) => cmd('go_to', px, py, scale);
 function pick(e) {
   setPin(null);
   if (e.r) {
@@ -770,6 +762,7 @@ function openSearch() {
   search.open();
 }
 searchBtn.onclick = openSearch;
+trapTab(searchDlg);
 searchDlg.addEventListener('close', () => {
   const el = $('toast');
   if (el.parentNode === searchDlg) document.body.appendChild(el);
@@ -793,16 +786,20 @@ about.addEventListener('close', () => {
   const el = $('toast');
   if (el.parentNode === about) document.body.appendChild(el);
 });
-// keep Tab inside the sheet (showModal makes the page inert; this also stops focus
+// keep Tab inside a modal sheet (showModal makes the page inert; this also stops focus
 // leaving to the browser chrome and back in at the top of the page)
-about.addEventListener('keydown', (e) => {
-  if (e.key !== 'Tab') return;
-  const f = [...about.querySelectorAll('a[href], button:not([disabled])')].filter((el) => !el.closest('[hidden]'));
-  if (!f.length) return;
-  const [a, z] = [f[0], f.at(-1)];
-  if (e.shiftKey && document.activeElement === a) { e.preventDefault(); z.focus(); }
-  else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); }
-});
+function trapTab(dlg) {
+  dlg.addEventListener('keydown', (e) => {
+    if (e.key !== 'Tab') return;
+    const f = [...dlg.querySelectorAll('a[href], button:not([disabled]), input:not([disabled])')].filter((el) => !el.closest('[hidden]'));
+    if (!f.length) return;
+    const [a, z] = [f[0], f.at(-1)];
+    const at = document.activeElement;
+    if (e.shiftKey && (at === a || at === dlg)) { e.preventDefault(); z.focus(); }
+    else if (!e.shiftKey && (at === z || !dlg.contains(at))) { e.preventDefault(); a.focus(); }
+  });
+}
+trapTab(about);
 
 window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && !about.open && !search.isOpen() && places.selected()) {

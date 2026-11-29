@@ -61,6 +61,8 @@ if [[ -n "$PLACES" ]]; then
 else
   echo '{"v":1,"region":2048,"regions":[]}' > "$OUT/assets/places/index.json"
 fi
+# search (#43): an empty index without places data, so the sheet just has nothing to find
+[[ -f "$OUT/assets/places/search.json" ]] || echo '{"v":1,"f":[],"list":[]}' > "$OUT/assets/places/search.json"
 
 echo "==> benchmark sprite atlas"
 gen="$(mktemp -d)"

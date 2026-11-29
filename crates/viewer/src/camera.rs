@@ -69,11 +69,12 @@ pub struct CamState {
 
 /// Smallest scale (world px per CSS px): about 5 screen px per map px at the deepest level.
 pub const MIN_SCALE: f32 = 0.2;
-/// Most ground in view, in grid cells (224 m square): 72 cells is about 3.6 km², e.g.
-/// 10.7 x 6.7 cells on a 16:10 desktop or 5.7 x 12.5 on a phone held upright. Owner,
-/// 2026-11-28: "a little" further out than the first 32 (1.5x in each direction), in the
-/// spirit of Isometric Seattle but not a whole-city view, since Itanhaém is a long rectangle.
-pub const MAX_VIEW_CELLS: f32 = 72.0;
+/// Most ground in view, in grid cells (224 m square): 128 cells is about 6.4 km², e.g.
+/// 14.3 x 8.9 cells on a 16:10 desktop or 7.6 x 16.7 on a phone held upright. Owner,
+/// 2026-11-28: "a little" further out than the first 32 (to 72, 1.5x in each direction);
+/// 2026-11-29: "a little bit more" (to 128, 1.33x in each direction). Still in the spirit of
+/// Isometric Seattle, not a whole-city view: Itanhaém is a long 106 x 22 cell rectangle.
+pub const MAX_VIEW_CELLS: f32 = 128.0;
 /// How far the view may go past the map rectangle, as a fraction of the screen, so the
 /// frame around it (`paper.rs`) shows at the edge.
 pub const FRAME_MARGIN: f32 = 0.08;

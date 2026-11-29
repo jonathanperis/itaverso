@@ -194,6 +194,7 @@
   .sheet li { display: grid; grid-template-columns: 5.75em 1fr; gap: var(--s-3); padding: 7px 0; border-bottom: 1px solid var(--hair); }
   .sheet li:last-child { border-bottom: 0; }
   .sheet li span:first-child { color: var(--ink-2); }
+  .sheet li small { display: block; color: var(--ink-2); font-size: 12.5px; }
 
   .progress { display: block; margin-top: var(--s-4); padding: var(--s-3) var(--s-4) var(--s-4); border-radius: var(--r-2); background: rgba(232, 228, 220, .55); border: 1px solid var(--hair); text-decoration: none; color: var(--ink); }
   .progress:hover { background: rgba(232, 228, 220, .85); }
@@ -438,6 +439,8 @@
       <li><span data-i18n="c-art">Ilustração</span><span>xAI Grok Imagine</span></li>
       <li><span data-i18n="c-map">Mapa</span><span><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" data-i18n="c-osm">© colaboradores do OpenStreetMap</a></span></li>
       <li><span data-i18n="c-planes">Aviões</span><span><a href="https://adsb.fi/" target="_blank" rel="noopener">adsb.fi</a></span></li>
+      <li><span data-i18n="c-weather">Tempo</span><span><a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0)</span></li>
+      <li><span data-i18n="c-clouds">Nuvens</span><span><a href="https://www.earthdata.nasa.gov/engage/open-data-services-software/earthdata-developer-portal/gibs-api" target="_blank" rel="noopener">NASA GIBS</a> / NOAA GOES-19 (GeoColor: NOAA/NESDIS/STAR)<small id="sat-time" hidden></small></span></li>
     </ul>
     <h3 data-i18n="support-h">Apoie o Itaverso</h3>
     <p class="body" data-i18n="support">Cada desenho do mapa custa uma chamada de IA. Se quiser ajudar a desenhar mais de Itanhaém:</p>

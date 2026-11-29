@@ -9,6 +9,7 @@ mod live;
 mod paper;
 mod planes;
 mod platform;
+mod sky;
 mod stats;
 mod tiles;
 mod vehicles;
@@ -67,6 +68,8 @@ fn main() {
         .add_plugins(Material2dPlugin::<paper::FrameMaterial>::default())
         .add_plugins(Material2dPlugin::<light::LightMaterial>::default())
         .add_plugins(Material2dPlugin::<planes::PlaneMaterial>::default())
+        .add_plugins(Material2dPlugin::<sky::GroundMaterial>::default())
+        .add_plugins(Material2dPlugin::<sky::AirMaterial>::default())
         .insert_resource(params)
         .insert_resource(cam)
         .insert_resource(tile_set)
@@ -80,6 +83,7 @@ fn main() {
                 paper::setup,
                 light::setup,
                 planes::setup,
+                sky::setup,
                 vehicles::setup_fleet,
             ),
         )
@@ -97,6 +101,7 @@ fn main() {
                 paper::toggle,
                 light::update,
                 planes::draw,
+                sky::update,
                 vehicles::resize_depth_target,
                 vehicles::simulate,
                 stats::collect,

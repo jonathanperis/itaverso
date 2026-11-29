@@ -10,6 +10,7 @@ use crate::light::Daylight;
 use crate::live::LiveStore;
 use crate::planes::PlaneStats;
 use crate::platform::{BACKEND, Params, send_event, send_stats};
+use crate::sky::SkyLayer;
 use crate::tiles::TileCache;
 use crate::vehicles::Fleet;
 
@@ -70,6 +71,7 @@ pub fn collect(
     live: Res<LiveStore>,
     light: Option<Res<Daylight>>,
     planes: Option<Res<PlaneStats>>,
+    sky: Option<Res<SkyLayer>>,
     adapter: Option<Res<RenderAdapterInfo>>,
     mut start: ResMut<Startup>,
     mut log: Local<FrameLog>,
@@ -157,7 +159,7 @@ pub fn collect(
     send_stats(&format!(
         "{{\"fps\":{fps_now:.1},\"all\":{},\"moving\":{},\"n\":{n},\"backend\":\"{BACKEND}\",\"adapter\":\"{adapter_name}\",\
          \"z\":{},\"scale\":{:.3},\"tiles\":{{\"cache\":{},\"wanted\":{},\"loaded\":{},\"visible\":{},\"requested\":{},\"evicted\":{},\"pending\":{},\"uploaded_mb\":{:.1}}},\"blank\":{{\"frames\":{},\"total\":{},\"after_full\":{}}},\
-         \"canvas\":[{:.0},{:.0}],\"dpr\":{:.2},\"depth\":[{},{}],\"occlusion\":{},\"uptime\":{now:.1},\"bench\":{bench},\"live\":{},\"light\":{},\"planes\":{}}}",
+         \"canvas\":[{:.0},{:.0}],\"dpr\":{:.2},\"depth\":[{},{}],\"occlusion\":{},\"uptime\":{now:.1},\"bench\":{bench},\"live\":{},\"light\":{},\"planes\":{},\"sky\":{}}}",
         pct_json(all),
         pct_json(moving),
         tiles.level,
@@ -182,5 +184,6 @@ pub fn collect(
         live.stats_json(now),
         light.map_or("null".into(), |l| l.stats_json()),
         planes.map_or("null".into(), |p| p.json()),
+        sky.map_or("null".into(), |s| s.stats_json()),
     ));
 }

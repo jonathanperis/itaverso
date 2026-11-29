@@ -57,6 +57,9 @@ pub struct Params {
     /// `?time=2026-12-24T19:30-03:00`: light the map for that moment instead of now (#59), Unix
     /// seconds. Without an offset the time is Itanhaém's (UTC−3).
     pub time: Option<f64>,
+    /// `?weather=rain,wind,fog,clouds` (or `clear`): a fixed test sky instead of the live
+    /// weather (#60), see [`crate::sky::Sky::from_override`].
+    pub weather: Option<String>,
 }
 
 impl Default for Params {
@@ -74,6 +77,7 @@ impl Default for Params {
             view: None,
             debug: false,
             time: None,
+            weather: None,
         }
     }
 }
@@ -119,6 +123,8 @@ impl Params {
                 "seed" => p.seed = v.parse().unwrap_or(p.seed),
                 "debug" => p.debug = v == "1",
                 "time" => p.time = itaverso_shared::daylight::parse_time(v),
+                // a short list of known words: anything else is dropped by the parser
+                "weather" => p.weather = Some(v.chars().take(64).collect()),
                 "view" => {
                     let f: Vec<f32> = v.split(',').filter_map(|x| x.parse().ok()).collect();
                     if let [x, y, s] = f[..] {
@@ -267,6 +273,8 @@ mod js {
         pub fn tap(x: f32, y: f32, scale: f32);
         #[wasm_bindgen(js_namespace = itaverso, js_name = aircraft)]
         pub fn aircraft(json: &str);
+        #[wasm_bindgen(js_namespace = itaverso, js_name = sky)]
+        pub fn sky(image_ms: f64);
         #[wasm_bindgen(js_namespace = itaverso, js_name = labelSize)]
         pub fn label_size() -> Vec<u32>;
         #[wasm_bindgen(js_namespace = itaverso, js_name = labelPixels)]
@@ -370,6 +378,15 @@ pub fn send_aircraft(json: &str) {
     js::aircraft(json);
     #[cfg(not(target_arch = "wasm32"))]
     let _ = json;
+}
+
+/// The satellite image time of the cloud mask drawn (#60), Unix ms, 0 when there is none: the
+/// About sheet shows it as "imagem de satélite das HH:MM".
+pub fn send_sky(image_ms: f64) {
+    #[cfg(target_arch = "wasm32")]
+    js::sky(image_ms);
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = image_ms;
 }
 
 /// The "em desenho" label drawn in undrawn cells: RGBA8 pixels rendered by the shell with the

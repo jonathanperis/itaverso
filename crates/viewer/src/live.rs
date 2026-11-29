@@ -289,6 +289,12 @@ impl LiveStore {
         );
     }
 
+    /// The server's clock now (local wall clock plus the learned offset), Unix ms: for ages of
+    /// server timestamps (a phone with a wrong clock must not misplace them).
+    pub fn server_now_ms(&self) -> f64 {
+        now_ms() + self.clock_offset_ms.unwrap_or(0.0)
+    }
+
     /// Drops entities (and the weather) whose last report is older than [`stale_after_ms`].
     pub fn prune(&mut self, now_ms: f64) {
         let server_now = now_ms + self.clock_offset_ms.unwrap_or(0.0);

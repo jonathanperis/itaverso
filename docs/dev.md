@@ -141,3 +141,34 @@ Two workflows, so that each change runs only what it touches (Actions minutes ar
 - Both cancel an older run on the same branch when a new commit arrives.
 - The wasm build runs only in `viewer.yml`, once per change.
 
+
+## Live server (#30)
+
+`itaverso-server` runs on the owner's VPS behind the Traefik already there. Traefik uses the docker
+provider, the external network `traefik`, and Let's Encrypt via HTTP challenge. It answers at
+`wss://live.jonathanperis.dev/ws` and only accepts the origin `https://jonathanperis.dev`.
+
+**Image.** Actions → "Server image" (or push a `server-vX.Y.Z` tag) builds `crates/server/Dockerfile`
+and pushes `ghcr.io/jonathanperis/itaverso-server:{sha-<12>,latest[,vX.Y.Z]}`. It is free (public
+repo); the workflow never deploys.
+
+**Deploy** (from a machine with the `hostinger-root` SSH alias):
+
+```sh
+scp deploy/itaverso/compose.yml hostinger-root:/docker/itaverso/compose.yml   # first time, or when it changes
+ssh hostinger-root 'cd /docker/itaverso && docker compose pull && docker compose up -d'
+curl -fsS https://live.jonathanperis.dev/healthz
+```
+
+`up -d` replaces the container. The old one gets SIGTERM, sends every session `Error { Closing }`
+and close code 1001, and the viewers reconnect once, on their own.
+
+**Roll back:** `ITAVERSO_TAG=sha-<previous 12> docker compose up -d` in `/docker/itaverso`. The
+image tags are listed under the repo's Packages.
+
+**Secrets.** None are needed today: ADS-B and Open-Meteo need no key. When AIS (#51) goes live,
+`AISSTREAM_API_KEY` goes in `/docker/itaverso/.env` on the VPS (mode 600), never in the repo or
+the image.
+
+**DNS.** `live.jonathanperis.dev` is an A record to the VPS, DNS-only (not proxied), like the
+other records on the host.

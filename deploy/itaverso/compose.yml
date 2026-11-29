@@ -1,0 +1,31 @@
+# itaverso-server on the owner's VPS (#30), behind the existing Traefik (docker provider,
+# external network `traefik`, Let's Encrypt via HTTP challenge). Lives in /docker/itaverso;
+# deploy and roll back: docs/dev.md, "Live server". No secrets here; AISSTREAM_API_KEY (#51), when
+# used, goes in /docker/itaverso/.env (not in the repo).
+name: itaverso
+
+services:
+  server:
+    image: ghcr.io/jonathanperis/itaverso-server:${ITAVERSO_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      ITAVERSO_ADDR: 0.0.0.0:8080
+      ITAVERSO_ALLOWED_ORIGINS: https://jonathanperis.dev
+      RUST_LOG: info
+    env_file:
+      - path: .env
+        required: false
+    networks: [traefik]
+    mem_limit: 256m
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: traefik
+      traefik.http.routers.itaverso.rule: Host(`live.jonathanperis.dev`)
+      traefik.http.routers.itaverso.entrypoints: websecure
+      traefik.http.routers.itaverso.tls: "true"
+      traefik.http.routers.itaverso.tls.certresolver: letsencrypt
+      traefik.http.services.itaverso.loadbalancer.server.port: "8080"
+
+networks:
+  traefik:
+    external: true

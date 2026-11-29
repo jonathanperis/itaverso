@@ -52,7 +52,39 @@ No API key needed. The response headers carry `X-RateLimit-Limit: 600`, `X-RateL
 | ECMWF WAM 0.25° | waves | 6 h | 3 h | 11-27 12:00 | 11-27 19:36 | 7.6 h |
 | NCEP GFS Wave 0.25° | waves | 6 h | 1 h | 11-27 18:00 | 11-27 23:15 | 5.3 h |
 
-So "live" weather is really a forecast that is 3–12 h old and interpolated to 15 min. That is fine for a stylised map (sky, rain, wind, sea state), but it is not an observation. The local recorder (`sample.py`, every 15 min for 24 h) logs the current values and the model runs to confirm this cadence over a full day. **24 h numbers pending** (see the PR).
+So "live" weather is really a forecast that is 3–12 h old and interpolated to 15 min. That is fine for a stylised map (sky, rain, wind, sea state), but it is not an observation. The local recorder (`sample.py`, every 15 min) logs the current values and the model runs to confirm this cadence.
+
+### Recording results (14.5 h)
+
+The recorder was meant to run 24 h but stopped early, when the session that started it ended. Covered window: **2026-11-28 00:54 → 15:25 UTC (14.5 h, 21:54 Friday → 12:25 Saturday BRT)**, **60 snapshots** every 15 min (forecast + marine + model metadata each), **1 error** (a forecast read timeout at 09:10 UTC; the marine call in the same snapshot worked). It covers the night, sunrise and the morning; not the afternoon or sunset.
+
+| Model | Runs seen | Run init → available (h), each run |
+|---|---|---|
+| ncep_gfs025 | 3 | 11-27 18:00→6.2, 11-28 00:00→5.7, 11-28 06:00→5.6 |
+| ecmwf_ifs025 | 4 | 11-27 12:00→8.2, 11-27 18:00→7.1, 11-28 00:00→8.0, 11-28 06:00→7.1 |
+| dwd_icon | 3 | 11-27 18:00→3.3, 11-28 00:00→4.2, 11-28 06:00→3.4 |
+| meteofrance_wave | 2 | 11-27 12:00→12.1, 11-28 00:00→12.1 |
+| meteofrance_currents | 2 | 11-27 00:00→12.1, 11-28 00:00→12.1 |
+
+| Variable | Min | Max |
+|---|---|---|
+| forecast.temperature_2m | 21.1 | 23.6 |
+| forecast.cloud_cover | 87 | 100 |
+| forecast.cloud_cover_low | 10 | 100 |
+| forecast.visibility | 1800.0 | 27400.0 |
+| forecast.wind_speed_10m | 2.9 | 12.2 |
+| forecast.precipitation | 0.0 | 1.7 |
+| marine.wave_height | 1.66 | 1.88 |
+| marine.swell_wave_height | 1.22 | 1.42 |
+| marine.sea_level_height_msl | -0.61 | 0.41 |
+| marine.sea_surface_temperature | 26.6 | 26.8 |
+
+What this shows:
+- **Refresh cadence confirmed.** Every 6-hourly weather run arrived (GFS 5.6–6.2 h after init, ICON 3.3–4.2 h, ECMWF 7.1–8.2 h). MFWAM waves and SMOC currents/sea level each published one new run in the window, both **12.1 h** after init (≈ 12:07 UTC). So at any moment the weather is 3–8 h old and the sea level up to ~36 h old (24 h cycle + 12 h latency).
+- **"current" changes every 15 min,** but it is interpolated: the timestamp advanced every snapshot, temperature changed in 38 of 59 steps, sea level in 48, wave height in only 16, sea-surface temperature in 2.
+- **Run switches are visible but small.** When the new MFWAM/SMOC run landed (09:00 BRT), the falling sea level ticked *up* by about 5 cm (0.30 → 0.31 m while it had been dropping 4 cm per 15 min) and wave height stepped from 1.72 to 1.68 m. An animated water line should ease over such steps instead of snapping.
+- **Tide in the recording (Itanhaém sea cell):** low −0.61 m at 22:45–23:00 BRT, high +0.41 m at 03:30–04:00, a long flat stand at +0.36…+0.40 m until about 08:00 (the double-high shape typical of this coast, which the July Santos comparison also showed), then low −0.06 m at 11:15–11:30. That is a ~1 m range with a clear in/out rhythm, enough for the map's water line. There is no DHN table for these dates in our data, so the accuracy numbers come from the July comparison below.
+- **Weather was dull:** an overcast, drizzly Saturday morning (cloud 87–100 %, visibility down to 1.8 km at times, up to 1.7 mm/15 min). Good for checking fog/low cloud inputs, but no sun, wind or storm extremes were recorded.
 
 ### Terms (checked 2026-11-28)
 
@@ -129,6 +161,10 @@ Open-Meteo `daily=sunrise,sunset,daylight_duration` works (27 Nov: 05:10 / 18:39
 | Model meta (optional, for "data as of" labels) | 1 h × 2 | 48 |
 | **Total** | | **~240 of 10,000** |
 
+## Verdict for Phase 3
+
+**Use it as planned, with labels.** Open-Meteo answered 119 of 120 forecast and marine calls over 14.5 h, refreshed on the documented 6 h / 12 h / 24 h cycles, and its modelled sea level tracks the DHN Santos table within 0.1–0.2 m (highs ~50 min early). For #53: poll forecast and marine every 15 min (~200 calls/day), read `meta.json` hourly for a "model run of HH:MM" label, ease the water line over run switches, label the tide "modelled, not for navigation", retry a timed-out call on the next tick and keep the last value meanwhile, and compute sun position locally. Don't use CHM/DHN tables (blocked, no reuse licence) unless the owner gets permission. Afternoon/evening hours weren't recorded, but nothing about the cadence depends on time of day.
+
 ## Open questions / owner decisions
 
 1. **Non-commercial status.** Open-Meteo's free tier (and adsb.fi, see #21) require non-commercial use. If Itaverso ever has ads, sponsorship or subscriptions, a paid Open-Meteo key is needed.
@@ -139,7 +175,7 @@ Open-Meteo `daily=sunrise,sunset,daylight_duration` works (27 Nov: 05:10 / 18:39
 
 ```sh
 python3 tools/live-survey/weather/sample.py --out recordings/weather.jsonl --hours 0   # one snapshot
-nohup python3 tools/live-survey/weather/sample.py --out recordings/weather.jsonl &     # 24 h, every 15 min, self-stopping
+nohup python3 tools/live-survey/weather/sample.py --out recordings/weather.jsonl &     # 24 h, every 15 min, self-stopping (keep the shell alive)
 python3 tools/live-survey/weather/compare_tide.py                                     # Santos comparison
 python3 tools/live-survey/weather/finalize.py recordings/weather.jsonl               # summarize the 24 h recording
 ```

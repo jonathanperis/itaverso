@@ -832,10 +832,14 @@ async function main() {
   // open sea with no stored tile (#137 the rest of the rectangle; #176 planned "outer" sea
   // cells not generated yet): drawn here, so the sea never has holes
   const listed = new Set(cells.map((c) => c.id));
+  const planned = new Map(order.map((c) => [c.id, c]));
   for (const e of SEA.cells) {
     if (listed.has(e.id) || process.env.OPEN_SEA === "0") continue;
     const [i, j] = e.id.slice(1).split("_y").map(Number);
-    cells.push({ id: e.id, i, j, area: "open-sea", phase: null, sea: true, riverRecolour: false, buf: null, sha: null,
+    // a planned cell keeps its own area and phase (#176 "outer"); "open-sea" is only for cells
+    // outside every area
+    const o = planned.get(e.id);
+    cells.push({ id: e.id, i, j, area: o?.area ?? "open-sea", phase: o?.phase ?? null, sea: true, riverRecolour: false, buf: null, sha: null,
       s: { status: "done", file: null, model: SEA_MODEL, prompt_version: SEA_MODEL } });
   }
   const log = (m) => console.log(m);

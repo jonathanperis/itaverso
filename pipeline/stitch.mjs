@@ -461,7 +461,7 @@ export async function stitchAll(cells, { log = () => {}, osmWater = true, cache 
   let t = Date.now();
   const computed = await placeFrames(canvas, model, meta, { cache, code, ns: "place", log });
   timings.place = Date.now() - t;
-  log(`placement: ${model.length} model cells, ${computed} stitched, ${model.length - computed} from the cache (${(timings.place / 1000).toFixed(1)} s)`);
+  log(`placement: ${model.length} model cells, ${computed} stitched, ${model.length - computed} from the cache (${(timings.place / 1000).toFixed(1)} s) [rss ${(process.memoryUsage().rss / 2 ** 30).toFixed(2)} GB]`);
   t = Date.now();
   // water from OSM (#138, water.mjs): procedural water over the OSM water of model cells.
   // Incremental (#125): the tint fields are keyed by the cores they are fitted to; each
@@ -536,7 +536,7 @@ export async function stitchAll(cells, { log = () => {}, osmWater = true, cache 
     }
     await cache.flush();
     timings.water = Date.now() - t - timings.tints;
-    log(`water: ${wet.length} cells, ${stats.water[1]} composited, ${stats.water[0]} from the cache (${((Date.now() - t) / 1000).toFixed(1)} s with the tint fit)`);
+    log(`water: ${wet.length} cells, ${stats.water[1]} composited, ${stats.water[0]} from the cache (${((Date.now() - t) / 1000).toFixed(1)} s with the tint fit) [rss ${(process.memoryUsage().rss / 2 ** 30).toFixed(2)} GB]`);
   }
   t = Date.now();
   // fitted on the sea cells next to model-drawn ones (only those see model water); not
@@ -554,8 +554,17 @@ export async function stitchAll(cells, { log = () => {}, osmWater = true, cache 
     return !!e && tintOk(tintsOf(e.extra?.tint), cur, c.i * CELL_PX - CELL_PX / 2, c.j * CELL_PX - CELL_PX / 2, CELL_PX, CELL_PX, ["seaTint"]);
   }).map((c) => c.id) : []);
   const farTodo = far.filter((c) => !farReuse.has(c.id));
-  const farPx = await seaRegions(farTodo.map((c) => ({ X0: c.i * CELL_PX - CELL_PX / 2, Y0: c.j * CELL_PX - CELL_PX / 2, w: CELL_PX, h: CELL_PX })));
-  const farById = new Map(farTodo.map((c, k) => [c.id, farPx[k]]));
+  // computed in chunks just ahead of use, in the same order: holding every far core's float
+  // sea at once (~12.8 MB each, ~170 of them) on top of the canvas ran a full stitch out of
+  // memory on a hosted runner (runs 46219180961 x2, killed in this step)
+  const farIds = new Set(farTodo.map((c) => c.id)), farById = new Map();
+  let farNext = 0;
+  const farChunk = async () => {
+    const part = farTodo.slice(farNext, farNext + SEA_CHUNK);
+    farNext += part.length;
+    const px = await seaRegions(part.map((c) => ({ X0: c.i * CELL_PX - CELL_PX / 2, Y0: c.j * CELL_PX - CELL_PX / 2, w: CELL_PX, h: CELL_PX })));
+    part.forEach((c, k) => farById.set(c.id, px[k]));
+  };
   const S = W + 2 * SEA_MARGIN;
   for (const c of sea) {
     let r;
@@ -564,7 +573,8 @@ export async function stitchAll(cells, { log = () => {}, osmWater = true, cache 
       if (!hit) throw new CacheError(`open sea ${c.id}`);
       canvas.write(c.i * CELL_PX - CELL_PX / 2, c.j * CELL_PX - CELL_PX / 2, CELL_PX, CELL_PX, hit.rgb);
       r = hit.meta.r; stats.open[0]++;
-    } else if (farById.has(c.id)) {
+    } else if (farIds.has(c.id)) {
+      if (!farById.has(c.id)) await farChunk();
       r = drawSeaCore(canvas, c.i, c.j, tint, farById.get(c.id));
       farById.delete(c.id);
       if (cacheSea) await cache.put(farKey(c), readCore(canvas, c.i, c.j), CELL_PX, CELL_PX, { r }, { extra: { tint: tk } });
@@ -591,9 +601,12 @@ export async function stitchAll(cells, { log = () => {}, osmWater = true, cache 
   }
   await cache.flush();
   timings.sea = Date.now() - t;
-  log(`open sea: ${far.length} far cells (${stats.open[1]} drawn, ${stats.open[0]} from the cache), ${sea.length - far.length} blended (${stats.blend[1]} drawn, ${stats.blend[0]} from the cache) (${(timings.sea / 1000).toFixed(1)} s)`);
+  log(`open sea: ${far.length} far cells (${stats.open[1]} drawn, ${stats.open[0]} from the cache), ${sea.length - far.length} blended (${stats.blend[1]} drawn, ${stats.blend[0]} from the cache) (${(timings.sea / 1000).toFixed(1)} s) [rss ${(process.memoryUsage().rss / 2 ** 30).toFixed(2)} GB]`);
   return { canvas, meta, stats, placed: computed, modelCount: model.length };
 }
+
+/** Far open-sea cores computed per batch of worker jobs (bounds the float buffers held at once). */
+const SEA_CHUNK = 16;
 
 /** A cache entry that was there when planned could not be read: rerun without the cache. */
 export class CacheError extends Error {}

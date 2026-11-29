@@ -44,7 +44,7 @@ crates/viewer/build.sh                                                # viewer, 
 
 ## Tile pipeline workflows
 
-All three are manual dispatches (Actions → workflow → Run workflow) on `main`, and write only to the `tiles` branch. Details in [`docs/stitched-tiles.md`](docs/stitched-tiles.md).
+All are manual dispatches (Actions → workflow → Run workflow) on `main`, and write only to the `tiles` branch. Details in [`docs/stitched-tiles.md`](docs/stitched-tiles.md).
 
 | Workflow | Cost | What |
 |---|---|---|
@@ -54,7 +54,7 @@ All three are manual dispatches (Actions → workflow → Run workflow) on `main
 
 **Stitching is incremental** (#125): a run restitches only the cells whose inputs changed and the neighbours the change reaches, from a step cache kept in the Actions cache, and the result is the full stitch's (see the doc for the one documented tolerance). `Stitch tiles and QA` with `full_stitch` restitches everything (about 35 min); needed only if you suspect the cache.
 
-**Dispatching several runs.** Dispatch as many as you like, in the order you want them to run. `Generate tiles` and `Stitch tiles and QA` share one first-in, first-out queue: each run's first job (`queue`) waits until every earlier unfinished run of either workflow has finished, so no run is ever cancelled by a newer one (they have no concurrency group, which is what used to cancel a queued run) and no two runs write the `tiles` branch at once. A waiting run shows `queue` in progress and logs which run ids it waits for. Notes:
+**Dispatching several runs.** Dispatch as many as you like, in the order you want them to run. `Generate tiles`, `Stitch tiles and QA` and the photo audit (`photo-audit.yml`, every writer of the `tiles` branch) share one first-in, first-out queue: each run's first job (`queue`) waits until every earlier unfinished run of any of them has finished, so no run is ever cancelled by a newer one (they have no concurrency group, which is what used to cancel a queued run) and no two runs write the `tiles` branch at once. A waiting run shows `queue` in progress and logs which run ids it waits for. Notes:
 
 - Batches without `cells` take the next cells from the tracker when they *start*, so two queued batches never draw the same cells.
 - Waiting burns runner minutes (the repo is private), not API money; the queue job gives up after 6 hours.

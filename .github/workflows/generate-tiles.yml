@@ -65,7 +65,7 @@ jobs:
   # One FIFO queue for every writer of the `tiles` branch (#125). GitHub keeps only one
   # pending run per concurrency group and cancels the older one when a third arrives, so
   # these workflows use no concurrency group; instead this job waits until every earlier
-  # unfinished run (lower run id) of Generate tiles or Stitch tiles has finished. Runs are
+  # unfinished run (lower run id) of Generate tiles, Stitch tiles or the photo audit has finished. Runs are
   # never cancelled; they start in dispatch order. Waiting costs runner minutes (one poll a
   # minute), not money from the paid APIs.
   queue:
@@ -74,14 +74,14 @@ jobs:
     permissions:
       actions: read
     steps:
-      - name: Wait for earlier Generate tiles and Stitch tiles runs
+      - name: Wait for earlier Generate tiles, Stitch tiles and photo audit runs
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           me=$GITHUB_RUN_ID
           while :; do
             ahead=""
-            for wf in generate-tiles.yml stitch-tiles.yml; do
+            for wf in generate-tiles.yml stitch-tiles.yml photo-audit.yml; do
               ids=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$wf/runs?per_page=100" \
                 --jq ".workflow_runs[] | select(.status != \"completed\" and .id < $me) | .id") || { echo "API error; retrying"; ids="?"; }
               ahead="$ahead $ids"

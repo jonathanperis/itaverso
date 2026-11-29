@@ -469,11 +469,17 @@ if (debug && process.env.SMOKE_LIVE !== '0') {
     // within 2 s of the first frame (the wasm subscribes on it)
     if (tIn - t0 > 2000) problems.push(`live entities took ${Math.round(tIn - t0)} ms after the first frame (> 2000)`);
     const a = await liveStats();
-    // markers move between the server's 1 Hz reports: two looks 150 ms apart differ
-    await page.waitForTimeout(150);
-    const b = await page.evaluate(() => new Promise((r) => setTimeout(() => r(window.itaverso.liveDebug().stats), 600)));
+    // markers move between the server's 1 Hz reports. Look again every 250 ms for up to 5 s:
+    // on CI's software renderer (a few fps) two looks a fixed 750 ms apart could land on the
+    // same frame and read the same position (run 46224335969, attempt 1)
+    let b = a;
+    for (let k = 0; k < 20; k++) {
+      await page.waitForTimeout(250);
+      b = await liveStats();
+      if (b.probe && a.probe && b.probe.id === a.probe.id && Math.hypot(b.probe.x - a.probe.x, b.probe.y - a.probe.y) >= 0.05) break;
+    }
     if (!a.probe || !b.probe || a.probe.id !== b.probe.id) problems.push(`live probe: ${JSON.stringify([a.probe, b.probe])}`);
-    else if (Math.hypot(b.probe.x - a.probe.x, b.probe.y - a.probe.y) < 0.05) problems.push(`live marker did not move: ${JSON.stringify([a.probe, b.probe])}`);
+    else if (Math.hypot(b.probe.x - a.probe.x, b.probe.y - a.probe.y) < 0.05) problems.push(`live marker did not move in 5 s: ${JSON.stringify([a.probe, b.probe])}`);
     console.log('live', `${Math.round(tIn - t0)} ms after the first frame`, JSON.stringify(b));
     await page.waitForTimeout(1500);
     await page.screenshot({ path: shot.replace(/(\.png)?$/, '-live.png') });

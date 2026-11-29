@@ -1,0 +1,41 @@
+{
+  "run_id": "46095327112",
+  "url": "https://github.com/jonathanperis/itaverso/actions/runs/46095327112",
+  "started": "2026-11-28T02:02:31.513Z",
+  "finished": "2026-11-28T02:04:17.425Z",
+  "area": "centro",
+  "prompt_version": "tile-v1",
+  "batch": [
+    "x0_y0",
+    "x-1_y0",
+    "x1_y0",
+    "x0_y-1"
+  ],
+  "done": [
+    "x0_y0",
+    "x-1_y0",
+    "x1_y0",
+    "x0_y-1"
+  ],
+  "flagged": [],
+  "notRendered": [],
+  "noImage": [],
+  "stop_reason": null,
+  "xai": {
+    "calls": 4,
+    "images": 4,
+    "cost_usd": 0.32,
+    "cap": 40
+  },
+  "google": {
+    "requests": 1101,
+    "root_requests": 1,
+    "aborted": 0,
+    "cap": 15000,
+    "max_sse": 8,
+    "best_usd": 0.006,
+    "worst_usd": 6.606
+  },
+  "zdr_confirmed": false,
+  "ledger_lines": 4
+}

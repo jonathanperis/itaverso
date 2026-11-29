@@ -1,0 +1,40 @@
+{
+ "run_id": "46152172336-1",
+ "url": "https://github.com/jonathanperis/itaverso/actions/runs/46152172336",
+ "started": "2026-11-28T14:10:15.177Z",
+ "finished": "2026-11-28T14:12:10.781Z",
+ "area": "south-strip",
+ "prompt_version": "tile-v3",
+ "batch": [
+  "x-63_y-2",
+  "x-62_y-3",
+  "x-63_y-3",
+  "x-64_y-3"
+ ],
+ "done": [
+  "x-63_y-2",
+  "x-62_y-3",
+  "x-63_y-3",
+  "x-64_y-3"
+ ],
+ "flagged": [],
+ "notRendered": [],
+ "noImage": [],
+ "stop_reason": null,
+ "xai": {
+  "calls": 4,
+  "images": 4,
+  "cost_usd": 0.32,
+  "cap": 40
+ },
+ "google": {
+  "requests": 1385,
+  "root_requests": 1,
+  "aborted": 0,
+  "cap": 15000,
+  "max_sse": 8,
+  "est_usd": 0.006
+ },
+ "ledger_lines": 12,
+ "zdr_confirmed": false
+}

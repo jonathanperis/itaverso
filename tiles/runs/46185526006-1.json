@@ -1,0 +1,59 @@
+{
+ "run_id": "46185526006-1",
+ "url": "https://github.com/jonathanperis/itaverso/actions/runs/46185526006",
+ "started": "2026-11-28T20:22:22.544Z",
+ "finished": "2026-11-28T20:29:17.989Z",
+ "area": "base",
+ "prompt_version": "tile-base-v2",
+ "batch": [
+  "b6_1",
+  "b10_1",
+  "b7_0",
+  "b11_1",
+  "b6_0",
+  "b5_0",
+  "b3_1",
+  "b2_1",
+  "b3_0",
+  "b1_1",
+  "b2_0",
+  "b0_1",
+  "b1_0"
+ ],
+ "done": [
+  "b6_1",
+  "b10_1",
+  "b7_0",
+  "b11_1",
+  "b6_0",
+  "b5_0",
+  "b3_1",
+  "b2_1",
+  "b3_0",
+  "b1_1",
+  "b2_0",
+  "b0_1"
+ ],
+ "flagged": [
+  "b1_0"
+ ],
+ "notRendered": [],
+ "noImage": [],
+ "stop_reason": null,
+ "xai": {
+  "calls": 19,
+  "images": 19,
+  "cost_usd": 1.47,
+  "cap": 26
+ },
+ "google": {
+  "requests": 6346,
+  "root_requests": 1,
+  "aborted": 0,
+  "cap": 15000,
+  "max_sse": 8,
+  "est_usd": 0.006
+ },
+ "ledger_lines": 60,
+ "zdr_confirmed": false
+}

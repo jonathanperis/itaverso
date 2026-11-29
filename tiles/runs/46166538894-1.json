@@ -1,0 +1,45 @@
+{
+ "run_id": "46166538894-1",
+ "url": "https://github.com/jonathanperis/itaverso/actions/runs/46166538894",
+ "started": "2026-11-28T16:43:45.376Z",
+ "finished": "2026-11-28T16:47:49.971Z",
+ "area": "river-forest",
+ "prompt_version": "tile-v3",
+ "batch": [
+  "x-59_y-4",
+  "x-60_y-4",
+  "x-61_y-4",
+  "x-62_y-4",
+  "x-63_y-4",
+  "x-64_y-4"
+ ],
+ "done": [
+  "x-59_y-4",
+  "x-60_y-4",
+  "x-61_y-4",
+  "x-62_y-4",
+  "x-63_y-4"
+ ],
+ "flagged": [
+  "x-64_y-4"
+ ],
+ "notRendered": [],
+ "noImage": [],
+ "stop_reason": null,
+ "xai": {
+  "calls": 8,
+  "images": 8,
+  "cost_usd": 0.64,
+  "cap": 40
+ },
+ "google": {
+  "requests": 1829,
+  "root_requests": 1,
+  "aborted": 0,
+  "cap": 15000,
+  "max_sse": 8,
+  "est_usd": 0.006
+ },
+ "ledger_lines": 22,
+ "zdr_confirmed": false
+}

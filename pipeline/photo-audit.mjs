@@ -211,9 +211,13 @@ async function main() {
   log(`Caps: ${runCap} 3D tile requests, ${cap2d} 2D satellite tile requests (satellite ${SATELLITE ? "on" : "off"}), deadline ${RUN_DEADLINE_MIN} min, SSE ${MAX_SSE}; ` +
     `Google so far $${spent.usd.toFixed(3)} est. of $${PRICES.budgetUsd} (${spent.roots} root requests, ${spent.tiles2d} 2D tiles); no xAI`);
   if (PLAN) return;
-  if (!batch.length) { log("Nothing to audit."); return; }
-  if (runCap < MIN_REQUESTS_PER_CELL) { log("Google task budget reached; not rendering. Needs an owner decision."); process.exitCode = 1; return; }
-  if (!MOCK && !KEY) { console.error("GOOGLE_MAPS_API_KEY is required"); process.exitCode = 1; return; }
+  // nothing new to audit: still re-score the stored metrics, so a threshold change in the
+  // config reaches every cell without a single Google call
+  const RESCORE = !batch.length;
+  if (RESCORE && !Object.keys(prev.cells).length) { log("Nothing to audit."); return; }
+  if (RESCORE) log("Nothing to audit: re-scoring the stored metrics with the current config (no Google call).");
+  if (!RESCORE && runCap < MIN_REQUESTS_PER_CELL) { log("Google task budget reached; not rendering. Needs an owner decision."); process.exitCode = 1; return; }
+  if (!RESCORE && !MOCK && !KEY) { console.error("GOOGLE_MAPS_API_KEY is required"); process.exitCode = 1; return; }
 
   // ---------- run ----------
   const RAW = path.join(WORK_DIR, "raw-audit");
@@ -261,7 +265,7 @@ async function main() {
   const deadline = Date.now() + RUN_DEADLINE_MIN * 60000;
   try {
     const { startRenderer } = MOCK ? { startRenderer: async (o) => mockRenderer({ ...o, loadCore }) } : await import("./render.mjs");
-    for (const c of batch) {
+    for (const c of RESCORE ? [] : batch) {
       const used = g3.requests + (renderer?.counts.requests || 0);
       if (runCap - used < MIN_REQUESTS_PER_CELL) { stopReason = "Google request cap"; break; }
       if (Date.now() > deadline) { stopReason = "run deadline"; break; }
@@ -332,10 +336,13 @@ async function main() {
     sat?.clear();
     fs.rmSync(RAW, { recursive: true, force: true });
   }
-  const runRow = saveRun(new Date().toISOString());
+  const runRow = RESCORE ? null : saveRun(new Date().toISOString());
 
   // ---------- outputs: numbers, and crops of our drawing and OSM only ----------
   const cells = { ...prev.cells, ...rows };
+  // scores and reasons are a pure function of the stored metrics: re-score every row with the
+  // current config, so a threshold change applies to the whole map without re-rendering
+  for (const r of Object.values(cells)) if (!r.error && r.metrics) Object.assign(r, scoreMetrics(r.metrics, CONFIG), { config: CONFIG.version });
   const all = Object.values(cells).filter((r) => !r.error).sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
   const reasonsCount = {};
   for (const r of all) for (const k of r.reasons) reasonsCount[k] = (reasonsCount[k] || 0) + 1;
@@ -345,8 +352,8 @@ async function main() {
     thresholds: CONFIG.thresholds, weights: CONFIG.weights,
     attribution: `Compared with: 3D base data and 2D satellite: Google (transient, never stored). Roads and water: ${OSM_ATTRIBUTION}.`,
     totals: { cells: all.length, suspect: all.filter((r) => r.suspect).length, errors: Object.values(cells).filter((r) => r.error).length, by_reason: reasonsCount },
-    runs: [...(prev.runs || []).filter((r) => r.run_id !== RUN_ID), { run_id: RUN_ID, url: RUN_URL, started, finished: runRow.finished, mock: MOCK, calibrate: CALIBRATE,
-      audited: outcome.audited.length, failed: outcome.failed.length, stop_reason: stopReason, google: runRow.google }],
+    runs: [...(prev.runs || []).filter((r) => r.run_id !== RUN_ID), ...(runRow ? [{ run_id: RUN_ID, url: RUN_URL, started, finished: runRow.finished, mock: MOCK, calibrate: CALIBRATE,
+      audited: outcome.audited.length, failed: outcome.failed.length, stop_reason: stopReason, google: runRow.google }] : [])],
     cells: Object.fromEntries(Object.entries(cells).sort(([a], [b]) => a.localeCompare(b, "en", { numeric: true }))),
   };
   fs.mkdirSync(QA, { recursive: true });
@@ -362,12 +369,13 @@ async function main() {
     if (core) await (await photoCrop(core, osmCore(r.i, r.j))).toFile(f);
   }
   fs.writeFileSync(path.join(QA, "photo-audit.md"), reportMd(out, all, cropIds));
-  if (CALIBRATE) {
+  if (CALIBRATE && !RESCORE) {
     const cal = { version: PHOTO_AUDIT_VERSION, config: CONFIG.version, run_id: RUN_ID, updated: new Date().toISOString(), good: samples.good, bad: samples.bad,
       suggested: suggestThresholds(samples.good, samples.bad, CONFIG) };
     fs.writeFileSync(path.join(QA, "photo-audit-calibration.json"), JSON.stringify(cal, null, 1) + "\n");
     log(`calibration: ${samples.good.length} good, ${samples.bad.length} bad; suggestions in qa/photo-audit-calibration.json`);
   }
+  if (!runRow) return;
   const g = runRow.google;
   const summary = [`### Photo audit ${RUN_ID}${MOCK ? " (mock)" : ""}`, "", "| | |", "|---|---|",
     `| Cells | ${batch.length} planned, ${outcome.audited.length} audited, ${outcome.failed.length} failed |`,

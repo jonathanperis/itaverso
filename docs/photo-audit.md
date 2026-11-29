@@ -44,7 +44,8 @@ All of these are in `photo-audit.json`, per cell, under `metrics`.
 
 - **Score:** the weighted sum of the deficits (weights in the config). A higher score is worse.
 - **Suspect:** any metric past its threshold. `reasons` lists which ones.
-- Cells whose render is more than 80 % open-sea background skip the structure tests.
+- Cells whose render is more than 80 % open-sea background skip the structure tests and carry no structure deficit in the score.
+- The satellite metrics count only when the warped tiles cover at least `satellite.min_coverage` (50 %) of the core.
 
 Colour classes are simple and live in the config:
 
@@ -86,6 +87,7 @@ The thresholds in [`pipeline/photo-audit.config.json`](../pipeline/photo-audit.c
    - a suggestion: the midpoint when they separate, else the 5th (or 95th) percentile of the good values.
 3. **Set the thresholds.** Copy the suggestions that make sense into `photo-audit.config.json`, bump its `version`, and open a PR.
    - Overlapping metrics keep a value just inside the good range.
+   - Scores and reasons are a pure function of the stored metrics. Every run re-scores every stored cell with the current config, so new thresholds reach the whole map without re-rendering. A dispatch with nothing left to audit only re-scores and makes no Google call.
    - If the photo colour classes misread the render (for example, river water read as vegetation), adjust `photo_classes` first. The per-class shares in `photo-audit.json` show it.
 4. **Audit the map.** Dispatch `areas: all` runs until every cell is scored. Each run picks the cells not audited yet, or whose core changed since.
 5. **Triage.** Go through `photo-audit.md`, worst first. Review every suspect cell by eye, then either accept it or re-roll it within the re-roll caps and the xAI quota rule. Then post a summary on #149 with the spend (Google $, 0 xAI).

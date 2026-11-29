@@ -128,6 +128,17 @@ const noOsm = { water: new Uint8Array(C * C), road: new Uint8Array(C * C), water
   assert.equal(sg.structure_min.suggested, 0.25); assert.equal(sg.structure_min.separable, true);
   assert.equal(sg.invented_max.suggested, 0.16);
 }
+// scoring: open-sea renders carry no structure deficit; a satellite sliver below the coverage floor is ignored
+{
+  const { scoreMetrics } = await import("./photometrics.mjs");
+  const base = { structure: 0.01, orientation: 0, shift_px: [0, 0], land_water: 1, water_invented: 0, water_missing: 0, class_agreement: 1, invented: 0, missing: 0, dark: 0 };
+  const sea = scoreMetrics({ ...base, render_background: 0.95 }, CONFIG), land = scoreMetrics({ ...base, render_background: 0 }, CONFIG);
+  assert.ok(sea.parts.structure === 0 && !sea.suspect && land.parts.structure > 0.9 && land.reasons.includes("structure"), `${JSON.stringify(sea)} ${JSON.stringify(land)}`);
+  const sliver = scoreMetrics({ ...base, render_background: 0.95, satellite: { coverage: 0.1, land_water: 0, vegetation: 0 } }, CONFIG);
+  const full = scoreMetrics({ ...base, render_background: 0.95, satellite: { coverage: 0.9, land_water: 0, vegetation: 0 } }, CONFIG);
+  assert.ok(!sliver.suspect && sliver.score === sea.score, `sliver ${JSON.stringify(sliver)}`);
+  assert.ok(full.reasons.includes("sat_land_water") && full.reasons.includes("sat_vegetation"), `full ${full.reasons}`);
+}
 // OSM roads of a Centro cell
 {
   const o = osmCore(0, 0);
@@ -166,8 +177,18 @@ const noOsm = { water: new Uint8Array(C * C), road: new Uint8Array(C * C), water
   assert.ok(fs.readFileSync(path.join(T, "qa", "photo-audit.md"), "utf8").includes("OpenStreetMap"));
   assert.equal(fs.readdirSync(path.join(T, "qa", "photo-audit")).filter((f) => f.endsWith(".jpg")).length, 3);
   assert.ok(!fs.existsSync(path.join(dir, "work", "raw-audit")), "transient renders deleted");
+  // a stale score (as if from older thresholds) is recomputed from the stored metrics on the next run
+  const jf = path.join(T, "qa", "photo-audit.json"), stale = JSON.parse(fs.readFileSync(jf, "utf8"));
+  const want = stale.cells.x0_y0.score;
+  stale.cells.x0_y0.score = 99; stale.cells.x0_y0.reasons = ["stale"]; stale.cells.x0_y0.suspect = true;
+  fs.writeFileSync(jf, JSON.stringify(stale));
   const r2 = run();
   assert.ok(r2.status === 0 && r2.stdout.includes("Nothing to audit"), r2.stdout);
+  env.MAX_CELLS = "0";
+  const r3 = run();
+  assert.equal(r3.status, 0, r3.stdout + r3.stderr);
+  const fresh = JSON.parse(fs.readFileSync(jf, "utf8")).cells.x0_y0;
+  assert.ok(fresh.score === want && !fresh.reasons.includes("stale") && fresh.config === CONFIG.version, `rescored: ${JSON.stringify(fresh)}`);
   fs.rmSync(dir, { recursive: true, force: true });
   console.log(`photo audit: mock end to end OK (3 cells, ${rec.google.tiles_2d} mock 2D tiles, 2 sessions, 0 xAI)`);
 }

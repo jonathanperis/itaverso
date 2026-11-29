@@ -315,18 +315,20 @@ function backgroundShare(img, A, bg, cfg) {
 /** Combined score (higher is worse) and the reasons, from comparePhoto's metrics. */
 export function scoreMetrics(m, cfg) {
   const th = cfg.thresholds, w = cfg.weights, reasons = [];
+  // a near-empty render (open sea without mesh) has no structure to match: no structure deficit or tests
+  const flatPhoto = (m.render_background ?? 0) > 0.8;
+  // satellite metrics count only when the warped tiles cover enough of the core (the 2D cap can leave a sliver)
+  const sat = m.satellite && (m.satellite.coverage ?? 0) >= (cfg.satellite.min_coverage ?? 0.5) ? m.satellite : null;
   const parts = {
-    structure: 1 - clamp01((m.structure ?? 0) / (2 * th.structure_min)),
+    structure: flatPhoto ? 0 : 1 - clamp01((m.structure ?? 0) / (2 * th.structure_min)),
     land_water: m.land_water === null ? 0 : 1 - m.land_water,
     class_agreement: m.class_agreement === null ? 0 : 1 - m.class_agreement,
     invented: m.invented, missing: m.missing, dark: m.dark,
     road: m.roads && m.roads.share >= cfg.roads.min_road_share && m.roads.drawing !== null ? Math.max(0, (m.roads.render ?? 0) - m.roads.drawing) : 0,
-    sat_land_water: m.satellite?.land_water === null || m.satellite?.land_water === undefined ? 0 : 1 - m.satellite.land_water,
-    sat_vegetation: m.satellite?.vegetation === null || m.satellite?.vegetation === undefined ? 0 : 1 - m.satellite.vegetation,
+    sat_land_water: sat?.land_water === null || sat?.land_water === undefined ? 0 : 1 - sat.land_water,
+    sat_vegetation: sat?.vegetation === null || sat?.vegetation === undefined ? 0 : 1 - sat.vegetation,
   };
   const score = Object.entries(w).reduce((s, [k, v]) => s + v * (parts[k] || 0), 0);
-  // a near-empty render (open sea without mesh) has no structure to match: skip the structure tests
-  const flatPhoto = (m.render_background ?? 0) > 0.8;
   if (!flatPhoto && m.structure !== null && m.structure < th.structure_min) reasons.push("structure");
   if (!flatPhoto && m.orientation !== null && m.orientation < th.orientation_min) reasons.push("orientation");
   if (Math.max(Math.abs(m.shift_px[0]), Math.abs(m.shift_px[1])) > th.shift_max_px) reasons.push("shift");
@@ -336,8 +338,8 @@ export function scoreMetrics(m, cfg) {
   if (m.missing > th.missing_max) reasons.push("missing");
   if (m.dark > th.dark_max) reasons.push("dark");
   if (m.roads && m.roads.share >= cfg.roads.min_road_share && m.roads.drawing !== null && m.roads.drawing < th.road_agreement_min && (m.roads.render ?? 0) >= m.roads.drawing + 0.2) reasons.push("roads");
-  if (m.satellite?.land_water !== null && m.satellite?.land_water !== undefined && m.satellite.land_water < th.sat_land_water_min) reasons.push("sat_land_water");
-  if (m.satellite?.vegetation !== null && m.satellite?.vegetation !== undefined && m.satellite.vegetation < th.sat_vegetation_min) reasons.push("sat_vegetation");
+  if (sat?.land_water !== null && sat?.land_water !== undefined && sat.land_water < th.sat_land_water_min) reasons.push("sat_land_water");
+  if (sat?.vegetation !== null && sat?.vegetation !== undefined && sat.vegetation < th.sat_vegetation_min) reasons.push("sat_vegetation");
   return { score: +score.toFixed(4), parts: Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, r4(v)])), reasons, suspect: reasons.length > 0 };
 }
 

@@ -33,7 +33,8 @@
   },
   "satellite": {
     "zoom": 18,
-    "edge_down_weight": 40
+    "edge_down_weight": 40,
+    "min_coverage": 0.5
   },
   "roads": {
     "min_road_share": 0.01

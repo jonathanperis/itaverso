@@ -76,6 +76,26 @@ pyramid origin, half-open.
   `lang`, if set) and closes the sheet, and a toast says "Link copiado" / "Link copied"
   (`role="status"`, `aria-live`). There is no share button on the map itself.
 
+## Day and night (#59)
+
+The map is lit by the real sun over the Igreja Matriz: as drawn by day, warm at golden hour
+(the sun below about 10° (full golden tint at 4°)), blue at dusk and a dark blue at night, blended smoothly. The sun's
+elevation is the NOAA formula in `itaverso_shared::sun` (the server's `is_day`, #53, uses the
+same code), and `itaverso_shared::daylight::tint` turns it into a linear-RGB multiplier
+(unit-tested against NOAA's Solar Calculator). Everything is computed in the viewer, so it
+works with no live server.
+
+`src/light.rs` draws one mesh over the drawn cells, between the tiles and the paper, whose
+pipeline blends `dst × tint` (`assets/shaders/light.wesl`): the tiles stay as drawn, only
+tinted, and the undrawn paper with its "em desenho" note, the map table and the HTML chrome
+are never tinted. The sun is recomputed every 20 s; a refresh only rewrites the one uniform
+when the colour changed, and by day the mesh is hidden, so it costs nothing.
+
+`?time=2026-12-24T19:30-03:00` freezes the light at that moment (`YYYY-MM-DDTHH:MM[:SS]`,
+then `Z`, `±HH:MM` or nothing for Itanhaém time, UTC−3). With `?debug=1` the stats carry
+`light` (the moment, elevation and tint) and `itaverso.lightDebug()` returns it. Screenshots
+at noon, golden hour, dusk and night are in `docs/ui/light-*.jpg`.
+
 ## About sheet and support (#72)
 
 The About sheet (the ⓘ) holds, top to bottom: the lede, "Compartilhar esta vista", the progress
@@ -243,7 +263,7 @@ for the next visit). The About sheet reads the drawn percentage from
 
 | Path | What |
 |---|---|
-| `src/` | the Bevy app (`tiles.rs` streaming + LRU and drawn cells, `paper.rs` undrawn paper + grid, feather and frame, `vehicles.rs` sprites + occlusion, `camera.rs` input and commands, `live.rs` live entity store, interpolation and `?debug=1` markers (#155), `stats.rs` overlay data) |
+| `src/` | the Bevy app (`tiles.rs` streaming + LRU and drawn cells, `paper.rs` undrawn paper + grid, feather and frame, `vehicles.rs` sprites + occlusion, `camera.rs` input and commands, `light.rs` day / night tint (#59), `live.rs` live entity store, interpolation and `?debug=1` markers (#155), `stats.rs` overlay data) |
 | `web/` | `index.html` (chrome), `loader.js` (backend pick, splash, controls, About, share, URL state, debug overlay), `viewurl.js` (`?view=` format), `places.js` (building hit test, highlight, place panel), `search.js` (search sheet, shared lists), `live.js` (live-server WebSocket, loaded only when `?live=` or `<meta name="itaverso-live">` names a server, #155), `tiles.js` + `tile-worker.js` (tile queue and decode), `assets/shaders/` |
 | `../tiler/` (crate `itaverso-tiler`) | builds the map pyramid (`PYRAMID`) and the progress page (`PROGRESS`) that `build.sh` copies in; see `docs/dev.md` |
 | `../gen-tiles/` (crate `itaverso-gen-tiles`) | the benchmark sprite atlas (it also still makes the POC's placeholder pyramids, which the viewer no longer uses) |

@@ -366,7 +366,7 @@ impl LiveStore {
 }
 
 /// Wall clock, Unix ms.
-fn now_ms() -> f64 {
+pub fn now_ms() -> f64 {
     #[cfg(target_arch = "wasm32")]
     return js_sys::Date::now();
     #[cfg(not(target_arch = "wasm32"))]

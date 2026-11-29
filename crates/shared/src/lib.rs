@@ -4,7 +4,10 @@
 //!   implementation is `tools/grid/itaverso_grid.py`; both must give the same numbers.
 //! - [`pyramid`]: deep-zoom pyramid geometry (#36, #40).
 //! - [`sun`]: sun position, sunrise and sunset (NOAA formula, #53, #59).
+//! - [`daylight`]: the map's day / golden hour / dusk / night grade from the sun, and the
+//!   viewer's `?time=` override (#59).
 
+pub mod daylight;
 pub mod grid;
 pub mod pyramid;
 pub mod sun;

@@ -529,6 +529,8 @@ window.itaverso = {
   // smoke test hooks, ?debug=1 only: the last stats, and dropping one Delta to force a seq gap
   liveDebug() { return debug ? { stats: state.stats?.live ?? null, socket: live?.stats() ?? null } : null; },
   liveDropNext() { if (debug) state.mod?.live_drop_next?.(); },
+  // ?debug=1 only: the sun and the map's tint from the last stats (#59)
+  lightDebug() { return debug ? state.stats?.light ?? null : null; },
   marks: state.marks,
   stats(json) {
     if (!debug) return;

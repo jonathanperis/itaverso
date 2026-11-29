@@ -189,7 +189,7 @@ fn mesh_of(pos: Vec<[f32; 3]>, uv: Vec<[f32; 2]>, idx: Vec<u32>) -> Mesh {
 }
 
 /// Quads (world coordinates) as one mesh, no uvs.
-fn quads_mesh(quads: &[Rect]) -> Mesh {
+pub fn quads_mesh(quads: &[Rect]) -> Mesh {
     let mut pos = Vec::with_capacity(quads.len() * 4);
     let mut idx = Vec::with_capacity(quads.len() * 6);
     for q in quads {
@@ -350,18 +350,24 @@ pub fn setup(
 
 /// Quads (world coordinates) over every run of undrawn cells inside the map rectangle.
 fn paper_mesh(set: &TileSet) -> Mesh {
+    quads_mesh(&cell_runs(set, |x, y| {
+        set.cell_in_rect(x, y) && !set.cell_drawn(x, y)
+    }))
+}
+
+/// World rectangles over the cells where `pick(x, y)` holds, merged into runs along each row.
+pub fn cell_runs(set: &TileSet, pick: impl Fn(i32, i32) -> bool) -> Vec<Rect> {
     let c = CELL_PX;
     let mut quads: Vec<Rect> = Vec::new();
     for y in 0..set.rows as i32 {
         let mut x = 0;
         while x < set.cols as i32 {
-            let undrawn = |x: i32| set.cell_in_rect(x, y) && !set.cell_drawn(x, y);
-            if !undrawn(x) {
+            if !pick(x, y) {
                 x += 1;
                 continue;
             }
             let x0 = x;
-            while x < set.cols as i32 && undrawn(x) {
+            while x < set.cols as i32 && pick(x, y) {
                 x += 1;
             }
             quads.push(Rect::new(
@@ -372,5 +378,5 @@ fn paper_mesh(set: &TileSet) -> Mesh {
             ));
         }
     }
-    quads_mesh(&quads)
+    quads
 }

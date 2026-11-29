@@ -37,7 +37,7 @@ export const sha256 = (...parts) => {
  * every stored core (the next run is a full stitch).
  */
 export const CODE_FILES = ["stitch.mjs", "stitchcache.mjs", "water.mjs", "sea.mjs", "seapool.mjs", "river.mjs", "osmwater.mjs", "grid.mjs", "base.mjs",
-  "order.mjs", "river.json", "sea.json", "../tools/grid/params.json", "../tools/grid/cache/overpass1.json"];
+  "order.mjs", "river.json", "sea.json", "bridges.json", "../tools/grid/params.json", "../tools/grid/cache/overpass1.json"];
 const CODES = new Map();
 /** Hash of pipeline files (paths relative to pipeline/) and the sharp/libvips versions. */
 export function codeHash(files) {

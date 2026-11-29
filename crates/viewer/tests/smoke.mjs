@@ -201,8 +201,10 @@ try {
   if (!(await page.evaluate(() => document.getElementById('about').open))) problems.push('Pix copy closed the About sheet');
   await page.keyboard.press('Escape');
   // the dialog's close event can wait for a slow frame on SwiftShader: poll, don't sleep
-  await page.waitForFunction(() => !document.getElementById('about').open && document.getElementById('toast').parentNode === document.body, null, { timeout: 5000 })
-    .catch(() => problems.push('toast not back in the body after closing the sheet'));
+  await page.waitForFunction(() => !document.getElementById('about').open, null, { timeout: 5000 })
+    .catch(() => problems.push('Esc did not close the About sheet'));
+  await page.waitForFunction(() => document.getElementById('toast').parentNode === document.body, null, { timeout: 5000 })
+    .catch(async () => problems.push(`toast not back in the body after closing the sheet (in ${await page.evaluate(() => document.getElementById('toast').parentNode?.id || 'body?')})`));
   console.log('support', bmc.href, key);
 } catch (e) {
   problems.push(`support: ${e.message}`);

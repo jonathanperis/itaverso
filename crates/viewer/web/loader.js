@@ -663,6 +663,8 @@ function toast(msg) {
   // the toast moves into the sheet (the top layer) and back to the body when the sheet closes.
   const host = topSheet() ?? document.body;
   const show = () => {
+    // the sheet may have closed in the frame we waited: then the toast belongs in the body
+    if (el.parentNode !== document.body && !el.parentNode?.open) document.body.appendChild(el);
     el.textContent = msg;
     el.classList.add('on');
     toastTimer = setTimeout(() => {
@@ -763,10 +765,7 @@ function openSearch() {
 }
 searchBtn.onclick = openSearch;
 trapTab(searchDlg);
-searchDlg.addEventListener('close', () => {
-  const el = $('toast');
-  if (el.parentNode === searchDlg) document.body.appendChild(el);
-});
+searchDlg.addEventListener('close', toastHome);
 // ---------------------------------------------------------------- support (#72)
 // The Pix key is copied with the share link's helper; the sheet stays open.
 $('pix-copy').onclick = async () => {
@@ -781,10 +780,15 @@ about.addEventListener('click', (e) => {
   const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
   if (!inside) closeAbout();
 });
+// when a modal sheet closes, the toast goes back to the body (or to a sheet still open)
+function toastHome() {
+  const el = $('toast');
+  const host = topSheet() ?? document.body;
+  if (el.parentNode !== host) host.appendChild(el);
+}
 about.addEventListener('close', () => {
   aboutBtn.focus({ preventScroll: true });
-  const el = $('toast');
-  if (el.parentNode === about) document.body.appendChild(el);
+  toastHome();
 });
 // keep Tab inside a modal sheet (showModal makes the page inert; this also stops focus
 // leaving to the browser chrome and back in at the top of the page)

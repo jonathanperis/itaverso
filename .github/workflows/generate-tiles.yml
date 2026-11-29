@@ -79,19 +79,37 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           me=$GITHUB_RUN_ID
+          # The runs list (and its status filter) is served from an index that lags a few
+          # seconds behind dispatch: two runs dispatched 3 s apart both saw an empty queue
+          # and raced on the tiles branch (run 46214678355). So: let the index settle first,
+          # union the status queries with the newest page of all runs, and start only after
+          # two consecutive empty checks 30 s apart.
+          sleep 30
+          clear=0
           while :; do
             ahead=""
-            # one query per unfinished status (not the newest page of all runs), so an old
-            # unfinished run is never missed however many runs came after it
             for wf in generate-tiles.yml stitch-tiles.yml photo-audit.yml; do
+              # one query per unfinished status, so an old unfinished run is never missed
               for st in queued in_progress waiting requested pending; do
                 ids=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows/$wf/runs?status=$st&per_page=100" \
                   --jq ".workflow_runs[] | select(.id < $me) | .id") || { echo "API error; retrying"; ids="?"; }
                 ahead="$ahead $ids"
               done
+              # and the newest page unfiltered, which catches runs the status index has not seen yet
+              ids=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$wf/runs?per_page=100" \
+                --jq ".workflow_runs[] | select(.status != \"completed\" and .id < $me) | .id") || { echo "API error; retrying"; ids="?"; }
+              ahead="$ahead $ids"
             done
+            ahead=$(echo $ahead | tr ' ' '\n' | sort -u | tr '\n' ' ')
             ahead=$(echo $ahead)
-            [ -z "$ahead" ] && { echo "no earlier run is unfinished; starting"; exit 0; }
+            if [ -z "$ahead" ]; then
+              clear=$((clear + 1))
+              [ "$clear" -ge 2 ] && { echo "no earlier run is unfinished (two checks 30 s apart); starting"; exit 0; }
+              echo "$(date -u +%H:%M:%S) queue looks clear; checking once more in 30 s"
+              sleep 30
+              continue
+            fi
+            clear=0
             echo "$(date -u +%H:%M:%S) waiting for earlier runs: $ahead"
             sleep 60
           done

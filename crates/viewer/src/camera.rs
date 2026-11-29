@@ -27,7 +27,10 @@ use bevy::input::touch::Touches;
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 
-use crate::platform::{Command, Params, reduced_motion, send_tap, send_view, take_commands};
+use crate::planes::PlaneHits;
+use crate::platform::{
+    Command, Params, reduced_motion, send_aircraft, send_tap, send_view, take_commands,
+};
 use crate::tiles::TileSet;
 use crate::world::*;
 
@@ -568,6 +571,7 @@ pub fn handle_input(
     time: Res<Time<Real>>,
     params: Res<Params>,
     set: Res<TileSet>,
+    planes: Option<Res<PlaneHits>>,
     mut cam: ResMut<CamState>,
     mut mem: Local<InputMem>,
 ) {
@@ -622,7 +626,11 @@ pub fn handle_input(
         }
     }
     if let Some(w) = mem.taps.single(t) {
-        send_tap(w.x, -w.y, cam.scale);
+        // a live plane (#58) under the tap wins over the buildings below it
+        match planes.as_ref().and_then(|p| p.at(w)) {
+            Some(hit) => send_aircraft(&hit.json()),
+            None => send_tap(w.x, -w.y, cam.scale),
+        }
     }
 
     // mouse drag

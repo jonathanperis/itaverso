@@ -1,6 +1,6 @@
 //! `--demo`: a fake feed so the protocol can be tested before the real ingestors (#51–#53).
 //!
-//! A few vessels, two aircraft and one weather point move on fixed paths around Itanhaém. Every
+//! A few vessels, one aircraft of each sprite group (#58) and one weather point move on fixed paths around Itanhaém. Every
 //! position is a pure function of the time since start ([`entities_at`]), so runs are
 //! reproducible. Nothing here touches the network.
 
@@ -68,6 +68,15 @@ const AIRLINER_PATH: Path = |t| {
     (-46.92409 + 0.19823 * f, -24.22523 + 0.10483 * f)
 };
 
+/// A helicopter circling low over the beach by the Matriz, ~20 m/s at 150 m.
+const HELI: Path = |t| circle(t, -46.7870, -24.1880, 0.004, 120.0);
+/// A turboprop shuttling inland of the coast at 3,000 m, ~110 m/s.
+const TURBOPROP: Path = |t| shuttle(t, (-46.86, -24.17), (-46.74, -24.15), 240.0);
+/// A wide-body crossing high, east → west, ~120 m/s at 11,500 m.
+const WIDEBODY: Path = |t| shuttle(t, (-46.76, -24.13), (-46.88, -24.19), 240.0);
+/// An aircraft with no type designator circling at 2,000 m.
+const UNTYPED: Path = |t| circle(t, -46.80, -24.175, 0.012, 300.0);
+
 /// Heading (degrees from true north) and speed (m/s) from the path's motion over one second.
 fn motion(path: Path, t: f64) -> (f32, f32) {
     let (lon0, lat0) = path(t);
@@ -102,11 +111,11 @@ fn vessel(mmsi: u32, name: &str, ship_type: u8, nav_status: u8) -> Payload {
     }))
 }
 
-fn aircraft(icao24: u32, callsign: &str, type_code: &str) -> Payload {
+fn aircraft(icao24: u32, callsign: &str, type_code: Option<&str>) -> Payload {
     Payload::Aircraft(Box::new(Aircraft {
         icao24,
         callsign: Some(callsign.into()),
-        type_code: Some(type_code.into()),
+        type_code: type_code.map(Into::into),
         on_ground: false,
     }))
 }
@@ -144,10 +153,29 @@ pub fn entities_at(t: f64, start_ms: u64) -> Vec<Entity> {
                 TRAINER,
                 t,
                 ms,
-                aircraft(0xe4_80_02, "PTDEM", "C152"),
+                aircraft(0xe4_80_02, "PTDEM", Some("C152")),
             )
         },
     ];
+    // one of each other sprite group (#58)
+    for (n, path, callsign, type_code, alt) in [
+        (3, HELI, "PRHEL", Some("AS50"), 150.0),
+        (4, TURBOPROP, "DEM2041", Some("AT76"), 3_000.0),
+        (5, WIDEBODY, "DEM8090", Some("B77W"), 11_500.0),
+        (6, UNTYPED, "DEM0006", None, 2_000.0),
+    ] {
+        let icao24 = 0xe4_80_00 + n;
+        out.push(Entity {
+            altitude_m: Some(alt),
+            ..moving(
+                entity_id(Kind::Aircraft, u64::from(icao24)),
+                path,
+                t,
+                ms,
+                aircraft(icao24, callsign, type_code),
+            )
+        });
+    }
     if t % AIRLINER_PERIOD_S < AIRLINER_VISIBLE_S {
         out.push(Entity {
             altitude_m: Some(11_000.0),
@@ -156,7 +184,7 @@ pub fn entities_at(t: f64, start_ms: u64) -> Vec<Entity> {
                 AIRLINER_PATH,
                 t,
                 ms,
-                aircraft(0xe4_80_01, "DEM1234", "A320"),
+                aircraft(0xe4_80_01, "DEM1234", Some("A320")),
             )
         });
     }

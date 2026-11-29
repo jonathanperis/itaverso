@@ -207,12 +207,25 @@ const WORDS = {
     'osm-link': 'Ver ou editar', wiki: 'Ler na Wikipédia', 'wiki-other': 'Ler na Wikipédia (em inglês)',
     photo: 'Foto', 'osm-credit': '© colaboradores do OpenStreetMap', 'wiki-credit': 'Wikipédia, CC BY-SA', panel: 'Sobre este lugar',
     her: { IPHAN: 'Tombado pelo IPHAN', CONDEPHAAT: 'Tombado pelo CONDEPHAAT' },
+    // live aircraft (#58)
+    plane: 'Aeronave', 'plane-type': 'Modelo', altitude: 'Altitude', 'on-ground': 'No solo', 'no-alt': 'Desconhecida',
+    'plane-credit': 'Aviões: adsb.fi',
+    groups: {
+      narrow: 'Jato de corredor único', wide: 'Jato de fuselagem larga', turboprop: 'Turboélice',
+      light: 'Avião leve', heli: 'Helicóptero', unknown: 'Aeronave',
+    },
   },
   en: {
     close: 'Close', share: 'Share', address: 'Address', area: 'Neighbourhood', levels: 'Floors', osm: 'OpenStreetMap',
     'osm-link': 'View or edit', wiki: 'Read on Wikipedia', 'wiki-other': 'Read on Wikipedia (in Portuguese)',
     photo: 'Photo', 'osm-credit': '© OpenStreetMap contributors', 'wiki-credit': 'Wikipedia, CC BY-SA', panel: 'About this place',
     her: { IPHAN: 'Listed by IPHAN', CONDEPHAAT: 'Listed by CONDEPHAAT' },
+    plane: 'Aircraft', 'plane-type': 'Type', altitude: 'Altitude', 'on-ground': 'On the ground', 'no-alt': 'Unknown',
+    'plane-credit': 'Aircraft: adsb.fi',
+    groups: {
+      narrow: 'Narrow-body jet', wide: 'Wide-body jet', turboprop: 'Turboprop',
+      light: 'Light aircraft', heli: 'Helicopter', unknown: 'Aircraft',
+    },
   },
 };
 const HERITAGE_TITLE = {
@@ -230,7 +243,7 @@ export function placeName(f, en) {
 
 /**
  * opts: { base, en, isDrawn(x, y), goTo(x, y, scale), onSelect(id | null), share(), focusMap(), panel, wrap }
- * Returns { view(x, y, scale), tap(x, y, scale), open(id, { center, region }), close(), selected() }.
+ * Returns { view(x, y, scale), tap(x, y, scale), aircraft(info), open(id, { center, region }), close(), selected() }.
  */
 export function initPlaces(opts) {
   const w = WORDS[opts.en ? 'en' : 'pt'];
@@ -438,6 +451,7 @@ export function initPlaces(opts) {
 
   function select(f, { center = false } = {}) {
     sel = f;
+    $('#place-share').hidden = false;
     drawHighlight(f);
     fill(f);
     if (!panel.open) panel.show();
@@ -457,6 +471,43 @@ export function initPlaces(opts) {
     if (panel.open) panel.close();
     opts.onSelect(null);
   }
+  // a live aircraft (#58): the same panel with its callsign, type and altitude, no highlight and
+  // no share link (it moves on). `info` comes from the wasm (src/planes.rs): callsign, type
+  // (ICAO designator), group, alt_m (metres or null), ground. No external flight lookup.
+  function showAircraft(info) {
+    gen++; // a pending building tap must not replace it
+    sel = null;
+    drawHighlight(null);
+    opts.onSelect(null);
+    const nf = new Intl.NumberFormat(opts.en ? 'en' : 'pt-BR', { maximumFractionDigits: 0 });
+    const group = w.groups[info.group] ?? w.groups.unknown;
+    $('#place-title').textContent = info.callsign || info.type || w.plane;
+    $('#place-kind').textContent = group;
+    $('#place-kind').hidden = false;
+    const fig = $('#place-photo');
+    $('#place-img').removeAttribute('src');
+    fig.hidden = true;
+    $('#place-badges').hidden = true;
+    $('#place-summary').hidden = true;
+    $('#place-wiki').hidden = true;
+    let alt;
+    if (info.ground) alt = w['on-ground'];
+    else if (typeof info.alt_m === 'number') alt = `${nf.format(info.alt_m)} m · ${nf.format(info.alt_m / 0.3048)} ft`;
+    else alt = w['no-alt'];
+    const rows = [];
+    if (info.type) rows.push([w['plane-type'], info.type]);
+    rows.push([w.altitude, alt]);
+    $('#place-facts').replaceChildren(...rows.map(([k, v]) => {
+      const li = el('li');
+      li.append(el('span', {}, k), el('span', {}, v));
+      return li;
+    }));
+    $('#place-src').replaceChildren(ext('https://adsb.fi/', w['plane-credit']));
+    $('#place-share').hidden = true;
+    if (!panel.open) panel.show();
+    panel.querySelector('.scroll').scrollTop = 0;
+  }
+
   $('#place-close').addEventListener('click', () => { close(); opts.focusMap?.(); });
   $('#place-share').addEventListener('click', () => opts.share());
 
@@ -499,6 +550,7 @@ export function initPlaces(opts) {
       select(prepare(f), { center });
       return true;
     },
+    aircraft: showAircraft,
     close,
     selected: () => sel?.id ?? null,
   };

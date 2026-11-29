@@ -265,6 +265,8 @@ mod js {
         pub fn view(x: f32, y: f32, scale: f32, min: f32, max: f32);
         #[wasm_bindgen(js_namespace = itaverso, js_name = tap)]
         pub fn tap(x: f32, y: f32, scale: f32);
+        #[wasm_bindgen(js_namespace = itaverso, js_name = aircraft)]
+        pub fn aircraft(json: &str);
         #[wasm_bindgen(js_namespace = itaverso, js_name = labelSize)]
         pub fn label_size() -> Vec<u32>;
         #[wasm_bindgen(js_namespace = itaverso, js_name = labelPixels)]
@@ -359,6 +361,15 @@ pub fn send_tap(x: f32, y: f32, scale: f32) {
     js::tap(x, y, scale);
     #[cfg(not(target_arch = "wasm32"))]
     let _ = (x, y, scale);
+}
+
+/// A single tap on a live aircraft (#58): its callsign, type and altitude as JSON
+/// ([`crate::planes::PlaneHit::json`]), for the shell's place panel.
+pub fn send_aircraft(json: &str) {
+    #[cfg(target_arch = "wasm32")]
+    js::aircraft(json);
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = json;
 }
 
 /// The "em desenho" label drawn in undrawn cells: RGBA8 pixels rendered by the shell with the

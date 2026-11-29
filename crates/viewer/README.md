@@ -268,7 +268,7 @@ for the next visit). The About sheet reads the drawn percentage from
 | `../tiler/` (crate `itaverso-tiler`) | builds the map pyramid (`PYRAMID`) and the progress page (`PROGRESS`) that `build.sh` copies in; see `docs/dev.md` |
 | `../gen-tiles/` (crate `itaverso-gen-tiles`) | the benchmark sprite atlas (it also still makes the POC's placeholder pyramids, which the viewer no longer uses) |
 | `build.sh` | builds everything into `dist/` and writes `dist/sizes.json` |
-| `tests/smoke.mjs` | headless Chromium smoke test used by CI (also the `?view=` URL state, the place panel, search, and the live client against `itaverso-server --demo`) |
+| `tests/smoke.mjs` | headless Chromium smoke test used by CI (also the `?view=` URL state, the place panel, search, and the live client and plane sprites against `itaverso-server --demo`) |
 | `tests/sweep.mjs` | whole-map sweep, run by hand: a grid of views over the rectangle, paper share and failed tiles per view, and an overview image |
 | `tests/stream-bench.mjs` | tile-streaming benchmark, run by hand (`docs/perf/`) |
 | `tests/sharpness.mjs` | sharpness benchmark, run by hand: fixed views at phone and desktop size, variance of the Laplacian and edge acutance (`docs/perf/164-sharpness.md`) |
@@ -309,5 +309,54 @@ is hidden, and queues binary frames. `src/live.rs` takes them each frame, decode
 re-sends `Subscribe` for a fresh Snapshot, `Error { Closing }` closes and reconnects), subscribes
 with the viewport in canvas px (debounced while the view moves), dead-reckons moving entities from
 heading and speed between reports, and drops ones whose report is older than a per-kind limit
-(ships 6 min, aircraft 60 s, weather 3 h). With `?debug=1` it draws a plain marker per entity
-(ships yellow, aircraft red) and adds a `live` line to the HUD; real sprites are #57 / #58.
+(ships 6 min, aircraft 60 s, weather 3 h). With `?debug=1` it draws a plain marker per ship
+(yellow; aircraft have their real sprites, below) and adds a `live` line to the HUD; the
+real ship sprites are #57.
+
+## Live aircraft (#58)
+
+Aircraft from the live server are drawn on the map itself (not only with `?debug=1`): the issue
+draws each one above its ground point and asks for the adsb.fi credit once they ship, so they
+are part of the map whenever the page has a live server (`src/planes.rs`,
+`assets/shaders/planes.wesl`, logic in `itaverso_shared::aircraft`).
+
+* **Sprite by type.** The ICAO type designator picks one of six groups: narrow-body jet (A20N,
+  A320, B738, E195, business jets…), wide-body (B77W, A359…), turboprop (AT76, C208…), light
+  aircraft (C152, P28A…), helicopter (AS50, R44…) and unknown (no or an unlisted designator).
+  The table is unit-tested (`cargo test -p itaverso-shared aircraft`). The atlas `planes.png`
+  (6 × 128 px cells, seen from above) is drawn procedurally by `crates/gen-tiles` in the map's
+  palette, like the benchmark atlas: no image model, no download.
+* **Display altitude.** The map's own projection would lift a plane `altitude_m / 0.25 × sin 45°`
+  canvas px (2.83 px/m at the deepest level): about 8,600 canvas px for 10,000 ft, never in the
+  same view as its shadow. Instead the shadow sits on the ground point and the plane is drawn
+  straight up the screen from it by a fixed number of **CSS px**, whatever the zoom:
+  `120 × ln(1 + alt / 300 m) / ln(1 + 12,000 m / 300 m)`, capped at 120 px. A helicopter at
+  150 m sits about 13 px above its shadow, a trainer at 450 m about 30, a turboprop at 3,000 m
+  about 78 and an airliner at 11,000 m about 117, so low traffic is visibly lower and plane and
+  shadow always share the view.
+* **Size and shadow.** Sprites are 44 CSS px for a narrow-body (×1.25 wide-body, ×0.85
+  turboprop, ×0.75 light, ×0.8 helicopter), and ×1.35 below 3,000 ft (easing back by 6,000 ft).
+  Both sprite and shadow lie on the ground plane, turned to the heading and foreshortened by the
+  45° view. The shadow is the sprite's own silhouette, blurred in the shader: crisp, 70 %
+  opaque and the plane's size on the ground; at cruise 12 % blur, 15 % larger and 45 % opaque.
+* **Motion.** Between reports the live store dead-reckons from speed and heading and eases onto
+  each new report (#155), so planes glide between 10–15 s polls.
+* **Light.** Planes are drawn above the day / night layer, so their colours (and the shadow's)
+  are multiplied by the same tint (#59).
+* **Tap.** A tap on a plane opens the place panel with its callsign, its type (group and
+  designator) and altitude in m and ft; no highlight, no share link and no external flight
+  lookup. The panel and the About sheet credit "Aviões: adsb.fi" / "Aircraft: adsb.fi".
+* **Cost.** Each aircraft is two one-quad entities (shadow, plane) built in CSS px. Their
+  meshes are rebuilt only when the heading (1°), altitude (25 m), group or tint changes; each
+  frame only their transforms move (translation: the ground point, scale: the zoom). On the
+  #135 phone profile (390 × 844 at 3x, CPU slowed 4x, ANGLE Metal on an M1) the view holds
+  60 fps (p5 54–56) with planes on screen, the same as without a live server. With `?debug=1`
+  the stats carry `planes` (plane and shadow centres in CSS px, and every known aircraft's
+  ground point in pyramid px) and `itaverso.planesDebug()` returns them.
+
+Screenshots (`?time=` noon and 22:00, the demo's helicopter at 150 m and untyped aircraft at
+2,000 m): [`docs/ui/planes-day.jpg`](../../docs/ui/planes-day.jpg),
+[`docs/ui/planes-night.jpg`](../../docs/ui/planes-night.jpg).
+
+`itaverso-server --demo` flies one aircraft of each group (A320, B77W, AT76, C152, AS50 and one
+with no type) at altitudes from 150 m to 11,500 m.

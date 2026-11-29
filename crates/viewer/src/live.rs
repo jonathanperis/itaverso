@@ -19,8 +19,8 @@
 //! Positions between reports are dead-reckoned from `heading_deg` / `speed_ms`, and the jump to
 //! each new report is eased out, so markers glide instead of stepping once a second.
 //!
-//! The demo markers ([`draw_markers`]) are drawn only with `?debug=1`; the real sprites are
-//! #57 (ships) and #58 (aircraft).
+//! The demo markers ([`draw_markers`]) are drawn only with `?debug=1`, for ships only: aircraft
+//! have real sprites in [`crate::planes`] (#58); ships get theirs in #57.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -468,8 +468,8 @@ const MARKER_PX: f32 = 18.0;
 /// Above the map, the paper and the frame.
 const MARKER_Z: f32 = 30.0;
 
-/// `?debug=1` only: a plain marker per live entity, pointing along its motion (ships yellow,
-/// aircraft red, lifted above their ground track by their altitude).
+/// `?debug=1` only: a plain yellow marker per live ship, pointing along its motion (aircraft
+/// have their real sprites, [`crate::planes`]).
 pub fn draw_markers(
     mut commands: Commands,
     time: Res<Time<Real>>,
@@ -483,8 +483,6 @@ pub fn draw_markers(
     }
     let now = time.elapsed_secs_f64();
     let (ox, oy) = (MATRIZ_PYRAMID_PX.0 as f32, MATRIZ_PYRAMID_PX.1 as f32);
-    // altitude lift on screen: px per metre × sin 45° (the schema header)
-    let lift = PX_PER_M * std::f32::consts::FRAC_1_SQRT_2;
     let size = MARKER_PX * cam.scale;
     for (e, m, mut tf, mut vis) in &mut q {
         let Some(t) = store.entities.get(&m.0) else {
@@ -492,10 +490,7 @@ pub fn draw_markers(
             spawned.remove(&m.0);
             continue;
         };
-        let mut p = t.position(now);
-        if t.kind == Kind::Aircraft {
-            p.y -= t.entity.altitude_m.unwrap_or(0.0).max(0.0) * lift;
-        }
+        let p = t.position(now);
         tf.translation = Vec3::new(p.x + ox, -(p.y + oy), MARKER_Z);
         tf.scale = Vec3::splat(size);
         if t.vel != Vec2::ZERO {
@@ -504,13 +499,11 @@ pub fn draw_markers(
         *vis = Visibility::Inherited;
     }
     for (id, t) in &store.entities {
-        if spawned.contains_key(id) {
+        // aircraft have their real sprites (#58)
+        if spawned.contains_key(id) || t.kind == Kind::Aircraft {
             continue;
         }
-        let color = match t.kind {
-            Kind::Aircraft => Color::srgb_u8(214, 48, 49),
-            _ => Color::srgb_u8(255, 196, 0),
-        };
+        let color = Color::srgb_u8(255, 196, 0);
         let e = commands
             .spawn((
                 Sprite::from_color(color, Vec2::new(1.0, 0.5)),

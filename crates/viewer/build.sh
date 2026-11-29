@@ -11,6 +11,7 @@
 #   dist/assets/tiles/               the map pyramid built by crates/tiler (#36): z/x/y.webp,
 #                                    manifest.txt, pyramid.json
 #   dist/assets/sprites.png, shaders benchmark sprite atlas (crates/gen-tiles) and shader
+#   dist/assets/planes.png           live aircraft atlas (crates/gen-tiles, #58)
 #   dist/progress/                   public progress page (#37), if $PROGRESS is set
 #   dist/assets/places/              clickable buildings (#42) from tools/places, if $PLACES is set
 #                                    (otherwise an empty index, so the map just has none)
@@ -65,10 +66,10 @@ fi
 # search (#43): an empty index without places data, so the sheet just has nothing to find
 [[ -f "$OUT/assets/places/search.json" ]] || echo '{"v":1,"f":[],"list":[]}' > "$OUT/assets/places/search.json"
 
-echo "==> benchmark sprite atlas"
+echo "==> benchmark and plane sprite atlases"
 gen="$(mktemp -d)"
 cargo run --quiet --release -p itaverso-gen-tiles -- "$gen"
-cp "$gen/sprites.png" "$OUT/assets/"
+cp "$gen/sprites.png" "$gen/planes.png" "$OUT/assets/"
 rm -rf "$gen"
 cp -R web/assets/shaders "$OUT/assets/"
 cp web/index.html web/loader.js web/viewurl.js web/places.js web/search.js web/live.js web/tiles.js web/tile-worker.js "$OUT/"

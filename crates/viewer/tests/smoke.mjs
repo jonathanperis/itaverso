@@ -18,8 +18,11 @@
 // the first frame, that a marker moves between server reports (interpolated, not stepping),
 // that a dropped Delta (a `seq` gap) brings a fresh Snapshot, and that killing and restarting
 // the server reconnects without a reload. It saves a second screenshot with the markers
-// (`<screenshot>-live.png`). SMOKE_LIVE=0 skips that part; LIVE_SERVER_BIN uses a prebuilt
-// server binary instead of `cargo build -p itaverso-server`.
+// (`<screenshot>-live.png`). Then the plane sprites (#58): each drawn plane's group matches its
+// type designator, plane and shadow are both on screen with the plane above, a click on a plane
+// opens the panel with its callsign, type and altitude, and day / night screenshots
+// (`<screenshot>-planes-day.png`, `-planes-night.png`). SMOKE_LIVE=0 skips that part;
+// LIVE_SERVER_BIN uses a prebuilt server binary instead of `cargo build -p itaverso-server`.
 //
 //   node tests/smoke.mjs [dist] [query] [screenshot.png]
 //
@@ -564,6 +567,60 @@ if (debug && process.env.SMOKE_LIVE !== '0') {
     await waitLive((s) => s.conn > 0 && s.snapshots > snaps && s.entities > 0, 10_000)
       .catch((e) => problems.push(`no Snapshot after reconnect: ${e.message}`));
     console.log('live reconnect', JSON.stringify(await page.evaluate(() => window.itaverso.liveDebug())));
+
+    // ---- live aircraft (#58): the demo flies one of each sprite group. Visit where they fly,
+    // check each drawn plane's group against its type designator, that plane and shadow are
+    // both on screen, that a tap on a plane opens the panel, and take day / night screenshots.
+    const EXPECT = { e48001: 'narrow', e48002: 'light', e48003: 'heli', e48004: 'turboprop', e48005: 'wide', e48006: 'unknown' };
+    const planes = () => page.evaluate(() => window.itaverso.planesDebug());
+    const seen = {};
+    const visit = async (view, time) => {
+      const vq = new URLSearchParams(lq);
+      vq.set('view', view);
+      if (time) vq.set('time', time);
+      await page.goto(`http://127.0.0.1:${port}/?${vq.toString().replace(/%2C/g, ',').replace(/%3A/g, ':').replace(/%2F/g, '/')}`);
+      await page.waitForFunction(() => document.documentElement.dataset.phase === 'map', null, { timeout: 90_000 });
+      await waitLive((s) => s.entities > 0, 15_000).catch(() => {});
+      await page.waitForTimeout(2500);
+      const p = await planes();
+      for (const d of [...(p?.list ?? []), ...(p?.all ?? [])]) {
+        const want = EXPECT[d.id.slice(-6)];
+        if (want && d.g !== want) problems.push(`plane ${d.id} drawn as ${d.g}, expected ${want}`);
+        seen[d.g] = true;
+      }
+      return p;
+    };
+    // the helicopter circles the beach by the Matriz at 150 m, the untyped one inland at
+    // 2,000 m (pyramid px from tools/grid for the demo paths)
+    const HELI = '57291,17208,6';
+    const vp = page.viewportSize();
+    let p = await visit(HELI);
+    const on = (q) => q[0] >= 0 && q[0] <= vp.width && q[1] >= 0 && q[1] <= vp.height;
+    const heli = p?.list.find((d) => d.g === 'heli');
+    if (!heli) problems.push(`no helicopter drawn at ${HELI}: ${JSON.stringify(p)}`);
+    else {
+      if (!on(heli.plane) || !on(heli.shadow)) problems.push(`plane or shadow off screen: ${JSON.stringify(heli)}`);
+      if (!(heli.shadow[1] > heli.plane[1])) problems.push(`plane not above its shadow: ${JSON.stringify(heli)}`);
+      // a tap on it opens the place panel with its callsign, type and altitude
+      const now = (await planes()).list.find((d) => d.g === 'heli');
+      await page.mouse.click(now.plane[0], now.plane[1]);
+      await page.waitForFunction(() => document.getElementById('place').open, null, { timeout: 3000 })
+        .catch(() => problems.push('a tap on a plane did not open the panel'));
+      const panel = await page.evaluate(() => ({ t: document.getElementById('place-title').textContent, k: document.getElementById('place-kind').textContent, f: document.getElementById('place-facts').innerText, src: document.getElementById('place-src').innerText }));
+      if (panel.t !== 'PRHEL' || !/AS50/.test(panel.f) || !/150 m/.test(panel.f) || !/adsb\.fi/.test(panel.src)) problems.push(`plane panel: ${JSON.stringify(panel)}`);
+      console.log('plane panel', JSON.stringify(panel));
+      await page.keyboard.press('Escape');
+    }
+    await page.screenshot({ path: shot.replace(/(\.png)?$/, '-planes.png') });
+    // the trainer (SDIM) and the jets mostly fly outside the drawn map, where the view can't go
+    await visit('55594,11814,10');
+    if (!seen.heli || !seen.unknown) problems.push(`demo planes not all seen: ${JSON.stringify(seen)}`);
+    // day and night: the planes and shadows take the map's tint (#59)
+    await visit(HELI, '2026-12-24T12:00-03:00');
+    await page.screenshot({ path: shot.replace(/(\.png)?$/, '-planes-day.png') });
+    await visit(HELI, '2026-12-24T22:00-03:00');
+    await page.screenshot({ path: shot.replace(/(\.png)?$/, '-planes-night.png') });
+    console.log('planes seen', JSON.stringify(seen));
   } catch (e) {
     problems.push(`live: ${e.message} ${JSON.stringify(await liveStats().catch(() => null))}`);
   } finally {

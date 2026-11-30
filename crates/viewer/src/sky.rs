@@ -21,6 +21,15 @@
 //!   speed follow `wind_speed_ms`. It is above the light layer, so its colour is multiplied by
 //!   [`Daylight::tint`] in the shader. Patterns move with the map when it is panned.
 //!
+//! Every pattern repeats exactly where its offsets and clock wrap, so nothing reshuffles at a
+//! wrap: the shaders' hashes are periodic ([`AIR_PERIOD_CSS`], [`NOISE_PERIOD_PX`]), the streak
+//! speeds are whole [`RAIN_SPEED_STEP`]s and the fog noise is scaled by [`FOG_NOISE_SCALE`]. The
+//! rain's offset is kept across and along its fall direction, so a wrap there is a whole number
+//! of streak cells whatever the wind (see the tests).
+//!
+//! The sky is rebuilt (and its mask uploaded) only when the weather entity changes
+//! ([`live_key`]); the `?weather=` sky is built once.
+//!
 //! Wind direction on screen: the ground vector the wind blows towards, projected with the
 //! grid's camera ([`crate::live::velocity_px`]; for a wind from the south it points along
 //! [`itaverso_shared::grid::north_on_screen_deg`], see the tests).
@@ -74,10 +83,28 @@ const CLOUD_SPEED_K: f32 = 1.3;
 /// The shadow noise repeats every this many world px (256 cells of its coarsest octave), so
 /// its drift is wrapped there without a jump.
 const NOISE_PERIOD_PX: f32 = 1200.0 * 256.0;
-/// Pan offset and speck drift wrap here, CSS px (a multiple of every cell size in the shader).
+/// The air layer's offsets wrap here, CSS px: a multiple of every cell size in the shader
+/// ([`RAIN_CELLS`], [`SPECK_CELL_CSS`]), whose hash repeats there (`PERIOD` in sky-air.wesl).
 const AIR_PERIOD_CSS: f32 = 7680.0;
 /// Shader clock wrap, s (every period in the shader divides it).
 const CLOCK_PERIOD_S: f64 = 600.0;
+/// Streak speeds are whole multiples of this, px/s (`SPEED_STEP` in sky-air.wesl), so each one
+/// moves a whole [`AIR_PERIOD_CSS`] in a [`CLOCK_PERIOD_S`] (here for the tests).
+#[cfg(test)]
+const RAIN_SPEED_STEP: f32 = 12.8;
+/// The air shader's streak layers: column width and cell length, CSS px, and base fall speed,
+/// px/s (in sky-air.wesl; here for the tests).
+#[cfg(test)]
+const RAIN_CELLS: [(f32, f32, f32); 2] = [(8.0, 96.0, 620.0), (12.0, 160.0, 900.0)];
+/// The air shader's speck cell, CSS px, and its sway and fade cycles, s.
+#[cfg(test)]
+const SPECK_CELL_CSS: f32 = 48.0;
+#[cfg(test)]
+const SPECK_CYCLES_S: [f64; 2] = [2.0, 10.0];
+/// The fog noise's scale against the shadows' coarse octave (`FOG_SCALE` in sky-ground.wesl):
+/// 45 / 64, so 256 of its coarse cells are a whole 180 of the fog's.
+#[cfg(test)]
+const FOG_NOISE_SCALE: f32 = 45.0 / 64.0;
 
 /// The map box of the server's mask (`crates/server/src/clouds.rs`), for the `?weather=` test sky.
 const TEST_BOX: [f64; 4] = [-47.10, -24.35, -46.55, -23.95];
@@ -148,7 +175,8 @@ impl Material2d for GroundMaterial {
 pub struct AirParams {
     /// xy: viewport, CSS px; z: device pixel ratio; w: clock, s (wrapped).
     pub view: Vec4,
-    /// xy: pan offset, CSS px; zw: speck drift, CSS px.
+    /// xy: speck offset (pan minus drift), CSS px; zw: rain offset (pan across and along the
+    /// fall direction), CSS px. All wrapped at [`AIR_PERIOD_CSS`].
     pub offset: Vec4,
     /// x: rain density (0 = none); y: streak alpha; zw: fall direction on screen (unit, y down).
     pub rain: Vec4,
@@ -240,6 +268,18 @@ impl Mask {
             any,
         }
     }
+}
+
+/// What [`Sky::from_live`] depends on, cheap to compare every frame: the entity's id and report
+/// time, and its mask's image time. The server upserts the entity only with new values (which
+/// move `updated_ms`) or when the mask appears, changes or ages out (which moves the image time).
+pub fn live_key(w: Option<&itaverso_proto::live::Entity>) -> Option<(u64, u64, Option<u64>)> {
+    let w = w?;
+    let image_ms = match &w.payload {
+        Some(Payload::Weather(x)) => x.clouds.as_ref().map(|c| c.image_ms),
+        _ => None,
+    };
+    Some((w.id, w.updated_ms, image_ms))
 }
 
 impl Sky {
@@ -380,10 +420,14 @@ pub struct SkyLayer {
     air: Entity,
     ground_mat: Handle<GroundMaterial>,
     air_mat: Handle<AirMaterial>,
-    /// `?weather=` replaces the live weather.
-    fixed: Option<Sky>,
+    /// `?weather=` replaces the live weather (`sky` is built once, at setup).
+    fixed: bool,
     /// The weather drawn now.
     pub sky: Sky,
+    /// The [`live_key`] `sky` was built from.
+    built: Option<(u64, u64, Option<u64>)>,
+    /// `sky` changed since the mask was last checked for an upload.
+    dirty: bool,
     /// Mask texels last uploaded (to skip identical re-sends).
     uploaded: Option<(u16, u16, Vec<u8>)>,
     /// Image time last told to the shell (`None`: never told).
@@ -395,8 +439,9 @@ pub struct SkyLayer {
     /// Under reduced motion: the advection held for this image time.
     frozen: Option<(u64, Vec2)>,
     drift: Vec2,
-    pan: Vec2,
-    specks: Vec2,
+    /// The air shader's offsets (see [`AirParams::offset`]).
+    speck_off: Vec2,
+    rain_off: Vec2,
     last_center: Option<Vec2>,
     pub ground_on: bool,
     pub air_on: bool,
@@ -418,7 +463,7 @@ impl SkyLayer {
             s.mask.as_ref().map_or(0, |m| m.image_ms),
             self.ground_on,
             self.air_on,
-            self.fixed.is_some(),
+            self.fixed,
             platform::reduced_motion(),
         )
     }
@@ -500,16 +545,22 @@ pub fn setup(
         air,
         ground_mat,
         air_mat,
-        fixed: params.weather.as_deref().map(Sky::from_override),
-        sky: Sky::default(),
+        fixed: params.weather.is_some(),
+        sky: params
+            .weather
+            .as_deref()
+            .map(Sky::from_override)
+            .unwrap_or_default(),
+        built: None,
+        dirty: true,
         uploaded: None,
         told_image_ms: None,
         advect: Vec2::ZERO,
         shown_ms: None,
         frozen: None,
         drift: Vec2::ZERO,
-        pan: Vec2::ZERO,
-        specks: Vec2::ZERO,
+        speck_off: Vec2::ZERO,
+        rain_off: Vec2::ZERO,
         last_center: None,
         ground_on: false,
         air_on: false,
@@ -518,6 +569,24 @@ pub fn setup(
 
 fn wrap(v: Vec2, period: f32) -> Vec2 {
     Vec2::new(v.x.rem_euclid(period), v.y.rem_euclid(period))
+}
+
+/// The air shader's offsets after the map panned by `pan` and the specks drifted by `drift`
+/// (CSS px): the specks' in screen axes, the rain's across (`fall.perp()`) and along `fall`,
+/// as the shader measures its streak columns and cells. Both wrapped at [`AIR_PERIOD_CSS`].
+fn air_offsets(speck: Vec2, rain: Vec2, pan: Vec2, drift: Vec2, fall: Vec2) -> (Vec2, Vec2) {
+    (
+        wrap(speck + pan - drift, AIR_PERIOD_CSS),
+        wrap(
+            rain + Vec2::new(pan.dot(fall.perp()), pan.dot(fall)),
+            AIR_PERIOD_CSS,
+        ),
+    )
+}
+
+/// The rain's fall direction on screen (CSS px, y down): straight down, pushed by the wind.
+fn fall_dir(sky: &Sky) -> Vec2 {
+    (Vec2::Y + sky.wind_dir_css() * (sky.wind_ms / 9.0).min(0.7)).normalize_or(Vec2::Y)
 }
 
 /// Follows the weather, moves the patterns and shows or hides the two layers.
@@ -537,10 +606,15 @@ pub fn update(
     mut q: Query<(&mut Transform, &mut Visibility)>,
 ) {
     let layer = &mut *layer;
-    let sky = match &layer.fixed {
-        Some(s) => s.clone(),
-        None => Sky::from_live(store.weather.as_ref()),
-    };
+    if !layer.fixed {
+        let key = live_key(store.weather.as_ref());
+        if key != layer.built {
+            layer.built = key;
+            layer.sky = Sky::from_live(store.weather.as_ref());
+            layer.dirty = true;
+        }
+    }
+    let sky = &layer.sky;
     // the About sheet's time only while a mask is actually drawn
     let image_ms = sky
         .mask
@@ -564,8 +638,9 @@ pub fn update(
     };
     let air_on = rain > 0.0 || specks > 0.0;
 
-    // the mask texture, re-uploaded only when its texels change
-    if let Some(m) = mask
+    // the mask texture, re-uploaded only when the sky changed and its texels with it
+    if layer.dirty
+        && let Some(m) = mask
         && layer
             .uploaded
             .as_ref()
@@ -577,6 +652,7 @@ pub fn update(
         }
         layer.uploaded = Some((m.cols, m.rows, m.texels.clone()));
     }
+    layer.dirty = false;
 
     let cloud_vel = sky.cloud_velocity_world();
     if ground_on {
@@ -635,19 +711,25 @@ pub fn update(
     }
 
     // the map's pan, in CSS px, so the air's patterns move with the map
+    let mut pan = Vec2::ZERO;
     if let Some(c) = layer.last_center {
         let d = (cam.center - c) / cam.scale.max(1e-3);
         if d.is_finite() && d.length() < 4000.0 {
-            layer.pan = wrap(layer.pan + Vec2::new(d.x, -d.y), AIR_PERIOD_CSS);
+            pan = Vec2::new(d.x, -d.y);
         }
     }
     layer.last_center = Some(cam.center);
+    let dir = sky.wind_dir_css();
+    // rain falls straight down the screen (verticals point up it), pushed by the wind
+    let fall = fall_dir(sky);
+    let drift = if air_on {
+        dir * (6.0 + 4.0 * sky.wind_ms.min(15.0)) * dt
+    } else {
+        Vec2::ZERO
+    };
+    (layer.speck_off, layer.rain_off) =
+        air_offsets(layer.speck_off, layer.rain_off, pan, drift, fall);
     if air_on {
-        let dir = sky.wind_dir_css();
-        let speck_speed = 6.0 + 4.0 * sky.wind_ms.min(15.0);
-        layer.specks = wrap(layer.specks + dir * speck_speed * dt, AIR_PERIOD_CSS);
-        // rain falls straight down the screen (verticals point up it), pushed by the wind
-        let fall = (Vec2::Y + dir * (sky.wind_ms / 9.0).min(0.7)).normalize_or(Vec2::Y);
         let clock = (time.elapsed_secs_f64() % CLOCK_PERIOD_S) as f32;
         let [r, g, b] = light.tint;
         if let Some(mut mat) = air_mats.get_mut(&layer.air_mat) {
@@ -659,7 +741,12 @@ pub fn update(
                     cam.dpr,
                     clock,
                 ),
-                offset: Vec4::new(layer.pan.x, layer.pan.y, layer.specks.x, layer.specks.y),
+                offset: Vec4::new(
+                    layer.speck_off.x,
+                    layer.speck_off.y,
+                    layer.rain_off.x,
+                    layer.rain_off.y,
+                ),
                 rain: Vec4::new(rain, 0.3 + 0.15 * (rain / 0.75), fall.x, fall.y),
                 wind: Vec4::new(
                     specks,
@@ -693,12 +780,12 @@ pub fn update(
     layer.ground_on = ground_on;
     layer.shown_ms = ground_on.then_some(image_ms);
     layer.air_on = air_on;
-    layer.sky = sky;
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bevy::math::DVec2;
     use itaverso_proto::live::{Entity as LEntity, LonLatBox, Weather};
     use itaverso_shared::grid::LonLat;
 
@@ -831,6 +918,150 @@ mod tests {
         // the Matriz is the town
         let m = grid::lonlat_to_px(LonLat::new(-46.78859, -24.18321, 0.0));
         assert!(m.0.abs() < 1.0 && m.1.abs() < 1.0);
+    }
+
+    /// The air shader's streak cell at `css` for one layer, as `(column, cell)` reduced by the
+    /// hash's period, and where in the cell (the shader's sums, in f64).
+    fn streak_cell(
+        css: Vec2,
+        off: Vec2,
+        d: Vec2,
+        t: f64,
+        (cw, cl, base): (f32, f32, f32),
+    ) -> (i64, i64, f64, f64) {
+        let (cw, cl) = (f64::from(cw), f64::from(cl));
+        let n = (
+            f64::from(AIR_PERIOD_CSS) / cw,
+            f64::from(AIR_PERIOD_CSS) / cl,
+        );
+        let across = f64::from(css.dot(d.perp())) + f64::from(off.x);
+        let col = (across / cw).floor();
+        // any column speed the shader can pick
+        let step = f64::from(RAIN_SPEED_STEP);
+        let v = (f64::from(base) * 0.97 / step).round() * step;
+        let along = f64::from(css.dot(d)) + f64::from(off.y) - t * v;
+        let cell = (along / cl).floor();
+        (
+            (col as i64).rem_euclid(n.0 as i64),
+            (cell as i64).rem_euclid(n.1 as i64),
+            across - col * cw,
+            along - cell * cl,
+        )
+    }
+
+    #[test]
+    fn every_pattern_repeats_at_its_wrap() {
+        let period = f64::from(AIR_PERIOD_CSS);
+        // the speed step is one period per clock wrap
+        let step = period / CLOCK_PERIOD_S;
+        assert_eq!(RAIN_SPEED_STEP, step as f32);
+        for (cw, cl, base) in RAIN_CELLS {
+            assert_eq!(period % f64::from(cw), 0.0);
+            assert_eq!(period % f64::from(cl), 0.0);
+            // every rounded column speed moves whole periods in the clock's 600 s
+            for h in 0..=100 {
+                let v = f64::from(base) * (0.85 + 0.3 * f64::from(h) / 100.0);
+                let q = (v / step).round() * step;
+                assert!((q - v).abs() <= 6.4 + 1e-9);
+                let laps = q * CLOCK_PERIOD_S / period;
+                assert!(
+                    (laps - laps.round()).abs() < 1e-9,
+                    "{q} px/s: {laps} periods"
+                );
+            }
+        }
+        assert_eq!(period % f64::from(SPECK_CELL_CSS), 0.0);
+        for c in SPECK_CYCLES_S {
+            assert_eq!(CLOCK_PERIOD_S % c, 0.0);
+        }
+        // the shadow octaves (x1, x4) and the fog's repeat in whole lattice cells at the drift wrap
+        let cells = NOISE_PERIOD_PX / 1200.0;
+        assert_eq!(cells, 256.0);
+        for k in [1.0, 4.0, FOG_NOISE_SCALE] {
+            assert_eq!((cells * k).fract(), 0.0, "scale {k}");
+        }
+        assert_eq!(cells * FOG_NOISE_SCALE, 180.0);
+    }
+
+    #[test]
+    fn rain_and_specks_do_not_reshuffle_at_a_wrap() {
+        // a slanted fall, so a pan along a screen axis is a fraction of a cell across it
+        let s = Sky {
+            rain_mm_h: 4.0,
+            wind_ms: 7.0,
+            wind_from_deg: 120.0,
+            mask: None,
+        };
+        let fall = fall_dir(&s);
+        assert!(fall.x.abs() > 0.2, "{fall:?}");
+        // pan in steps across the wrap, keeping the unwrapped offsets beside the wrapped ones
+        let (mut speck, mut rain) = (Vec2::ZERO, Vec2::ZERO);
+        let (mut speck_raw, mut rain_raw) = (DVec2::ZERO, DVec2::ZERO);
+        let (pan, drift) = (Vec2::new(37.25, -11.5), Vec2::new(-3.0, 4.5));
+        let mut wrapped = 0;
+        for _ in 0..400 {
+            let before = (speck, rain);
+            (speck, rain) = air_offsets(speck, rain, pan, drift, fall);
+            speck_raw += (pan - drift).as_dvec2();
+            rain_raw += DVec2::new(f64::from(pan.dot(fall.perp())), f64::from(pan.dot(fall)));
+            if (speck - before.0).abs().max_element() > 1000.0
+                || (rain - before.1).abs().max_element() > 1000.0
+            {
+                wrapped += 1;
+            }
+            // the wrapped offsets differ from the true ones by whole periods
+            for (w, r) in [(speck, speck_raw), (rain, rain_raw)] {
+                let k = (r - w.as_dvec2()) / f64::from(AIR_PERIOD_CSS);
+                assert!((k - k.round()).abs().max_element() < 1e-3, "{w} vs {r}");
+            }
+        }
+        assert!(wrapped >= 2, "the walk crossed no wrap");
+
+        // so the streak cells are the same with the wrapped and the true offsets, and across the
+        // clock's wrap
+        let rain_true = rain_raw.as_vec2();
+        for css in [
+            Vec2::new(3.0, 5.0),
+            Vec2::new(201.5, 640.25),
+            Vec2::new(388.0, 13.0),
+        ] {
+            for layer in RAIN_CELLS {
+                for t in [0.0, 123.4, 599.9] {
+                    let a = streak_cell(css, rain, fall, t, layer);
+                    let b = streak_cell(css, rain_true, fall, t, layer);
+                    let c = streak_cell(css, rain, fall, t + CLOCK_PERIOD_S, layer);
+                    for (x, y) in [(a, b), (a, c)] {
+                        assert_eq!((x.0, x.1), (y.0, y.1), "{css} t {t}");
+                        assert!((x.2 - y.2).abs() < 0.05 && (x.3 - y.3).abs() < 0.05);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_live_sky_is_rebuilt_only_on_change() {
+        let a = weather(1.0, 5.0, 90.0, Some(mask(100, 0)));
+        let k = live_key(Some(&a));
+        assert!(k.is_some() && live_key(None).is_none());
+        assert_eq!(live_key(Some(&a.clone())), k);
+        // a new report
+        let mut b = a.clone();
+        b.updated_ms += 60_000;
+        assert_ne!(live_key(Some(&b)), k);
+        // a new mask image, or the mask ageing out, with the same report time
+        let mut c = a.clone();
+        let Some(Payload::Weather(w)) = c.payload.as_mut() else {
+            unreachable!()
+        };
+        w.clouds.as_mut().unwrap().image_ms += 600_000;
+        assert_ne!(live_key(Some(&c)), k);
+        let mut d = a.clone();
+        let Some(Payload::Weather(w)) = d.payload.as_mut() else {
+            unreachable!()
+        };
+        w.clouds = None;
+        assert_ne!(live_key(Some(&d)), k);
     }
 
     #[test]

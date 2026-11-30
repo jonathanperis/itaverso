@@ -1080,4 +1080,46 @@ mod tests {
         let full = m.texels.chunks(4).filter(|t| t[0] > 235).count();
         assert!(clear > 100 && full > 100, "{clear} clear, {full} full");
     }
+
+    /// The constants above are copies of shader literals: fail if a shader changes without them.
+    #[test]
+    fn shader_literals_match_the_wrap_constants() {
+        let air = include_str!("../web/assets/shaders/sky-air.wesl");
+        let ground = include_str!("../web/assets/shaders/sky-ground.wesl");
+        assert!(
+            air.contains(&format!("const PERIOD: f32 = {AIR_PERIOD_CSS:?};")),
+            "PERIOD"
+        );
+        assert!(
+            air.contains(&format!("const SPEED_STEP: f32 = {RAIN_SPEED_STEP:?};")),
+            "SPEED_STEP"
+        );
+        for (cw, cl, base) in RAIN_CELLS {
+            let call = format!(", d, {cw:?}, {cl:?}, ");
+            assert!(air.contains(&call), "rain layer {call}");
+            assert!(air.contains(&format!(", {base:?}, ")), "rain speed {base}");
+        }
+        assert!(
+            air.contains(&format!("floor(q / {SPECK_CELL_CSS:?})")),
+            "speck cell"
+        );
+        assert!(
+            air.contains(&format!("PERIOD / {SPECK_CELL_CSS:?}")),
+            "speck period"
+        );
+        // the sway (0.5 Hz) and the fade (0.1 Hz) cycles
+        let [sway, fade] = SPECK_CYCLES_S;
+        assert!(
+            air.contains(&format!("({:?} * t + h.z)", 1.0 / sway)),
+            "sway"
+        );
+        assert!(
+            air.contains(&format!("fract({:?} * t + h.w)", 1.0 / fade)),
+            "fade"
+        );
+        assert!(
+            ground.contains(&format!("const FOG_SCALE: f32 = {:?};", FOG_NOISE_SCALE)),
+            "FOG_SCALE"
+        );
+    }
 }

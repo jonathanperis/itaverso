@@ -37,7 +37,9 @@ fn hash(x: u32) -> u32 {
 // A hash of cell `i` that repeats every `n` cells (n = PERIOD / cell size), so a wrapped offset
 // lands on the same cells.
 fn rnd(i: vec2<f32>, n: vec2<f32>, seed: u32) -> f32 {
-    let w = vec2<i32>(n);
+    // round, not truncate: PERIOD / cell is computed at run time, and a GPU dividing as
+    // x * rcp(y) can return 79.99999 for 80, which would make the hash repeat a cell early
+    let w = vec2<i32>(round(n));
     let c = vec2<u32>(((vec2<i32>(i) % w) + w) % w);
     return f32(hash(c.x ^ hash(c.y + seed)) & 0xffffu) / 65535.0;
 }

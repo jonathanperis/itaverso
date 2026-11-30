@@ -344,8 +344,8 @@ pub struct TideLayer {
     phase: f32,
     fade: f32,
     pub on: bool,
-    /// The JSON last sent to the shell.
-    told: String,
+    /// The target and trend last sent to the shell (`None`: nothing sent yet).
+    told: Option<(Option<(f32, f32)>, Trend)>,
 }
 
 impl TideLayer {
@@ -430,7 +430,7 @@ pub fn setup(
         phase: 0.0,
         fade: 0.0,
         on: false,
-        told: String::new(),
+        told: None,
     });
 }
 
@@ -470,10 +470,11 @@ pub fn update(
         }
     }
 
-    let tell = layer.shell_json();
-    if tell != layer.told {
-        platform::send_tide(&tell);
-        layer.told = tell;
+    // the About sheet's line, only when what it says changed (not a string a frame)
+    let said = (layer.target, layer.trend);
+    if layer.told != Some(said) {
+        layer.told = Some(said);
+        platform::send_tide(&layer.shell_json());
     }
 
     let fade = 1.0 - smoothstep(FADE_FROM_SCALE, FADE_TO_SCALE, cam.scale);
@@ -492,7 +493,10 @@ pub fn update(
         }
     }
     if on {
-        if !reduced {
+        if reduced {
+            // the foam rests half-way up its run (`sin` = 0 in the shader), and the stats say so
+            layer.phase = 0.0;
+        } else {
             let dt = time.delta_secs().min(0.25);
             layer.phase = (layer.phase + dt * std::f32::consts::TAU / swash_period_s(layer.wave))
                 .rem_euclid(std::f32::consts::TAU);
@@ -502,8 +506,7 @@ pub fn update(
                 edge_m(layer.level),
                 swash_m(layer.wave),
                 foam_width_m(layer.wave),
-                // reduced motion: the foam rests half-way up its run (`sin` = 0)
-                if reduced { 0.0 } else { layer.phase },
+                layer.phase,
             ),
             look: Vec4::new(fade, cam.dpr, 0.0, 0.0),
         };

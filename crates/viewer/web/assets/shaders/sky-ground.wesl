@@ -27,6 +27,9 @@ const SHADOW_MAX: f32 = 0.2;
 const OVERCAST_DIM: f32 = 0.1;
 // Densest fog veil: the map always shows through.
 const FOG_MAX: f32 = 0.36;
+// Scale of the fog noise against the shadows' coarse octave: 45 / 64, so it repeats every 180
+// of its cells at the drift's wrap (src/sky.rs FOG_NOISE_SCALE).
+const FOG_SCALE: f32 = 0.703125;
 
 fn hash(x: u32) -> u32 {
     let v = x * 747796405u + 2891336453u;
@@ -34,20 +37,21 @@ fn hash(x: u32) -> u32 {
     return (w >> 22u) ^ w;
 }
 
-// Value noise on a lattice that repeats every 256 cells (the drift wraps there).
-fn lattice(i: vec2<i32>, seed: u32) -> f32 {
-    let c = vec2<u32>(i) & vec2<u32>(255u);
+// Value noise on a lattice that repeats every `n` cells. The drift wraps at 256 cells of the
+// coarsest octave (src/sky.rs NOISE_PERIOD_PX), so an octave at scale k repeats with n = 256 k.
+fn lattice(i: vec2<i32>, n: i32, seed: u32) -> f32 {
+    let c = vec2<u32>(((i % n) + n) % n);
     return f32(hash(c.x ^ hash(c.y + seed)) & 0xffffu) / 65535.0;
 }
 
-fn noise(p: vec2<f32>, seed: u32) -> f32 {
+fn noise(p: vec2<f32>, n: i32, seed: u32) -> f32 {
     let i = vec2<i32>(floor(p));
     let f = fract(p);
     let s = f * f * (3.0 - 2.0 * f);
-    let a = lattice(i, seed);
-    let b = lattice(i + vec2<i32>(1, 0), seed);
-    let c = lattice(i + vec2<i32>(0, 1), seed);
-    let d = lattice(i + vec2<i32>(1, 1), seed);
+    let a = lattice(i, n, seed);
+    let b = lattice(i + vec2<i32>(1, 0), n, seed);
+    let c = lattice(i + vec2<i32>(0, 1), n, seed);
+    let d = lattice(i + vec2<i32>(1, 1), n, seed);
     return mix(mix(a, b, s.x), mix(c, d, s.x), s.y);
 }
 
@@ -68,7 +72,7 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         // soft patches, 300 m and 75 m octaves (z 8 px are 0.25 m), drifting with the wind;
         // the share of ground in shadow follows the cover
         let p = (w - g.drift.xy) / 1200.0;
-        let n = 0.7 * noise(p, 17u) + 0.3 * noise(p * 4.0, 91u);
+        let n = 0.7 * noise(p, 256, 17u) + 0.3 * noise(p * 4.0, 1024, 91u);
         let edge = 1.0 - cover;
         let blot = smoothstep(edge - 0.08, edge + 0.08, n) * step(0.02, cover);
         // an overcast sky has no crisp shadows, just dimmer light
@@ -76,7 +80,7 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         shade = 1.0 - (1.0 - shade) * (1.0 - SHADOW_MAX * blot * (1.0 - 0.6 * overcast)) * (1.0 - OVERCAST_DIM * overcast);
 
         // fog: a light veil, thicker in slow-moving banks
-        let f = noise(p * 0.7 + vec2<f32>(31.0, 7.0), 53u);
+        let f = noise(p * FOG_SCALE + vec2<f32>(31.0, 7.0), 180, 53u);
         fog = FOG_MAX * smoothstep(0.08, 0.9, low) * (0.7 + 0.3 * f);
     }
     let a = 1.0 - (1.0 - shade) * (1.0 - fog);

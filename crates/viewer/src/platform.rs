@@ -60,6 +60,9 @@ pub struct Params {
     /// `?weather=rain,wind,fog,clouds` (or `clear`): a fixed test sky instead of the live
     /// weather (#60), see [`crate::sky::Sky::from_override`].
     pub weather: Option<String>,
+    /// `?tide=-0.6` or `?tide=-0.6,1.4`: a fixed sea level (and wave height), m, instead of the
+    /// live ones (#61), see [`crate::tide::parse_override`].
+    pub tide: Option<(f32, f32)>,
 }
 
 impl Default for Params {
@@ -78,6 +81,7 @@ impl Default for Params {
             debug: false,
             time: None,
             weather: None,
+            tide: None,
         }
     }
 }
@@ -125,6 +129,7 @@ impl Params {
                 "time" => p.time = itaverso_shared::daylight::parse_time(v),
                 // a short list of known words: anything else is dropped by the parser
                 "weather" => p.weather = Some(v.chars().take(64).collect()),
+                "tide" => p.tide = crate::tide::parse_override(v),
                 "view" => {
                     let f: Vec<f32> = v.split(',').filter_map(|x| x.parse().ok()).collect();
                     if let [x, y, s] = f[..] {
@@ -275,6 +280,8 @@ mod js {
         pub fn aircraft(json: &str);
         #[wasm_bindgen(js_namespace = itaverso, js_name = sky)]
         pub fn sky(image_ms: f64);
+        #[wasm_bindgen(js_namespace = itaverso, js_name = tide)]
+        pub fn tide(json: &str);
         #[wasm_bindgen(js_namespace = itaverso, js_name = labelSize)]
         pub fn label_size() -> Vec<u32>;
         #[wasm_bindgen(js_namespace = itaverso, js_name = labelPixels)]
@@ -387,6 +394,16 @@ pub fn send_sky(image_ms: f64) {
     js::sky(image_ms);
     #[cfg(not(target_arch = "wasm32"))]
     let _ = image_ms;
+}
+
+/// The tide drawn (#61), for the About sheet's "enchendo" / "vazando" line:
+/// `{"level":-0.11,"wave":1.4,"trend":1,"fixed":false}` (trend 1 rising, −1 falling, 0 not
+/// known yet), or `{"level":null}` with no tide.
+pub fn send_tide(json: &str) {
+    #[cfg(target_arch = "wasm32")]
+    js::tide(json);
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = json;
 }
 
 /// The "em desenho" label drawn in undrawn cells: RGBA8 pixels rendered by the shell with the

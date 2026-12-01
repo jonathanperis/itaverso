@@ -8,14 +8,16 @@
 //! resampled every 25 m. Each point carries its landward normal in pyramid px per metre of
 //! ground, how far landward the water may climb there ([`ShorePoint::clamp_m`]: a share of the
 //! sand in front of the first road, building or pier, so it never reaches the promenade) and a
-//! fade at the beach's ends.
+//! fade at the beach's ends. The clamp is smoothed along the beach (eroded, then blurred, so it
+//! never rises above the raw value), so the edge never steps between neighbouring points.
 //!
 //! **The layer** is one mesh, a strip along every beach from [`SEA_REACH_M`] seaward of the line
 //! to just past its clamp landward, and one material (`assets/shaders/tide.wesl`). Its uv is
 //! (metres of ground landward of the OSM line, clamp at this point); the end fade rides in the
 //! normal's x (the 2D vertex shader passes the normal through unnormalised). The shader moves the
 //! edge `sea_level_m × BEACH_SLOPE` metres landward (seaward when the level is negative), at most
-//! the clamp, and draws: translucent shallow water over the sand the tide covers, wet sand over
+//! the clamp, and draws: shallow water over the sand the tide covers (opaque enough to read as one
+//! band over drawn sand and drawn sea alike), wet sand over
 //! the drawn water a low tide uncovers and in a band behind the edge, and foam at the edge. It
 //! sits between the tiles and the day / night layer, so the light tints it like the rest of the
 //! map ([`crate::light`]); cloud shadows and fog (z −75) fall on it too.
@@ -584,6 +586,11 @@ mod tests {
                 assert!((2.7..=4.05).contains(&n), "{p:?}");
                 assert!((0.0..=40.0).contains(&p.clamp_m), "{p:?}");
                 assert!((0.0..=1.0).contains(&p.end));
+            }
+            // the clamp is smoothed along the beach: no step between neighbours
+            for w in line.windows(2) {
+                let step = (w[1].clamp_m - w[0].clamp_m).abs();
+                assert!(step < 3.0, "clamp steps {step} m at {:?}", w[0].pos);
             }
             assert_eq!(line[0].end, 0.0);
             assert_eq!(line[line.len() - 1].end, 0.0);

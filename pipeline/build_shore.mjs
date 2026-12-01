@@ -56,6 +56,8 @@ export const CLAMP_MAX_M = 40;
 const BEACH_PROBE_M = [4, 12];
 /** Beaches shorter than this are dropped; their ends fade over END_FADE_M. */
 const MIN_RUN_M = 150, END_FADE_M = 60;
+/** The clamp is smoothed over +-this many output points (75 m) so the edge is continuous. */
+const SMOOTH_PTS = 3;
 /** Beach ends whose landward normal turns more than this from the beach's mean are trimmed. */
 const MAX_TURN_DEG = 40;
 
@@ -247,6 +249,20 @@ export function build() {
       const clamp = Math.min(...run.filter((p) => Math.abs(p.s - s) <= STEP_M).map((p) => p.clamp));
       const end = Math.min(1, (s - s0) / END_FADE_M, (s1 - s) / END_FADE_M);
       res.push({ x: best.xy[0], y: best.xy[1], nx: best.n[0], ny: best.n[1], clamp, end, sand: best.sand });
+    }
+    // smooth the clamp along the beach so the edge never steps between neighbours: erode it
+    // (least over +-SMOOTH_PTS) and then blur it with a kernel no wider than that, so the result
+    // is never above the raw clamp at any point
+    const R = SMOOTH_PTS;
+    const eroded = res.map((_, k) => Math.min(...res.slice(Math.max(0, k - R), k + R + 1).map((p) => p.clamp)));
+    const w = Array.from({ length: 2 * R + 1 }, (_, j) => Math.exp(-(((j - R) / (R / 2)) ** 2) / 2));
+    for (let k = 0; k < res.length; k++) {
+      let a = 0, sw = 0;
+      for (let j = -R; j <= R; j++) {
+        const e = eroded[Math.min(res.length - 1, Math.max(0, k + j))];
+        a += w[j + R] * e; sw += w[j + R];
+      }
+      res[k].clamp = Math.min(res[k].clamp, a / sw);
     }
     return res;
   });

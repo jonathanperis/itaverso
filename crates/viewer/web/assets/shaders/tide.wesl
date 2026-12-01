@@ -25,7 +25,7 @@ const WET: f32 = 7.0;
 const SEA_REACH: f32 = 66.0;
 // Linear colours, picked from the drawing's palette: shallow turquoise water, wet and damp sand,
 // foam.
-const WATER: vec3<f32> = vec3<f32>(0.07, 0.50, 0.52);
+const WATER: vec3<f32> = vec3<f32>(0.05, 0.45, 0.43);
 const WET_SAND: vec3<f32> = vec3<f32>(0.42, 0.27, 0.11);
 const DAMP_SAND: vec3<f32> = vec3<f32>(0.68, 0.47, 0.20);
 const DRY_SAND: vec3<f32> = vec3<f32>(0.82, 0.60, 0.25);
@@ -57,7 +57,12 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     // shallow water over the sand a high tide covers, fading into the drawn sea seaward of the
     // OSM line, and a lighter rim of shallow water just seaward of the edge at any tide
     let wet_side = 1.0 - smoothstep(-aa, aa, x);
-    let wa = 0.5 * smoothstep(-aa, 2.5 + aa, -x) * smoothstep(-14.0, 0.0, d);
+    // opaque enough to read as one band whatever the drawing has under it (drawn sand in one
+    // cell, drawn sea in the next). The higher the tide, the further seaward of the OSM line it
+    // reaches before fading into the drawn sea, so sand the drawing put seaward of that line is
+    // under water too.
+    let sea_fade = 14.0 + 1.2 * max(still, 0.0);
+    let wa = 0.8 * smoothstep(-aa, 2.5 + aa, -x) * smoothstep(-sea_fade, -0.4 * sea_fade, d);
     let ra = 0.3 * wet_side * (1.0 - smoothstep(0.0, 10.0, -x));
     let water = vec4<f32>(WATER * wa, wa);
     var col = over(vec4<f32>(SHALLOW * ra, ra), water);
@@ -78,14 +83,11 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     let sand = mix(mix(WET_SAND, DAMP_SAND, smoothstep(0.0, 10.0, x)), DRY_SAND, smoothstep(6.0, 26.0, x)) * ripple;
     col = over(vec4<f32>(sand * sa, sa), col);
 
-    // foam at the edge (on its water side), broken up along the shore, and a fainter line of the
-    // next wave further out
+    // foam at the edge (on its water side), broken up along the shore
     let fw = t.edge.z;
     let band = smoothstep(-fw - aa, -0.4 * fw, x) * (1.0 - smoothstep(-0.5 * aa, 0.6 + aa, x));
     let breakup = 0.65 + 0.35 * sin(wx * 0.013 + 1.7 * sin(wx * 0.0041));
-    let next = -(2.2 * fw + 0.5 * t.edge.y * (1.0 - s));
-    let line2 = 1.0 - smoothstep(0.0, 0.5 * fw + aa, abs(x - next));
-    let fa = max(0.9 * band * breakup, 0.3 * line2 * (1.0 - breakup * 0.5));
+    let fa = 0.9 * band * breakup;
     col = over(vec4<f32>(FOAM * fa, fa), col);
 
     let k = end * t.look.x * smoothstep(-SEA_REACH, -SEA_REACH + 6.0, d);

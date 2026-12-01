@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-01T18:21:07.333Z",
+ "updated": "2026-12-01T18:29:53.456Z",
  "seed": [
   0,
   0
@@ -11,21 +11,21 @@
   "done": 945,
   "flagged": 40,
   "pending": 1347,
-  "runs": 74,
-  "xai_calls": 1447,
-  "xai_images": 1444,
-  "xai_usd": 114.15,
-  "google_requests": 585270,
-  "google_root_requests": 108,
-  "google_tile_requests": 585270,
+  "runs": 75,
+  "xai_calls": 1451,
+  "xai_images": 1448,
+  "xai_usd": 114.43,
+  "google_requests": 586115,
+  "google_root_requests": 109,
+  "google_tile_requests": 586115,
   "google_2d_tile_requests": 6828,
-  "google_est_usd": 4.7448
+  "google_est_usd": 4.7508
  },
  "qa": {
   "accepted": 50,
   "rejected": 0,
   "unreviewedFlagged": 40,
-  "rerolls": 97
+  "rerolls": 99
  },
  "areas": {
   "centro": {
@@ -13474,27 +13474,24 @@
    "issue": 78,
    "status": "flagged",
    "file": "river-forest/x-1_y-4.webp",
-   "prompt_version": "tile-v7-inland",
-   "prompt_sha256": "cefae867fe79657943d5b5506ace91b86902b91fe4b45cbd73d73701855aaf66",
-   "reference_sha256": "dda8b8c5c2262caf565cb0245ada702b3e196ab2f30b66c4e00a80655b11691d",
+   "prompt_version": "tile-v7-inland-noref",
+   "prompt_sha256": "43839c980ccd50000d469c070739c89172347431f902750430bde2bffae34192",
+   "reference_sha256": null,
    "model": "grok-imagine-image-2.0",
-   "request_id": "aa8edbee-5697-9c12-a342-76881426d6e6",
-   "cost_usd": 0.08,
-   "attempts": 1,
+   "request_id": "20d5ed49-bf30-9958-9b25-c381fb8db7ad",
+   "cost_usd": 0.14,
+   "attempts": 2,
    "reasons": [
-    "reference_copy",
-    "geometry",
-    "framing"
+    "geometry"
    ],
    "checks": {
-    "geometry": -0.052,
-    "geometry_best": -0.042,
+    "geometry": 0.098,
+    "geometry_best": 0.098,
     "shift_px": [
      0,
-     16
+     0
     ],
-    "sea_share": 0.1492,
-    "reference_copy": 0.939
+    "sea_share": 0.077
    },
    "seam": {
     "neighbours": [
@@ -13507,66 +13504,66 @@
      "x-1_y-3",
      "x0_y-3"
     ],
-    "mad_before": 41.5,
-    "mad_after": 36.3,
-    "tone_mad_before": 26.6,
-    "tone_mad_after": 19.1
+    "mad_before": 36,
+    "mad_after": 34.3,
+    "tone_mad_before": 22,
+    "tone_mad_after": 16.8
    },
    "tone": [
     {
      "di": -1,
      "dj": -1,
      "gain": [
-      0.831,
-      0.842,
-      0.964
+      1.474,
+      1.595,
+      1.6
      ],
      "offset": [
-      10,
-      18.9,
-      15.3
+      -12.2,
+      -52.8,
+      -21.2
      ]
     },
     {
      "di": 0,
      "dj": -1,
      "gain": [
-      0.994,
-      1.157,
-      0.605
+      1.486,
+      1.444,
+      1.412
      ],
      "offset": [
-      -0.6,
-      -17.5,
-      5.9
+      -9.3,
+      -34.6,
+      -18.4
      ]
     },
     {
      "di": 1,
      "dj": -1,
      "gain": [
-      1.513,
       1.6,
-      0.659
+      1.583,
+      1.454
      ],
      "offset": [
-      -46.8,
-      -67.2,
-      -15.1
+      -35.5,
+      -48.9,
+      -30.6
      ]
     },
     {
      "di": -1,
      "dj": 0,
      "gain": [
-      1.6,
-      1.6,
-      1.061
+      1.242,
+      1.488,
+      0.782
      ],
      "offset": [
-      34.8,
-      -78.7,
-      -46.7
+      14.3,
+      -50.2,
+      6
      ]
     },
     {
@@ -13574,71 +13571,71 @@
      "dj": 0,
      "gain": [
       0.6,
-      0.715,
+      0.915,
       0.6
      ],
      "offset": [
-      -1.8,
-      37.3,
-      11
+      -4.5,
+      12.4,
+      1.3
      ]
     },
     {
      "di": -1,
      "dj": 1,
      "gain": [
-      1.6,
-      1.6,
+      1.264,
+      1.035,
       1.6
      ],
      "offset": [
-      36.6,
-      -68.7,
-      -80.6
+      12.1,
+      10.4,
+      15.3
      ]
     },
     {
      "di": 0,
      "dj": 1,
      "gain": [
-      1.6,
-      1.214,
-      0.886
+      1.243,
+      1.479,
+      0.686
      ],
      "offset": [
-      -1,
-      -10.9,
-      -14.5
+      7.2,
+      -31,
+      8.3
      ]
     },
     {
      "di": 1,
      "dj": 1,
      "gain": [
-      0.855,
-      0.967,
-      1.212
+      1.6,
+      1.6,
+      0.747
      ],
      "offset": [
-      8,
-      30.6,
-      -6.2
+      -32.8,
+      -23.9,
+      -16
      ]
     }
    ],
    "render": {
-    "seconds": 6.7,
-    "google_requests": 300,
+    "seconds": 10.3,
+    "google_requests": 468,
     "min_geometric_error_m": 2.006368774808128,
     "max_sse": 8,
     "background_share": 0
    },
    "zdr_confirmed": false,
-   "run_id": "46214671422-1",
-   "attempt": 1,
-   "updated": "2026-11-29T02:15:32.123Z",
+   "run_id": "46708606473-1",
+   "attempt": 2,
+   "updated": "2026-12-01T18:29:52.853Z",
    "review": null,
-   "rerolls": 3
+   "rerolls": 4
   },
   "x-1_y-5": {
    "i": -1,
@@ -87145,28 +87142,26 @@
    "issue": 78,
    "status": "flagged",
    "file": "river-forest/x2_y-17.webp",
-   "prompt_version": "tile-v7-inland",
-   "prompt_sha256": "cefae867fe79657943d5b5506ace91b86902b91fe4b45cbd73d73701855aaf66",
-   "reference_sha256": "dda8b8c5c2262caf565cb0245ada702b3e196ab2f30b66c4e00a80655b11691d",
+   "prompt_version": "tile-v7-inland-noref",
+   "prompt_sha256": "43839c980ccd50000d469c070739c89172347431f902750430bde2bffae34192",
+   "reference_sha256": null,
    "model": "grok-imagine-image-2.0",
-   "request_id": "fe8e62b1-9ba9-93c2-98d1-1865a532d4ff",
-   "cost_usd": 0.08,
-   "attempts": 1,
+   "request_id": "9e0cfb8f-838e-958c-8f1b-3172b85be786",
+   "cost_usd": 0.14,
+   "attempts": 2,
    "reasons": [
-    "reference_copy",
     "geometry",
     "framing",
     "seam"
    ],
    "checks": {
-    "geometry": 0.086,
-    "geometry_best": 0.1,
+    "geometry": 0.019,
+    "geometry_best": 0.027,
     "shift_px": [
-     -16,
-     -20
+     0,
+     -24
     ],
-    "sea_share": 0.2457,
-    "reference_copy": 0.938
+    "sea_share": 0.0101
    },
    "seam": {
     "neighbours": [
@@ -87175,82 +87170,82 @@
      "x2_y-16",
      "x3_y-16"
     ],
-    "mad_before": 48,
-    "mad_after": 41.5,
-    "tone_mad_before": 30.6,
-    "tone_mad_after": 23.2
+    "mad_before": 44.5,
+    "mad_after": 42.5,
+    "tone_mad_before": 25.9,
+    "tone_mad_after": 22.6
    },
    "tone": [
     {
      "di": 1,
      "dj": 0,
      "gain": [
-      0.937,
-      0.936,
-      0.904
+      0.948,
+      1.235,
+      0.616
      ],
      "offset": [
-      11.2,
-      11.9,
-      -6.7
+      6.7,
+      -32.8,
+      -4.3
      ]
     },
     {
      "di": -1,
      "dj": 1,
      "gain": [
-      1.6,
-      1.6,
-      1.6
+      1.416,
+      1.25,
+      0.6
      ],
      "offset": [
-      54.4,
-      -48,
-      -133.7
+      -23.6,
+      -36,
+      -16.8
      ]
     },
     {
      "di": 0,
      "dj": 1,
      "gain": [
-      1.308,
-      1.55,
-      0.625
+      1.339,
+      1.6,
+      0.738
      ],
      "offset": [
-      9.7,
-      -45.8,
-      -4.5
+      -13.7,
+      -63.6,
+      -4
      ]
     },
     {
      "di": 1,
      "dj": 1,
      "gain": [
-      0.728,
-      0.653,
-      0.87
+      1.034,
+      1.292,
+      1.333
      ],
      "offset": [
-      13.3,
-      61.2,
-      17.8
+      7.4,
+      -29.1,
+      -27.6
      ]
     }
    ],
    "render": {
-    "seconds": 9.5,
+    "seconds": 8,
     "google_requests": 376,
     "min_geometric_error_m": 2.006368774808128,
     "max_sse": 8,
     "background_share": 0.001
    },
    "zdr_confirmed": false,
-   "run_id": "46214671422-1",
+   "run_id": "46708606473-1",
    "attempt": 1,
-   "updated": "2026-11-29T02:15:33.409Z",
+   "updated": "2026-12-01T18:29:53.439Z",
    "review": null,
-   "rerolls": 3
+   "rerolls": 4
   },
   "x2_y-2": {
    "i": 2,

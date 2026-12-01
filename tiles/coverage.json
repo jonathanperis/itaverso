@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-01T21:18:41.766Z",
+ "updated": "2026-12-01T21:24:54.576Z",
  "seed": [
   0,
   0
@@ -8,24 +8,24 @@
  "attribution": "3D base data: Google. Image model: xAI Grok Imagine.",
  "totals": {
   "cells": 2332,
-  "done": 1093,
-  "flagged": 32,
+  "done": 1102,
+  "flagged": 23,
   "pending": 1207,
-  "runs": 87,
-  "xai_calls": 1565,
-  "xai_images": 1562,
-  "xai_usd": 122.49,
-  "google_requests": 652345,
-  "google_root_requests": 125,
-  "google_tile_requests": 652345,
+  "runs": 88,
+  "xai_calls": 1580,
+  "xai_images": 1577,
+  "xai_usd": 123.54,
+  "google_requests": 656734,
+  "google_root_requests": 126,
+  "google_tile_requests": 656734,
   "google_2d_tile_requests": 7856,
-  "google_est_usd": 5.4636
+  "google_est_usd": 5.4696
  },
  "qa": {
   "accepted": 50,
   "rejected": 0,
-  "unreviewedFlagged": 32,
-  "rerolls": 116
+  "unreviewedFlagged": 23,
+  "rerolls": 128
  },
  "areas": {
   "centro": {
@@ -51,8 +51,8 @@
    "phase": 6,
    "issue": 76,
    "total": 485,
-   "done": 478,
-   "flagged": 7,
+   "done": 479,
+   "flagged": 6,
    "pending": 0
   },
   "south-strip": {
@@ -69,8 +69,8 @@
    "phase": 6,
    "issue": 78,
    "total": 237,
-   "done": 222,
-   "flagged": 15,
+   "done": 230,
+   "flagged": 7,
    "pending": 0
   },
   "outer": {
@@ -4636,27 +4636,24 @@
    "j": -10,
    "area": "river-forest",
    "issue": 78,
-   "status": "flagged",
+   "status": "done",
    "file": "river-forest/x-13_y-10.webp",
-   "prompt_version": "tile-v7-inland-noref",
-   "prompt_sha256": "43839c980ccd50000d469c070739c89172347431f902750430bde2bffae34192",
+   "prompt_version": "tile-v8-inland-noref",
+   "prompt_sha256": "2964d00e88893ce96e0e7680038eac86c5240d9e47553c6761a50bb22e76b157",
    "reference_sha256": null,
    "model": "grok-imagine-image-2.0",
-   "request_id": "d06ab13d-5942-9a7e-a94a-b4bd115ab64f",
-   "cost_usd": 0.14,
-   "attempts": 2,
-   "reasons": [
-    "geometry",
-    "framing"
-   ],
+   "request_id": "eaae4905-f9d3-93f8-bc01-4ad3419bf827",
+   "cost_usd": 0.07,
+   "attempts": 1,
+   "reasons": [],
    "checks": {
-    "geometry": -0.004,
-    "geometry_best": 0.014,
+    "geometry": 0.3,
+    "geometry_best": 0.71,
     "shift_px": [
-     -4,
-     -12
+     0,
+     -4
     ],
-    "sea_share": 0.0361
+    "sea_share": 0.0025
    },
    "seam": {
     "neighbours": [
@@ -4666,96 +4663,96 @@
      "x-13_y-9",
      "x-12_y-9"
     ],
-    "mad_before": 38.1,
-    "mad_after": 38.7,
-    "tone_mad_before": 17.9,
-    "tone_mad_after": 15.3
+    "mad_before": 31.4,
+    "mad_after": 29.7,
+    "tone_mad_before": 11.4,
+    "tone_mad_after": 7
    },
    "tone": [
     {
      "di": -1,
      "dj": 0,
      "gain": [
-      1.506,
-      1.491,
-      1.085
+      1.195,
+      1.069,
+      1.118
      ],
      "offset": [
-      -10.9,
-      -68.3,
-      -4.1
+      11.3,
+      -14,
+      -6.6
      ]
     },
     {
      "di": 1,
      "dj": 0,
      "gain": [
-      1.172,
-      1.416,
-      0.995
+      1.201,
+      1.032,
+      1.243
      ],
      "offset": [
-      -11.6,
-      -59.5,
-      -3.6
+      2.8,
+      -5.6,
+      -13.5
      ]
     },
     {
      "di": -1,
      "dj": 1,
      "gain": [
-      1.354,
-      1.39,
-      1.355
+      1.071,
+      1.001,
+      0.958
      ],
      "offset": [
-      -20.4,
-      -60.4,
-      -29.7
+      -6.5,
+      -12.2,
+      -12.6
      ]
     },
     {
      "di": 0,
      "dj": 1,
      "gain": [
-      0.987,
-      1.235,
-      0.678
+      0.922,
+      0.841,
+      0.794
      ],
      "offset": [
-      -10.2,
-      -44.2,
-      2.8
+      2.4,
+      11.2,
+      0.7
      ]
     },
     {
      "di": 1,
      "dj": 1,
      "gain": [
-      1.257,
-      1.6,
-      0.6
+      0.994,
+      0.876,
+      0.791
      ],
      "offset": [
-      -46.4,
-      -90.9,
-      -3.1
+      -0.1,
+      11.1,
+      4.9
      ]
     }
    ],
    "render": {
-    "seconds": 10.1,
+    "seconds": 7.3,
     "google_requests": 380,
     "min_geometric_error_m": 2.006368774808128,
     "max_sse": 8,
     "background_share": 0
    },
    "zdr_confirmed": false,
-   "run_id": "46706149890-1",
-   "attempt": 2,
-   "updated": "2026-12-01T17:59:46.394Z",
+   "run_id": "46737553475-1",
+   "attempt": 1,
+   "updated": "2026-12-01T21:24:50.119Z",
    "review": null,
-   "rerolls": 2
+   "rerolls": 3
   },
   "x-13_y-2": {
    "i": -13,
@@ -14671,26 +14668,25 @@
    "issue": 76,
    "status": "flagged",
    "file": "inner-ring/x-1_y-3.webp",
-   "prompt_version": "tile-v7-inland-noref",
-   "prompt_sha256": "43839c980ccd50000d469c070739c89172347431f902750430bde2bffae34192",
+   "prompt_version": "tile-v8-inland-noref",
+   "prompt_sha256": "2964d00e88893ce96e0e7680038eac86c5240d9e47553c6761a50bb22e76b157",
    "reference_sha256": null,
    "model": "grok-imagine-image-2.0",
-   "request_id": "30e9fbb2-6020-9337-81fe-d3c3e02af7f1",
+   "request_id": "6169aa0f-8ed5-9ffa-957b-8721af8441ed",
    "cost_usd": 0.14,
    "attempts": 2,
    "reasons": [
     "geometry",
-    "framing",
-    "seam"
+    "framing"
    ],
    "checks": {
-    "geometry": 0.055,
-    "geometry_best": 0.076,
+    "geometry": 0.117,
+    "geometry_best": 0.261,
     "shift_px": [
-     -12,
-     -8
+     0,
+     -20
     ],
-    "sea_share": 0.0005
+    "sea_share": 0.0046
    },
    "seam": {
     "neighbours": [
@@ -14703,52 +14699,52 @@
      "x-1_y-2",
      "x0_y-2"
     ],
-    "mad_before": 35.1,
-    "mad_after": 36.2,
-    "tone_mad_before": 21.8,
-    "tone_mad_after": 20.2
+    "mad_before": 31.1,
+    "mad_after": 32.6,
+    "tone_mad_before": 18.2,
+    "tone_mad_after": 15.7
    },
    "tone": [
     {
      "di": -1,
      "dj": -1,
      "gain": [
-      1.491,
-      1.59,
+      1.6,
+      1.6,
       1.6
      ],
      "offset": [
-      9.4,
-      -97.8,
-      -39.2
+      -25.9,
+      -86.7,
+      -46.9
      ]
     },
     {
      "di": 0,
      "dj": -1,
      "gain": [
-      1.513,
-      1.386,
+      1.6,
+      1.6,
       1.6
      ],
      "offset": [
-      -16.2,
-      -63.4,
-      -38.4
+      -65,
+      -87.7,
+      -47.2
      ]
     },
     {
      "di": 1,
      "dj": -1,
      "gain": [
-      1.161,
-      1.431,
-      1.22
+      1.6,
+      1.6,
+      1.6
      ],
      "offset": [
-      -22.9,
-      -82,
-      -34.5
+      -66.8,
+      -78.1,
+      -64.7
      ]
     },
     {
@@ -14760,81 +14756,81 @@
       1.6
      ],
      "offset": [
-      16.8,
-      -80,
-      -38.9
+      -20.6,
+      -74.8,
+      -42.6
      ]
     },
     {
      "di": 1,
      "dj": 0,
      "gain": [
-      1.293,
-      1.588,
-      1.375
+      1.592,
+      1.6,
+      1.6
      ],
      "offset": [
-      -7.3,
-      -77,
-      -31.3
+      -53.4,
+      -66.2,
+      -48.7
      ]
     },
     {
      "di": -1,
      "dj": 1,
      "gain": [
-      0.867,
-      1.323,
-      0.766
+      1.6,
+      1.6,
+      1.111
      ],
      "offset": [
-      22.4,
-      -39.9,
-      -14.5
+      -27.4,
+      -65.5,
+      -30.9
      ]
     },
     {
      "di": 0,
      "dj": 1,
      "gain": [
-      1.053,
-      1.281,
-      0.656
+      1.264,
+      1.451,
+      0.912
      ],
      "offset": [
-      -7.8,
-      -58.9,
-      0.1
+      -33.4,
+      -70,
+      -12.7
      ]
     },
     {
      "di": 1,
      "dj": 1,
      "gain": [
-      0.998,
-      1.413,
-      1.084
+      1.6,
+      1.6,
+      1.515
      ],
      "offset": [
-      15.8,
-      -42.5,
-      -16.1
+      -24.8,
+      -53.5,
+      -40.3
      ]
     }
    ],
    "render": {
-    "seconds": 11.4,
+    "seconds": 9.2,
     "google_requests": 440,
     "min_geometric_error_m": 2.006368774808128,
     "max_sse": 8,
     "background_share": 0
    },
    "zdr_confirmed": false,
-   "run_id": "46706176635-1",
+   "run_id": "46737553475-1",
    "attempt": 1,
-   "updated": "2026-12-01T18:07:11.147Z",
+   "updated": "2026-12-01T21:24:46.114Z",
    "review": null,
-   "rerolls": 1
+   "rerolls": 2
   },
   "x-1_y-4": {
    "i": -1,
@@ -20425,27 +20421,24 @@
    "j": -6,
    "area": "river-forest",
    "issue": 78,
-   "status": "flagged",
+   "status": "done",
    "file": "river-forest/x-24_y-6.webp",
-   "prompt_version": "tile-v7-inland-noref",
-   "prompt_sha256": "43839c980ccd50000d469c070739c89172347431f902750430bde2bffae34192",
+   "prompt_version": "tile-v8-inland-noref",
+   "prompt_sha256": "2964d00e88893ce96e0e7680038eac86c5240d9e47553c6761a50bb22e76b157",
    "reference_sha256": null,
    "model": "grok-imagine-image-2.0",
-   "request_id": "c7b272b0-37f1-9d73-9cf2-4442513b3166",
-   "cost_usd": 0.14,
-   "attempts": 2,
-   "reasons": [
-    "geometry",
-    "seam"
-   ],
+   "request_id": "b34904b4-84e6-9363-90fa-e91ecdae1c6a",
+   "cost_usd": 0.07,
+   "attempts": 1,
+   "reasons": [],
    "checks": {
-    "geometry": 0.1,
-    "geometry_best": 0.195,
+    "geometry": 0.206,
+    "geometry_best": 0.291,
     "shift_px": [
      8,
-     8
+     4
     ],
-    "sea_share": 0.0084
+    "sea_share": 0.0002
    },
    "seam": {
     "neighbours": [
@@ -20455,96 +20448,96 @@
      "x-24_y-5",
      "x-23_y-5"
     ],
-    "mad_before": 47.7,
-    "mad_after": 44.3,
-    "tone_mad_before": 32.4,
-    "tone_mad_after": 22.5
+    "mad_before": 39.5,
+    "mad_after": 40.1,
+    "tone_mad_before": 20.3,
+    "tone_mad_after": 11.3
    },
    "tone": [
     {
      "di": -1,
      "dj": 0,
      "gain": [
-      1.6,
-      1.043,
-      1.6
+      1.447,
+      1.167,
+      1.535
      ],
      "offset": [
-      15.5,
-      18.7,
-      5.9
+      6.8,
+      7.8,
+      -10.2
      ]
     },
     {
      "di": 1,
      "dj": 0,
      "gain": [
-      0.653,
-      1.11,
-      0.6
+      1.048,
+      1.445,
+      1.095
      ],
      "offset": [
-      8.4,
-      -9.7,
-      8.8
+      -20.8,
+      -49.4,
+      -11.8
      ]
     },
     {
      "di": -1,
      "dj": 1,
      "gain": [
-      1.408,
-      0.968,
-      1.547
+      1.6,
+      1.166,
+      1.6
      ],
      "offset": [
-      23.8,
-      26.7,
-      2.9
+      7.7,
+      11.1,
+      -12.1
      ]
     },
     {
      "di": 0,
      "dj": 1,
      "gain": [
-      1.6,
-      1.251,
+      1.537,
+      1.31,
       1.6
      ],
      "offset": [
-      25.3,
-      -8.2,
-      8.5
+      -10.7,
+      -14.8,
+      -19.6
      ]
     },
     {
      "di": 1,
      "dj": 1,
      "gain": [
-      1.168,
-      1.386,
+      1.143,
+      1.51,
       1.6
      ],
      "offset": [
-      -6.6,
-      -41.8,
-      -13.5
+      -23.6,
+      -52.4,
+      -33.6
      ]
     }
    ],
    "render": {
-    "seconds": 8.2,
-    "google_requests": 250,
+    "seconds": 7.1,
+    "google_requests": 402,
     "min_geometric_error_m": 2.006368774808128,
     "max_sse": 8,
     "background_share": 0
    },
    "zdr_confirmed": false,
-   "run_id": "46706149890-1",
-   "attempt": 2,
-   "updated": "2026-12-01T17:59:51.850Z",
+   "run_id": "46737553475-1",
+   "attempt": 1,
+   "updated": "2026-12-01T21:24:53.167Z",
    "review": null,
-   "rerolls": 1
+   "rerolls": 2
   },
   "x-24_y0": {
    "i": -24,
@@ -24131,26 +24124,24 @@
    "j": -5,
    "area": "river-forest",
    "issue": 78,
-   "status": "flagged",
+   "status": "done",
    "file": "river-forest/x-28_y-5.webp",
-   "prompt_version": "tile-v7-inland-noref",
-   "prompt_sha256": "43839c980ccd50000d469c070739c89172347431f902750430bde2bffae34192",
+   "prompt_version": "tile-v8-inland-noref",
+   "prompt_sha256": "2964d00e88893ce96e0e7680038eac86c5240d9e47553c6761a50bb22e76b157",
    "reference_sha256": null,
    "model": "grok-imagine-image-2.0",
-   "request_id": "6e167a71-777e-9888-9aca-50e1b125114e",
-   "cost_usd": 0.14,
-   "attempts": 2,
-   "reasons": [
-    "geometry"
-   ],
+   "request_id": "9f9556ed-7c4b-9195-95f8-c5ebf2f32227",
+   "cost_usd": 0.07,
+   "attempts": 1,
+   "reasons": [],
    "checks": {
-    "geometry": 0.076,
-    "geometry_best": 0.125,
+    "geometry": 0.387,
+    "geometry_best": 0.667,
     "shift_px": [
      4,
-     -4
+     4
     ],
-    "sea_share": 0.04
+    "sea_share": 0.0005
    },
    "seam": {
     "neighbours": [
@@ -24163,79 +24154,79 @@
      "x-28_y-4",
      "x-27_y-4"
     ],
-    "mad_before": 40.5,
-    "mad_after": 38.8,
-    "tone_mad_before": 23.8,
-    "tone_mad_after": 17.3
+    "mad_before": 36,
+    "mad_after": 32.9,
+    "tone_mad_before": 13.2,
+    "tone_mad_after": 7.1
    },
    "tone": [
     {
      "di": -1,
      "dj": -1,
      "gain": [
-      1.442,
-      1.141,
-      1.259
+      1.075,
+      0.954,
+      1.213
      ],
      "offset": [
-      15.5,
-      -14.5,
-      -1.7
+      15.2,
+      -7.2,
+      8
      ]
     },
     {
      "di": 0,
      "dj": -1,
      "gain": [
-      1.6,
-      1.223,
-      1.6
+      1.078,
+      0.914,
+      1.184
      ],
      "offset": [
-      13.9,
-      -6.9,
-      -22.9
+      1.8,
+      0.2,
+      4.2
      ]
     },
     {
      "di": 1,
      "dj": -1,
      "gain": [
-      1.188,
-      1.153,
-      1.093
+      0.879,
+      0.91,
+      0.888
      ],
      "offset": [
-      -7.2,
-      -6,
-      -22
+      -12.7,
+      0.1,
+      1.5
      ]
     },
     {
      "di": -1,
      "dj": 0,
      "gain": [
-      1.6,
-      1.452,
-      1.6
+      1.239,
+      0.977,
+      1.267
      ],
      "offset": [
-      20.1,
-      -43.3,
-      -16.4
+      4.2,
+      -5.5,
+      0.1
      ]
     },
     {
      "di": 1,
      "dj": 0,
      "gain": [
-      0.6,
-      0.913,
-      0.6
+      0.835,
+      0.871,
+      0.86
      ],
      "offset": [
-      0.2,
-      -0.4,
+      -4.8,
+      3.1,
       4.2
      ]
     },
@@ -24243,58 +24234,58 @@
      "di": -1,
      "dj": 1,
      "gain": [
-      1.083,
-      0.971,
-      0.829
+      0.907,
+      0.784,
+      0.615
      ],
      "offset": [
-      1.7,
-      -2.1,
-      -7.2
+      -1.7,
+      5.4,
+      7.4
      ]
     },
     {
      "di": 0,
      "dj": 1,
      "gain": [
-      1.18,
-      1.048,
-      1.02
+      0.962,
+      0.813,
+      0.748
      ],
      "offset": [
-      -2,
-      -9.1,
-      -17
+      -1.1,
+      6.2,
+      2.1
      ]
     },
     {
      "di": 1,
      "dj": 1,
      "gain": [
-      0.984,
-      0.922,
-      0.869
+      0.821,
+      0.712,
+      0.661
      ],
      "offset": [
-      -3,
-      0.7,
-      3.7
+      -2.7,
+      12.8,
+      17.4
      ]
     }
    ],
    "render": {
-    "seconds": 10.7,
+    "seconds": 7.3,
     "google_requests": 398,
     "min_geometric_error_m": 2.006368774808128,
     "max_sse": 8,
     "background_share": 0
    },
    "zdr_confirmed": false,
-   "run_id": "46706149890-1",
-   "attempt": 2,
-   "updated": "2026-12-01T17:59:53.064Z",
+   "run_id": "46737553475-1",
+   "attempt": 1,
+   "updated": "2026-12-01T21:24:53.978Z",
    "review": null,
-   "rerolls": 1
+   "rerolls": 2
   },
   "x-28_y-6": {
    "i": -28,
@@ -38758,141 +38749,168 @@
    "j": -9,
    "area": "river-forest",
    "issue": 78,
-   "status": "flagged",
+   "status": "done",
    "file": "river-forest/x-3_y-9.webp",
-   "prompt_version": "tile-v7-inland-noref",
-   "prompt_sha256": "43839c980ccd50000d469c070739c89172347431f902750430bde2bffae34192",
+   "prompt_version": "tile-v8-inland-noref",
+   "prompt_sha256": "2964d00e88893ce96e0e7680038eac86c5240d9e47553c6761a50bb22e76b157",
    "reference_sha256": null,
    "model": "grok-imagine-image-2.0",
-   "request_id": "7cc33ce5-86b8-99e7-9012-974e27f186eb",
-   "cost_usd": 0.14,
-   "attempts": 2,
-   "reasons": [
-    "geometry",
-    "framing"
-   ],
+   "request_id": "d446534a-e15c-9d07-af23-40e1803562c6",
+   "cost_usd": 0.07,
+   "attempts": 1,
+   "reasons": [],
    "checks": {
-    "geometry": -0.03,
-    "geometry_best": -0.004,
+    "geometry": 0.228,
+    "geometry_best": 0.455,
     "shift_px": [
-     -8,
-     -16
+     0,
+     -8
     ],
-    "sea_share": 0.0174
+    "sea_share": 0.0001
    },
    "seam": {
     "neighbours": [
+     "x-4_y-10",
      "x-3_y-10",
      "x-2_y-10",
+     "x-4_y-9",
      "x-2_y-9",
      "x-4_y-8",
      "x-3_y-8",
      "x-2_y-8"
     ],
-    "mad_before": 32.1,
-    "mad_after": 29.1,
-    "tone_mad_before": 20,
-    "tone_mad_after": 14.7
+    "mad_before": 29.8,
+    "mad_after": 29,
+    "tone_mad_before": 14.2,
+    "tone_mad_after": 9
    },
    "tone": [
+    {
+     "di": -1,
+     "dj": -1,
+     "gain": [
+      1.097,
+      1.099,
+      1.465
+     ],
+     "offset": [
+      -1.8,
+      -2.6,
+      -23.5
+     ]
+    },
     {
      "di": 0,
      "dj": -1,
      "gain": [
-      0.875,
-      1.098,
-      0.806
+      1.001,
+      0.927,
+      1.245
      ],
      "offset": [
-      3,
-      2.4,
-      0.1
+      -0.8,
+      23,
+      -10.8
      ]
     },
     {
      "di": 1,
      "dj": -1,
      "gain": [
-      1.051,
-      0.979,
-      0.6
+      0.95,
+      0.81,
+      0.996
      ],
      "offset": [
-      -30.8,
-      -6.9,
-      -3.6
+      -3.4,
+      34.2,
+      -5.9
+     ]
+    },
+    {
+     "di": -1,
+     "dj": 0,
+     "gain": [
+      1.556,
+      1.311,
+      1.6
+     ],
+     "offset": [
+      -3.7,
+      -12.3,
+      -27.2
      ]
     },
     {
      "di": 1,
      "dj": 0,
      "gain": [
-      0.898,
-      0.957,
-      0.6
+      0.833,
+      0.813,
+      1.101
      ],
      "offset": [
-      -8.3,
-      10.1,
-      8.4
+      -2,
+      30,
+      -7.8
      ]
     },
     {
      "di": -1,
      "dj": 1,
      "gain": [
-      1.232,
       1.6,
-      1.097
+      1.199,
+      1.388
      ],
      "offset": [
-      -63.2,
-      -81,
-      -44.5
+      -0.9,
+      6.1,
+      -29.8
      ]
     },
     {
      "di": 0,
      "dj": 1,
      "gain": [
-      1.455,
-      1.6,
-      1.073
+      1.485,
+      1.131,
+      1.33
      ],
      "offset": [
-      -18.1,
-      -54.4,
-      -22.7
+      -5.8,
+      2.2,
+      -19.9
      ]
     },
     {
      "di": 1,
      "dj": 1,
      "gain": [
-      0.664,
-      0.604,
-      0.768
+      0.902,
+      0.6,
+      0.689
      ],
      "offset": [
-      17.9,
-      59.7,
-      3.6
+      11,
+      57.5,
+      12.8
      ]
     }
    ],
    "render": {
-    "seconds": 13.5,
-    "google_requests": 376,
+    "seconds": 10.6,
+    "google_requests": 380,
     "min_geometric_error_m": 2.006368774808128,
     "max_sse": 8,
     "background_share": 0
    },
    "zdr_confirmed": false,
-   "run_id": "46706176635-1",
-   "attempt": 2,
-   "updated": "2026-12-01T18:07:13.845Z",
+   "run_id": "46737553475-1",
+   "attempt": 1,
+   "updated": "2026-12-01T21:24:46.948Z",
    "review": null,
-   "rerolls": 1
+   "rerolls": 2
   },
   "x-3_y0": {
    "i": -3,
@@ -66956,22 +66974,22 @@
    "issue": 77,
    "status": "done",
    "file": "south-strip/x-64_y1.webp",
-   "prompt_version": "tile-v7-inland-noref",
-   "prompt_sha256": "43839c980ccd50000d469c070739c89172347431f902750430bde2bffae34192",
+   "prompt_version": "tile-v8-inland-noref",
+   "prompt_sha256": "2964d00e88893ce96e0e7680038eac86c5240d9e47553c6761a50bb22e76b157",
    "reference_sha256": null,
    "model": "grok-imagine-image-2.0",
-   "request_id": "539c5b46-24d7-9a9b-b0d7-a9e3b05c582b",
-   "cost_usd": 0.14,
-   "attempts": 2,
+   "request_id": "867814af-4876-948e-adb1-5094bc1979d0",
+   "cost_usd": 0.07,
+   "attempts": 1,
    "reasons": [],
    "checks": {
-    "geometry": 0.278,
-    "geometry_best": 0.551,
+    "geometry": 0.417,
+    "geometry_best": 0.724,
     "shift_px": [
      0,
-     -8
+     -4
     ],
-    "sea_share": 0.0087
+    "sea_share": 0.0031
    },
    "seam": {
     "neighbours": [
@@ -66981,96 +66999,96 @@
      "x-64_y2",
      "x-63_y2"
     ],
-    "mad_before": 32.2,
-    "mad_after": 29,
-    "tone_mad_before": 13.2,
-    "tone_mad_after": 10.7
+    "mad_before": 32.7,
+    "mad_after": 28.3,
+    "tone_mad_before": 13.7,
+    "tone_mad_after": 9.2
    },
    "tone": [
     {
      "di": 0,
      "dj": -1,
      "gain": [
-      0.983,
-      0.707,
-      0.83
+      0.792,
+      0.62,
+      0.908
      ],
      "offset": [
-      4,
-      30,
-      8.1
+      1.5,
+      37.1,
+      9.3
      ]
     },
     {
      "di": 1,
      "dj": -1,
      "gain": [
-      0.687,
-      0.68,
+      0.6,
+      0.6,
       0.6
      ],
      "offset": [
-      23.8,
-      31.3,
-      19.2
+      17.6,
+      34,
+      19.7
      ]
     },
     {
      "di": 1,
      "dj": 0,
      "gain": [
-      0.919,
-      0.809,
-      0.733
+      0.888,
+      0.788,
+      0.821
      ],
      "offset": [
-      -5,
-      11,
-      10
+      -12,
+      10.4,
+      7.4
      ]
     },
     {
      "di": 0,
      "dj": 1,
      "gain": [
-      0.932,
-      0.935,
-      0.867
+      0.96,
+      0.956,
+      1.021
      ],
      "offset": [
-      1.7,
-      10.7,
-      2.3
+      -6.4,
+      4,
+      -5.5
      ]
     },
     {
      "di": 1,
      "dj": 1,
      "gain": [
-      1,
-      0.85,
-      0.809
+      0.976,
+      0.881,
+      1.022
      ],
      "offset": [
-      -9,
-      13.1,
-      8.3
+      -16,
+      6,
+      -5.2
      ]
     }
    ],
    "render": {
-    "seconds": 7.9,
-    "google_requests": 220,
+    "seconds": 8.8,
+    "google_requests": 408,
     "min_geometric_error_m": 2.006368774808128,
     "max_sse": 8,
     "background_share": 0.005
    },
    "zdr_confirmed": false,
-   "run_id": "46706176635-1",
-   "attempt": 2,
-   "updated": "2026-12-01T18:07:19.388Z",
+   "run_id": "46737553475-1",
+   "attempt": 1,
+   "updated": "2026-12-01T21:24:54.554Z",
    "review": null,
-   "rerolls": 1
+   "rerolls": 2
   },
   "x-64_y2": {
    "i": -64,
@@ -71949,127 +71967,168 @@
    "j": -7,
    "area": "river-forest",
    "issue": 78,
-   "status": "flagged",
+   "status": "done",
    "file": "river-forest/x-8_y-7.webp",
-   "prompt_version": "tile-v7-inland-noref",
-   "prompt_sha256": "43839c980ccd50000d469c070739c89172347431f902750430bde2bffae34192",
+   "prompt_version": "tile-v8-inland-noref",
+   "prompt_sha256": "2964d00e88893ce96e0e7680038eac86c5240d9e47553c6761a50bb22e76b157",
    "reference_sha256": null,
    "model": "grok-imagine-image-2.0",
-   "request_id": "4ee13245-ed58-922b-8e40-1495a14b5058",
-   "cost_usd": 0.14,
-   "attempts": 2,
-   "reasons": [
-    "geometry",
-    "framing",
-    "seam"
-   ],
+   "request_id": "bca145cb-028c-97a2-9e78-0170fedf8337",
+   "cost_usd": 0.07,
+   "attempts": 1,
+   "reasons": [],
    "checks": {
-    "geometry": 0.024,
-    "geometry_best": 0.048,
+    "geometry": 0.281,
+    "geometry_best": 0.621,
     "shift_px": [
-     20,
-     4
+     0,
+     -8
     ],
-    "sea_share": 0.0154
+    "sea_share": 0.0273
    },
    "seam": {
     "neighbours": [
+     "x-9_y-8",
+     "x-8_y-8",
+     "x-7_y-8",
      "x-9_y-7",
      "x-7_y-7",
      "x-9_y-6",
      "x-8_y-6",
      "x-7_y-6"
     ],
-    "mad_before": 42,
-    "mad_after": 42.3,
-    "tone_mad_before": 24.5,
-    "tone_mad_after": 22.4
+    "mad_before": 37.4,
+    "mad_after": 36.4,
+    "tone_mad_before": 12.2,
+    "tone_mad_after": 10
    },
    "tone": [
     {
      "di": -1,
-     "dj": 0,
+     "dj": -1,
      "gain": [
-      0.916,
-      1.18,
-      1.059
+      0.839,
+      0.785,
+      0.922
      ],
      "offset": [
-      13.9,
-      -24.2,
-      -12.3
+      9.9,
+      14.6,
+      4.4
+     ]
+    },
+    {
+     "di": 0,
+     "dj": -1,
+     "gain": [
+      0.991,
+      0.835,
+      1.009
+     ],
+     "offset": [
+      14.8,
+      23.2,
+      4.7
+     ]
+    },
+    {
+     "di": 1,
+     "dj": -1,
+     "gain": [
+      1.011,
+      0.77,
+      0.999
+     ],
+     "offset": [
+      30.1,
+      43,
+      9.3
+     ]
+    },
+    {
+     "di": -1,
+     "dj": 0,
+     "gain": [
+      1.102,
+      0.948,
+      1.223
+     ],
+     "offset": [
+      8.3,
+      3.8,
+      -8.5
      ]
     },
     {
      "di": 1,
      "dj": 0,
      "gain": [
-      1.473,
-      1.337,
-      1.6
+      1.218,
+      0.913,
+      0.933
      ],
      "offset": [
-      -21.6,
-      -47.8,
-      -32.4
+      -11.1,
+      6.3,
+      2.5
      ]
     },
     {
      "di": -1,
      "dj": 1,
      "gain": [
-      1.073,
-      1.166,
-      0.989
+      0.879,
+      0.91,
+      1.069
      ],
      "offset": [
-      -38,
-      -29.6,
-      15.6
+      -3.2,
+      18.7,
+      0
      ]
     },
     {
      "di": 0,
      "dj": 1,
      "gain": [
-      0.745,
-      1.081,
-      0.98
+      0.916,
+      0.911,
+      1.139
      ],
      "offset": [
-      -2.4,
-      -24.6,
-      -17.1
+      -8.7,
+      -2.2,
+      -15.3
      ]
     },
     {
      "di": 1,
      "dj": 1,
      "gain": [
-      1.523,
-      1.6,
-      1.6
+      1.053,
+      1.005,
+      1.222
      ],
      "offset": [
-      -12.7,
-      -66,
-      -45.9
+      -2.7,
+      -2,
+      -19
      ]
     }
    ],
    "render": {
-    "seconds": 9.7,
-    "google_requests": 348,
+    "seconds": 7.8,
+    "google_requests": 344,
     "min_geometric_error_m": 2.006368774808128,
     "max_sse": 8,
     "background_share": 0
    },
    "zdr_confirmed": false,
-   "run_id": "46706149890-1",
+   "run_id": "46737553475-1",
    "attempt": 1,
-   "updated": "2026-12-01T17:59:04.161Z",
+   "updated": "2026-12-01T21:24:48.962Z",
    "review": null,
-   "rerolls": 1
+   "rerolls": 2
   },
   "x-8_y-8": {
    "i": -8,
@@ -78438,24 +78497,24 @@
    "issue": 76,
    "status": "flagged",
    "file": "inner-ring/x11_y-4.webp",
-   "prompt_version": "tile-v7-inland-noref",
-   "prompt_sha256": "43839c980ccd50000d469c070739c89172347431f902750430bde2bffae34192",
+   "prompt_version": "tile-v8-inland-noref",
+   "prompt_sha256": "2964d00e88893ce96e0e7680038eac86c5240d9e47553c6761a50bb22e76b157",
    "reference_sha256": null,
    "model": "grok-imagine-image-2.0",
-   "request_id": "506abd65-ca4a-9d77-9546-dfa44a9128c2",
+   "request_id": "ce7f97f6-c3d2-9ee6-8bd8-be57d97b548f",
    "cost_usd": 0.14,
    "attempts": 2,
    "reasons": [
-    "geometry"
+    "framing"
    ],
    "checks": {
-    "geometry": 0.074,
-    "geometry_best": 0.148,
+    "geometry": 0.189,
+    "geometry_best": 0.403,
     "shift_px": [
      0,
-     -8
+     -12
     ],
-    "sea_share": 0.0074
+    "sea_share": 0.0075
    },
    "seam": {
     "neighbours": [
@@ -78468,138 +78527,138 @@
      "x11_y-3",
      "x12_y-3"
     ],
-    "mad_before": 35.6,
-    "mad_after": 35.9,
-    "tone_mad_before": 15.1,
-    "tone_mad_after": 12
+    "mad_before": 34.3,
+    "mad_after": 35.2,
+    "tone_mad_before": 11,
+    "tone_mad_after": 8.9
    },
    "tone": [
     {
      "di": -1,
      "dj": -1,
      "gain": [
-      1.022,
-      1.072,
-      1.081
+      1.026,
+      0.995,
+      1.126
      ],
      "offset": [
-      -8.4,
-      -32.8,
-      -17.2
-     ]
-    },
-    {
-     "di": 0,
-     "dj": -1,
-     "gain": [
-      1.194,
-      1.299,
-      1.461
-     ],
-     "offset": [
-      -10.2,
-      -39.7,
-      -25.5
-     ]
-    },
-    {
-     "di": 1,
-     "dj": -1,
-     "gain": [
-      1.284,
-      1.248,
-      1.272
-     ],
-     "offset": [
-      -7.5,
-      -32.8,
-      -12.4
-     ]
-    },
-    {
-     "di": -1,
-     "dj": 0,
-     "gain": [
-      0.974,
-      1.181,
-      0.9
-     ],
-     "offset": [
-      -7.5,
-      -47.6,
-      -5.2
-     ]
-    },
-    {
-     "di": 1,
-     "dj": 0,
-     "gain": [
-      1.234,
-      1.315,
-      1.492
-     ],
-     "offset": [
+      -8.1,
       -11.3,
-      -44.2,
-      -27.7
+      -16
+     ]
+    },
+    {
+     "di": 0,
+     "dj": -1,
+     "gain": [
+      1.197,
+      1.179,
+      1.321
+     ],
+     "offset": [
+      -9.1,
+      -13.2,
+      -15.1
+     ]
+    },
+    {
+     "di": 1,
+     "dj": -1,
+     "gain": [
+      1.108,
+      1.01,
+      1.113
+     ],
+     "offset": [
+      1,
+      4.5,
+      -1.8
+     ]
+    },
+    {
+     "di": -1,
+     "dj": 0,
+     "gain": [
+      1.019,
+      1.024,
+      1.035
+     ],
+     "offset": [
+      -4.4,
+      -17.2,
+      -8.2
+     ]
+    },
+    {
+     "di": 1,
+     "dj": 0,
+     "gain": [
+      1.171,
+      1.127,
+      1.27
+     ],
+     "offset": [
+      -1.9,
+      -7.8,
+      -15.5
      ]
     },
     {
      "di": -1,
      "dj": 1,
      "gain": [
-      1.022,
-      1.053,
-      0.754
+      1.041,
+      1.138,
+      1.044
      ],
      "offset": [
-      -34.1,
-      -35.3,
-      1.9
+      -16.8,
+      -43.6,
+      -6.5
      ]
     },
     {
      "di": 0,
      "dj": 1,
      "gain": [
-      0.931,
-      1.169,
-      0.791
+      1.048,
+      1.087,
+      1.116
      ],
      "offset": [
-      -4.8,
-      -42.2,
-      -3
+      3.7,
+      -19.7,
+      -14.4
      ]
     },
     {
      "di": 1,
      "dj": 1,
      "gain": [
-      1.226,
-      1.331,
-      1.454
+      1.145,
+      1.067,
+      1.176
      ],
      "offset": [
-      -3.9,
-      -57.7,
-      -36.1
+      9.1,
+      -11.1,
+      -21.9
      ]
     }
    ],
    "render": {
-    "seconds": 9,
+    "seconds": 9.1,
     "google_requests": 356,
     "min_geometric_error_m": 2.006368774808128,
     "max_sse": 8,
     "background_share": 0
    },
    "zdr_confirmed": false,
-   "run_id": "46706176635-1",
+   "run_id": "46737553475-1",
    "attempt": 2,
-   "updated": "2026-12-01T18:07:15.211Z",
+   "updated": "2026-12-01T21:24:48.165Z",
    "review": null,
-   "rerolls": 1
+   "rerolls": 2
   },
   "x11_y-5": {
    "i": 11,
@@ -85555,26 +85614,24 @@
    "j": -6,
    "area": "river-forest",
    "issue": 78,
-   "status": "flagged",
+   "status": "done",
    "file": "river-forest/x17_y-6.webp",
-   "prompt_version": "tile-v7-inland-noref",
-   "prompt_sha256": "43839c980ccd50000d469c070739c89172347431f902750430bde2bffae34192",
+   "prompt_version": "tile-v8-inland-noref",
+   "prompt_sha256": "2964d00e88893ce96e0e7680038eac86c5240d9e47553c6761a50bb22e76b157",
    "reference_sha256": null,
    "model": "grok-imagine-image-2.0",
-   "request_id": "3fdd1ced-cdd1-9793-bb19-a068f167b1b9",
-   "cost_usd": 0.14,
-   "attempts": 2,
-   "reasons": [
-    "geometry"
-   ],
+   "request_id": "91c9a6ed-f20a-9309-9425-57bf3ba5ce41",
+   "cost_usd": 0.07,
+   "attempts": 1,
+   "reasons": [],
    "checks": {
-    "geometry": 0.088,
-    "geometry_best": 0.099,
+    "geometry": 0.615,
+    "geometry_best": 0.851,
     "shift_px": [
-     4,
-     0
+     0,
+     -4
     ],
-    "sea_share": 0.0087
+    "sea_share": 0.0056
    },
    "seam": {
     "neighbours": [
@@ -85583,82 +85640,82 @@
      "x17_y-5",
      "x18_y-5"
     ],
-    "mad_before": 41.7,
-    "mad_after": 35.5,
-    "tone_mad_before": 25.2,
-    "tone_mad_after": 15.8
+    "mad_before": 34.1,
+    "mad_after": 30.2,
+    "tone_mad_before": 10.3,
+    "tone_mad_after": 5.9
    },
    "tone": [
     {
      "di": -1,
      "dj": 0,
      "gain": [
-      0.703,
-      1.043,
-      0.613
+      0.686,
+      0.835,
+      0.794
      ],
      "offset": [
-      -6.4,
-      -8.1,
-      4.1
+      2.4,
+      20.6,
+      5.6
      ]
     },
     {
      "di": -1,
      "dj": 1,
      "gain": [
-      1.043,
-      1.261,
-      1.399
+      0.823,
+      0.911,
+      0.916
      ],
      "offset": [
-      -9.6,
-      -18.4,
-      -40.8
+      9.2,
+      28.8,
+      0.2
      ]
     },
     {
      "di": 0,
      "dj": 1,
      "gain": [
-      0.652,
-      1.06,
-      0.6
+      0.844,
+      0.951,
+      1.075
      ],
      "offset": [
-      -9.1,
-      -10.1,
-      7.5
+      8.1,
+      19.9,
+      -1.4
      ]
     },
     {
      "di": 1,
      "dj": 1,
      "gain": [
-      1.298,
-      1.403,
-      1.6
+      0.952,
+      0.98,
+      1.3
      ],
      "offset": [
-      -19.6,
-      -45.5,
-      -52.9
+      12.7,
+      14.2,
+      -18.6
      ]
     }
    ],
    "render": {
-    "seconds": 9.9,
-    "google_requests": 392,
+    "seconds": 7.5,
+    "google_requests": 388,
     "min_geometric_error_m": 2.006368774808128,
     "max_sse": 8,
     "background_share": 0
    },
    "zdr_confirmed": false,
-   "run_id": "46706149890-1",
+   "run_id": "46737553475-1",
    "attempt": 1,
-   "updated": "2026-12-01T17:59:45.415Z",
+   "updated": "2026-12-01T21:24:49.496Z",
    "review": null,
-   "rerolls": 2
+   "rerolls": 3
   },
   "x17_y0": {
    "i": 17,
@@ -91487,26 +91544,24 @@
    "j": -2,
    "area": "inner-ring",
    "issue": 76,
-   "status": "flagged",
+   "status": "done",
    "file": "inner-ring/x22_y-2.webp",
-   "prompt_version": "tile-v7-inland-noref",
-   "prompt_sha256": "43839c980ccd50000d469c070739c89172347431f902750430bde2bffae34192",
+   "prompt_version": "tile-v8-inland-noref",
+   "prompt_sha256": "2964d00e88893ce96e0e7680038eac86c5240d9e47553c6761a50bb22e76b157",
    "reference_sha256": null,
    "model": "grok-imagine-image-2.0",
-   "request_id": "318409e5-ae9b-9643-961b-462dad033dd7",
-   "cost_usd": 0.14,
-   "attempts": 2,
-   "reasons": [
-    "geometry"
-   ],
+   "request_id": "5833531c-1e96-91cc-a057-c2507e8f609f",
+   "cost_usd": 0.07,
+   "attempts": 1,
+   "reasons": [],
    "checks": {
-    "geometry": 0.057,
-    "geometry_best": 0.115,
+    "geometry": 0.505,
+    "geometry_best": 0.764,
     "shift_px": [
-     -4,
-     -8
+     0,
+     -4
     ],
-    "sea_share": 0.0407
+    "sea_share": 0.0114
    },
    "seam": {
     "neighbours": [
@@ -91519,165 +91574,162 @@
      "x22_y-1",
      "x23_y-1"
     ],
-    "mad_before": 35.2,
-    "mad_after": 30.6,
-    "tone_mad_before": 22.6,
-    "tone_mad_after": 15.5
+    "mad_before": 29.8,
+    "mad_after": 26.7,
+    "tone_mad_before": 14.3,
+    "tone_mad_after": 9.3
    },
    "tone": [
     {
      "di": -1,
      "dj": -1,
      "gain": [
-      0.988,
-      1.04,
-      1.101
+      0.819,
+      0.808,
+      0.81
      ],
      "offset": [
-      3.9,
-      -9.1,
-      -18.1
+      3.3,
+      0.4,
+      -13.2
      ]
     },
     {
      "di": 0,
      "dj": -1,
      "gain": [
-      1.6,
-      1.391,
-      1.6
+      0.897,
+      0.826,
+      1.359
      ],
      "offset": [
-      -6.8,
-      -27.4,
-      -32.1
+      1.2,
+      6.2,
+      -28.7
      ]
     },
     {
      "di": 1,
      "dj": -1,
      "gain": [
-      1.378,
-      1.378,
-      1.6
-     ],
-     "offset": [
-      4.6,
-      -19.4,
-      -17.2
-     ]
-    },
-    {
-     "di": -1,
-     "dj": 0,
-     "gain": [
-      0.6,
-      0.614,
-      0.6
+      1.313,
+      1.155,
+      1.452
      ],
      "offset": [
       -1.7,
-      21.1,
-      0.6
+      -21.3,
+      -24.3
+     ]
+    },
+    {
+     "di": -1,
+     "dj": 0,
+     "gain": [
+      0.734,
+      0.808,
+      0.862
+     ],
+     "offset": [
+      11.8,
+      0.2,
+      -4.4
      ]
     },
     {
      "di": 1,
      "dj": 0,
      "gain": [
-      1.502,
-      1.31,
-      1.6
+      1.121,
+      0.938,
+      1.232
      ],
      "offset": [
-      -3,
-      -23.9,
-      -25.6
+      -1.2,
+      -3.6,
+      -20.2
      ]
     },
     {
      "di": -1,
      "dj": 1,
      "gain": [
-      0.802,
-      0.696,
-      0.6
+      0.827,
+      0.869,
+      1.013
      ],
      "offset": [
-      -23.9,
-      -2,
-      -0.3
+      11.8,
+      -4.6,
+      -11.7
      ]
     },
     {
      "di": 0,
      "dj": 1,
      "gain": [
-      0.662,
-      0.796,
-      0.6
+      0.831,
+      0.781,
+      0.85
      ],
      "offset": [
-      10.2,
-      9.9,
-      16.5
+      12.3,
+      10.3,
+      3.9
      ]
     },
     {
      "di": 1,
      "dj": 1,
      "gain": [
-      1.32,
-      1.18,
-      1.175
+      0.895,
+      0.834,
+      0.843
      ],
      "offset": [
-      11.5,
-      -10.1,
-      -4.3
+      14.4,
+      8.2,
+      1.9
      ]
     }
    ],
    "render": {
-    "seconds": 9.8,
+    "seconds": 7.2,
     "google_requests": 372,
     "min_geometric_error_m": 2.006368774808128,
     "max_sse": 8,
     "background_share": 0
    },
    "zdr_confirmed": false,
-   "run_id": "46706149890-1",
-   "attempt": 2,
-   "updated": "2026-12-01T17:59:47.555Z",
+   "run_id": "46737553475-1",
+   "attempt": 1,
+   "updated": "2026-12-01T21:24:50.878Z",
    "review": null,
-   "rerolls": 2
+   "rerolls": 3
   },
   "x22_y-3": {
    "i": 22,
    "j": -3,
    "area": "river-forest",
    "issue": 78,
-   "status": "flagged",
+   "status": "done",
    "file": "river-forest/x22_y-3.webp",
-   "prompt_version": "tile-v7-inland-noref",
-   "prompt_sha256": "43839c980ccd50000d469c070739c89172347431f902750430bde2bffae34192",
+   "prompt_version": "tile-v8-inland-noref",
+   "prompt_sha256": "2964d00e88893ce96e0e7680038eac86c5240d9e47553c6761a50bb22e76b157",
    "reference_sha256": null,
    "model": "grok-imagine-image-2.0",
-   "request_id": "e86e2209-9e44-95d3-8102-b3de80750c03",
+   "request_id": "5213d3c9-bf52-9928-bb83-70e66cfc6bda",
    "cost_usd": 0.14,
    "attempts": 2,
-   "reasons": [
-    "geometry",
-    "framing"
-   ],
+   "reasons": [],
    "checks": {
-    "geometry": 0.006,
-    "geometry_best": 0.038,
+    "geometry": 0.521,
+    "geometry_best": 0.664,
     "shift_px": [
-     16,
-     -16
+     0,
+     -4
     ],
-    "sea_share": 0.1099
+    "sea_share": 0
    },
    "seam": {
     "neighbours": [
@@ -91689,124 +91741,124 @@
      "x22_y-2",
      "x23_y-2"
     ],
-    "mad_before": 35.7,
-    "mad_after": 32.5,
-    "tone_mad_before": 21,
-    "tone_mad_after": 16
+    "mad_before": 26.8,
+    "mad_after": 27,
+    "tone_mad_before": 12.3,
+    "tone_mad_after": 7.4
    },
    "tone": [
     {
      "di": -1,
      "dj": -1,
      "gain": [
-      1.114,
-      1.282,
-      1.141
+      1.209,
+      1.109,
+      1.302
      ],
      "offset": [
-      -20.9,
-      -40.4,
-      -24
+      -38.2,
+      -29.1,
+      -30.2
      ]
     },
     {
      "di": 0,
      "dj": -1,
      "gain": [
-      1.342,
-      1.396,
-      0.72
+      1.44,
+      1.266,
+      1.389
      ],
      "offset": [
-      -25.8,
-      -41.7,
-      12.1
+      -40.7,
+      -31.8,
+      -19.8
      ]
     },
     {
      "di": -1,
      "dj": 0,
      "gain": [
-      0.6,
-      0.887,
-      0.6
+      1.02,
+      1.062,
+      1.065
      ],
      "offset": [
-      -5.7,
-      -1.2,
-      0.3
+      -26.8,
+      -17.9,
+      -16.4
      ]
     },
     {
      "di": 1,
      "dj": 0,
      "gain": [
-      0.884,
-      1.018,
-      0.663
+      1.6,
+      1.54,
+      1.6
      ],
      "offset": [
-      -3.3,
-      4.4,
-      13.7
+      -25.2,
+      -49.1,
+      -25.8
      ]
     },
     {
      "di": -1,
      "dj": 1,
      "gain": [
-      1.157,
-      1.137,
-      1.03
+      1.255,
+      1.124,
+      1.064
      ],
      "offset": [
-      -8.4,
-      -23.7,
-      -13.3
+      -18.4,
+      -21,
+      -14.7
      ]
     },
     {
      "di": 0,
      "dj": 1,
      "gain": [
-      1.071,
-      1.231,
-      0.6
+      1.242,
+      1.18,
+      1.352
      ],
      "offset": [
-      -23.9,
-      -30.6,
-      2.6
+      -28.7,
+      -22.3,
+      -27.1
      ]
     },
     {
      "di": 1,
      "dj": 1,
      "gain": [
-      1.257,
-      1.172,
-      1.052
+      1.477,
+      1.282,
+      1.213
      ],
      "offset": [
-      -13.4,
-      -4.9,
-      -11.5
+      -37.2,
+      -26.5,
+      -14.4
      ]
     }
    ],
    "render": {
-    "seconds": 7.2,
+    "seconds": 5.1,
     "google_requests": 204,
     "min_geometric_error_m": 2.006368774808128,
     "max_sse": 8,
     "background_share": 0
    },
    "zdr_confirmed": false,
-   "run_id": "46706149890-1",
-   "attempt": 1,
-   "updated": "2026-12-01T17:59:48.687Z",
+   "run_id": "46737553475-1",
+   "attempt": 2,
+   "updated": "2026-12-01T21:24:51.953Z",
    "review": null,
-   "rerolls": 1
+   "rerolls": 2
   },
   "x22_y-4": {
    "i": 22,
@@ -93099,27 +93151,24 @@
    "j": -3,
    "area": "river-forest",
    "issue": 78,
-   "status": "flagged",
+   "status": "done",
    "file": "river-forest/x24_y-3.webp",
-   "prompt_version": "tile-v7-inland-noref",
-   "prompt_sha256": "43839c980ccd50000d469c070739c89172347431f902750430bde2bffae34192",
+   "prompt_version": "tile-v8-inland-noref",
+   "prompt_sha256": "2964d00e88893ce96e0e7680038eac86c5240d9e47553c6761a50bb22e76b157",
    "reference_sha256": null,
    "model": "grok-imagine-image-2.0",
-   "request_id": "c2bea15f-6ebc-9caa-805d-8398b416e094",
-   "cost_usd": 0.14,
-   "attempts": 2,
-   "reasons": [
-    "geometry",
-    "framing"
-   ],
+   "request_id": "4873a11b-e5f6-9d86-8132-58ed1d3dbf48",
+   "cost_usd": 0.07,
+   "attempts": 1,
+   "reasons": [],
    "checks": {
-    "geometry": 0.025,
-    "geometry_best": 0.035,
+    "geometry": 0.253,
+    "geometry_best": 0.436,
     "shift_px": [
-     -24,
-     0
+     -4,
+     -8
     ],
-    "sea_share": 0.0328
+    "sea_share": 0.0023
    },
    "seam": {
     "neighbours": [
@@ -93129,96 +93178,96 @@
      "x24_y-2",
      "x25_y-2"
     ],
-    "mad_before": 39.7,
-    "mad_after": 38.8,
-    "tone_mad_before": 26,
-    "tone_mad_after": 19.6
+    "mad_before": 41.7,
+    "mad_after": 37.8,
+    "tone_mad_before": 27.4,
+    "tone_mad_after": 14.3
    },
    "tone": [
     {
      "di": -1,
      "dj": 0,
      "gain": [
-      1.493,
-      1.477,
+      1.6,
+      1.525,
       1.6
      ],
      "offset": [
-      22.5,
-      -33.1,
-      -27.1
+      19.2,
+      -31.1,
+      -16.6
      ]
     },
     {
      "di": 1,
      "dj": 0,
      "gain": [
-      1.249,
-      1.6,
-      1.092
+      1.055,
+      1.497,
+      1.276
      ],
      "offset": [
-      -10.7,
-      -45.6,
-      22.4
+      -5.2,
+      -28.7,
+      27.1
      ]
     },
     {
      "di": -1,
      "dj": 1,
      "gain": [
-      1.265,
-      1.3,
-      1.506
+      1.6,
+      1.465,
+      1.397
      ],
      "offset": [
-      12.2,
-      -24.7,
-      -30.7
+      4.6,
+      -30.6,
+      -10.3
      ]
     },
     {
      "di": 0,
      "dj": 1,
      "gain": [
-      1.23,
-      1.545,
-      1.122
+      1.38,
+      1.451,
+      1.192
      ],
      "offset": [
-      3.5,
-      -57.3,
-      -20
+      -4.5,
+      -36.3,
+      -9.3
      ]
     },
     {
      "di": 1,
      "dj": 1,
      "gain": [
-      1.583,
-      1.459,
-      1.6
+      0.84,
+      1.015,
+      0.6
      ],
      "offset": [
-      -4.4,
-      -39.6,
-      -49.8
+      -18.2,
+      -8.1,
+      5.7
      ]
     }
    ],
    "render": {
-    "seconds": 8.9,
+    "seconds": 5.9,
     "google_requests": 316,
     "min_geometric_error_m": 2.006368774808128,
     "max_sse": 8,
     "background_share": 0
    },
    "zdr_confirmed": false,
-   "run_id": "46706149890-1",
-   "attempt": 2,
-   "updated": "2026-12-01T17:59:49.666Z",
+   "run_id": "46737553475-1",
+   "attempt": 1,
+   "updated": "2026-12-01T21:24:52.551Z",
    "review": null,
-   "rerolls": 2
+   "rerolls": 3
   },
   "x24_y0": {
    "i": 24,

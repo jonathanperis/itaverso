@@ -1,0 +1,13 @@
+{
+  "id": "tile",
+  "version": "v8-inland-noref",
+  "prompt": "tile-v8-inland-noref.txt",
+  "source": "tile-v7-inland-noref without the 'small town by a river' framing, which led the model to invent villages and rivers on forest cells (#149 round 4, #176 trial)",
+  "model": "grok-imagine-image-2.0",
+  "endpoint": "/v1/images/edits",
+  "resolution": "1k",
+  "inputs": [
+    "base render (image)"
+  ],
+  "river_teal": true
+}

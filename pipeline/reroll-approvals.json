@@ -1,7 +1,47 @@
 {
-  "_comment": "Owner-approved manual re-rolls past the cap of 3 per cell per phase (ADR-003 section 5). Each entry adds `extra` re-rolls for that cell and phase; generate.mjs reads it (rerollMax in coverage.mjs). Add an entry only with the owner's written OK on the linked issue.",
+  "_comment": "Owner-approved manual re-rolls past the cap of 3 per cell per phase (ADR-003 section 5). Each entry adds `extra` re-rolls for that cell and phase; generate.mjs reads it (rerollMax in coverage.mjs). Add an entry only with the owner's written OK on the linked issue. Owner, 2026-12-01: approve every re-roll needed to fix a cell ('All redraws needed for all cases'), so cells that still fail after their cap are added here as they come up.",
   "approvals": [
-    { "cell": "x2_y-17", "phase": 6, "extra": 1, "approved": "2026-11-29", "issue": 149 },
-    { "cell": "x-1_y-4", "phase": 6, "extra": 1, "approved": "2026-11-29", "issue": 149 }
+    {
+      "cell": "x2_y-17",
+      "phase": 6,
+      "extra": 1,
+      "approved": "2026-11-29",
+      "issue": 149
+    },
+    {
+      "cell": "x-1_y-4",
+      "phase": 6,
+      "extra": 1,
+      "approved": "2026-11-29",
+      "issue": 149
+    },
+    {
+      "cell": "x2_y-17",
+      "phase": 6,
+      "extra": 1,
+      "approved": "2026-12-01",
+      "issue": 149
+    },
+    {
+      "cell": "x-1_y-4",
+      "phase": 6,
+      "extra": 1,
+      "approved": "2026-12-01",
+      "issue": 149
+    },
+    {
+      "cell": "x3_y-16",
+      "phase": 6,
+      "extra": 1,
+      "approved": "2026-12-01",
+      "issue": 149
+    },
+    {
+      "cell": "x3_y-17",
+      "phase": 6,
+      "extra": 1,
+      "approved": "2026-12-01",
+      "issue": 149
+    }
   ]
 }

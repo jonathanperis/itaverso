@@ -1,23 +1,23 @@
 # Itaverso tile coverage
 
-Updated 2026-12-01T17:59:53.944Z. Stylized tiles only; raw base renders are never stored (ADR-001).
+Updated 2026-12-01T18:07:19.403Z. Stylized tiles only; raw base renders are never stored (ADR-001).
 
-**985 of 2332 cells drawn, 1347 to go** (36 flagged for manual QA).
+**985 of 2332 cells drawn, 1347 to go** (39 flagged for manual QA).
 
 | Area | Issue | Phase | Cells | Done | Flagged | To go |
 |---|---|---|---|---|---|---|
 | Centro (`centro`) | #46 | 2 | 37 | 37 | 0 | 0 |
 | Praia dos Sonhos + Cama de Anchieta + Boca da Barra (`sonhos-boca`) | #47 | 2 | 57 | 57 | 0 | 0 |
-| Cibratel, Jardim Suarão, Belas Artes (`inner-ring`) | #76 | 6 | 485 | 480 | 5 | 0 |
+| Cibratel, Jardim Suarão, Belas Artes (`inner-ring`) | #76 | 6 | 485 | 478 | 7 | 0 |
 | Gaivota, Loty, Jardim Coronel and the south strip (`south-strip`) | #77 | 6 | 169 | 163 | 6 | 0 |
-| River and Atlantic Forest edge (`river-forest`) | #78 | 6 | 237 | 212 | 25 | 0 |
+| River and Atlantic Forest edge (`river-forest`) | #78 | 6 | 237 | 211 | 26 | 0 |
 | Rest of the map rectangle (`outer`) | #176 | 6 | 1347 | 0 | 0 | 1347 |
 
 ## Spend so far (all runs, one record each in runs/)
 
 | Runs | xAI calls | xAI images | xAI $ (API cost field) | Google root requests | Google $ (est.) | Google tile requests ($0) |
 |---|---|---|---|---|---|---|
-| 72 | 1407 | 1404 | $111.01 | 106 | $4.733 | 577634 |
+| 73 | 1426 | 1423 | $112.34 | 107 | $4.739 | 582485 |
 
 Google bills Photorealistic 3D Tiles per root request (one per session) at about $0.006; the renderer's tile requests are not billed (billing report, #2, #17).
 
@@ -40,7 +40,7 @@ Google bills Photorealistic 3D Tiles per root request (one per session) at about
 
 ## Manual QA (#38)
 
-55 accepted, 0 rejected, 36 flagged and not reviewed yet; 72 manual re-rolls so far (at most 3 per cell per phase).
+53 accepted, 0 rejected, 39 flagged and not reviewed yet; 86 manual re-rolls so far (at most 3 per cell per phase).
 Contact sheets per area, flagged and rejected cells first: `qa/README.md`.
 
 ## Stitched output and previews (stitch.mjs, #35)

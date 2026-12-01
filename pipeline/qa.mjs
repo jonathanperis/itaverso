@@ -177,7 +177,7 @@ export async function sheet() {
   // incremental (#125): an area's sheet is redrawn only when one of its inputs changed (its
   // cells' tracker entries, their stitched cores and those of the review neighbourhoods,
   // the kept candidates, the QA code and the OSM overlay); hashes in qa/sheets.json
-  const qaCode = codeHash(["qa.mjs", "grid.mjs", ...["overpass1.json", "overpass2.json"].map((f) => `../tools/grid/cache/${f}`).filter((f) => fs.existsSync(path.join(here, f)))]);
+  const qaCode = codeHash(["qa.mjs", "grid.mjs", "coverage.mjs", "reroll-approvals.json", ...["overpass1.json", "overpass2.json"].map((f) => `../tools/grid/cache/${f}`).filter((f) => fs.existsSync(path.join(here, f)))]);
   const sheetsPath = path.join(T, "qa", "sheets.json");
   let prevSheets = null;
   try { prevSheets = JSON.parse(fs.readFileSync(sheetsPath, "utf8")); } catch { /* first sheet */ }

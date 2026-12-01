@@ -1,8 +1,8 @@
 # Land/water audit against OpenStreetMap (#138)
 
-Updated 2026-11-29T15:32:52.784Z. Stitcher stitch-v2, water from OSM (osm-water-v4). Stylized cores and OpenStreetMap only; raw renders are never shown.
+Updated 2026-12-01T19:18:09.240Z. Stitcher stitch-v2, water from OSM (osm-water-v4). Stylized cores and OpenStreetMap only; raw renders are never shown.
 
-**1154 cells scored, 42 suspect** (land offshore 0, water on land 28, dark 2, rock 12).
+**1156 cells scored, 44 suspect** (land offshore 0, water on land 29, dark 2, rock 13).
 
 How it works: each core's pixels are classified by colour and compared with the OSM water of the same cell in the grid projection (sea seaward of the coastline, river and estuary polygons, river and stream lines). A band along every OSM shoreline is ignored (40 to 50 m at sea, 11 to 18 m on rivers; OSM's stream and canal lines carry no width, so canals drawn wider than about 36 m still show up). Metrics are shares of the core:
 - **land offshore**: not water or surf, more than 50 m into OSM sea (11 m into a river; bridges and boats, grey or white, do not count);
@@ -21,58 +21,89 @@ Crops: left the stitched cell, right the same with the OSM shoreline (cyan) and 
 | 2 | x-10_y2 | sonhos-boca | 0.169 | 0.0 % | 0.0 % | 0.0 % | 8.4 % | rock | done | tile-v3 | [crop](audit/x-10_y2.jpg) |
 | 3 | x-11_y2 | inner-ring | 0.160 | 0.0 % | 0.0 % | 0.0 % | 8.0 % | rock | done | tile-v3 | [crop](audit/x-11_y2.jpg) |
 | 4 | x-3_y2 | sonhos-boca | 0.125 | 0.0 % | 0.0 % | 0.0 % | 6.3 % | rock | done | tile-v1 | [crop](audit/x-3_y2.jpg) |
-| 5 | x-9_y2 | sonhos-boca | 0.121 | 0.0 % | 0.0 % | 0.0 % | 6.1 % | rock | done | tile-v3 | [crop](audit/x-9_y2.jpg) |
+| 5 | x-9_y2 | sonhos-boca | 0.121 | 0.0 % | 0.0 % | 0.0 % | 6.0 % | rock | done | tile-v3 | [crop](audit/x-9_y2.jpg) |
 | 6 | x-4_y3 | sonhos-boca | 0.090 | 0.0 % | 0.0 % | 0.0 % | 4.5 % | rock | done (accepted) | tile-v4 | [crop](audit/x-4_y3.jpg) |
 | 7 | x-14_y2 | inner-ring | 0.087 | 0.0 % | 0.0 % | 0.0 % | 4.4 % | rock | done (accepted) | tile-v3 | [crop](audit/x-14_y2.jpg) |
 | 8 | x-2_y2 | sonhos-boca | 0.087 | 0.0 % | 0.0 % | 0.0 % | 4.4 % | rock | done | tile-v3 | [crop](audit/x-2_y2.jpg) |
-| 9 | x-64_y1 | south-strip | 0.071 | 0.0 % | 7.1 % | 0.0 % | 0.0 % | water_on_land | done | tile-v7-inland-noref | [crop](audit/x-64_y1.jpg) |
+| 9 | x-64_y1 | south-strip | 0.078 | 0.0 % | 7.8 % | 0.0 % | 0.0 % | water_on_land | done | tile-v7-inland-noref | [crop](audit/x-64_y1.jpg) |
 | 10 | x-62_y2 | south-strip | 0.070 | 0.0 % | 7.0 % | 0.0 % | 0.0 % | water_on_land | flagged | tile-v7-inland | [crop](audit/x-62_y2.jpg) |
-| 11 | x-63_y2 | south-strip | 0.066 | 0.0 % | 6.6 % | 0.0 % | 0.0 % | water_on_land | done | tile-v7-inland | [crop](audit/x-63_y2.jpg) |
-| 12 | x-13_y2 | inner-ring | 0.063 | 0.0 % | 0.0 % | 0.0 % | 3.2 % | rock | done | tile-v3-noref | [crop](audit/x-13_y2.jpg) |
-| 13 | x-2_y-3 | river-forest | 0.054 | 0.0 % | 5.2 % | 0.0 % | 0.0 % | water_on_land | flagged | tile-v7-inland | [crop](audit/x-2_y-3.jpg) |
-| 14 | x-51_y-1 | south-strip | 0.039 | 0.0 % | 3.9 % | 0.0 % | 0.0 % | water_on_land | done | tile-v5 | [crop](audit/x-51_y-1.jpg) |
-| 15 | x4_y-15 | river-forest | 0.037 | 0.0 % | 3.7 % | 0.0 % | 0.0 % | water_on_land | done | tile-v5 | [crop](audit/x4_y-15.jpg) |
-| 16 | x-54_y-1 | south-strip | 0.036 | 0.0 % | 3.6 % | 0.0 % | 0.0 % | water_on_land | done | tile-v5 | [crop](audit/x-54_y-1.jpg) |
-| 17 | x-36_y2 | inner-ring | 0.035 | 0.0 % | 0.6 % | 0.0 % | 1.5 % | - | flagged | tile-v6 | [crop](audit/x-36_y2.jpg) |
-| 18 | x-40_y-1 | inner-ring | 0.035 | 0.0 % | 3.5 % | 0.0 % | 0.0 % | water_on_land | done | tile-v5 | [crop](audit/x-40_y-1.jpg) |
-| 19 | x-50_y1 | south-strip | 0.034 | 0.0 % | 3.4 % | 0.0 % | 0.0 % | water_on_land | done | tile-v5 | [crop](audit/x-50_y1.jpg) |
-| 20 | x0_y-9 | river-forest | 0.033 | 0.0 % | 3.3 % | 0.0 % | 0.0 % | water_on_land | done | tile-v5 | [crop](audit/x0_y-9.jpg) |
-| 21 | x-21_y-5 | inner-ring | 0.032 | 0.0 % | 0.0 % | 1.1 % | 0.0 % | dark | done | tile-v3 | [crop](audit/x-21_y-5.jpg) |
-| 22 | x-5_y3 | sonhos-boca | 0.031 | 0.0 % | 0.0 % | 0.0 % | 1.5 % | rock | done (accepted) | tile-v4 | [crop](audit/x-5_y3.jpg) |
-| 23 | x-8_y2 | sonhos-boca | 0.031 | 0.0 % | 0.0 % | 0.0 % | 1.5 % | rock | done | tile-v3-noref | [crop](audit/x-8_y2.jpg) |
-| 24 | x-64_y4 | south-strip | 0.030 | 0.0 % | 0.0 % | 0.0 % | 1.5 % | rock | flagged | tile-v6 | [crop](audit/x-64_y4.jpg) |
-| 25 | x5_y-15 | river-forest | 0.030 | 0.0 % | 3.0 % | 0.0 % | 0.0 % | water_on_land | done | tile-v5 | [crop](audit/x5_y-15.jpg) |
-| 26 | x-37_y2 | inner-ring | 0.029 | 0.0 % | 0.0 % | 0.0 % | 1.5 % | - | flagged | tile-v6 | [crop](audit/x-37_y2.jpg) |
-| 27 | x2_y-14 | river-forest | 0.027 | 0.0 % | 2.7 % | 0.0 % | 0.0 % | water_on_land | done | tile-v5 | [crop](audit/x2_y-14.jpg) |
-| 28 | x6_y-17 | river-forest | 0.027 | 0.0 % | 2.7 % | 0.0 % | 0.0 % | water_on_land | done | tile-v5 | [crop](audit/x6_y-17.jpg) |
-| 29 | x-36_y-1 | inner-ring | 0.026 | 0.0 % | 2.6 % | 0.0 % | 0.0 % | water_on_land | done | tile-v5 | [crop](audit/x-36_y-1.jpg) |
-| 30 | x-50_y-1 | south-strip | 0.026 | 0.0 % | 2.6 % | 0.0 % | 0.0 % | water_on_land | done | tile-v5 | [crop](audit/x-50_y-1.jpg) |
-| 31 | x-57_y3 | south-strip | 0.025 | 0.0 % | 2.1 % | 0.0 % | 0.2 % | water_on_land | done | tile-v5 | [crop](audit/x-57_y3.jpg) |
-| 32 | x-11_y3 | inner-ring | 0.023 | 0.0 % | 0.0 % | 0.0 % | 1.1 % | - | done (accepted) | tile-v3 | [crop](audit/x-11_y3.jpg) |
-| 33 | x-48_y-1 | south-strip | 0.022 | 0.0 % | 2.2 % | 0.0 % | 0.0 % | water_on_land | done | tile-v5 | [crop](audit/x-48_y-1.jpg) |
-| 34 | x2_y-15 | river-forest | 0.021 | 0.0 % | 2.1 % | 0.0 % | 0.0 % | water_on_land | done | tile-v5 | [crop](audit/x2_y-15.jpg) |
-| 35 | x-34_y2 | inner-ring | 0.020 | 0.0 % | 0.0 % | 0.0 % | 1.0 % | - | flagged | tile-v6 | [crop](audit/x-34_y2.jpg) |
-| 36 | x-5_y2 | sonhos-boca | 0.019 | 0.0 % | 0.0 % | 0.0 % | 1.0 % | - | done | tile-v3 | [crop](audit/x-5_y2.jpg) |
-| 37 | x38_y1 | inner-ring | 0.017 | 0.0 % | 0.0 % | 0.0 % | 0.9 % | - | done (accepted) | tile-v3-noref | [crop](audit/x38_y1.jpg) |
-| 38 | x1_y-10 | river-forest | 0.017 | 0.0 % | 1.7 % | 0.0 % | 0.0 % | water_on_land | done | tile-v5 | [crop](audit/x1_y-10.jpg) |
-| 39 | x-1_y1 | centro | 0.017 | 0.0 % | 0.0 % | 0.0 % | 0.8 % | - | done | tile-v1 | [crop](audit/x-1_y1.jpg) |
-| 40 | x5_y-16 | river-forest | 0.017 | 0.0 % | 1.3 % | 0.1 % | 0.0 % | water_on_land | done | tile-v5 | [crop](audit/x5_y-16.jpg) |
-| 42 | x-58_y2 | south-strip | 0.016 | 0.0 % | 1.6 % | 0.0 % | 0.0 % | water_on_land | done | tile-v5 | [crop](audit/x-58_y2.jpg) |
-| 43 | x-63_y4 | south-strip | 0.015 | 0.0 % | 0.0 % | 0.0 % | 0.8 % | - | flagged | tile-v6-noref | [crop](audit/x-63_y4.jpg) |
+| 11 | x-63_y2 | south-strip | 0.067 | 0.0 % | 6.7 % | 0.0 % | 0.0 % | water_on_land | done | tile-v7-inland | [crop](audit/x-63_y2.jpg) |
+| 12 | x-63_y4 | south-strip | 0.065 | 0.0 % | 0.0 % | 0.0 % | 3.2 % | rock | done | tile-v6 | [crop](audit/x-63_y4.jpg) |
+| 13 | x-13_y2 | inner-ring | 0.063 | 0.0 % | 0.0 % | 0.0 % | 3.2 % | rock | done | tile-v3-noref | [crop](audit/x-13_y2.jpg) |
+| 14 | x-2_y-3 | river-forest | 0.059 | 0.0 % | 5.6 % | 0.1 % | 0.0 % | water_on_land | flagged | tile-v7-inland | [crop](audit/x-2_y-3.jpg) |
+| 15 | x-64_y4 | south-strip | 0.048 | 0.0 % | 0.0 % | 0.0 % | 2.4 % | rock | flagged | tile-v6-noref | [crop](audit/x-64_y4.jpg) |
+| 16 | x-4_y-7 | river-forest | 0.042 | 0.0 % | 4.2 % | 0.0 % | 0.0 % | water_on_land | flagged | tile-v7-inland-noref | [crop](audit/x-4_y-7.jpg) |
+| 17 | x-51_y-1 | south-strip | 0.039 | 0.0 % | 3.9 % | 0.0 % | 0.0 % | water_on_land | done | tile-v5 | [crop](audit/x-51_y-1.jpg) |
+| 18 | x4_y-15 | river-forest | 0.037 | 0.0 % | 3.7 % | 0.0 % | 0.0 % | water_on_land | done | tile-v5 | [crop](audit/x4_y-15.jpg) |
+| 19 | x-54_y-1 | south-strip | 0.036 | 0.0 % | 3.6 % | 0.0 % | 0.0 % | water_on_land | done | tile-v5 | [crop](audit/x-54_y-1.jpg) |
+| 20 | x-40_y-1 | inner-ring | 0.035 | 0.0 % | 3.5 % | 0.0 % | 0.0 % | water_on_land | done | tile-v5 | [crop](audit/x-40_y-1.jpg) |
+| 21 | x-50_y1 | south-strip | 0.034 | 0.0 % | 3.4 % | 0.0 % | 0.0 % | water_on_land | done | tile-v5 | [crop](audit/x-50_y1.jpg) |
+| 22 | x0_y-9 | river-forest | 0.033 | 0.0 % | 3.3 % | 0.0 % | 0.0 % | water_on_land | done | tile-v5 | [crop](audit/x0_y-9.jpg) |
+| 23 | x-21_y-5 | inner-ring | 0.032 | 0.0 % | 0.0 % | 1.1 % | 0.0 % | dark | done | tile-v3 | [crop](audit/x-21_y-5.jpg) |
+| 24 | x-5_y3 | sonhos-boca | 0.031 | 0.0 % | 0.0 % | 0.0 % | 1.5 % | rock | done (accepted) | tile-v4 | [crop](audit/x-5_y3.jpg) |
+| 25 | x-8_y2 | sonhos-boca | 0.031 | 0.0 % | 0.0 % | 0.0 % | 1.5 % | rock | done | tile-v3-noref | [crop](audit/x-8_y2.jpg) |
+| 26 | x5_y-15 | river-forest | 0.030 | 0.0 % | 3.0 % | 0.0 % | 0.0 % | water_on_land | done | tile-v5 | [crop](audit/x5_y-15.jpg) |
+| 27 | x-33_y2 | inner-ring | 0.028 | 0.0 % | 0.0 % | 0.0 % | 1.4 % | - | flagged | tile-v6-noref | [crop](audit/x-33_y2.jpg) |
+| 28 | x2_y-14 | river-forest | 0.027 | 0.0 % | 2.7 % | 0.0 % | 0.0 % | water_on_land | done | tile-v5 | [crop](audit/x2_y-14.jpg) |
+| 29 | x6_y-17 | river-forest | 0.027 | 0.0 % | 2.7 % | 0.0 % | 0.0 % | water_on_land | done | tile-v5 | [crop](audit/x6_y-17.jpg) |
+| 30 | x-36_y-1 | inner-ring | 0.026 | 0.0 % | 2.6 % | 0.0 % | 0.0 % | water_on_land | done | tile-v5 | [crop](audit/x-36_y-1.jpg) |
+| 31 | x-50_y-1 | south-strip | 0.026 | 0.0 % | 2.6 % | 0.0 % | 0.0 % | water_on_land | done | tile-v5 | [crop](audit/x-50_y-1.jpg) |
+| 32 | x-57_y3 | south-strip | 0.025 | 0.0 % | 2.1 % | 0.0 % | 0.2 % | water_on_land | done | tile-v5 | [crop](audit/x-57_y3.jpg) |
+| 33 | x-11_y3 | inner-ring | 0.023 | 0.0 % | 0.0 % | 0.0 % | 1.1 % | - | done (accepted) | tile-v3 | [crop](audit/x-11_y3.jpg) |
+| 34 | x-48_y-1 | south-strip | 0.022 | 0.0 % | 2.2 % | 0.0 % | 0.0 % | water_on_land | done | tile-v5 | [crop](audit/x-48_y-1.jpg) |
+| 35 | x2_y-15 | river-forest | 0.021 | 0.0 % | 2.1 % | 0.0 % | 0.0 % | water_on_land | done | tile-v5 | [crop](audit/x2_y-15.jpg) |
+| 36 | x-6_y2 | sonhos-boca | 0.020 | 0.0 % | 0.0 % | 0.0 % | 1.0 % | - | flagged | tile-v6 | [crop](audit/x-6_y2.jpg) |
+| 37 | x-5_y2 | sonhos-boca | 0.019 | 0.0 % | 0.0 % | 0.0 % | 1.0 % | - | done | tile-v3 | [crop](audit/x-5_y2.jpg) |
+| 38 | x38_y1 | inner-ring | 0.017 | 0.0 % | 0.0 % | 0.0 % | 0.9 % | - | done (accepted) | tile-v3-noref | [crop](audit/x38_y1.jpg) |
+| 39 | x1_y-10 | river-forest | 0.017 | 0.0 % | 1.7 % | 0.0 % | 0.0 % | water_on_land | done | tile-v5 | [crop](audit/x1_y-10.jpg) |
+| 40 | x-1_y1 | centro | 0.017 | 0.0 % | 0.0 % | 0.0 % | 0.8 % | - | done | tile-v1 | [crop](audit/x-1_y1.jpg) |
+| 41 | x5_y-16 | river-forest | 0.017 | 0.0 % | 1.3 % | 0.1 % | 0.0 % | water_on_land | done | tile-v5 | [crop](audit/x5_y-16.jpg) |
+| 43 | x-58_y2 | south-strip | 0.016 | 0.0 % | 1.6 % | 0.0 % | 0.0 % | water_on_land | done | tile-v5 | [crop](audit/x-58_y2.jpg) |
 | 44 | x-49_y-1 | south-strip | 0.015 | 0.0 % | 1.5 % | 0.0 % | 0.0 % | water_on_land | done | tile-v5 | [crop](audit/x-49_y-1.jpg) |
 | 45 | x6_y-15 | river-forest | 0.015 | 0.0 % | 1.5 % | 0.0 % | 0.0 % | water_on_land | done | tile-v5 | [crop](audit/x6_y-15.jpg) |
-| 53 | x-25_y-5 | river-forest | 0.013 | 0.0 % | 0.0 % | 0.4 % | 0.0 % | dark | done (accepted) | tile-v3 | [crop](audit/x-25_y-5.jpg) |
-| 54 | x-44_y-1 | south-strip | 0.012 | 0.0 % | 1.2 % | 0.0 % | 0.0 % | water_on_land | done | tile-v5 | [crop](audit/x-44_y-1.jpg) |
-| 58 | x-8_y1 | sonhos-boca | 0.011 | 0.0 % | 1.1 % | 0.0 % | 0.0 % | water_on_land | done | tile-v3 | [crop](audit/x-8_y1.jpg) |
-| 60 | x-33_y2 | inner-ring | 0.011 | 0.0 % | 0.2 % | 0.0 % | 0.4 % | - | flagged | tile-v6 | [crop](audit/x-33_y2.jpg) |
-| 61 | x-59_y2 | south-strip | 0.011 | 0.0 % | 1.1 % | 0.0 % | 0.0 % | water_on_land | done | tile-v5 | [crop](audit/x-59_y2.jpg) |
-| 65 | x4_y-16 | river-forest | 0.011 | 0.0 % | 1.1 % | 0.0 % | 0.0 % | water_on_land | done | tile-v5 | [crop](audit/x4_y-16.jpg) |
-| 67 | x33_y0 | inner-ring | 0.010 | 0.0 % | 1.0 % | 0.0 % | 0.0 % | water_on_land | done | tile-v5 | [crop](audit/x33_y0.jpg) |
-| 124 | x-61_y4 | south-strip | 0.004 | 0.0 % | 0.0 % | 0.0 % | 0.2 % | - | flagged | tile-v6-noref | [crop](audit/x-61_y4.jpg) |
-| 212 | x-62_y4 | south-strip | 0.001 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v6-noref | [crop](audit/x-62_y4.jpg) |
-| 318 | x-1_y-4 | river-forest | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v7-inland | [crop](audit/x-1_y-4.jpg) |
+| 49 | x-37_y2 | inner-ring | 0.014 | 0.0 % | 0.0 % | 0.0 % | 0.7 % | - | flagged | tile-v6 | [crop](audit/x-37_y2.jpg) |
+| 54 | x4_y-16 | river-forest | 0.013 | 0.0 % | 1.3 % | 0.0 % | 0.0 % | water_on_land | done | tile-v5 | [crop](audit/x4_y-16.jpg) |
+| 55 | x-44_y-1 | south-strip | 0.012 | 0.0 % | 1.2 % | 0.0 % | 0.0 % | water_on_land | done | tile-v5 | [crop](audit/x-44_y-1.jpg) |
+| 58 | x-8_y1 | sonhos-boca | 0.012 | 0.0 % | 1.2 % | 0.0 % | 0.0 % | water_on_land | done | tile-v3 | [crop](audit/x-8_y1.jpg) |
+| 62 | x-34_y2 | inner-ring | 0.011 | 0.0 % | 0.0 % | 0.0 % | 0.6 % | - | flagged | tile-v6-noref | [crop](audit/x-34_y2.jpg) |
+| 64 | x-59_y2 | south-strip | 0.011 | 0.0 % | 1.1 % | 0.0 % | 0.0 % | water_on_land | done | tile-v5 | [crop](audit/x-59_y2.jpg) |
+| 66 | x-60_y4 | south-strip | 0.011 | 0.0 % | 0.0 % | 0.0 % | 0.5 % | - | flagged | tile-v6-noref | [crop](audit/x-60_y4.jpg) |
+| 69 | x33_y0 | inner-ring | 0.010 | 0.0 % | 1.0 % | 0.0 % | 0.0 % | water_on_land | done | tile-v5 | [crop](audit/x33_y0.jpg) |
+| 74 | x4_y-17 | river-forest | 0.009 | 0.0 % | 0.0 % | 0.3 % | 0.0 % | dark | done | tile-v7-inland-noref | [crop](audit/x4_y-17.jpg) |
+| 91 | x-58_y4 | south-strip | 0.007 | 0.0 % | 0.0 % | 0.0 % | 0.3 % | - | flagged | tile-v6-noref | [crop](audit/x-58_y4.jpg) |
+| 135 | x-61_y4 | south-strip | 0.003 | 0.0 % | 0.0 % | 0.0 % | 0.1 % | - | flagged | tile-v6-noref | [crop](audit/x-61_y4.jpg) |
+| 154 | x-36_y2 | inner-ring | 0.002 | 0.0 % | 0.0 % | 0.0 % | 0.1 % | - | flagged | tile-v6 | [crop](audit/x-36_y2.jpg) |
+| 190 | x-62_y4 | south-strip | 0.001 | 0.0 % | 0.0 % | 0.0 % | 0.1 % | - | flagged | tile-v6-noref | [crop](audit/x-62_y4.jpg) |
+| 264 | x3_y-17 | river-forest | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v7-inland-noref | [crop](audit/x3_y-17.jpg) |
+| 280 | x-1_y-3 | inner-ring | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v7-inland-noref | [crop](audit/x-1_y-3.jpg) |
+| 312 | x-1_y-4 | river-forest | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v7-inland-noref | [crop](audit/x-1_y-4.jpg) |
+| 315 | x-1_y-7 | river-forest | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v7-inland-noref | [crop](audit/x-1_y-7.jpg) |
+| 345 | x-13_y-10 | river-forest | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v7-inland-noref | [crop](audit/x-13_y-10.jpg) |
+| 438 | x-21_y-6 | river-forest | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v7-inland-noref | [crop](audit/x-21_y-6.jpg) |
+| 447 | x-22_y-5 | river-forest | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v7-inland-noref | [crop](audit/x-22_y-5.jpg) |
+| 467 | x-24_y-5 | river-forest | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v7-inland-noref | [crop](audit/x-24_y-5.jpg) |
+| 468 | x-24_y-6 | river-forest | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v7-inland-noref | [crop](audit/x-24_y-6.jpg) |
+| 476 | x-25_y-5 | river-forest | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v7-inland-noref | [crop](audit/x-25_y-5.jpg) |
+| 477 | x-25_y-6 | river-forest | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v7-inland-noref | [crop](audit/x-25_y-6.jpg) |
+| 505 | x-28_y-5 | river-forest | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v7-inland-noref | [crop](audit/x-28_y-5.jpg) |
+| 506 | x-28_y-6 | river-forest | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v7-inland-noref | [crop](audit/x-28_y-6.jpg) |
+| 514 | x-29_y-5 | river-forest | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v7-inland-noref | [crop](audit/x-29_y-5.jpg) |
+| 515 | x-29_y-6 | river-forest | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v7-inland-noref | [crop](audit/x-29_y-6.jpg) |
+| 524 | x-3_y-9 | river-forest | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v7-inland-noref | [crop](audit/x-3_y-9.jpg) |
+| 532 | x-30_y-6 | river-forest | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v7-inland-noref | [crop](audit/x-30_y-6.jpg) |
 | 784 | x-63_y0 | south-strip | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v7-inland | [crop](audit/x-63_y0.jpg) |
-| 924 | x2_y-17 | river-forest | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v7-inland | [crop](audit/x2_y-17.jpg) |
+| 796 | x-7_y-7 | river-forest | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v7-inland-noref | [crop](audit/x-7_y-7.jpg) |
+| 804 | x-8_y-7 | river-forest | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v7-inland-noref | [crop](audit/x-8_y-7.jpg) |
+| 818 | x0_y-6 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v6 | [crop](audit/x0_y-6.jpg) |
+| 819 | x0_y-7 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v7-inland-noref | [crop](audit/x0_y-7.jpg) |
+| 845 | x11_y-4 | inner-ring | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v7-inland-noref | [crop](audit/x11_y-4.jpg) |
+| 902 | x17_y-6 | river-forest | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v7-inland-noref | [crop](audit/x17_y-6.jpg) |
+| 926 | x2_y-17 | river-forest | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v7-inland-noref | [crop](audit/x2_y-17.jpg) |
+| 955 | x22_y-2 | inner-ring | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v7-inland-noref | [crop](audit/x22_y-2.jpg) |
+| 956 | x22_y-3 | river-forest | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v7-inland-noref | [crop](audit/x22_y-3.jpg) |
+| 963 | x23_y-2 | river-forest | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v7-inland-noref | [crop](audit/x23_y-2.jpg) |
+| 964 | x23_y-3 | river-forest | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v7-inland-noref | [crop](audit/x23_y-3.jpg) |
+| 971 | x24_y-3 | river-forest | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v7-inland-noref | [crop](audit/x24_y-3.jpg) |
 
 ## Crops
 
@@ -120,6 +151,10 @@ Crops: left the stitched cell, right the same with the OSM shoreline (cyan) and 
 
 ![x-63_y2](audit/x-63_y2.jpg)
 
+### x-63_y4 (rock)
+
+![x-63_y4](audit/x-63_y4.jpg)
+
 ### x-13_y2 (rock)
 
 ![x-13_y2](audit/x-13_y2.jpg)
@@ -127,6 +162,14 @@ Crops: left the stitched cell, right the same with the OSM shoreline (cyan) and 
 ### x-2_y-3 (water_on_land)
 
 ![x-2_y-3](audit/x-2_y-3.jpg)
+
+### x-64_y4 (rock)
+
+![x-64_y4](audit/x-64_y4.jpg)
+
+### x-4_y-7 (water_on_land)
+
+![x-4_y-7](audit/x-4_y-7.jpg)
 
 ### x-51_y-1 (water_on_land)
 
@@ -163,10 +206,6 @@ Crops: left the stitched cell, right the same with the OSM shoreline (cyan) and 
 ### x-8_y2 (rock)
 
 ![x-8_y2](audit/x-8_y2.jpg)
-
-### x-64_y4 (rock)
-
-![x-64_y4](audit/x-64_y4.jpg)
 
 ### x5_y-15 (water_on_land)
 
@@ -220,9 +259,9 @@ Crops: left the stitched cell, right the same with the OSM shoreline (cyan) and 
 
 ![x6_y-15](audit/x6_y-15.jpg)
 
-### x-25_y-5 (dark)
+### x4_y-16 (water_on_land)
 
-![x-25_y-5](audit/x-25_y-5.jpg)
+![x4_y-16](audit/x4_y-16.jpg)
 
 ### x-44_y-1 (water_on_land)
 
@@ -236,13 +275,13 @@ Crops: left the stitched cell, right the same with the OSM shoreline (cyan) and 
 
 ![x-59_y2](audit/x-59_y2.jpg)
 
-### x4_y-16 (water_on_land)
-
-![x4_y-16](audit/x4_y-16.jpg)
-
 ### x33_y0 (water_on_land)
 
 ![x33_y0](audit/x33_y0.jpg)
+
+### x4_y-17 (dark)
+
+![x4_y-17](audit/x4_y-17.jpg)
 
 ## Every cell
 
@@ -250,7 +289,7 @@ Crops: left the stitched cell, right the same with the OSM shoreline (cyan) and 
 |---|---|---|---|---|---|---|
 | x-1_y-1 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x-1_y-2 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
-| x-1_y-3 | 0.002 | 0.0 % | 0.0 % | 0.1 % | 0.0 % | 0.0 % |
+| x-1_y-3 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x-1_y-4 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x-1_y-5 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.8 % |
 | x-1_y-6 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 1.8 % |
@@ -268,7 +307,7 @@ Crops: left the stitched cell, right the same with the OSM shoreline (cyan) and 
 | x-1_y4 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 100.0 % |
 | x-2_y-1 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 1.6 % |
 | x-2_y-2 | 0.007 | 0.0 % | 0.6 % | 0.0 % | 0.0 % | 51.4 % |
-| x-2_y-3 | 0.054 | 0.0 % | 5.2 % | 0.0 % | 0.0 % | 47.6 % |
+| x-2_y-3 | 0.059 | 0.0 % | 5.6 % | 0.1 % | 0.0 % | 47.6 % |
 | x-2_y-4 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.1 % |
 | x-2_y-5 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 71.9 % |
 | x-2_y-6 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 52.9 % |
@@ -302,7 +341,7 @@ Crops: left the stitched cell, right the same with the OSM shoreline (cyan) and 
 | x-4_y-4 | 0.001 | 0.0 % | 0.1 % | 0.0 % | 0.0 % | 63.1 % |
 | x-4_y-5 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 59.3 % |
 | x-4_y-6 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 11.9 % |
-| x-4_y-7 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
+| x-4_y-7 | 0.042 | 0.0 % | 4.2 % | 0.0 % | 0.0 % | 0.0 % |
 | x-4_y-8 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x-4_y0 | 0.001 | 0.1 % | 0.0 % | 0.0 % | 0.0 % | 28.6 % |
 | x-4_y1 | 0.003 | 0.1 % | 0.2 % | 0.0 % | 0.0 % | 52.0 % |
@@ -328,7 +367,7 @@ Crops: left the stitched cell, right the same with the OSM shoreline (cyan) and 
 | x-6_y-6 | 0.001 | 0.0 % | 0.1 % | 0.0 % | 0.0 % | 12.0 % |
 | x-6_y0 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x-6_y1 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
-| x-6_y2 | 0.003 | 0.0 % | 0.0 % | 0.0 % | 0.1 % | 62.5 % |
+| x-6_y2 | 0.020 | 0.0 % | 0.0 % | 0.0 % | 1.0 % | 62.5 % |
 | x-6_y3 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 100.0 % |
 | x-6_y4 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 100.0 % |
 | x-7_y-1 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 6.1 % |
@@ -349,9 +388,9 @@ Crops: left the stitched cell, right the same with the OSM shoreline (cyan) and 
 | x-8_y-4 | 0.001 | 0.0 % | 0.1 % | 0.0 % | 0.0 % | 0.0 % |
 | x-8_y-5 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x-8_y-6 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 13.5 % |
-| x-8_y-7 | 0.003 | 0.0 % | 0.3 % | 0.0 % | 0.0 % | 2.3 % |
+| x-8_y-7 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 2.3 % |
 | x-8_y0 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
-| x-8_y1 | 0.011 | 0.0 % | 1.1 % | 0.0 % | 0.0 % | 0.0 % |
+| x-8_y1 | 0.012 | 0.0 % | 1.2 % | 0.0 % | 0.0 % | 0.0 % |
 | x-8_y2 | 0.031 | 0.0 % | 0.0 % | 0.0 % | 1.5 % | 64.1 % |
 | x-8_y3 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 100.0 % |
 | x-8_y4 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 100.0 % |
@@ -363,8 +402,8 @@ Crops: left the stitched cell, right the same with the OSM shoreline (cyan) and 
 | x-9_y-6 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x-9_y-7 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 10.8 % |
 | x-9_y0 | 0.001 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.5 % |
-| x-9_y1 | 0.001 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
-| x-9_y2 | 0.121 | 0.0 % | 0.0 % | 0.0 % | 6.1 % | 29.3 % |
+| x-9_y1 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
+| x-9_y2 | 0.121 | 0.0 % | 0.0 % | 0.0 % | 6.0 % | 29.3 % |
 | x-9_y3 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 100.0 % |
 | x-9_y4 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 100.0 % |
 | x-10_y-1 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 1.0 % |
@@ -529,7 +568,7 @@ Crops: left the stitched cell, right the same with the OSM shoreline (cyan) and 
 | x-22_y-2 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 3.1 % |
 | x-22_y-3 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x-22_y-4 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
-| x-22_y-5 | 0.002 | 0.0 % | 0.0 % | 0.1 % | 0.0 % | 0.0 % |
+| x-22_y-5 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x-22_y-6 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x-22_y0 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x-22_y1 | 0.002 | 0.0 % | 0.0 % | 0.0 % | 0.1 % | 12.8 % |
@@ -562,7 +601,7 @@ Crops: left the stitched cell, right the same with the OSM shoreline (cyan) and 
 | x-25_y-2 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 3.0 % |
 | x-25_y-3 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x-25_y-4 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
-| x-25_y-5 | 0.013 | 0.0 % | 0.0 % | 0.4 % | 0.0 % | 0.0 % |
+| x-25_y-5 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x-25_y-6 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x-25_y0 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x-25_y1 | 0.012 | 0.0 % | 0.1 % | 0.0 % | 0.5 % | 5.6 % |
@@ -573,7 +612,7 @@ Crops: left the stitched cell, right the same with the OSM shoreline (cyan) and 
 | x-26_y-2 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 3.0 % |
 | x-26_y-3 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x-26_y-4 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
-| x-26_y-5 | 0.006 | 0.0 % | 0.0 % | 0.2 % | 0.0 % | 0.0 % |
+| x-26_y-5 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x-26_y-6 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x-26_y0 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x-26_y1 | 0.006 | 0.0 % | 0.0 % | 0.0 % | 0.3 % | 2.6 % |
@@ -652,7 +691,7 @@ Crops: left the stitched cell, right the same with the OSM shoreline (cyan) and 
 | x-33_y-5 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x-33_y0 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x-33_y1 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
-| x-33_y2 | 0.011 | 0.0 % | 0.2 % | 0.0 % | 0.4 % | 62.8 % |
+| x-33_y2 | 0.028 | 0.0 % | 0.0 % | 0.0 % | 1.4 % | 62.8 % |
 | x-33_y3 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 100.0 % |
 | x-33_y4 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 100.0 % |
 | x-34_y-1 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
@@ -662,7 +701,7 @@ Crops: left the stitched cell, right the same with the OSM shoreline (cyan) and 
 | x-34_y-5 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x-34_y0 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x-34_y1 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
-| x-34_y2 | 0.020 | 0.0 % | 0.0 % | 0.0 % | 1.0 % | 56.4 % |
+| x-34_y2 | 0.011 | 0.0 % | 0.0 % | 0.0 % | 0.6 % | 56.4 % |
 | x-34_y3 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 100.0 % |
 | x-34_y4 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 100.0 % |
 | x-35_y-1 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
@@ -672,7 +711,7 @@ Crops: left the stitched cell, right the same with the OSM shoreline (cyan) and 
 | x-35_y-5 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x-35_y0 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x-35_y1 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
-| x-35_y2 | 0.011 | 0.0 % | 0.0 % | 0.0 % | 0.5 % | 50.0 % |
+| x-35_y2 | 0.002 | 0.0 % | 0.0 % | 0.0 % | 0.1 % | 50.0 % |
 | x-35_y3 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 100.0 % |
 | x-35_y4 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 100.0 % |
 | x-36_y-1 | 0.026 | 0.0 % | 2.6 % | 0.0 % | 0.0 % | 0.0 % |
@@ -682,7 +721,7 @@ Crops: left the stitched cell, right the same with the OSM shoreline (cyan) and 
 | x-36_y-5 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x-36_y0 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x-36_y1 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
-| x-36_y2 | 0.035 | 0.0 % | 0.6 % | 0.0 % | 1.5 % | 43.6 % |
+| x-36_y2 | 0.002 | 0.0 % | 0.0 % | 0.0 % | 0.1 % | 43.6 % |
 | x-36_y3 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 100.0 % |
 | x-36_y4 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 100.0 % |
 | x-37_y-1 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
@@ -692,17 +731,17 @@ Crops: left the stitched cell, right the same with the OSM shoreline (cyan) and 
 | x-37_y-5 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x-37_y0 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x-37_y1 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
-| x-37_y2 | 0.029 | 0.0 % | 0.0 % | 0.0 % | 1.5 % | 37.2 % |
+| x-37_y2 | 0.014 | 0.0 % | 0.0 % | 0.0 % | 0.7 % | 37.2 % |
 | x-37_y3 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 100.0 % |
 | x-37_y4 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 100.0 % |
-| x-38_y-1 | 0.003 | 0.0 % | 0.0 % | 0.1 % | 0.0 % | 0.0 % |
-| x-38_y-2 | 0.001 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 3.3 % |
+| x-38_y-1 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
+| x-38_y-2 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 3.3 % |
 | x-38_y-3 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 2.7 % |
 | x-38_y-4 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x-38_y-5 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x-38_y0 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x-38_y1 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
-| x-38_y2 | 0.013 | 0.0 % | 0.0 % | 0.0 % | 0.7 % | 30.8 % |
+| x-38_y2 | 0.011 | 0.0 % | 0.0 % | 0.0 % | 0.6 % | 30.8 % |
 | x-38_y3 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 100.0 % |
 | x-38_y4 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 100.0 % |
 | x-39_y-1 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
@@ -882,7 +921,7 @@ Crops: left the stitched cell, right the same with the OSM shoreline (cyan) and 
 | x-56_y0 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x-56_y1 | 0.001 | 0.0 % | 0.1 % | 0.0 % | 0.0 % | 2.7 % |
 | x-56_y2 | 0.001 | 0.0 % | 0.1 % | 0.0 % | 0.0 % | 0.0 % |
-| x-56_y3 | 0.005 | 0.0 % | 0.0 % | 0.0 % | 0.3 % | 10.7 % |
+| x-56_y3 | 0.005 | 0.0 % | 0.0 % | 0.0 % | 0.2 % | 10.7 % |
 | x-56_y4 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 100.0 % |
 | x-57_y-1 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 1.3 % |
 | x-57_y-2 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 1.4 % |
@@ -901,7 +940,7 @@ Crops: left the stitched cell, right the same with the OSM shoreline (cyan) and 
 | x-58_y1 | 0.002 | 0.0 % | 0.2 % | 0.0 % | 0.0 % | 1.3 % |
 | x-58_y2 | 0.016 | 0.0 % | 1.6 % | 0.0 % | 0.0 % | 0.9 % |
 | x-58_y3 | 0.005 | 0.0 % | 0.4 % | 0.0 % | 0.1 % | 4.0 % |
-| x-58_y4 | 0.008 | 0.1 % | 0.0 % | 0.0 % | 0.4 % | 92.8 % |
+| x-58_y4 | 0.007 | 0.0 % | 0.0 % | 0.0 % | 0.3 % | 92.8 % |
 | x-59_y-1 | 0.001 | 0.0 % | 0.1 % | 0.0 % | 0.0 % | 0.0 % |
 | x-59_y-2 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x-59_y-3 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
@@ -909,8 +948,8 @@ Crops: left the stitched cell, right the same with the OSM shoreline (cyan) and 
 | x-59_y0 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x-59_y1 | 0.005 | 0.0 % | 0.5 % | 0.0 % | 0.0 % | 1.4 % |
 | x-59_y2 | 0.011 | 0.0 % | 1.1 % | 0.0 % | 0.0 % | 1.1 % |
-| x-59_y3 | 0.011 | 0.0 % | 0.0 % | 0.1 % | 0.3 % | 3.2 % |
-| x-59_y4 | 0.004 | 0.0 % | 0.0 % | 0.0 % | 0.2 % | 92.4 % |
+| x-59_y3 | 0.014 | 0.0 % | 0.0 % | 0.0 % | 0.7 % | 3.2 % |
+| x-59_y4 | 0.011 | 0.0 % | 0.0 % | 0.0 % | 0.6 % | 92.4 % |
 | x-60_y-1 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x-60_y-2 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x-60_y-3 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
@@ -918,8 +957,8 @@ Crops: left the stitched cell, right the same with the OSM shoreline (cyan) and 
 | x-60_y0 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x-60_y1 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 1.6 % |
 | x-60_y2 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 3.6 % |
-| x-60_y3 | 0.006 | 0.0 % | 0.0 % | 0.0 % | 0.3 % | 3.2 % |
-| x-60_y4 | 0.006 | 0.0 % | 0.0 % | 0.0 % | 0.3 % | 97.2 % |
+| x-60_y3 | 0.010 | 0.0 % | 0.0 % | 0.0 % | 0.5 % | 3.2 % |
+| x-60_y4 | 0.011 | 0.0 % | 0.0 % | 0.0 % | 0.5 % | 97.2 % |
 | x-61_y-1 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x-61_y-2 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x-61_y-3 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
@@ -927,8 +966,8 @@ Crops: left the stitched cell, right the same with the OSM shoreline (cyan) and 
 | x-61_y0 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x-61_y1 | 0.002 | 0.0 % | 0.2 % | 0.0 % | 0.0 % | 0.1 % |
 | x-61_y2 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 4.0 % |
-| x-61_y3 | 0.003 | 0.0 % | 0.0 % | 0.0 % | 0.2 % | 2.4 % |
-| x-61_y4 | 0.004 | 0.0 % | 0.0 % | 0.0 % | 0.2 % | 93.0 % |
+| x-61_y3 | 0.005 | 0.0 % | 0.0 % | 0.0 % | 0.3 % | 2.4 % |
+| x-61_y4 | 0.003 | 0.0 % | 0.0 % | 0.0 % | 0.1 % | 93.0 % |
 | x-62_y-1 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x-62_y-2 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x-62_y-3 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
@@ -937,29 +976,31 @@ Crops: left the stitched cell, right the same with the OSM shoreline (cyan) and 
 | x-62_y1 | 0.003 | 0.0 % | 0.3 % | 0.0 % | 0.0 % | 1.3 % |
 | x-62_y2 | 0.070 | 0.0 % | 7.0 % | 0.0 % | 0.0 % | 2.3 % |
 | x-62_y3 | 0.003 | 0.0 % | 0.0 % | 0.0 % | 0.1 % | 3.1 % |
-| x-62_y4 | 0.001 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 88.6 % |
+| x-62_y4 | 0.001 | 0.0 % | 0.0 % | 0.0 % | 0.1 % | 88.6 % |
 | x-63_y-1 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x-63_y-2 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x-63_y-3 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x-63_y-4 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x-63_y0 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x-63_y1 | 0.003 | 0.0 % | 0.3 % | 0.0 % | 0.0 % | 1.3 % |
-| x-63_y2 | 0.066 | 0.0 % | 6.6 % | 0.0 % | 0.0 % | 0.3 % |
+| x-63_y2 | 0.067 | 0.0 % | 6.7 % | 0.0 % | 0.0 % | 0.3 % |
 | x-63_y3 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 3.1 % |
-| x-63_y4 | 0.015 | 0.0 % | 0.0 % | 0.0 % | 0.8 % | 85.1 % |
+| x-63_y4 | 0.065 | 0.0 % | 0.0 % | 0.0 % | 3.2 % | 85.1 % |
 | x-64_y-1 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x-64_y-3 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x-64_y-4 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x-64_y0 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
-| x-64_y1 | 0.071 | 0.0 % | 7.1 % | 0.0 % | 0.0 % | 1.3 % |
+| x-64_y1 | 0.078 | 0.0 % | 7.8 % | 0.0 % | 0.0 % | 1.3 % |
 | x-64_y2 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 4.0 % |
 | x-64_y3 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 2.8 % |
-| x-64_y4 | 0.030 | 0.0 % | 0.0 % | 0.0 % | 1.5 % | 82.9 % |
+| x-64_y4 | 0.048 | 0.0 % | 0.0 % | 0.0 % | 2.4 % | 82.9 % |
 | x0_y-1 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x0_y-2 | 0.001 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x0_y-3 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x0_y-4 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x0_y-5 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
+| x0_y-6 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.8 % |
+| x0_y-7 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x0_y-8 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x0_y-9 | 0.033 | 0.0 % | 3.3 % | 0.0 % | 0.0 % | 6.8 % |
 | x0_y-10 | 0.001 | 0.1 % | 0.1 % | 0.0 % | 0.0 % | 52.6 % |
@@ -1028,8 +1069,8 @@ Crops: left the stitched cell, right the same with the OSM shoreline (cyan) and 
 | x3_y-13 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 17.1 % |
 | x3_y-14 | 0.001 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.4 % |
 | x3_y-15 | 0.003 | 0.0 % | 0.3 % | 0.0 % | 0.0 % | 3.2 % |
-| x3_y-16 | 0.005 | 0.0 % | 0.5 % | 0.0 % | 0.0 % | 0.0 % |
-| x3_y-17 | 0.002 | 0.0 % | 0.0 % | 0.1 % | 0.0 % | 0.0 % |
+| x3_y-16 | 0.003 | 0.0 % | 0.3 % | 0.0 % | 0.0 % | 0.0 % |
+| x3_y-17 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x3_y0 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x3_y1 | 0.004 | 0.0 % | 0.1 % | 0.0 % | 0.2 % | 17.0 % |
 | x3_y2 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 100.0 % |
@@ -1046,8 +1087,8 @@ Crops: left the stitched cell, right the same with the OSM shoreline (cyan) and 
 | x4_y-9 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x4_y-14 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x4_y-15 | 0.037 | 0.0 % | 3.7 % | 0.0 % | 0.0 % | 5.2 % |
-| x4_y-16 | 0.011 | 0.0 % | 1.1 % | 0.0 % | 0.0 % | 4.3 % |
-| x4_y-17 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
+| x4_y-16 | 0.013 | 0.0 % | 1.3 % | 0.0 % | 0.0 % | 4.3 % |
+| x4_y-17 | 0.009 | 0.0 % | 0.0 % | 0.3 % | 0.0 % | 0.0 % |
 | x4_y0 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x4_y1 | 0.013 | 0.0 % | 0.8 % | 0.0 % | 0.3 % | 16.4 % |
 | x4_y2 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 100.0 % |

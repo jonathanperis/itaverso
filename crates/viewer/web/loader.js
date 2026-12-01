@@ -81,6 +81,12 @@ const EN = {
   'c-weather': 'Weather',
   'c-clouds': 'Clouds',
   'sat-time': (hm) => `Satellite image ${hm}`,
+  'c-tide': 'Tide & waves',
+  'c-copernicus': 'generated using',
+  'tide-note': 'Tide: Open-Meteo model, not for navigation',
+  'tide-now': (state, level) => (state ? `${state} · ${level} m` : `Now ${level} m`),
+  'tide-rising': 'Rising',
+  'tide-falling': 'Falling',
   'support-h': 'Support Itaverso',
   support: 'Every drawing on the map costs an AI call. If you would like to help draw more of Itanhaém:',
   'new-tab': '(opens in a new tab)',
@@ -503,6 +509,23 @@ function setSatTime(ms) {
   el.hidden = false;
 }
 
+// ---------------------------------------------------------------- tide (#61)
+// Under the tide credit: rising or falling (from the trend between two different reports) and the
+// modelled level, e.g. "Enchendo · −0,11 m", while the tide edge is drawn. The note that it is a
+// model and not for navigation is always there.
+const levelFmt = new Intl.NumberFormat(en ? 'en-GB' : 'pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2, signDisplay: 'exceptZero' });
+function setTide(json) {
+  const el = $('tide-now');
+  if (!el) return;
+  let v = null;
+  try { v = JSON.parse(json); } catch (e) { state.errors.push(`tide: ${e}`); }
+  if (!v || typeof v.level !== 'number' || !Number.isFinite(v.level)) { el.hidden = true; el.textContent = ''; return; }
+  const level = levelFmt.format(v.level).replace('-', '−');
+  const trend = v.trend > 0 ? t('tide-rising', 'Enchendo') : v.trend < 0 ? t('tide-falling', 'Vazando') : '';
+  el.textContent = en ? EN['tide-now'](trend, level) : (trend ? `${trend} · ${level} m` : `Agora ${level} m`);
+  el.hidden = false;
+}
+
 // ---------------------------------------------------------------- wasm bridge
 let first = { tile: false };
 const setReducedMotion = () => state.mod?.set_reduced_motion?.(reduceMotion.matches);
@@ -554,6 +577,10 @@ window.itaverso = {
   skyDebug() { return debug ? state.stats?.sky ?? null : null; },
   // the cloud mask's satellite image time, Unix ms (0: none), for the About sheet (#60)
   sky(imageMs) { setSatTime(imageMs); },
+  // ?debug=1 only: the tide drawn (level, waves, edge, trend) and whether the layer is on (#61)
+  tideDebug() { return debug ? state.stats?.tide ?? null : null; },
+  // the tide drawn, for the About sheet (#61): {"level":m|null,"wave":m,"trend":1|-1|0}
+  tide(json) { setTide(json); },
   marks: state.marks,
   stats(json) {
     if (!debug) return;

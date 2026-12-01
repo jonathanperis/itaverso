@@ -289,7 +289,7 @@ context, so plain-HTTP LAN addresses get the WebGL2 build; use the Pages URL to 
 ## URL parameters
 
 `?debug=1` stats HUD and benchmark links · `?n=1000` sprites (default 0) · `?backend=webgpu|webgl2` · `?bench=30` (scripted pan/zoom,
-seconds) · `?cache=0` (LRU cap in tiles, 0 = 64 on phones / 96) · `?uploads=3` (texture uploads per frame) · `?dpr=2` · `?depthscale=0.5` · `?lodbias=0.45` (level bias; default 0 until the first full view, then 0.45, or 0.2 at 3x and above) · `?seed=7` · `?view=57792,15680,2` (start at pyramid px X,Y and zoom; that one is the Matriz; kept up to date while you move the map) · `?b=w444654386` (open that building's panel; kept while it is open) · `?list=w444654386,n4371192397` (open the search sheet on a shared list) · `?weather=rain,wind,fog,clouds` (test sky, #60; `clear` for none) · `?lang=en`
+seconds) · `?cache=0` (LRU cap in tiles, 0 = 64 on phones / 96) · `?uploads=3` (texture uploads per frame) · `?dpr=2` · `?depthscale=0.5` · `?lodbias=0.45` (level bias; default 0 until the first full view, then 0.45, or 0.2 at 3x and above) · `?seed=7` · `?view=57792,15680,2` (start at pyramid px X,Y and zoom; that one is the Matriz; kept up to date while you move the map) · `?b=w444654386` (open that building's panel; kept while it is open) · `?list=w444654386,n4371192397` (open the search sheet on a shared list) · `?weather=rain,wind,fog,clouds` (test sky, #60; `clear` for none) · `?tide=-0.6` or `?tide=-0.6,1.4` (fixed sea level and wave height in m, #61) · `?lang=en`
 
 ## Live layers (#155)
 
@@ -355,6 +355,63 @@ clear, calm and dry weather, both layers are hidden and the map is exactly as be
 Screenshots (`?time=` noon unless noted): [clear](../../docs/ui/weather-clear.jpg),
 [cloudy](../../docs/ui/weather-cloudy.jpg), [rain and wind](../../docs/ui/weather-rain.jpg),
 [fog at 07:00](../../docs/ui/weather-fog.jpg), [rain at night](../../docs/ui/weather-night.jpg).
+
+## Tide and waves (#61)
+
+On the beaches the water's edge follows the real sea level and a band of foam runs up and back
+with the waves, from the live `Weather` entity's `sea_level_m` and `wave_height_m` (#53,
+Open-Meteo's modelled sea level and wave height; `src/tide.rs`, `assets/shaders/tide.wesl`).
+Without a sea level the layer is hidden and the map is exactly as before.
+
+* **Shoreline** (`data/shore.bin`, about 20 KB, embedded in the wasm): OpenStreetMap only, built
+  by `node pipeline/build_shore.mjs` from the mainland `natural=coastline` the water composite
+  already uses (`osm-water-v4`), cut to the stretches with an OSM `natural=beach` behind them
+  (Praia dos Sonhos and the long beaches west of it, the Centro beaches, and the beaches east of
+  the Boca da Barra; rocky points, the river mouth and seawalls get nothing), resampled every
+  25 m. Each point carries its landward normal in pyramid px per metre of ground and a **clamp**:
+  the furthest the water may climb there, `min(40 m, 0.45 × sand, sand − 14 m)`, where `sand` is
+  the distance along the normal to the first OSM road (centreline plus drawn half-width,
+  `pipeline/roads.json`), building or pier (Overpass, `tools/grid/query5.overpassql`, cached in
+  `tools/grid/cache/overpass5.json`, not committed). Median sand is 70 to 160 m, so most beaches
+  get the full 40 m and the narrowest one 23 m; the edge never reaches the promenade. The clamp
+  is then smoothed along the beach (a running minimum over ±75 m, then a Gaussian no wider than
+  that, so it never rises above the raw value), so the edge never steps between points.
+* **Edge:** `sea_level_m × 40` metres of beach landward (seaward when negative), a 1:40 slope
+  typical of Itanhaém's fine-sand dissipative beaches, tuned by eye so that ±0.8 m moves the edge
+  32 m (about 90 CSS px on screen at scale 1, one pyramid px per CSS px), held within ±1.2 m and never past the
+  clamp. Over sand the tide covers it draws shallow water at 80 % opacity, so the band reads the
+  same over drawn sand and drawn sea (the drawing's own cells disagree on the waterline in places); over the drawn sea (and
+  the drawing's own surf) a low tide uncovers it draws wet sand, fading into the drawing's dry
+  sand; behind the edge a 7 m band of wet sand. A new report is eased in over 5 min (the server
+  reports every 15 min), the first one is drawn at once.
+* **Foam:** a broken white band at the edge, 1.2 + 1.6 × wave height m wide (at most 6 m), running
+  up and back by 2.5 × wave height m (at most 8 m, never past the clamp) every 11 − 2 × wave
+  height s (6 to 11 s), out of phase along the shore.
+* The layer is one mesh and one material under the weather's ground layer and the day / night
+  layer, so the light tints it like the rest of the map and cloud shadows fall on it. It fades
+  out as the map zooms out (from 10 world px per CSS px; gone at 20).
+* **Reduced motion:** under `prefers-reduced-motion` the foam stands still and a new level is
+  drawn at once.
+* **About sheet:** "Maré e ondas: Open-Meteo.com (CC BY 4.0) · gerado com informações do E.U.
+  Copernicus Marine Service", the note "Maré: modelo Open-Meteo, não serve para navegação" /
+  "Tide: Open-Meteo model, not for navigation", and, while a tide is drawn, "Enchendo · −0,11 m"
+  / "Rising · −0.11 m" (or "Vazando" / "Falling"; "Agora" / "Now" until two different reports
+  give a trend). The wasm reports it with `itaverso.tide(json)`.
+* **Testing:** `?tide=-0.6` (sea level, m) or `?tide=-0.6,1.4` (and wave height; 1 m when left
+  out) replaces the live values, with or without a live server. With `?debug=1` the stats carry
+  `tide` and `itaverso.tideDebug()` returns it.
+* **Cost:** one mesh (two vertices per shore point, about 1,700 in all) and one small uniform,
+  rewritten only when a value changes; nothing at all while hidden. On the #135 phone profile
+  (390 × 844 at 3x, CPU slowed 4x, ANGLE Metal on an M1) on the Centro beach at scale 1.5, 8 s
+  idle with the foam running then 16 arrow-key pans along the shore: 60 fps, no frame over
+  16.8 ms, with or without the layer (`?tide=-0.6,1.4` and `?tide=0.8,2.5`).
+
+Screenshots (`?time=` noon, `?view=52046,17260,1`, the Centro beach): [low tide −0.8 m](../../docs/ui/tide-low.jpg),
+[high tide +0.8 m](../../docs/ui/tide-high.jpg); the long beach east of the river at
+`?view=71971,16800,1`: [low](../../docs/ui/tide-low-east.jpg), [high](../../docs/ui/tide-high-east.jpg).
+On the Centro beach the drawing itself has a cell seam (drawn sea left of it, drawn sand right of
+it, seaward of the OSM line); at high tide the water covers it as one band:
+[without and with the tide](../../docs/ui/tide-seam-evidence.jpg).
 
 ## Live aircraft (#58)
 

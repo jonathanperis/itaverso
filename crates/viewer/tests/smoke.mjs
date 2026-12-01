@@ -24,7 +24,9 @@
 // (`<screenshot>-planes-day.png`, `-planes-night.png`). SMOKE_LIVE=0 skips that part;
 // Weather (#60): no sky layers without weather, `?weather=` and reduced motion turn them on and
 // off, and with the demo server the cloud mask is drawn and the About sheet shows "Imagem de
-// satélite das HH:MM". LIVE_SERVER_BIN uses a prebuilt server binary instead of `cargo build -p itaverso-server`.
+// satélite das HH:MM". Tide (#61): no tide layer without a sea level, `?tide=` turns it on (low and
+// high tide look different on the beach), a bad value is ignored, reduced motion stops the foam, and
+// with the demo server the live sea level is drawn and its level shown in the About sheet. LIVE_SERVER_BIN uses a prebuilt server binary instead of `cargo build -p itaverso-server`.
 //
 //   node tests/smoke.mjs [dist] [query] [screenshot.png]
 //
@@ -512,6 +514,72 @@ if (debug) {
   }
 }
 
+// ---- tide (#61): with no sea level the tide layer stays hidden; `?tide=-0.6` (and
+// `?tide=-0.6,1.4` with a wave height) draws the edge on the beaches with moving foam, a bad value
+// is ignored, low and high tide draw differently on the beach, and under prefers-reduced-motion
+// the foam stands still. The About sheet always carries the "not for navigation" note.
+if (debug) {
+  // the Centro beach (Praia dos Pescadores), its OSM shoreline mid-screen
+  const BEACH = '52046,17260,1';
+  const tideAt = async (extra) => {
+    await page.goto(`http://127.0.0.1:${port}/?view=${BEACH}&time=2026-12-24T12:00-03:00${extra}&${query.replace(/^\?/, '')}`);
+    await page.waitForFunction(() => document.documentElement.dataset.phase === 'map', null, { timeout: 90_000 });
+    await page.waitForFunction(() => window.itaverso.tideDebug(), null, { timeout: 10_000 });
+    await page.waitForFunction(() => window.itaverso.marks.viewport_complete, null, { timeout: 30_000 }).catch(() => {});
+    await page.waitForTimeout(1200);
+    return page.evaluate(() => window.itaverso.tideDebug());
+  };
+  // grey levels of the middle of the screen, decoded by the browser
+  const grab = async () => {
+    const vp = page.viewportSize();
+    const png = (await page.screenshot({ clip: { x: vp.width / 2 - 150, y: vp.height / 2 - 150, width: 300, height: 300 } })).toString('base64');
+    return page.evaluate(async (b64) => {
+      const img = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob());
+      const c = new OffscreenCanvas(img.width, img.height).getContext('2d');
+      c.drawImage(img, 0, 0);
+      const d = c.getImageData(0, 0, img.width, img.height).data;
+      const g = [];
+      for (let i = 0; i < d.length; i += 16) g.push(d[i] + d[i + 1] + d[i + 2]);
+      return g;
+    }, png);
+  };
+  try {
+    const none = await tideAt('');
+    if (none.on || none.target !== null) problems.push(`tide drawn with no sea level: ${JSON.stringify(none)}`);
+    const note = await page.evaluate(() => document.getElementById('tide-note')?.textContent);
+    if (!/^(Maré: modelo Open-Meteo, não serve para navegação|Tide: Open-Meteo model, not for navigation)$/.test(note ?? '')) problems.push(`tide note: ${JSON.stringify(note)}`);
+    if (!(await page.evaluate(() => document.getElementById('tide-now').hidden))) problems.push('tide level shown with no tide');
+    const bad = await tideAt('&tide=lots');
+    if (bad.on || bad.fixed) problems.push(`?tide=lots: ${JSON.stringify(bad)}`);
+    const low = await tideAt('&tide=-0.6');
+    if (!(low.on && low.fixed && Math.abs(low.target + 0.6) < 1e-3 && Math.abs(low.level + 0.6) < 1e-3 && low.wave === 1 && low.edge_m < -20 && low.lines >= 3)) problems.push(`?tide=-0.6: ${JSON.stringify(low)}`);
+    await page.waitForTimeout(700); // the stats come every 0.5 s
+    const later = await page.evaluate(() => window.itaverso.tideDebug());
+    if (later.phase === low.phase) problems.push(`tide foam does not move: ${JSON.stringify([low, later])}`);
+    const now = await page.evaluate(() => { const el = document.getElementById('tide-now'); return el && !el.hidden ? el.textContent : null; });
+    if (!/^(Agora|Now) −0[,.]60 m$/.test(now ?? '')) problems.push(`tide level in the About sheet: ${JSON.stringify(now)}`);
+    const waves = await tideAt('&tide=-0.6,1.4');
+    if (!(waves.on && Math.abs(waves.wave - 1.4) < 1e-3 && waves.foam_m > low.foam_m && waves.period_s < low.period_s)) problems.push(`?tide=-0.6,1.4: ${JSON.stringify(waves)}`);
+    // low and high tide look different on the beach
+    await tideAt('&tide=-0.8,0');
+    const a = await grab();
+    await tideAt('&tide=0.8,0');
+    const b = await grab();
+    const changed = a.filter((v, i) => Math.abs(v - b[i]) > 24).length / a.length;
+    if (!(changed > 0.05)) problems.push(`low and high tide look the same (${(changed * 100).toFixed(1)}% of the beach changed)`);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const still = await tideAt('&tide=-0.6,1.4');
+    await page.waitForTimeout(600);
+    const still2 = await page.evaluate(() => window.itaverso.tideDebug());
+    if (!(still.reduced && still.on && still.phase === still2.phase)) problems.push(`reduced-motion tide: ${JSON.stringify([still, still2])}`);
+    console.log('tide', JSON.stringify({ none, low, waves, still, changed: +changed.toFixed(3) }));
+  } catch (e) {
+    problems.push(`tide: ${e.message}`);
+  } finally {
+    await page.emulateMedia({ reducedMotion: null });
+  }
+}
+
 // ---- live layers (#155): itaverso-server --demo, markers, interpolation, seq gap, reconnect
 if (debug && process.env.SMOKE_LIVE !== '0') {
   const repo = resolve(fileURLToPath(new URL('../../..', import.meta.url)));
@@ -582,6 +650,12 @@ if (debug && process.env.SMOKE_LIVE !== '0') {
     const sat = await page.evaluate(() => { const el = document.getElementById('sat-time'); return el && !el.hidden ? el.textContent : null; });
     if (!/^(Imagem de satélite das|Satellite image) \d\d:\d\d$/.test(sat ?? '')) problems.push(`satellite note: ${JSON.stringify(sat)}`);
     console.log('sky', JSON.stringify(sky), sat);
+    // tide (#61): the demo's sea level draws the edge, and the About sheet gives the level
+    const tide = await page.evaluate(() => window.itaverso.tideDebug());
+    if (!(tide?.on && !tide.fixed && Number.isFinite(tide.target))) problems.push(`demo tide: ${JSON.stringify(tide)}`);
+    const tideNow = await page.evaluate(() => { const el = document.getElementById('tide-now'); return el && !el.hidden ? el.textContent : null; });
+    if (!/^(Agora|Enchendo ·|Vazando ·|Now|Rising ·|Falling ·) [−+]?\d[,.]\d\d m$/.test(tideNow ?? '')) problems.push(`demo tide note: ${JSON.stringify(tideNow)}`);
+    console.log('tide', JSON.stringify(tide), tideNow);
     await page.waitForTimeout(1500);
     await page.screenshot({ path: shot.replace(/(\.png)?$/, '-live.png') });
 

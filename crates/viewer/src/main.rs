@@ -11,6 +11,7 @@ mod planes;
 mod platform;
 mod sky;
 mod stats;
+mod tide;
 mod tiles;
 mod vehicles;
 mod world;
@@ -70,6 +71,7 @@ fn main() {
         .add_plugins(Material2dPlugin::<planes::PlaneMaterial>::default())
         .add_plugins(Material2dPlugin::<sky::GroundMaterial>::default())
         .add_plugins(Material2dPlugin::<sky::AirMaterial>::default())
+        .add_plugins(Material2dPlugin::<tide::TideMaterial>::default())
         .insert_resource(params)
         .insert_resource(cam)
         .insert_resource(tile_set)
@@ -84,6 +86,7 @@ fn main() {
                 light::setup,
                 planes::setup,
                 sky::setup,
+                tide::setup,
                 vehicles::setup_fleet,
             ),
         )
@@ -102,6 +105,7 @@ fn main() {
                 light::update,
                 planes::draw,
                 sky::update,
+                tide::update,
                 vehicles::resize_depth_target,
                 vehicles::simulate,
                 stats::collect,

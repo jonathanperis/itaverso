@@ -40,7 +40,7 @@ import { checkFrame, thresholds } from "./checks.mjs";
 import { SEA_IDS, SEA_MODEL, drawSea } from "./sea.mjs";
 import { RIVER_IDS } from "./river.mjs";
 import { osmMaskRegion } from "./osmwater.mjs";
-import { writeCoverage, readLedger, rerollCounts } from "./coverage.mjs";
+import { writeCoverage, readLedger, rerollCounts, rerollMax, loadRerollApprovals } from "./coverage.mjs";
 import { BASE_XAI_TOTAL, BASE_GOOGLE_TOTAL, baseOrder, baseId, baseCamera } from "./base.mjs";
 import { googlePrices, googleSpend, loadRunRecords } from "./budget.mjs";
 
@@ -83,6 +83,9 @@ const PROCEDURAL_SEA = process.env.PROCEDURAL_SEA !== "0";
 // check, so 42 frames still fit the layer's 50-image total (BASE_XAI_TOTAL caps it regardless).
 const ATTEMPTS_PER_CELL = BASE ? 2 : Math.max(1, Math.floor(num("ATTEMPTS_PER_CELL", 3, 3)));
 const MAX_MANUAL_REROLLS = 3; // per cell per phase (ADR-003 section 5)
+// owner-approved extra re-rolls past that cap, per cell and phase (pipeline/reroll-approvals.json)
+const REROLL_APPROVALS = loadRerollApprovals();
+const maxRerolls = (c) => rerollMax(REROLL_APPROVALS, c.id, c.phase, MAX_MANUAL_REROLLS);
 let XAI_BASE = process.env.XAI_BASE_URL || "https://api.x.ai/v1";
 const TICKS_PER_USD = 1e10; // xAI usage.cost_in_usd_ticks
 const XAI_EST_USD = 0.08; // used only when the API does not return a cost
@@ -173,7 +176,7 @@ if (CELLS_INPUT.length) {
   for (const id of CELLS_INPUT) if (!byId.has(id)) throw new Error(`unknown cell ${id}`);
   batch = order.filter((c) => CELLS_INPUT.includes(c.id)).filter((c) => {
     const n = rerollCount.get(`${c.id}|${c.phase}`) || 0;
-    if (isReroll(c) && n >= MAX_MANUAL_REROLLS) { log(`${c.id}: skipped, already ${n} manual re-rolls in phase ${c.phase} (max ${MAX_MANUAL_REROLLS})`); return false; }
+    if (isReroll(c) && n >= maxRerolls(c)) { log(`${c.id}: skipped, already ${n} manual re-rolls in phase ${c.phase} (max ${maxRerolls(c)})`); return false; }
     return true;
   }).slice(0, BATCH_SIZE);
 } else {
@@ -183,7 +186,7 @@ log(`Prompt ${PROMPT_VERSION} (sha256 ${promptSha.slice(0, 12)}), reference ${re
   `fallback ${FALLBACK ? FALLBACK.version : "none"}, model ${promptMeta.model}, ZDR confirmed: ${ZDR}`);
 log(`River prompt: ${RIVER_P ? `${RIVER_PROMPT_VERSION} for ${batch.filter((c) => RIVER_IDS.has(c.id)).map((c) => c.id).join(" ") || "no cell of this batch"}` : "off"}`);
 log(`Area ${AREA} -> ${keys.join(", ")}; batch (${batch.length}/${BATCH_SIZE}): ${batch.map((c) => c.id).join(" ") || "(none)"}`);
-log(`Manual re-rolls in this batch: ${batch.filter(isReroll).map((c) => `${c.id} (#${(rerollCount.get(`${c.id}|${c.phase}`) || 0) + 1} of ${MAX_MANUAL_REROLLS})`).join(" ") || "none"}; ${ATTEMPTS_PER_CELL} attempt(s) per cell`);
+log(`Manual re-rolls in this batch: ${batch.filter(isReroll).map((c) => `${c.id} (#${(rerollCount.get(`${c.id}|${c.phase}`) || 0) + 1} of ${maxRerolls(c)})`).join(" ") || "none"}; ${ATTEMPTS_PER_CELL} attempt(s) per cell`);
 log(`Caps: ${MAX_XAI_IMAGES} xAI images, ${runCap} Google tile requests this run (runaway guard); Google so far ` +
   `${pastGoogleRoots} root requests = $${pastGoogleEst.toFixed(3)} est. of $${GOOGLE_TASK_BUDGET_USD} (${pastGoogleTiles} tile requests, $0); SSE ${MAX_SSE}, concurrency ${CONCURRENCY}`);
 if (PLAN) process.exit(0);
@@ -212,7 +215,7 @@ function startReroll(c) {
   rerollStarted.add(c.id);
   const n = (rerollCount.get(`${c.id}|${c.phase}`) || 0) + 1;
   ledgerAppend({ kind: "reroll", ts: new Date().toISOString(), run_id: RUN_ID, cell: c.id, area: c.area, phase: c.phase, n,
-    max: MAX_MANUAL_REROLLS, prompt_version: PROMPT_VERSION, attempts_per_cell: ATTEMPTS_PER_CELL, previous: state.cells[c.id].file,
+    max: maxRerolls(c), prompt_version: PROMPT_VERSION, attempts_per_cell: ATTEMPTS_PER_CELL, previous: state.cells[c.id].file,
     previous_prompt_version: state.cells[c.id].prompt_version, previous_run_id: state.cells[c.id].run_id });
 }
 const xai = { calls: 0, images: 0, costUsd: 0 };

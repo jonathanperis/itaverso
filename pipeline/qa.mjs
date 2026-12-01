@@ -18,7 +18,8 @@ import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 import { CELL_PX, lonlatToPx, cellId } from "./grid.mjs";
 import { loadCells, buildOrder } from "./order.mjs";
-import { writeCoverage, loadRuns, readLedger as ledgerRows, rerollCounts } from "./coverage.mjs";
+import { writeCoverage, loadRuns, readLedger as ledgerRows, rerollCounts, rerollMax, loadRerollApprovals } from "./coverage.mjs";
+const REROLL_APPROVALS = loadRerollApprovals();
 import { codeHash, sha256 } from "./stitchcache.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -176,7 +177,7 @@ export async function sheet() {
   // incremental (#125): an area's sheet is redrawn only when one of its inputs changed (its
   // cells' tracker entries, their stitched cores and those of the review neighbourhoods,
   // the kept candidates, the QA code and the OSM overlay); hashes in qa/sheets.json
-  const qaCode = codeHash(["qa.mjs", "grid.mjs", ...["overpass1.json", "overpass2.json"].map((f) => `../tools/grid/cache/${f}`).filter((f) => fs.existsSync(path.join(here, f)))]);
+  const qaCode = codeHash(["qa.mjs", "grid.mjs", "coverage.mjs", "reroll-approvals.json", ...["overpass1.json", "overpass2.json"].map((f) => `../tools/grid/cache/${f}`).filter((f) => fs.existsSync(path.join(here, f)))]);
   const sheetsPath = path.join(T, "qa", "sheets.json");
   let prevSheets = null;
   try { prevSheets = JSON.parse(fs.readFileSync(sheetsPath, "utf8")); } catch { /* first sheet */ }
@@ -188,7 +189,7 @@ export async function sheet() {
     `Updated ${new Date().toISOString()}. Stylized tiles, stitched cores and OpenStreetMap only (ADR-003 section 5); raw renders are never shown.`, "",
     "Each sheet lists the cells that need review first (rejected, flagged, or re-rolled and not reviewed yet): the stitched cell with 40 m of its neighbours (dashed square = the cell), the same with an OSM overlay (cyan coastline, blue river, orange main road, pink dashed residential areas), and the kept candidates. All other cells follow as small thumbnails.", "",
     "**Mark a cell:** run the `Stitch tiles and QA (free)` workflow with `cells`, `mark` (accept or reject), an optional `note`, and optionally `pick` (a candidate file name below) to make that candidate the tile.",
-    "**Re-roll a cell:** run `Generate tiles [paid]` with `cells`, a `prompt_version` and `attempts_per_cell`. At most 3 manual re-rolls per cell per phase; every candidate is kept until one is picked.", ""];
+    "**Re-roll a cell:** run `Generate tiles [paid]` with `cells`, a `prompt_version` and `attempts_per_cell`. At most 3 manual re-rolls per cell per phase, plus owner-approved extras in `pipeline/reroll-approvals.json`; every candidate is kept until one is picked.", ""];
   for (const a of cellsDef.areas) {
     const cells = order.filter((c) => c.area === a.key && cov.cells[c.id]?.file && index.cells[c.id]);
     if (!cells.length) continue;
@@ -217,7 +218,7 @@ export async function sheet() {
       const cands = [{ name: "current", file: path.join(T, s.file) }, ...hist.slice(0, 3).map((h) => ({ name: h.replace(`${c.id}__`, "").replace(".webp", ""), file: path.join(histDir, h) }))];
       comps.push({ input: label(ENTRY_W, HEAD, [
         `${c.id}  ${s.status.toUpperCase()}${s.review ? `, ${s.review.mark}ed` : ""}  [${(s.reasons || []).join(", ") || "no check failed"}]`,
-        `${s.model || ""} ${s.prompt_version || ""}, ${s.attempts ?? "?"} attempt(s), ${s.rerolls || 0} manual re-roll(s) of 3`,
+        `${s.model || ""} ${s.prompt_version || ""}, ${s.attempts ?? "?"} attempt(s), ${s.rerolls || 0} manual re-roll(s) of ${rerollMax(REROLL_APPROVALS, c.id, c.phase)}`,
         `${s.review?.note ? `note: ${s.review.note}` : `left: stitched neighbourhood; middle: OSM overlay; right: current + ${Math.min(3, hist.length)} kept`}`,
       ]), left: x, top: y });
       if (draw) comps.push({ input: n.base, left: x, top: y + HEAD }, { input: n.overlay, left: x + P + 4, top: y + HEAD });
@@ -226,7 +227,7 @@ export async function sheet() {
         comps.push({ input: await sharp(cands[q].file).resize(TH, TH).png().toBuffer(), left: tx, top: ty });
         comps.push({ input: label(TH, 18, [cands[q].name.slice(0, 26)], "#000", 0.65), left: tx, top: ty + TH - 18 });
       }
-      md.push(`| ${c.id} | ${s.status} | ${(s.reasons || []).join(", ") || "-"} | ${s.prompt_version || "-"} | ${s.rerolls || 0} of 3 | ${s.review ? `${s.review.mark}${s.review.note ? `: ${s.review.note}` : ""}` : "not reviewed"} | ${hist.map((h) => `\`${h}\``).join("<br>") || "-"} |`);
+      md.push(`| ${c.id} | ${s.status} | ${(s.reasons || []).join(", ") || "-"} | ${s.prompt_version || "-"} | ${s.rerolls || 0} of ${rerollMax(REROLL_APPROVALS, c.id, c.phase)} | ${s.review ? `${s.review.mark}${s.review.note ? `: ${s.review.note}` : ""}` : "not reviewed"} | ${hist.map((h) => `\`${h}\``).join("<br>") || "-"} |`);
     }
     if (review.length) y += HEAD + P + GAP;
     md.push("");

@@ -34,6 +34,10 @@ export function rerollCounts(rows) {
  * owner-approved extra re-rolls in pipeline/reroll-approvals.json (`approvals` rows of
  * { cell, phase, extra }).
  */
+export function loadRerollApprovals() {
+  return JSON.parse(fs.readFileSync(new URL("./reroll-approvals.json", import.meta.url), "utf8")).approvals;
+}
+
 export function rerollMax(approvals, cell, phase, base = 3) {
   let n = base;
   for (const a of approvals || []) if (a.cell === cell && a.phase === phase) n += Math.max(0, Math.floor(Number(a.extra) || 0));

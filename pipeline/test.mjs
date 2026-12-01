@@ -301,12 +301,12 @@ console.log("sea: procedural frames seamless,", SEA_IDS.size, "open-sea cells");
   const rr = rerollCounts([{ kind: "reroll", cell: "a", phase: 2 }, { kind: "reroll", cell: "a", phase: 2 }, { kind: "reroll_released", cell: "a", phase: 2 },
     { kind: "reroll", cell: "a", phase: 6 }, { kind: "call", cell: "a", phase: 2 }]);
   assert.equal(rr.get("a|2"), 1); assert.equal(rr.get("a|6"), 1);
-  const { rerollMax } = await import("./coverage.mjs");
+  const { rerollMax, loadRerollApprovals } = await import("./coverage.mjs");
   const ap = [{ cell: "a", phase: 6, extra: 1 }, { cell: "a", phase: 2, extra: 2 }, { cell: "b", phase: 6, extra: -4 }];
   assert.equal(rerollMax(ap, "a", 6), 4); assert.equal(rerollMax(ap, "a", 2), 5);
   assert.equal(rerollMax(ap, "b", 6), 3); assert.equal(rerollMax(ap, "c", 6), 3); assert.equal(rerollMax(undefined, "a", 6), 3);
   // the committed approvals parse and name real cells
-  const committed = JSON.parse(fs.readFileSync(new URL("./reroll-approvals.json", import.meta.url), "utf8")).approvals;
+  const committed = loadRerollApprovals();
   const ids = new Set(buildOrder(loadCells()).map((c) => c.id));
   for (const a of committed) { assert.ok(ids.has(a.cell), a.cell); assert.ok(Number.isInteger(a.phase) && a.extra >= 1 && a.approved && a.issue, JSON.stringify(a)); }
   console.log("qa: candidate names and re-roll counts OK");

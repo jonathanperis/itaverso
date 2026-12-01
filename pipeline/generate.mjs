@@ -40,7 +40,7 @@ import { checkFrame, thresholds } from "./checks.mjs";
 import { SEA_IDS, SEA_MODEL, drawSea } from "./sea.mjs";
 import { RIVER_IDS } from "./river.mjs";
 import { osmMaskRegion } from "./osmwater.mjs";
-import { writeCoverage, readLedger, rerollCounts, rerollMax } from "./coverage.mjs";
+import { writeCoverage, readLedger, rerollCounts, rerollMax, loadRerollApprovals } from "./coverage.mjs";
 import { BASE_XAI_TOTAL, BASE_GOOGLE_TOTAL, baseOrder, baseId, baseCamera } from "./base.mjs";
 import { googlePrices, googleSpend, loadRunRecords } from "./budget.mjs";
 
@@ -84,7 +84,7 @@ const PROCEDURAL_SEA = process.env.PROCEDURAL_SEA !== "0";
 const ATTEMPTS_PER_CELL = BASE ? 2 : Math.max(1, Math.floor(num("ATTEMPTS_PER_CELL", 3, 3)));
 const MAX_MANUAL_REROLLS = 3; // per cell per phase (ADR-003 section 5)
 // owner-approved extra re-rolls past that cap, per cell and phase (pipeline/reroll-approvals.json)
-const REROLL_APPROVALS = JSON.parse(fs.readFileSync(new URL("./reroll-approvals.json", import.meta.url), "utf8")).approvals;
+const REROLL_APPROVALS = loadRerollApprovals();
 const maxRerolls = (c) => rerollMax(REROLL_APPROVALS, c.id, c.phase, MAX_MANUAL_REROLLS);
 let XAI_BASE = process.env.XAI_BASE_URL || "https://api.x.ai/v1";
 const TICKS_PER_USD = 1e10; // xAI usage.cost_in_usd_ticks

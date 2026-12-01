@@ -1,0 +1,7 @@
+{
+  "_comment": "Owner-approved manual re-rolls past the cap of 3 per cell per phase (ADR-003 section 5). Each entry adds `extra` re-rolls for that cell and phase; generate.mjs reads it (rerollMax in coverage.mjs). Add an entry only with the owner's written OK on the linked issue.",
+  "approvals": [
+    { "cell": "x2_y-17", "phase": 6, "extra": 1, "approved": "2026-11-29", "issue": 149 },
+    { "cell": "x-1_y-4", "phase": 6, "extra": 1, "approved": "2026-11-29", "issue": 149 }
+  ]
+}

@@ -29,6 +29,17 @@ export function rerollCounts(rows) {
   return n;
 }
 
+/**
+ * The manual re-roll cap for one cell and phase: `base` (3, ADR-003 section 5) plus any
+ * owner-approved extra re-rolls in pipeline/reroll-approvals.json (`approvals` rows of
+ * { cell, phase, extra }).
+ */
+export function rerollMax(approvals, cell, phase, base = 3) {
+  let n = base;
+  for (const a of approvals || []) if (a.cell === cell && a.phase === phase) n += Math.max(0, Math.floor(Number(a.extra) || 0));
+  return n;
+}
+
 /** Run records in tiles/runs/, oldest first. */
 export function loadRuns(T) {
   const dir = path.join(T, "runs");

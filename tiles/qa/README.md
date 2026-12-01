@@ -1,6 +1,6 @@
 # Manual QA (#38)
 
-Updated 2026-12-01T21:30:58.621Z. Stylized tiles, stitched cores and OpenStreetMap only (ADR-003 section 5); raw renders are never shown.
+Updated 2026-12-01T23:25:49.504Z. Stylized tiles, stitched cores and OpenStreetMap only (ADR-003 section 5); raw renders are never shown.
 
 Each sheet lists the cells that need review first (rejected, flagged, or re-rolled and not reviewed yet): the stitched cell with 40 m of its neighbours (dashed square = the cell), the same with an OSM overlay (cyan coastline, blue river, orange main road, pink dashed residential areas), and the kept candidates. All other cells follow as small thumbnails.
 
@@ -111,6 +111,8 @@ Contact sheet: `qa/outer.jpg` in the private source bucket; open it with `node p
 |---|---|---|---|---|---|---|
 | x-6_y-7 | flagged | geometry | tile-v8-inland-noref | 0 of 3 | not reviewed | - |
 | x-4_y-12 | flagged | framing | tile-v8-inland-noref | 0 of 3 | not reviewed | - |
+| x-9_y-12 | flagged | framing | tile-v8-inland-noref | 0 of 3 | not reviewed | - |
+| x19_y-6 | flagged | seam | tile-v8-inland-noref | 0 of 3 | not reviewed | - |
 | x0_y-6 | done | - | tile-v8-inland-noref | 1 of 3 | not reviewed | `x0_y-6__tile-v6__46711184387-1__a2.webp` |
 | x0_y-7 | done | - | tile-v8-inland-noref | 1 of 3 | not reviewed | `x0_y-7__tile-v7-inland-noref__46711184387-1__a2.webp` |
 

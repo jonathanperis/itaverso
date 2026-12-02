@@ -334,5 +334,35 @@ console.log("sea: procedural frames seamless,", SEA_IDS.size, "open-sea cells");
   assert.throws(() => sheetPages([], 2000, 1000));
   console.log("qa: contact sheet pages OK");
 }
+{
+  // even green tone (#126): a lighter green cell moves toward its neighbours, with no step at the
+  // shared edge; water and roofs are untouched; a lone cell does not change
+  const { green, greenStats, toneShifts, applyShifts } = await import("./eventone.mjs");
+  const C = g.CELL_PX, core = (r, gg, b) => { const o = Buffer.alloc(C * C * 3); for (let p = 0; p < C * C; p++) { o[p * 3] = r; o[p * 3 + 1] = gg; o[p * 3 + 2] = b; } return o; };
+  assert.equal(green(40, 150, 190), 0); assert.equal(green(190, 90, 60), 0); assert.equal(green(40, 130, 40), 1);
+  const cells = [];
+  for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const px = i || j ? core(40, 120, 40) : core(60, 140, 60); cells.push({ i, j, px, ...greenStats(px) }); }
+  const sh = toneShifts(cells), at = (i, j) => cells.find((c) => c.i === i && c.j === j);
+  const mid = applyShifts(at(0, 0).px, 0, 0, sh), east = applyShifts(at(1, 0).px, 1, 0, sh);
+  const px = (b, x, y) => b[(y * C + x) * 3 + 1];
+  const d0 = px(mid, C / 2, C / 2) - 140;
+  assert.ok(d0 < -5 && d0 > -20, `lighter cell darkened by ${d0}`);
+  assert.ok(Math.abs((px(mid, C - 1, C / 2) - 140) - (px(east, 0, C / 2) - 120)) <= 1, "the shift is continuous across the edge");
+  assert.equal(Buffer.compare(applyShifts(core(40, 150, 190), 0, 0, sh), core(40, 150, 190)), 0, "water kept");
+  assert.equal([...toneShifts([cells[0]]).values()].flat().some((v) => v !== 0), false, "alone: no shift");
+  // a change of one cell does not reach cells more than 3 away, and tiny changes are rounded off
+  const row = (v) => toneShifts(Array.from({ length: 12 }, (_, i) => ({ i, j: 0, share: 1, mean: [40, 120 + (i === 0 ? v : (i * 7) % 5), 40] })));
+  const a = row(0), b = row(10), k = (m, i) => JSON.stringify(m.get(`${i},0`) ?? null);
+  for (let i = 4; i < 12; i++) assert.equal(k(a, i), k(b, i), `cell ${i} unchanged`);
+  const { EVEN_TONE, evenTone } = await import("./eventone.mjs");
+  assert.ok(EVEN_TONE); process.env.EVEN_TONE = "0";
+  assert.equal(evenTone(cells, (c) => c.px).size, 0, "EVEN_TONE=0 turns it off");
+  delete process.env.EVEN_TONE;
+  assert.ok(evenTone(cells, (c) => c.px).size > 0);
+  // no jump at the green threshold
+  const edge = (share) => toneShifts([{ i: 0, j: 0, share, mean: [40, 150, 40] }, { i: 1, j: 0, share: 1, mean: [40, 120, 40] }]).get("0,0")?.[1] ?? 0;
+  for (let q = 0.35; q < 0.75; q += 0.01) assert.ok(Math.abs(edge(q + 0.01) - edge(q)) <= 2, "smooth in the green share");
+  console.log("even tone: OK");
+}
 // Photo audit (#149): synthetic cases, satellite reprojection, budget, mock end to end
 await import("./test-photo-audit.mjs");

@@ -1,6 +1,6 @@
 {
  "version": "photo-audit-v2",
- "updated": "2026-12-02T21:19:27.402Z",
+ "updated": "2026-12-02T22:41:57.798Z",
  "config": "photo-audit-config-v3",
  "rule": "ADR-001 amendment (#149): Google imagery is used only inside the audit job; only these numbers are stored.",
  "thresholds": {
@@ -32,17 +32,17 @@
  },
  "attribution": "Compared with: 3D base data and 2D satellite: Google (transient, never stored). Roads and water: © OpenStreetMap contributors, ODbL 1.0.",
  "totals": {
-  "cells": 2330,
-  "suspect": 603,
-  "errors": 2,
+  "cells": 2332,
+  "suspect": 589,
+  "errors": 0,
   "by_reason": {
    "water_invented": 9,
-   "classes": 346,
-   "missing": 39,
-   "roads": 254,
-   "structure": 82,
-   "orientation": 87,
-   "shift": 6,
+   "classes": 347,
+   "missing": 38,
+   "roads": 255,
+   "structure": 66,
+   "orientation": 70,
+   "shift": 5,
    "roofs_no_road": 8
   }
  },
@@ -813,6 +813,30 @@
     "failed_2d": 0,
     "cap_2d": 5000,
     "est_usd": 0.6546
+   }
+  },
+  {
+   "run_id": "46978608610-1",
+   "url": "https://github.com/jonathanperis/itaverso/actions/runs/46978608610",
+   "started": "2026-12-02T22:35:18.708Z",
+   "finished": "2026-12-02T22:41:57.765Z",
+   "mock": false,
+   "calibrate": false,
+   "audited": 30,
+   "failed": 0,
+   "stop_reason": null,
+   "google": {
+    "requests": 10067,
+    "root_requests": 1,
+    "aborted": 0,
+    "cap": 60000,
+    "max_sse": 8,
+    "tiles_2d": 364,
+    "sessions_2d": 1,
+    "aborted_2d": 0,
+    "failed_2d": 0,
+    "cap_2d": 5000,
+    "est_usd": 0.2244
    }
   }
  ],
@@ -5973,55 +5997,55 @@
    "j": -12,
    "area": "outer",
    "version": "photo-audit-v2",
-   "run_id": "46817901430-1",
-   "audited": "2026-12-02T05:40:01.773Z",
-   "core_sha256": "b969376f38668674ac9607ea9879c8b35262cbc8ea31c30ce070df909cce132f",
+   "run_id": "46978608610-1",
+   "audited": "2026-12-02T22:35:40.996Z",
+   "core_sha256": "858e977db7de2c27e1ee653ae7553302cee93ea9a7bfbf781d210d00896f51de",
    "prompt_version": "tile-v10-inland-noref",
    "procedural_sea": false,
-   "status": "flagged",
+   "status": "done",
    "render": {
-    "google_requests": 120,
+    "google_requests": 468,
     "min_geometric_error_m": 2.006368774808128,
     "background_share": 0,
     "max_sse": 8
    },
    "satellite_used": true,
    "metrics": {
-    "structure": 0.156,
-    "structure_unaligned": 0.128,
-    "orientation": 0.127,
+    "structure": 0.288,
+    "structure_unaligned": 0.159,
+    "orientation": 0.268,
     "shift_px": [
-     0,
-     -4
+     8,
+     4
     ],
-    "land_water": 0.997,
-    "water_invented": 0.003,
+    "land_water": 0.996,
+    "water_invented": 0.004,
     "water_missing": 0,
-    "class_agreement": 0.237,
+    "class_agreement": 0.256,
     "classes": {
      "vegetation": {
       "render": 0.001,
-      "drawing": 0.9,
+      "drawing": 0.826,
       "iou": 0.001
      },
      "built": {
       "render": 0.612,
-      "drawing": 0.046,
-      "iou": 0.075
+      "drawing": 0.065,
+      "iou": 0.105
      },
      "sand": {
       "render": 0,
-      "drawing": 0.014,
+      "drawing": 0.055,
       "iou": 0
      },
      "water": {
       "render": 0.009,
-      "drawing": 0.04,
-      "iou": 0.026
+      "drawing": 0.054,
+      "iou": 0.031
      }
     },
     "invented": 0,
-    "missing": 0.0153,
+    "missing": 0.0026,
     "dark": 0,
     "render_background": 0,
     "roads": {
@@ -6031,8 +6055,8 @@
     },
     "satellite": {
      "coverage": 1,
-     "land_water": 0.994,
-     "water_invented": 0.006,
+     "land_water": 0.995,
+     "water_invented": 0.005,
      "water_missing": 0,
      "vegetation": 0.001,
      "vegetation_sat": 0.001,
@@ -6040,27 +6064,24 @@
     },
     "osm_water_share": 0,
     "settlement": {
-     "roofs": 0.0101,
+     "roofs": 0.0132,
      "road": 0
     }
    },
-   "score": 1.9931,
+   "score": 1.6857,
    "parts": {
-    "structure": 0.688,
-    "land_water": 0.003,
-    "class_agreement": 0.763,
+    "structure": 0.424,
+    "land_water": 0.004,
+    "class_agreement": 0.744,
     "invented": 0,
-    "missing": 0.0153,
+    "missing": 0.0026,
     "dark": 0,
     "road": 0,
-    "sat_land_water": 0.006,
+    "sat_land_water": 0.005,
     "sat_vegetation": 0.999
    },
-   "reasons": [
-    "structure",
-    "orientation"
-   ],
-   "suspect": true,
+   "reasons": [],
+   "suspect": false,
    "config": "photo-audit-config-v3"
   },
   "x-3_y-13": {
@@ -44704,55 +44725,55 @@
    "j": -9,
    "area": "outer",
    "version": "photo-audit-v2",
-   "run_id": "46929487033-1",
-   "audited": "2026-12-02T17:30:19.302Z",
-   "core_sha256": "b6e62b6cffe45a7066ec01164d3b16fd1a1958b2660971d118824e3154e3b197",
+   "run_id": "46978608610-1",
+   "audited": "2026-12-02T22:36:07.898Z",
+   "core_sha256": "fba753e13b1c977cd7f704d7ce2e9cf9d11d855cb0fbf688227505bb681c8494",
    "prompt_version": "tile-v10-inland-noref",
    "procedural_sea": false,
-   "status": "flagged",
+   "status": "done",
    "render": {
-    "google_requests": 300,
+    "google_requests": 400,
     "min_geometric_error_m": 2.006368774808128,
     "background_share": 0,
     "max_sse": 8
    },
    "satellite_used": true,
    "metrics": {
-    "structure": 0.124,
-    "structure_unaligned": 0.08,
-    "orientation": 0.108,
+    "structure": 0.454,
+    "structure_unaligned": 0.334,
+    "orientation": 0.46,
     "shift_px": [
      0,
      -4
     ],
-    "land_water": 0.947,
-    "water_invented": 0.052,
-    "water_missing": 0.002,
-    "class_agreement": 0.37,
+    "land_water": 0.99,
+    "water_invented": 0.008,
+    "water_missing": 0.001,
+    "class_agreement": 0.366,
     "classes": {
      "vegetation": {
       "render": 0,
-      "drawing": 0.816,
+      "drawing": 0.903,
       "iou": 0
      },
      "built": {
       "render": 0.288,
-      "drawing": 0.027,
-      "iou": 0.058
+      "drawing": 0.017,
+      "iou": 0.052
      },
      "sand": {
       "render": 0,
-      "drawing": 0.032,
+      "drawing": 0.029,
       "iou": 0
      },
      "water": {
       "render": 0.013,
-      "drawing": 0.125,
-      "iou": 0.027
+      "drawing": 0.051,
+      "iou": 0.024
      }
     },
     "invented": 0,
-    "missing": 0.0038,
+    "missing": 0,
     "dark": 0,
     "render_background": 0,
     "roads": {
@@ -44762,8 +44783,8 @@
     },
     "satellite": {
      "coverage": 1,
-     "land_water": 0.952,
-     "water_invented": 0.048,
+     "land_water": 0.987,
+     "water_invented": 0.013,
      "water_missing": 0,
      "vegetation": 0,
      "vegetation_sat": 0,
@@ -44771,27 +44792,24 @@
     },
     "osm_water_share": 0,
     "settlement": {
-     "roofs": 0.0049,
+     "roofs": 0.0063,
      "road": 0
     }
    },
-   "score": 2.0436,
+   "score": 1.259,
    "parts": {
-    "structure": 0.752,
-    "land_water": 0.053,
-    "class_agreement": 0.63,
+    "structure": 0.092,
+    "land_water": 0.01,
+    "class_agreement": 0.634,
     "invented": 0,
-    "missing": 0.0038,
+    "missing": 0,
     "dark": 0,
     "road": 0,
-    "sat_land_water": 0.048,
+    "sat_land_water": 0.013,
     "sat_vegetation": 1
    },
-   "reasons": [
-    "structure",
-    "orientation"
-   ],
-   "suspect": true,
+   "reasons": [],
+   "suspect": false,
    "config": "photo-audit-config-v3"
   },
   "x-22_y-10": {
@@ -46757,55 +46775,55 @@
    "j": -9,
    "area": "outer",
    "version": "photo-audit-v2",
-   "run_id": "46929487033-1",
-   "audited": "2026-12-02T17:35:20.217Z",
-   "core_sha256": "90be8e94b8f35f25ee080dbc0908ad98230cff3b4ad9e969d2bb0668b5f26c2f",
+   "run_id": "46978608610-1",
+   "audited": "2026-12-02T22:36:30.173Z",
+   "core_sha256": "f2864f221159d3546952795315f33df46920db020be2ba79ce1a93bf4b699052",
    "prompt_version": "tile-v10-inland-noref",
    "procedural_sea": false,
-   "status": "flagged",
+   "status": "done",
    "render": {
-    "google_requests": 308,
+    "google_requests": 208,
     "min_geometric_error_m": 2.006368774808128,
     "background_share": 0,
     "max_sse": 8
    },
    "satellite_used": true,
    "metrics": {
-    "structure": 0.138,
-    "structure_unaligned": 0.098,
-    "orientation": 0.118,
+    "structure": 0.347,
+    "structure_unaligned": 0.21,
+    "orientation": 0.333,
     "shift_px": [
-     8,
+     4,
      4
     ],
-    "land_water": 0.987,
-    "water_invented": 0.013,
+    "land_water": 0.997,
+    "water_invented": 0.003,
     "water_missing": 0,
-    "class_agreement": 0.412,
+    "class_agreement": 0.409,
     "classes": {
      "vegetation": {
       "render": 0,
-      "drawing": 0.887,
+      "drawing": 0.931,
       "iou": 0
      },
      "built": {
       "render": 0.196,
-      "drawing": 0.021,
-      "iou": 0.072
+      "drawing": 0.018,
+      "iou": 0.063
      },
      "sand": {
       "render": 0,
-      "drawing": 0.035,
+      "drawing": 0.028,
       "iou": 0
      },
      "water": {
       "render": 0.013,
-      "drawing": 0.057,
-      "iou": 0.022
+      "drawing": 0.023,
+      "iou": 0.012
      }
     },
     "invented": 0,
-    "missing": 0.0026,
+    "missing": 0,
     "dark": 0,
     "render_background": 0,
     "roads": {
@@ -46815,8 +46833,8 @@
     },
     "satellite": {
      "coverage": 1,
-     "land_water": 0.987,
-     "water_invented": 0.013,
+     "land_water": 0.997,
+     "water_invented": 0.003,
      "water_missing": 0,
      "vegetation": 0,
      "vegetation_sat": 0,
@@ -46824,27 +46842,24 @@
     },
     "osm_water_share": 0,
     "settlement": {
-     "roofs": 0.0033,
+     "roofs": 0.0119,
      "road": 0
     }
    },
-   "score": 1.8562,
+   "score": 1.406,
    "parts": {
-    "structure": 0.724,
-    "land_water": 0.013,
-    "class_agreement": 0.588,
+    "structure": 0.306,
+    "land_water": 0.003,
+    "class_agreement": 0.591,
     "invented": 0,
-    "missing": 0.0026,
+    "missing": 0,
     "dark": 0,
     "road": 0,
-    "sat_land_water": 0.013,
+    "sat_land_water": 0.003,
     "sat_vegetation": 1
    },
-   "reasons": [
-    "structure",
-    "orientation"
-   ],
-   "suspect": true,
+   "reasons": [],
+   "suspect": false,
    "config": "photo-audit-config-v3"
   },
   "x-23_y-10": {
@@ -46853,51 +46868,51 @@
    "j": -10,
    "area": "outer",
    "version": "photo-audit-v2",
-   "run_id": "46929487033-1",
-   "audited": "2026-12-02T17:40:49.688Z",
-   "core_sha256": "cef200a738c12a68d6cf172fa224a88c48917a7e2368fa5a7da9a64524ee280e",
+   "run_id": "46978608610-1",
+   "audited": "2026-12-02T22:36:52.317Z",
+   "core_sha256": "dc0c92b3be90a08d90fda7cf37136cecbf0defd0e90bcf5446fb3b0d44fa0f5f",
    "prompt_version": "tile-v10-inland-noref",
    "procedural_sea": false,
    "status": "flagged",
    "render": {
-    "google_requests": 292,
+    "google_requests": 204,
     "min_geometric_error_m": 2.006368774808128,
     "background_share": 0,
     "max_sse": 8
    },
    "satellite_used": true,
    "metrics": {
-    "structure": 0.148,
-    "structure_unaligned": 0.091,
-    "orientation": 0.128,
+    "structure": 0.172,
+    "structure_unaligned": 0.122,
+    "orientation": 0.12,
     "shift_px": [
      8,
      4
     ],
-    "land_water": 0.982,
-    "water_invented": 0.018,
+    "land_water": 0.974,
+    "water_invented": 0.026,
     "water_missing": 0,
-    "class_agreement": 0.403,
+    "class_agreement": 0.398,
     "classes": {
      "vegetation": {
       "render": 0.001,
-      "drawing": 0.812,
+      "drawing": 0.829,
       "iou": 0.001
      },
      "built": {
       "render": 0.264,
-      "drawing": 0.044,
-      "iou": 0.139
+      "drawing": 0.036,
+      "iou": 0.123
      },
      "sand": {
       "render": 0,
-      "drawing": 0.068,
+      "drawing": 0.056,
       "iou": 0
      },
      "water": {
       "render": 0.009,
-      "drawing": 0.075,
-      "iou": 0.012
+      "drawing": 0.078,
+      "iou": 0.008
      }
     },
     "invented": 0,
@@ -46911,8 +46926,8 @@
     },
     "satellite": {
      "coverage": 1,
-     "land_water": 0.978,
-     "water_invented": 0.022,
+     "land_water": 0.971,
+     "water_invented": 0.029,
      "water_missing": 0,
      "vegetation": 0.001,
      "vegetation_sat": 0.001,
@@ -46920,20 +46935,20 @@
     },
     "osm_water_share": 0,
     "settlement": {
-     "roofs": 0.0093,
+     "roofs": 0.0131,
      "road": 0
     }
    },
-   "score": 1.8661,
+   "score": 1.8461,
    "parts": {
-    "structure": 0.704,
-    "land_water": 0.018,
-    "class_agreement": 0.597,
+    "structure": 0.656,
+    "land_water": 0.026,
+    "class_agreement": 0.602,
     "invented": 0,
     "missing": 0.0038,
     "dark": 0,
     "road": 0,
-    "sat_land_water": 0.022,
+    "sat_land_water": 0.029,
     "sat_vegetation": 0.999
    },
    "reasons": [
@@ -55151,55 +55166,55 @@
    "j": -11,
    "area": "outer",
    "version": "photo-audit-v2",
-   "run_id": "46929520442-1",
-   "audited": "2026-12-02T18:11:56.361Z",
-   "core_sha256": "f58bd5810c6ed5b2f0dd7f292c059d2faad430e38e61d1da431ac4c20d0bcf31",
+   "run_id": "46978608610-1",
+   "audited": "2026-12-02T22:37:31.503Z",
+   "core_sha256": "d8d239e5631895a5bbac720fa3a2a07d8c27e758e01c3c9adec05bd653cc3243",
    "prompt_version": "tile-v10-inland-noref",
    "procedural_sea": false,
-   "status": "flagged",
+   "status": "done",
    "render": {
-    "google_requests": 352,
+    "google_requests": 416,
     "min_geometric_error_m": 2.006368774808128,
     "background_share": 0,
     "max_sse": 8
    },
    "satellite_used": true,
    "metrics": {
-    "structure": 0.114,
-    "structure_unaligned": 0.061,
-    "orientation": 0.066,
+    "structure": 0.367,
+    "structure_unaligned": 0.233,
+    "orientation": 0.332,
     "shift_px": [
-     8,
+     0,
      -4
     ],
-    "land_water": 0.984,
-    "water_invented": 0.014,
-    "water_missing": 0.001,
-    "class_agreement": 0.418,
+    "land_water": 0.986,
+    "water_invented": 0.013,
+    "water_missing": 0.002,
+    "class_agreement": 0.413,
     "classes": {
      "vegetation": {
       "render": 0,
-      "drawing": 0.88,
+      "drawing": 0.868,
       "iou": 0
      },
      "built": {
       "render": 0.197,
-      "drawing": 0.029,
-      "iou": 0.094
+      "drawing": 0.021,
+      "iou": 0.069
      },
      "sand": {
       "render": 0,
-      "drawing": 0.03,
+      "drawing": 0.016,
       "iou": 0
      },
      "water": {
       "render": 0.014,
-      "drawing": 0.061,
-      "iou": 0.051
+      "drawing": 0.093,
+      "iou": 0.033
      }
     },
     "invented": 0,
-    "missing": 0.0051,
+    "missing": 0.0038,
     "dark": 0,
     "render_background": 0,
     "roads": {
@@ -55209,8 +55224,8 @@
     },
     "satellite": {
      "coverage": 1,
-     "land_water": 0.989,
-     "water_invented": 0.009,
+     "land_water": 0.987,
+     "water_invented": 0.011,
      "water_missing": 0.002,
      "vegetation": 0,
      "vegetation_sat": 0,
@@ -55218,27 +55233,24 @@
     },
     "osm_water_share": 0,
     "settlement": {
-     "roofs": 0.0057,
+     "roofs": 0.0023,
      "road": 0
     }
    },
-   "score": 1.9072,
+   "score": 1.4016,
    "parts": {
-    "structure": 0.772,
-    "land_water": 0.016,
-    "class_agreement": 0.582,
+    "structure": 0.266,
+    "land_water": 0.014,
+    "class_agreement": 0.587,
     "invented": 0,
-    "missing": 0.0051,
+    "missing": 0.0038,
     "dark": 0,
     "road": 0,
-    "sat_land_water": 0.011,
+    "sat_land_water": 0.013,
     "sat_vegetation": 1
    },
-   "reasons": [
-    "structure",
-    "orientation"
-   ],
-   "suspect": true,
+   "reasons": [],
+   "suspect": false,
    "config": "photo-audit-config-v3"
   },
   "x-27_y-12": {
@@ -55340,51 +55352,51 @@
    "j": -13,
    "area": "outer",
    "version": "photo-audit-v2",
-   "run_id": "46929520442-1",
-   "audited": "2026-12-02T18:24:33.069Z",
-   "core_sha256": "59d6ea99ef3cb89b8bbe1cff704d4027b1a842d044c905d01f5faecf71242d5a",
+   "run_id": "46978608610-1",
+   "audited": "2026-12-02T22:37:57.994Z",
+   "core_sha256": "ece85f1cce18c4d4aca0eee0fbbc679a52afd64063c36d58fe5ae7cd8ee77c72",
    "prompt_version": "tile-v10-inland-noref",
    "procedural_sea": false,
-   "status": "flagged",
+   "status": "done",
    "render": {
-    "google_requests": 308,
+    "google_requests": 376,
     "min_geometric_error_m": 2.006368774808128,
     "background_share": 0,
     "max_sse": 8
    },
    "satellite_used": true,
    "metrics": {
-    "structure": 0.114,
-    "structure_unaligned": 0.085,
-    "orientation": 0.099,
+    "structure": 0.294,
+    "structure_unaligned": 0.205,
+    "orientation": 0.309,
     "shift_px": [
-     4,
+     0,
      -4
     ],
-    "land_water": 1,
-    "water_invented": 0,
+    "land_water": 0.997,
+    "water_invented": 0.003,
     "water_missing": 0,
-    "class_agreement": 0.39,
+    "class_agreement": 0.383,
     "classes": {
      "vegetation": {
       "render": 0,
-      "drawing": 0.938,
+      "drawing": 0.951,
       "iou": 0
      },
      "built": {
       "render": 0.249,
-      "drawing": 0.017,
-      "iou": 0.067
+      "drawing": 0.011,
+      "iou": 0.038
      },
      "sand": {
       "render": 0,
-      "drawing": 0.02,
+      "drawing": 0.007,
       "iou": 0
      },
      "water": {
       "render": 0.005,
-      "drawing": 0.024,
-      "iou": 0.014
+      "drawing": 0.032,
+      "iou": 0.008
      }
     },
     "invented": 0,
@@ -55398,8 +55410,8 @@
     },
     "satellite": {
      "coverage": 1,
-     "land_water": 1,
-     "water_invented": 0,
+     "land_water": 0.999,
+     "water_invented": 0.001,
      "water_missing": 0,
      "vegetation": 0,
      "vegetation_sat": 0,
@@ -55407,27 +55419,24 @@
     },
     "osm_water_share": 0,
     "settlement": {
-     "roofs": 0.0006,
+     "roofs": 0.0018,
      "road": 0
     }
    },
-   "score": 1.8896,
+   "score": 1.5436,
    "parts": {
-    "structure": 0.772,
-    "land_water": 0,
-    "class_agreement": 0.61,
+    "structure": 0.412,
+    "land_water": 0.003,
+    "class_agreement": 0.617,
     "invented": 0,
     "missing": 0.0038,
     "dark": 0,
     "road": 0,
-    "sat_land_water": 0,
+    "sat_land_water": 0.001,
     "sat_vegetation": 1
    },
-   "reasons": [
-    "structure",
-    "orientation"
-   ],
-   "suspect": true,
+   "reasons": [],
+   "suspect": false,
    "config": "photo-audit-config-v3"
   },
   "x-27_y-14": {
@@ -55436,55 +55445,55 @@
    "j": -14,
    "area": "outer",
    "version": "photo-audit-v2",
-   "run_id": "46940054768-1",
-   "audited": "2026-12-02T18:49:46.783Z",
-   "core_sha256": "716e3ca69668d48f1183fd5d90e2e46b34281830cd76341e5e2393866c07d148",
+   "run_id": "46978608610-1",
+   "audited": "2026-12-02T22:38:22.474Z",
+   "core_sha256": "99fa49d348426bc3b81633a140560832e4047c410edddcd9c68438180dcb06e9",
    "prompt_version": "tile-v10-inland-noref",
    "procedural_sea": false,
    "status": "flagged",
    "render": {
-    "google_requests": 472,
+    "google_requests": 232,
     "min_geometric_error_m": 2.006368774808128,
     "background_share": 0,
     "max_sse": 8
    },
    "satellite_used": true,
    "metrics": {
-    "structure": 0.092,
-    "structure_unaligned": 0.038,
-    "orientation": 0.106,
+    "structure": 0.23,
+    "structure_unaligned": 0.112,
+    "orientation": 0.22,
     "shift_px": [
      12,
      4
     ],
-    "land_water": 1,
-    "water_invented": 0,
+    "land_water": 0.987,
+    "water_invented": 0.013,
     "water_missing": 0,
-    "class_agreement": 0.432,
+    "class_agreement": 0.403,
     "classes": {
      "vegetation": {
       "render": 0,
-      "drawing": 0.889,
+      "drawing": 0.92,
       "iou": 0
      },
      "built": {
       "render": 0.232,
-      "drawing": 0.074,
-      "iou": 0.196
+      "drawing": 0.029,
+      "iou": 0.088
      },
      "sand": {
       "render": 0,
-      "drawing": 0.028,
+      "drawing": 0.023,
       "iou": 0
      },
      "water": {
       "render": 0.004,
-      "drawing": 0.009,
-      "iou": 0.016
+      "drawing": 0.027,
+      "iou": 0.01
      }
     },
     "invented": 0,
-    "missing": 0.0077,
+    "missing": 0,
     "dark": 0,
     "render_background": 0,
     "roads": {
@@ -55494,8 +55503,8 @@
     },
     "satellite": {
      "coverage": 1,
-     "land_water": 1,
-     "water_invented": 0,
+     "land_water": 0.984,
+     "water_invented": 0.016,
      "water_missing": 0,
      "vegetation": 0,
      "vegetation_sat": 0,
@@ -55503,25 +55512,24 @@
     },
     "osm_water_share": 0,
     "settlement": {
-     "roofs": 0.0074,
+     "roofs": 0.0036,
      "road": 0
     }
    },
-   "score": 1.8994,
+   "score": 1.679,
    "parts": {
-    "structure": 0.816,
-    "land_water": 0,
-    "class_agreement": 0.568,
+    "structure": 0.54,
+    "land_water": 0.013,
+    "class_agreement": 0.597,
     "invented": 0,
-    "missing": 0.0077,
+    "missing": 0,
     "dark": 0,
     "road": 0,
-    "sat_land_water": 0,
+    "sat_land_water": 0.016,
     "sat_vegetation": 1
    },
    "reasons": [
-    "structure",
-    "orientation"
+    "structure"
    ],
    "suspect": true,
    "config": "photo-audit-config-v3"
@@ -56836,51 +56844,51 @@
    "j": -7,
    "area": "outer",
    "version": "photo-audit-v2",
-   "run_id": "46929520442-1",
-   "audited": "2026-12-02T17:53:01.847Z",
-   "core_sha256": "8944a75766fc381bdfdf3499f799eab047ca27b27afde89a11aca7ed7ae1be1e",
-   "prompt_version": "tile-v10-inland-noref",
+   "run_id": "46978608610-1",
+   "audited": "2026-12-02T22:37:06.126Z",
+   "core_sha256": "1b8e16517e2c3a7d1a832260101a954048fad9a303f24e1298a4ea4967d37555",
+   "prompt_version": "tile-v8-inland-noref",
    "procedural_sea": false,
    "status": "flagged",
    "render": {
-    "google_requests": 522,
+    "google_requests": 410,
     "min_geometric_error_m": 2.006368774808128,
     "background_share": 0,
     "max_sse": 8
    },
    "satellite_used": true,
    "metrics": {
-    "structure": 0.142,
-    "structure_unaligned": 0.071,
-    "orientation": 0.105,
+    "structure": 0.011,
+    "structure_unaligned": -0.018,
+    "orientation": 0.004,
     "shift_px": [
-     8,
-     4
+     12,
+     24
     ],
-    "land_water": 0.999,
-    "water_invented": 0.001,
+    "land_water": 0.937,
+    "water_invented": 0.063,
     "water_missing": 0,
-    "class_agreement": 0.462,
+    "class_agreement": 0.47,
     "classes": {
      "vegetation": {
       "render": 0,
-      "drawing": 0.932,
+      "drawing": 0.806,
       "iou": 0
      },
      "built": {
       "render": 0.108,
-      "drawing": 0.036,
-      "iou": 0.15
+      "drawing": 0.049,
+      "iou": 0.186
      },
      "sand": {
       "render": 0,
-      "drawing": 0.014,
+      "drawing": 0.038,
       "iou": 0
      },
      "water": {
       "render": 0.007,
-      "drawing": 0.018,
-      "iou": 0.032
+      "drawing": 0.107,
+      "iou": 0.029
      }
     },
     "invented": 0,
@@ -56894,8 +56902,8 @@
     },
     "satellite": {
      "coverage": 1,
-     "land_water": 0.998,
-     "water_invented": 0.002,
+     "land_water": 0.944,
+     "water_invented": 0.056,
      "water_missing": 0,
      "vegetation": 0,
      "vegetation_sat": 0,
@@ -56903,20 +56911,20 @@
     },
     "osm_water_share": 0,
     "settlement": {
-     "roofs": 0.004,
+     "roofs": 0.0038,
      "road": 0
     }
    },
-   "score": 1.758,
+   "score": 2.19,
    "parts": {
-    "structure": 0.716,
-    "land_water": 0.001,
-    "class_agreement": 0.538,
+    "structure": 0.978,
+    "land_water": 0.063,
+    "class_agreement": 0.53,
     "invented": 0,
     "missing": 0,
     "dark": 0,
     "road": 0,
-    "sat_land_water": 0.002,
+    "sat_land_water": 0.056,
     "sat_vegetation": 1
    },
    "reasons": [
@@ -56932,55 +56940,55 @@
    "j": -8,
    "area": "outer",
    "version": "photo-audit-v2",
-   "run_id": "46929520442-1",
-   "audited": "2026-12-02T17:59:19.775Z",
-   "core_sha256": "e741acb98c420d1a5f7223de971396304e13a54519ce367bd330a47251c0c620",
+   "run_id": "46978608610-1",
+   "audited": "2026-12-02T22:37:17.286Z",
+   "core_sha256": "a9656949102982b3ad895d294893c6e2facba3d029332f284ffc04eca3bff967",
    "prompt_version": "tile-v10-inland-noref",
    "procedural_sea": false,
-   "status": "flagged",
+   "status": "done",
    "render": {
-    "google_requests": 128,
+    "google_requests": 216,
     "min_geometric_error_m": 2.006368774808128,
     "background_share": 0,
     "max_sse": 8
    },
    "satellite_used": true,
    "metrics": {
-    "structure": 0.052,
-    "structure_unaligned": 0.04,
-    "orientation": 0.033,
+    "structure": 0.404,
+    "structure_unaligned": 0.207,
+    "orientation": 0.376,
     "shift_px": [
-     -4,
-     8
+     8,
+     4
     ],
-    "land_water": 0.991,
-    "water_invented": 0.009,
+    "land_water": 0.996,
+    "water_invented": 0.004,
     "water_missing": 0,
-    "class_agreement": 0.48,
+    "class_agreement": 0.446,
     "classes": {
      "vegetation": {
       "render": 0,
-      "drawing": 0.837,
+      "drawing": 0.94,
       "iou": 0
      },
      "built": {
       "render": 0.125,
-      "drawing": 0.082,
-      "iou": 0.286
+      "drawing": 0.019,
+      "iou": 0.09
      },
      "sand": {
       "render": 0,
-      "drawing": 0.054,
+      "drawing": 0.007,
       "iou": 0
      },
      "water": {
       "render": 0.009,
-      "drawing": 0.027,
-      "iou": 0.018
+      "drawing": 0.034,
+      "iou": 0.029
      }
     },
     "invented": 0,
-    "missing": 0.0013,
+    "missing": 0,
     "dark": 0,
     "render_background": 0,
     "roads": {
@@ -56990,8 +56998,8 @@
     },
     "satellite": {
      "coverage": 1,
-     "land_water": 0.994,
-     "water_invented": 0.006,
+     "land_water": 0.996,
+     "water_invented": 0.004,
      "water_missing": 0,
      "vegetation": 0,
      "vegetation_sat": 0,
@@ -56999,27 +57007,24 @@
     },
     "osm_water_share": 0,
     "settlement": {
-     "roofs": 0.013,
+     "roofs": 0.0024,
      "road": 0
     }
    },
-   "score": 1.9426,
+   "score": 1.258,
    "parts": {
-    "structure": 0.896,
-    "land_water": 0.009,
-    "class_agreement": 0.52,
+    "structure": 0.192,
+    "land_water": 0.004,
+    "class_agreement": 0.554,
     "invented": 0,
-    "missing": 0.0013,
+    "missing": 0,
     "dark": 0,
     "road": 0,
-    "sat_land_water": 0.006,
+    "sat_land_water": 0.004,
     "sat_vegetation": 1
    },
-   "reasons": [
-    "structure",
-    "orientation"
-   ],
-   "suspect": true,
+   "reasons": [],
+   "suspect": false,
    "config": "photo-audit-config-v3"
   },
   "x-28_y-9": {
@@ -59453,55 +59458,55 @@
    "j": -13,
    "area": "outer",
    "version": "photo-audit-v2",
-   "run_id": "46940054768-1",
-   "audited": "2026-12-02T18:55:56.055Z",
-   "core_sha256": "b34e5283782e943877c67ca5562cedf4afeb424cb6c817ba1da66b81a2303602",
+   "run_id": "46978608610-1",
+   "audited": "2026-12-02T22:38:35.731Z",
+   "core_sha256": "fd1451cd11ead0341317e8b4aaebae5669b2bf8fe05c4709ed646aea8fe40e42",
    "prompt_version": "tile-v10-inland-noref",
    "procedural_sea": false,
-   "status": "flagged",
+   "status": "done",
    "render": {
-    "google_requests": 298,
+    "google_requests": 364,
     "min_geometric_error_m": 2.006368774808128,
     "background_share": 0,
     "max_sse": 8
    },
    "satellite_used": true,
    "metrics": {
-    "structure": 0.122,
-    "structure_unaligned": 0.093,
-    "orientation": 0.054,
+    "structure": 0.342,
+    "structure_unaligned": 0.195,
+    "orientation": 0.32,
     "shift_px": [
      8,
      0
     ],
-    "land_water": 0.992,
-    "water_invented": 0.008,
+    "land_water": 0.971,
+    "water_invented": 0.029,
     "water_missing": 0,
-    "class_agreement": 0.472,
+    "class_agreement": 0.468,
     "classes": {
      "vegetation": {
       "render": 0,
-      "drawing": 0.885,
+      "drawing": 0.919,
       "iou": 0
      },
      "built": {
       "render": 0.091,
-      "drawing": 0.038,
-      "iou": 0.178
+      "drawing": 0.029,
+      "iou": 0.155
      },
      "sand": {
       "render": 0,
-      "drawing": 0.027,
+      "drawing": 0.015,
       "iou": 0
      },
      "water": {
       "render": 0.007,
-      "drawing": 0.05,
-      "iou": 0.032
+      "drawing": 0.038,
+      "iou": 0.026
      }
     },
     "invented": 0,
-    "missing": 0.0013,
+    "missing": 0,
     "dark": 0,
     "render_background": 0,
     "roads": {
@@ -59511,8 +59516,8 @@
     },
     "satellite": {
      "coverage": 1,
-     "land_water": 0.993,
-     "water_invented": 0.007,
+     "land_water": 0.972,
+     "water_invented": 0.028,
      "water_missing": 0,
      "vegetation": 0,
      "vegetation_sat": 0,
@@ -59520,27 +59525,24 @@
     },
     "osm_water_share": 0,
     "settlement": {
-     "roofs": 0.0081,
+     "roofs": 0.0053,
      "road": 0
     }
    },
-   "score": 1.8096,
+   "score": 1.434,
    "parts": {
-    "structure": 0.756,
-    "land_water": 0.008,
-    "class_agreement": 0.528,
+    "structure": 0.316,
+    "land_water": 0.029,
+    "class_agreement": 0.532,
     "invented": 0,
-    "missing": 0.0013,
+    "missing": 0,
     "dark": 0,
     "road": 0,
-    "sat_land_water": 0.007,
+    "sat_land_water": 0.028,
     "sat_vegetation": 1
    },
-   "reasons": [
-    "structure",
-    "orientation"
-   ],
-   "suspect": true,
+   "reasons": [],
+   "suspect": false,
    "config": "photo-audit-config-v3"
   },
   "x-29_y-14": {
@@ -61130,55 +61132,55 @@
    "j": -9,
    "area": "outer",
    "version": "photo-audit-v2",
-   "run_id": "46929520442-1",
-   "audited": "2026-12-02T18:16:35.071Z",
-   "core_sha256": "40d7b98c8303c690e986459ae2bc397346a21816bf58bff9dbc0f24423947658",
+   "run_id": "46978608610-1",
+   "audited": "2026-12-02T22:37:45.316Z",
+   "core_sha256": "0043b247646c8f14d3c84006667dd77916f736d975b5b9dc47c3296e9e27b803",
    "prompt_version": "tile-v10-inland-noref",
    "procedural_sea": false,
-   "status": "flagged",
+   "status": "done",
    "render": {
-    "google_requests": 350,
+    "google_requests": 394,
     "min_geometric_error_m": 2.006368774808128,
     "background_share": 0,
     "max_sse": 8
    },
    "satellite_used": true,
    "metrics": {
-    "structure": 0.102,
-    "structure_unaligned": 0.099,
-    "orientation": 0.074,
+    "structure": 0.779,
+    "structure_unaligned": 0.57,
+    "orientation": 0.793,
     "shift_px": [
-     4,
-     0
+     0,
+     -4
     ],
-    "land_water": 0.991,
-    "water_invented": 0.009,
+    "land_water": 1,
+    "water_invented": 0,
     "water_missing": 0,
-    "class_agreement": 0.425,
+    "class_agreement": 0.392,
     "classes": {
      "vegetation": {
       "render": 0,
-      "drawing": 0.857,
+      "drawing": 0.97,
       "iou": 0
      },
      "built": {
       "render": 0.227,
-      "drawing": 0.07,
-      "iou": 0.163
+      "drawing": 0.01,
+      "iou": 0.041
      },
      "sand": {
       "render": 0,
-      "drawing": 0.036,
+      "drawing": 0.011,
       "iou": 0
      },
      "water": {
       "render": 0.009,
-      "drawing": 0.037,
-      "iou": 0.025
+      "drawing": 0.008,
+      "iou": 0.012
      }
     },
     "invented": 0,
-    "missing": 0.0038,
+    "missing": 0,
     "dark": 0,
     "render_background": 0,
     "roads": {
@@ -61188,8 +61190,8 @@
     },
     "satellite": {
      "coverage": 1,
-     "land_water": 0.991,
-     "water_invented": 0.009,
+     "land_water": 1,
+     "water_invented": 0,
      "water_missing": 0,
      "vegetation": 0,
      "vegetation_sat": 0,
@@ -61197,27 +61199,24 @@
     },
     "osm_water_share": 0,
     "settlement": {
-     "roofs": 0.0072,
+     "roofs": 0.0003,
      "road": 0
     }
    },
-   "score": 1.9056,
+   "score": 1.108,
    "parts": {
-    "structure": 0.796,
-    "land_water": 0.009,
-    "class_agreement": 0.575,
+    "structure": 0,
+    "land_water": 0,
+    "class_agreement": 0.608,
     "invented": 0,
-    "missing": 0.0038,
+    "missing": 0,
     "dark": 0,
     "road": 0,
-    "sat_land_water": 0.009,
+    "sat_land_water": 0,
     "sat_vegetation": 1
    },
-   "reasons": [
-    "structure",
-    "orientation"
-   ],
-   "suspect": true,
+   "reasons": [],
+   "suspect": false,
    "config": "photo-audit-config-v3"
   },
   "x-30_y-10": {
@@ -63274,51 +63273,51 @@
    "j": -10,
    "area": "outer",
    "version": "photo-audit-v2",
-   "run_id": "46929520442-1",
-   "audited": "2026-12-02T18:28:54.808Z",
-   "core_sha256": "56f4dde2c9a34918ce72ef60b6427b9ec3f3185fd2084ee5f93cf7fa48c14845",
-   "prompt_version": "tile-v10-inland-noref",
+   "run_id": "46978608610-1",
+   "audited": "2026-12-02T22:38:10.859Z",
+   "core_sha256": "dbe0e41d234b583ee0ab4b3167665710bc69698269069489505cf33fc77bad07",
+   "prompt_version": "tile-v8-inland-noref",
    "procedural_sea": false,
    "status": "flagged",
    "render": {
-    "google_requests": 330,
+    "google_requests": 334,
     "min_geometric_error_m": 2.006368774808128,
     "background_share": 0,
     "max_sse": 8
    },
    "satellite_used": true,
    "metrics": {
-    "structure": 0.053,
-    "structure_unaligned": 0.05,
-    "orientation": 0.026,
+    "structure": 0.32,
+    "structure_unaligned": 0.161,
+    "orientation": 0.282,
     "shift_px": [
-     -4,
-     0
+     8,
+     4
     ],
-    "land_water": 0.993,
-    "water_invented": 0.007,
+    "land_water": 1,
+    "water_invented": 0,
     "water_missing": 0,
-    "class_agreement": 0.474,
+    "class_agreement": 0.462,
     "classes": {
      "vegetation": {
       "render": 0,
-      "drawing": 0.847,
+      "drawing": 0.927,
       "iou": 0
      },
      "built": {
       "render": 0.107,
-      "drawing": 0.064,
-      "iou": 0.207
+      "drawing": 0.032,
+      "iou": 0.154
      },
      "sand": {
       "render": 0,
-      "drawing": 0.028,
+      "drawing": 0.036,
       "iou": 0
      },
      "water": {
       "render": 0.007,
-      "drawing": 0.061,
-      "iou": 0.027
+      "drawing": 0.004,
+      "iou": 0.004
      }
     },
     "invented": 0,
@@ -63332,8 +63331,8 @@
     },
     "satellite": {
      "coverage": 1,
-     "land_water": 0.99,
-     "water_invented": 0.01,
+     "land_water": 1,
+     "water_invented": 0,
      "water_missing": 0,
      "vegetation": 0,
      "vegetation_sat": 0,
@@ -63341,27 +63340,24 @@
     },
     "osm_water_share": 0,
     "settlement": {
-     "roofs": 0.0158,
+     "roofs": 0.0053,
      "road": 0
     }
    },
-   "score": 1.944,
+   "score": 1.398,
    "parts": {
-    "structure": 0.894,
-    "land_water": 0.007,
-    "class_agreement": 0.526,
+    "structure": 0.36,
+    "land_water": 0,
+    "class_agreement": 0.538,
     "invented": 0,
     "missing": 0,
     "dark": 0,
     "road": 0,
-    "sat_land_water": 0.01,
+    "sat_land_water": 0,
     "sat_vegetation": 1
    },
-   "reasons": [
-    "structure",
-    "orientation"
-   ],
-   "suspect": true,
+   "reasons": [],
+   "suspect": false,
    "config": "photo-audit-config-v3"
   },
   "x-31_y-11": {
@@ -75891,55 +75887,55 @@
    "j": -13,
    "area": "outer",
    "version": "photo-audit-v2",
-   "run_id": "46951990956-1",
-   "audited": "2026-12-02T19:57:50.779Z",
-   "core_sha256": "7edad581502134d2cfe0978a0ee322c5d3445e246581ac613a3f6594e4c2c50f",
-   "prompt_version": "tile-v10-inland-noref",
+   "run_id": "46978608610-1",
+   "audited": "2026-12-02T22:39:15.876Z",
+   "core_sha256": "bdb5a9a9695bdc126aea2871d9d92287da62916838cfa2848634fbecf67f1f81",
+   "prompt_version": "tile-v8-inland-noref",
    "procedural_sea": false,
-   "status": "flagged",
+   "status": "done",
    "render": {
-    "google_requests": 268,
+    "google_requests": 356,
     "min_geometric_error_m": 2.006368774808128,
     "background_share": 0,
     "max_sse": 8
    },
    "satellite_used": true,
    "metrics": {
-    "structure": 0.106,
-    "structure_unaligned": 0.063,
-    "orientation": 0.096,
+    "structure": 0.76,
+    "structure_unaligned": 0.583,
+    "orientation": 0.737,
     "shift_px": [
-     8,
-     0
+     0,
+     -4
     ],
-    "land_water": 0.994,
-    "water_invented": 0.006,
+    "land_water": 1,
+    "water_invented": 0,
     "water_missing": 0,
-    "class_agreement": 0.383,
+    "class_agreement": 0.335,
     "classes": {
      "vegetation": {
       "render": 0,
-      "drawing": 0.827,
+      "drawing": 0.977,
       "iou": 0
      },
      "built": {
       "render": 0.337,
-      "drawing": 0.059,
-      "iou": 0.155
+      "drawing": 0.006,
+      "iou": 0.017
      },
      "sand": {
       "render": 0,
-      "drawing": 0.039,
+      "drawing": 0.006,
       "iou": 0
      },
      "water": {
       "render": 0.006,
-      "drawing": 0.075,
-      "iou": 0.021
+      "drawing": 0.011,
+      "iou": 0.018
      }
     },
     "invented": 0,
-    "missing": 0.0051,
+    "missing": 0,
     "dark": 0,
     "render_background": 0,
     "roads": {
@@ -75949,8 +75945,8 @@
     },
     "satellite": {
      "coverage": 1,
-     "land_water": 0.993,
-     "water_invented": 0.007,
+     "land_water": 1,
+     "water_invented": 0,
      "water_missing": 0,
      "vegetation": 0,
      "vegetation_sat": 0,
@@ -75958,27 +75954,24 @@
     },
     "osm_water_share": 0,
     "settlement": {
-     "roofs": 0.0059,
+     "roofs": 0.0001,
      "road": 0
     }
    },
-   "score": 1.9342,
+   "score": 1.165,
    "parts": {
-    "structure": 0.788,
-    "land_water": 0.006,
-    "class_agreement": 0.617,
+    "structure": 0,
+    "land_water": 0,
+    "class_agreement": 0.665,
     "invented": 0,
-    "missing": 0.0051,
+    "missing": 0,
     "dark": 0,
     "road": 0,
-    "sat_land_water": 0.007,
+    "sat_land_water": 0,
     "sat_vegetation": 1
    },
-   "reasons": [
-    "structure",
-    "orientation"
-   ],
-   "suspect": true,
+   "reasons": [],
+   "suspect": false,
    "config": "photo-audit-config-v3"
   },
   "x-37_y-14": {
@@ -79721,51 +79714,51 @@
    "j": -10,
    "area": "outer",
    "version": "photo-audit-v2",
-   "run_id": "46951990956-1",
-   "audited": "2026-12-02T19:52:58.219Z",
-   "core_sha256": "a3faddbc4cdc15a0e0eaed157f8743eceb67d7b04176d8f993efa3b023c25fcc",
-   "prompt_version": "tile-v10-inland-noref",
+   "run_id": "46978608610-1",
+   "audited": "2026-12-02T22:39:02.788Z",
+   "core_sha256": "8666be01620e64b4587b75c438355eb1e2a0764121755b15bec2e6157092d46d",
+   "prompt_version": "tile-v8-inland-noref",
    "procedural_sea": false,
-   "status": "flagged",
+   "status": "done",
    "render": {
-    "google_requests": 276,
+    "google_requests": 372,
     "min_geometric_error_m": 2.006368774808128,
     "background_share": 0,
     "max_sse": 8
    },
    "satellite_used": true,
    "metrics": {
-    "structure": 0.081,
-    "structure_unaligned": 0.036,
-    "orientation": 0.103,
+    "structure": 0.431,
+    "structure_unaligned": 0.431,
+    "orientation": 0.483,
     "shift_px": [
-     4,
-     -4
+     0,
+     0
     ],
-    "land_water": 0.971,
-    "water_invented": 0.029,
+    "land_water": 0.988,
+    "water_invented": 0.012,
     "water_missing": 0,
-    "class_agreement": 0.388,
+    "class_agreement": 0.366,
     "classes": {
      "vegetation": {
       "render": 0,
-      "drawing": 0.812,
+      "drawing": 0.932,
       "iou": 0
      },
      "built": {
       "render": 0.284,
-      "drawing": 0.033,
-      "iou": 0.105
+      "drawing": 0.01,
+      "iou": 0.035
      },
      "sand": {
       "render": 0,
-      "drawing": 0.03,
+      "drawing": 0.014,
       "iou": 0
      },
      "water": {
       "render": 0.006,
-      "drawing": 0.125,
-      "iou": 0.021
+      "drawing": 0.044,
+      "iou": 0.024
      }
     },
     "invented": 0,
@@ -79779,8 +79772,8 @@
     },
     "satellite": {
      "coverage": 1,
-     "land_water": 0.971,
-     "water_invented": 0.029,
+     "land_water": 0.984,
+     "water_invented": 0.016,
      "water_missing": 0,
      "vegetation": 0,
      "vegetation_sat": 0,
@@ -79788,27 +79781,24 @@
     },
     "osm_water_share": 0,
     "settlement": {
-     "roofs": 0.0035,
+     "roofs": 0.001,
      "road": 0
     }
    },
-   "score": 2.0396,
+   "score": 1.3146,
    "parts": {
-    "structure": 0.838,
-    "land_water": 0.029,
-    "class_agreement": 0.612,
+    "structure": 0.138,
+    "land_water": 0.012,
+    "class_agreement": 0.634,
     "invented": 0,
     "missing": 0.0013,
     "dark": 0,
     "road": 0,
-    "sat_land_water": 0.029,
+    "sat_land_water": 0.016,
     "sat_vegetation": 1
    },
-   "reasons": [
-    "structure",
-    "orientation"
-   ],
-   "suspect": true,
+   "reasons": [],
+   "suspect": false,
    "config": "photo-audit-config-v3"
   },
   "x-39_y-11": {
@@ -80378,55 +80368,55 @@
    "j": -17,
    "area": "outer",
    "version": "photo-audit-v2",
-   "run_id": "46952035660-1",
-   "audited": "2026-12-02T20:20:48.242Z",
-   "core_sha256": "d73b7316390d615a90475278572c3d134c3ef9a80457f06e3d2b017766f5c0ba",
+   "run_id": "46978608610-1",
+   "audited": "2026-12-02T22:40:16.153Z",
+   "core_sha256": "519da76e444ee5f27361c4deba9abca628529cb4c11cd417a8cb333445da87e0",
    "prompt_version": "tile-v10-inland-noref",
    "procedural_sea": false,
    "status": "flagged",
    "render": {
-    "google_requests": 108,
+    "google_requests": 284,
     "min_geometric_error_m": 2.006368774808128,
     "background_share": 0.001,
     "max_sse": 8
    },
    "satellite_used": true,
    "metrics": {
-    "structure": 0.128,
-    "structure_unaligned": 0.126,
-    "orientation": 0.069,
+    "structure": 0.129,
+    "structure_unaligned": 0.038,
+    "orientation": 0.092,
     "shift_px": [
      4,
-     0
+     -12
     ],
-    "land_water": 0.961,
-    "water_invented": 0.039,
+    "land_water": 0.958,
+    "water_invented": 0.042,
     "water_missing": 0,
-    "class_agreement": 0.362,
+    "class_agreement": 0.372,
     "classes": {
      "vegetation": {
       "render": 0,
-      "drawing": 0.901,
+      "drawing": 0.868,
       "iou": 0
      },
      "built": {
       "render": 0.3,
-      "drawing": 0.018,
-      "iou": 0.046
+      "drawing": 0.03,
+      "iou": 0.077
      },
      "sand": {
       "render": 0,
-      "drawing": 0.006,
+      "drawing": 0.012,
       "iou": 0
      },
      "water": {
       "render": 0.007,
-      "drawing": 0.075,
-      "iou": 0.024
+      "drawing": 0.09,
+      "iou": 0.019
      }
     },
     "invented": 0,
-    "missing": 0.0166,
+    "missing": 0.0051,
     "dark": 0,
     "render_background": 0.001,
     "roads": {
@@ -80436,8 +80426,8 @@
     },
     "satellite": {
      "coverage": 1,
-     "land_water": 0.962,
-     "water_invented": 0.038,
+     "land_water": 0.966,
+     "water_invented": 0.034,
      "water_missing": 0,
      "vegetation": 0,
      "vegetation_sat": 0,
@@ -80445,20 +80435,20 @@
     },
     "osm_water_share": 0,
     "settlement": {
-     "roofs": 0.0011,
+     "roofs": 0.0042,
      "road": 0
     }
    },
-   "score": 2.0312,
+   "score": 1.9982,
    "parts": {
-    "structure": 0.744,
-    "land_water": 0.039,
-    "class_agreement": 0.638,
+    "structure": 0.742,
+    "land_water": 0.042,
+    "class_agreement": 0.628,
     "invented": 0,
-    "missing": 0.0166,
+    "missing": 0.0051,
     "dark": 0,
     "road": 0,
-    "sat_land_water": 0.038,
+    "sat_land_water": 0.034,
     "sat_vegetation": 1
    },
    "reasons": [
@@ -81965,55 +81955,55 @@
    "j": -12,
    "area": "outer",
    "version": "photo-audit-v2",
-   "run_id": "46951990956-1",
-   "audited": "2026-12-02T20:04:01.810Z",
-   "core_sha256": "24b062e907fe1fa7a5de45966fe4f197f77b275e2f00651d164dfd06c18591a1",
+   "run_id": "46978608610-1",
+   "audited": "2026-12-02T22:39:27.936Z",
+   "core_sha256": "62701ffdc188078b50d990a7e006eff31bcef7c6f8da68938bd5c6decc7e7189",
    "prompt_version": "tile-v10-inland-noref",
    "procedural_sea": false,
    "status": "flagged",
    "render": {
-    "google_requests": 120,
+    "google_requests": 312,
     "min_geometric_error_m": 2.006368774808128,
     "background_share": 0,
     "max_sse": 8
    },
    "satellite_used": true,
    "metrics": {
-    "structure": 0.153,
-    "structure_unaligned": 0.108,
-    "orientation": 0.121,
+    "structure": 0.048,
+    "structure_unaligned": 0.036,
+    "orientation": 0.051,
     "shift_px": [
      8,
      4
     ],
-    "land_water": 0.995,
-    "water_invented": 0.005,
+    "land_water": 0.996,
+    "water_invented": 0.004,
     "water_missing": 0,
-    "class_agreement": 0.371,
+    "class_agreement": 0.38,
     "classes": {
      "vegetation": {
       "render": 0,
-      "drawing": 0.933,
+      "drawing": 0.894,
       "iou": 0
      },
      "built": {
       "render": 0.292,
-      "drawing": 0.026,
-      "iou": 0.078
+      "drawing": 0.034,
+      "iou": 0.1
      },
      "sand": {
       "render": 0,
-      "drawing": 0.014,
+      "drawing": 0.015,
       "iou": 0
      },
      "water": {
       "render": 0.015,
-      "drawing": 0.027,
-      "iou": 0.048
+      "drawing": 0.057,
+      "iou": 0.061
      }
     },
     "invented": 0,
-    "missing": 0.0051,
+    "missing": 0.0064,
     "dark": 0,
     "render_background": 0,
     "roads": {
@@ -82032,17 +82022,17 @@
     },
     "osm_water_share": 0,
     "settlement": {
-     "roofs": 0.0009,
+     "roofs": 0.0039,
      "road": 0
     }
    },
-   "score": 1.8482,
+   "score": 2.0498,
    "parts": {
-    "structure": 0.694,
-    "land_water": 0.005,
-    "class_agreement": 0.629,
+    "structure": 0.904,
+    "land_water": 0.004,
+    "class_agreement": 0.62,
     "invented": 0,
-    "missing": 0.0051,
+    "missing": 0.0064,
     "dark": 0,
     "road": 0,
     "sat_land_water": 0.005,
@@ -82247,41 +82237,41 @@
    "j": -15,
    "area": "outer",
    "version": "photo-audit-v2",
-   "run_id": "46952035660-1",
-   "audited": "2026-12-02T20:17:56.586Z",
-   "core_sha256": "acd9be682470679c73a0a65d3fd7138c5a4510434325c47ccd625a63e79b6402",
+   "run_id": "46978608610-1",
+   "audited": "2026-12-02T22:39:52.697Z",
+   "core_sha256": "a4867107a1a23190f9627417d44d94c2fae0a9f7e3f971428e8ca60c511e6f63",
    "prompt_version": "tile-v10-inland-noref",
    "procedural_sea": false,
    "status": "flagged",
    "render": {
-    "google_requests": 408,
+    "google_requests": 372,
     "min_geometric_error_m": 2.006368774808128,
     "background_share": 0,
     "max_sse": 8
    },
    "satellite_used": true,
    "metrics": {
-    "structure": 0.161,
-    "structure_unaligned": 0.096,
-    "orientation": 0.1,
+    "structure": 0.168,
+    "structure_unaligned": 0.148,
+    "orientation": 0.114,
     "shift_px": [
-     0,
-     -8
+     4,
+     0
     ],
-    "land_water": 0.943,
-    "water_invented": 0.057,
+    "land_water": 0.969,
+    "water_invented": 0.031,
     "water_missing": 0,
     "class_agreement": 0.389,
     "classes": {
      "vegetation": {
       "render": 0.001,
-      "drawing": 0.817,
+      "drawing": 0.853,
       "iou": 0.001
      },
      "built": {
       "render": 0.26,
-      "drawing": 0.034,
-      "iou": 0.07
+      "drawing": 0.028,
+      "iou": 0.071
      },
      "sand": {
       "render": 0,
@@ -82290,12 +82280,12 @@
      },
      "water": {
       "render": 0.006,
-      "drawing": 0.138,
-      "iou": 0.018
+      "drawing": 0.108,
+      "iou": 0.019
      }
     },
     "invented": 0.0013,
-    "missing": 0.0051,
+    "missing": 0.0026,
     "dark": 0,
     "render_background": 0,
     "roads": {
@@ -82305,8 +82295,8 @@
     },
     "satellite": {
      "coverage": 1,
-     "land_water": 0.939,
-     "water_invented": 0.061,
+     "land_water": 0.968,
+     "water_invented": 0.032,
      "water_missing": 0,
      "vegetation": 0,
      "vegetation_sat": 0.001,
@@ -82314,20 +82304,20 @@
     },
     "osm_water_share": 0,
     "settlement": {
-     "roofs": 0.0034,
+     "roofs": 0.0017,
      "road": 0
     }
    },
-   "score": 1.9794,
+   "score": 1.8794,
    "parts": {
-    "structure": 0.678,
-    "land_water": 0.057,
+    "structure": 0.664,
+    "land_water": 0.031,
     "class_agreement": 0.611,
     "invented": 0.0013,
-    "missing": 0.0051,
+    "missing": 0.0026,
     "dark": 0,
     "road": 0,
-    "sat_land_water": 0.061,
+    "sat_land_water": 0.032,
     "sat_vegetation": 1
    },
    "reasons": [
@@ -82343,55 +82333,55 @@
    "j": -16,
    "area": "outer",
    "version": "photo-audit-v2",
-   "run_id": "46952035660-1",
-   "audited": "2026-12-02T20:20:32.481Z",
-   "core_sha256": "01c6aec7ff86c2d9bf8589265aa932829bf12933635b62eb0639e1c5240cb41f",
+   "run_id": "46978608610-1",
+   "audited": "2026-12-02T22:40:03.936Z",
+   "core_sha256": "74c6158310a96bb6b65c726d4baa17c6752aaa89cff9e05d6f38fff60103d2f1",
    "prompt_version": "tile-v10-inland-noref",
    "procedural_sea": false,
    "status": "flagged",
    "render": {
-    "google_requests": 120,
+    "google_requests": 208,
     "min_geometric_error_m": 2.006368774808128,
     "background_share": 0.004,
     "max_sse": 8
    },
    "satellite_used": true,
    "metrics": {
-    "structure": 0.029,
-    "structure_unaligned": -0.005,
-    "orientation": 0.136,
+    "structure": 0.142,
+    "structure_unaligned": 0.075,
+    "orientation": 0.154,
     "shift_px": [
-     4,
+     8,
      4
     ],
-    "land_water": 0.901,
-    "water_invented": 0.099,
+    "land_water": 0.904,
+    "water_invented": 0.096,
     "water_missing": 0,
-    "class_agreement": 0.396,
+    "class_agreement": 0.387,
     "classes": {
      "vegetation": {
       "render": 0,
-      "drawing": 0.829,
+      "drawing": 0.828,
       "iou": 0
      },
      "built": {
       "render": 0.239,
-      "drawing": 0.022,
-      "iou": 0.071
+      "drawing": 0.011,
+      "iou": 0.03
      },
      "sand": {
       "render": 0,
-      "drawing": 0.027,
+      "drawing": 0.001,
       "iou": 0
      },
      "water": {
       "render": 0.013,
-      "drawing": 0.122,
-      "iou": 0.036
+      "drawing": 0.16,
+      "iou": 0.034
      }
     },
     "invented": 0,
-    "missing": 0.0459,
+    "missing": 0.0408,
     "dark": 0,
     "render_background": 0.002,
     "roads": {
@@ -82401,8 +82391,8 @@
     },
     "satellite": {
      "coverage": 1,
-     "land_water": 0.935,
-     "water_invented": 0.065,
+     "land_water": 0.892,
+     "water_invented": 0.108,
      "water_missing": 0,
      "vegetation": 0,
      "vegetation_sat": 0,
@@ -82410,20 +82400,20 @@
     },
     "osm_water_share": 0,
     "settlement": {
-     "roofs": 0.0049,
+     "roofs": 0.0009,
      "road": 0
     }
    },
-   "score": 2.4008,
+   "score": 2.2106,
    "parts": {
-    "structure": 0.942,
-    "land_water": 0.099,
-    "class_agreement": 0.604,
+    "structure": 0.716,
+    "land_water": 0.096,
+    "class_agreement": 0.613,
     "invented": 0,
-    "missing": 0.0459,
+    "missing": 0.0408,
     "dark": 0,
     "road": 0,
-    "sat_land_water": 0.065,
+    "sat_land_water": 0.108,
     "sat_vegetation": 1
    },
    "reasons": [
@@ -84024,54 +84014,54 @@
    "j": -12,
    "area": "outer",
    "version": "photo-audit-v2",
-   "run_id": "46951990956-1",
-   "audited": "2026-12-02T20:06:59.818Z",
-   "core_sha256": "8139dca4b11e9b0db51c4ea6a85e26977fed37448f91785e85faf218559a12c6",
+   "run_id": "46978608610-1",
+   "audited": "2026-12-02T22:39:39.253Z",
+   "core_sha256": "632d8364c4fd3fbe29b5518bbc4edb8c78c103e6ad54d2111460e0f418cf332a",
    "prompt_version": "tile-v10-inland-noref",
    "procedural_sea": false,
    "status": "flagged",
    "render": {
-    "google_requests": 280,
+    "google_requests": 196,
     "min_geometric_error_m": 2.006368774808128,
     "background_share": 0,
     "max_sse": 8
    },
    "satellite_used": true,
    "metrics": {
-    "structure": 0.096,
-    "structure_unaligned": 0.082,
-    "orientation": 0.01,
+    "structure": 0.073,
+    "structure_unaligned": 0.055,
+    "orientation": 0.075,
     "shift_px": [
-     -20,
-     -8
+     8,
+     8
     ],
-    "land_water": 0.997,
-    "water_invented": 0.003,
+    "land_water": 0.982,
+    "water_invented": 0.018,
     "water_missing": 0,
-    "class_agreement": 0.36,
+    "class_agreement": 0.366,
     "classes": {
      "vegetation": {
       "render": 0,
-      "drawing": 0.893,
+      "drawing": 0.836,
       "iou": 0
      },
      "built": {
       "render": 0.328,
-      "drawing": 0.036,
-      "iou": 0.09
+      "drawing": 0.041,
+      "iou": 0.098
      },
      "sand": {
       "render": 0,
-      "drawing": 0.033,
+      "drawing": 0.036,
       "iou": 0
      },
      "water": {
       "render": 0.024,
-      "drawing": 0.037,
-      "iou": 0.107
+      "drawing": 0.086,
+      "iou": 0.087
      }
     },
-    "invented": 0.0013,
+    "invented": 0,
     "missing": 0.0051,
     "dark": 0,
     "render_background": 0,
@@ -84082,8 +84072,8 @@
     },
     "satellite": {
      "coverage": 1,
-     "land_water": 0.997,
-     "water_invented": 0.003,
+     "land_water": 0.98,
+     "water_invented": 0.02,
      "water_missing": 0,
      "vegetation": 0,
      "vegetation_sat": 0,
@@ -84091,20 +84081,20 @@
     },
     "osm_water_share": 0,
     "settlement": {
-     "roofs": 0.0019,
+     "roofs": 0.0036,
      "road": 0
     }
    },
-   "score": 1.9724,
+   "score": 2.0542,
    "parts": {
-    "structure": 0.808,
-    "land_water": 0.003,
-    "class_agreement": 0.64,
-    "invented": 0.0013,
+    "structure": 0.854,
+    "land_water": 0.018,
+    "class_agreement": 0.634,
+    "invented": 0,
     "missing": 0.0051,
     "dark": 0,
     "road": 0,
-    "sat_land_water": 0.003,
+    "sat_land_water": 0.02,
     "sat_vegetation": 1
    },
    "reasons": [
@@ -86544,55 +86534,55 @@
    "j": -17,
    "area": "outer",
    "version": "photo-audit-v2",
-   "run_id": "46952035660-1",
-   "audited": "2026-12-02T20:27:48.305Z",
-   "core_sha256": "fad70aeecc445b3fab6ad8599df5bc6c1f28ef48270dadad44885063fd1cc6e4",
-   "prompt_version": "tile-v10-inland-noref",
+   "run_id": "46978608610-1",
+   "audited": "2026-12-02T22:41:14.067Z",
+   "core_sha256": "177263273ffebf1ccf4bc09cc3ea7381113ca0f4c140bafbc83f89fbb85156f2",
+   "prompt_version": "tile-v8-inland-noref",
    "procedural_sea": false,
-   "status": "flagged",
+   "status": "done",
    "render": {
-    "google_requests": 490,
+    "google_requests": 370,
     "min_geometric_error_m": 2.006368774808128,
     "background_share": 0.002,
     "max_sse": 8
    },
    "satellite_used": true,
    "metrics": {
-    "structure": 0.084,
-    "structure_unaligned": 0.06,
-    "orientation": 0.099,
+    "structure": 0.677,
+    "structure_unaligned": 0.435,
+    "orientation": 0.688,
     "shift_px": [
-     4,
+     0,
      -4
     ],
-    "land_water": 0.991,
-    "water_invented": 0.009,
+    "land_water": 0.999,
+    "water_invented": 0.001,
     "water_missing": 0,
-    "class_agreement": 0.361,
+    "class_agreement": 0.326,
     "classes": {
      "vegetation": {
       "render": 0,
-      "drawing": 0.856,
+      "drawing": 0.967,
       "iou": 0
      },
      "built": {
       "render": 0.359,
-      "drawing": 0.048,
-      "iou": 0.111
+      "drawing": 0.006,
+      "iou": 0.016
      },
      "sand": {
       "render": 0,
-      "drawing": 0.014,
+      "drawing": 0.003,
       "iou": 0
      },
      "water": {
       "render": 0.002,
-      "drawing": 0.081,
-      "iou": 0.006
+      "drawing": 0.024,
+      "iou": 0.011
      }
     },
     "invented": 0,
-    "missing": 0.0191,
+    "missing": 0.0013,
     "dark": 0,
     "render_background": 0.001,
     "roads": {
@@ -86602,8 +86592,8 @@
     },
     "satellite": {
      "coverage": 1,
-     "land_water": 0.991,
-     "water_invented": 0.009,
+     "land_water": 0.998,
+     "water_invented": 0.002,
      "water_missing": 0,
      "vegetation": 0,
      "vegetation_sat": 0,
@@ -86611,27 +86601,24 @@
     },
     "osm_water_share": 0,
     "settlement": {
-     "roofs": 0.0002,
+     "roofs": 0,
      "road": 0
     }
    },
-   "score": 2.0362,
+   "score": 1.1806,
    "parts": {
-    "structure": 0.832,
-    "land_water": 0.009,
-    "class_agreement": 0.639,
+    "structure": 0,
+    "land_water": 0.001,
+    "class_agreement": 0.674,
     "invented": 0,
-    "missing": 0.0191,
+    "missing": 0.0013,
     "dark": 0,
     "road": 0,
-    "sat_land_water": 0.009,
+    "sat_land_water": 0.002,
     "sat_vegetation": 1
    },
-   "reasons": [
-    "structure",
-    "orientation"
-   ],
-   "suspect": true,
+   "reasons": [],
+   "suspect": false,
    "config": "photo-audit-config-v3"
   },
   "x-42_y0": {
@@ -88412,55 +88399,55 @@
    "j": -15,
    "area": "outer",
    "version": "photo-audit-v2",
-   "run_id": "46952035660-1",
-   "audited": "2026-12-02T20:25:22.662Z",
-   "core_sha256": "e6a26174a4dba51d036c945cc47a31f7f443b77908c8ff5511b8dc6403bcba35",
+   "run_id": "46978608610-1",
+   "audited": "2026-12-02T22:41:00.967Z",
+   "core_sha256": "c36fccdffbb9a2ee2374167bc59903e6a27d1013d7c0a7ee011c45885719efb3",
    "prompt_version": "tile-v10-inland-noref",
    "procedural_sea": false,
    "status": "flagged",
    "render": {
-    "google_requests": 132,
+    "google_requests": 348,
     "min_geometric_error_m": 2.006368774808128,
     "background_share": 0.004,
     "max_sse": 8
    },
    "satellite_used": true,
    "metrics": {
-    "structure": 0.14,
-    "structure_unaligned": 0.096,
-    "orientation": 0.113,
+    "structure": 0.531,
+    "structure_unaligned": 0.121,
+    "orientation": 0.524,
     "shift_px": [
-     4,
-     -4
+     12,
+     0
     ],
-    "land_water": 0.986,
-    "water_invented": 0.014,
+    "land_water": 0.987,
+    "water_invented": 0.013,
     "water_missing": 0,
-    "class_agreement": 0.344,
+    "class_agreement": 0.318,
     "classes": {
      "vegetation": {
       "render": 0,
-      "drawing": 0.854,
+      "drawing": 0.89,
       "iou": 0
      },
      "built": {
       "render": 0.395,
-      "drawing": 0.051,
-      "iou": 0.109
+      "drawing": 0.023,
+      "iou": 0.046
      },
      "sand": {
       "render": 0,
-      "drawing": 0.038,
+      "drawing": 0.019,
       "iou": 0
      },
      "water": {
       "render": 0.009,
-      "drawing": 0.057,
-      "iou": 0.039
+      "drawing": 0.067,
+      "iou": 0.029
      }
     },
     "invented": 0,
-    "missing": 0.037,
+    "missing": 0.0089,
     "dark": 0,
     "render_background": 0.002,
     "roads": {
@@ -88470,8 +88457,8 @@
     },
     "satellite": {
      "coverage": 1,
-     "land_water": 0.992,
-     "water_invented": 0.008,
+     "land_water": 0.989,
+     "water_invented": 0.011,
      "water_missing": 0,
      "vegetation": 0,
      "vegetation_sat": 0,
@@ -88479,27 +88466,24 @@
     },
     "osm_water_share": 0,
     "settlement": {
-     "roofs": 0.0111,
+     "roofs": 0.0013,
      "road": 0
     }
    },
-   "score": 1.986,
+   "score": 1.2368,
    "parts": {
-    "structure": 0.72,
-    "land_water": 0.014,
-    "class_agreement": 0.656,
+    "structure": 0,
+    "land_water": 0.013,
+    "class_agreement": 0.682,
     "invented": 0,
-    "missing": 0.037,
+    "missing": 0.0089,
     "dark": 0,
     "road": 0,
-    "sat_land_water": 0.008,
+    "sat_land_water": 0.011,
     "sat_vegetation": 1
    },
-   "reasons": [
-    "structure",
-    "orientation"
-   ],
-   "suspect": true,
+   "reasons": [],
+   "suspect": false,
    "config": "photo-audit-config-v3"
   },
   "x-43_y-16": {
@@ -94203,55 +94187,55 @@
    "j": -11,
    "area": "outer",
    "version": "photo-audit-v2",
-   "run_id": "46952035660-1",
-   "audited": "2026-12-02T20:21:58.188Z",
-   "core_sha256": "d2f0961ee3cc061a9ee4c50797b5b4284b3a5f9c813b4193b4657d8f874e3c8d",
-   "prompt_version": "tile-v10-inland-noref",
+   "run_id": "46978608610-1",
+   "audited": "2026-12-02T22:40:29.394Z",
+   "core_sha256": "9fa1babfd648282057dd1faed057f46fda3fd9511f106649fbf16ddbfde55b70",
+   "prompt_version": "tile-v8-inland-noref",
    "procedural_sea": false,
-   "status": "flagged",
+   "status": "done",
    "render": {
-    "google_requests": 132,
+    "google_requests": 360,
     "min_geometric_error_m": 2.006368774808128,
     "background_share": 0,
     "max_sse": 8
    },
    "satellite_used": true,
    "metrics": {
-    "structure": 0.109,
-    "structure_unaligned": 0.067,
-    "orientation": 0.118,
+    "structure": 0.829,
+    "structure_unaligned": 0.436,
+    "orientation": 0.846,
     "shift_px": [
-     8,
-     0
+     4,
+     4
     ],
     "land_water": 0.999,
     "water_invented": 0.001,
     "water_missing": 0,
-    "class_agreement": 0.365,
+    "class_agreement": 0.334,
     "classes": {
      "vegetation": {
       "render": 0,
-      "drawing": 0.909,
+      "drawing": 0.987,
       "iou": 0
      },
      "built": {
       "render": 0.328,
-      "drawing": 0.037,
-      "iou": 0.088
+      "drawing": 0,
+      "iou": 0
      },
      "sand": {
       "render": 0,
-      "drawing": 0.02,
-      "iou": 0
+      "drawing": 0,
+      "iou": null
      },
      "water": {
       "render": 0.005,
-      "drawing": 0.034,
-      "iou": 0.032
+      "drawing": 0.013,
+      "iou": 0.02
      }
     },
     "invented": 0,
-    "missing": 0.0077,
+    "missing": 0,
     "dark": 0,
     "render_background": 0,
     "roads": {
@@ -94261,8 +94245,8 @@
     },
     "satellite": {
      "coverage": 1,
-     "land_water": 0.996,
-     "water_invented": 0.004,
+     "land_water": 0.998,
+     "water_invented": 0.002,
      "water_missing": 0,
      "vegetation": 0,
      "vegetation_sat": 0,
@@ -94270,27 +94254,24 @@
     },
     "osm_water_share": 0,
     "settlement": {
-     "roofs": 0.0118,
+     "roofs": 0,
      "road": 0
     }
    },
-   "score": 1.9384,
+   "score": 1.17,
    "parts": {
-    "structure": 0.782,
+    "structure": 0,
     "land_water": 0.001,
-    "class_agreement": 0.635,
+    "class_agreement": 0.666,
     "invented": 0,
-    "missing": 0.0077,
+    "missing": 0,
     "dark": 0,
     "road": 0,
-    "sat_land_water": 0.004,
+    "sat_land_water": 0.002,
     "sat_vegetation": 1
    },
-   "reasons": [
-    "structure",
-    "orientation"
-   ],
-   "suspect": true,
+   "reasons": [],
+   "suspect": false,
    "config": "photo-audit-config-v3"
   },
   "x-46_y-12": {
@@ -96449,55 +96430,55 @@
    "j": -13,
    "area": "outer",
    "version": "photo-audit-v2",
-   "run_id": "46952035660-1",
-   "audited": "2026-12-02T20:29:14.609Z",
-   "core_sha256": "b3945689d1b181c8be3d7a740d936eb12d07179e4d45346eb98cf0c53761f2e5",
+   "run_id": "46978608610-1",
+   "audited": "2026-12-02T22:41:27.645Z",
+   "core_sha256": "a837cb78458825a41bc56541b90a66b76741f46a271ac01c47c03c1c8b0643fb",
    "prompt_version": "tile-v10-inland-noref",
    "procedural_sea": false,
    "status": "flagged",
    "render": {
-    "google_requests": 310,
+    "google_requests": 372,
     "min_geometric_error_m": 2.006368774808128,
     "background_share": 0.015,
     "max_sse": 8
    },
    "satellite_used": true,
    "metrics": {
-    "structure": 0.167,
-    "structure_unaligned": 0.107,
-    "orientation": 0.159,
+    "structure": 0.139,
+    "structure_unaligned": 0.062,
+    "orientation": 0.122,
     "shift_px": [
-     8,
-     4
+     4,
+     -4
     ],
-    "land_water": 0.957,
-    "water_invented": 0.039,
+    "land_water": 0.984,
+    "water_invented": 0.012,
     "water_missing": 0.003,
-    "class_agreement": 0.239,
+    "class_agreement": 0.232,
     "classes": {
      "vegetation": {
       "render": 0,
-      "drawing": 0.82,
+      "drawing": 0.871,
       "iou": 0
      },
      "built": {
       "render": 0.57,
-      "drawing": 0.028,
-      "iou": 0.048
+      "drawing": 0.022,
+      "iou": 0.037
      },
      "sand": {
       "render": 0,
-      "drawing": 0.017,
+      "drawing": 0.013,
       "iou": 0
      },
      "water": {
       "render": 0.022,
-      "drawing": 0.131,
-      "iou": 0.041
+      "drawing": 0.093,
+      "iou": 0.059
      }
     },
     "invented": 0,
-    "missing": 0.0459,
+    "missing": 0.0217,
     "dark": 0,
     "render_background": 0.011,
     "roads": {
@@ -96507,8 +96488,8 @@
     },
     "satellite": {
      "coverage": 1,
-     "land_water": 0.958,
-     "water_invented": 0.039,
+     "land_water": 0.988,
+     "water_invented": 0.01,
      "water_missing": 0.003,
      "vegetation": 0,
      "vegetation_sat": 0,
@@ -96516,20 +96497,20 @@
     },
     "osm_water_share": 0,
     "settlement": {
-     "roofs": 0,
+     "roofs": 0.004,
      "road": 0
     }
    },
-   "score": 2.1468,
+   "score": 2.0774,
    "parts": {
-    "structure": 0.666,
-    "land_water": 0.043,
-    "class_agreement": 0.761,
+    "structure": 0.722,
+    "land_water": 0.016,
+    "class_agreement": 0.768,
     "invented": 0,
-    "missing": 0.0459,
+    "missing": 0.0217,
     "dark": 0,
     "road": 0,
-    "sat_land_water": 0.042,
+    "sat_land_water": 0.012,
     "sat_vegetation": 1
    },
    "reasons": [
@@ -104145,9 +104126,92 @@
    "j": -7,
    "area": "outer",
    "version": "photo-audit-v2",
-   "run_id": "46952035660-1",
-   "audited": "2026-12-02T20:24:00.008Z",
-   "error": "render incomplete"
+   "run_id": "46978608610-1",
+   "audited": "2026-12-02T22:40:47.829Z",
+   "core_sha256": "cbca3061a1251acff5cb447110b604c3a0e1e5f34810d29aee456efd60576ad1",
+   "prompt_version": "tile-v10-inland-noref",
+   "procedural_sea": false,
+   "status": "done",
+   "render": {
+    "google_requests": 508,
+    "min_geometric_error_m": 2.006368774808128,
+    "background_share": 0,
+    "max_sse": 8
+   },
+   "satellite_used": true,
+   "metrics": {
+    "structure": 0.518,
+    "structure_unaligned": 0.435,
+    "orientation": 0.468,
+    "shift_px": [
+     0,
+     -4
+    ],
+    "land_water": 1,
+    "water_invented": 0,
+    "water_missing": 0,
+    "class_agreement": 0.259,
+    "classes": {
+     "vegetation": {
+      "render": 0,
+      "drawing": 0.941,
+      "iou": 0
+     },
+     "built": {
+      "render": 0.5,
+      "drawing": 0.027,
+      "iou": 0.05
+     },
+     "sand": {
+      "render": 0,
+      "drawing": 0.026,
+      "iou": 0
+     },
+     "water": {
+      "render": 0.035,
+      "drawing": 0.006,
+      "iou": 0.033
+     }
+    },
+    "invented": 0,
+    "missing": 0.0013,
+    "dark": 0,
+    "render_background": 0,
+    "roads": {
+     "share": 0,
+     "drawing": null,
+     "render": null
+    },
+    "satellite": {
+     "coverage": 1,
+     "land_water": 1,
+     "water_invented": 0,
+     "water_missing": 0,
+     "vegetation": 0,
+     "vegetation_sat": 0,
+     "water_sat": 0.04
+    },
+    "osm_water_share": 0,
+    "settlement": {
+     "roofs": 0.0095,
+     "road": 0
+    }
+   },
+   "score": 1.2436,
+   "parts": {
+    "structure": 0,
+    "land_water": 0,
+    "class_agreement": 0.741,
+    "invented": 0,
+    "missing": 0.0013,
+    "dark": 0,
+    "road": 0,
+    "sat_land_water": 0,
+    "sat_vegetation": 1
+   },
+   "reasons": [],
+   "suspect": false,
+   "config": "photo-audit-config-v3"
   },
   "x-51_y-8": {
    "id": "x-51_y-8",
@@ -112734,55 +112798,55 @@
    "j": -11,
    "area": "outer",
    "version": "photo-audit-v2",
-   "run_id": "46952074797-1",
-   "audited": "2026-12-02T20:45:33.525Z",
-   "core_sha256": "83948723e8a710eabd52cec86ff940624823a80e724fac8f4fd960264f19f9ee",
-   "prompt_version": "tile-v10-inland-noref",
+   "run_id": "46978608610-1",
+   "audited": "2026-12-02T22:41:57.521Z",
+   "core_sha256": "25523513830b764c843dd2bc4c9de5bf8c50b80a0463775f907de3633f866ae4",
+   "prompt_version": "tile-v8-inland-noref",
    "procedural_sea": false,
    "status": "flagged",
    "render": {
-    "google_requests": 120,
+    "google_requests": 356,
     "min_geometric_error_m": 2.006368774808128,
     "background_share": 0.044,
     "max_sse": 8
    },
    "satellite_used": true,
    "metrics": {
-    "structure": 0.038,
-    "structure_unaligned": 0.038,
-    "orientation": 0.023,
+    "structure": 0.014,
+    "structure_unaligned": 0.01,
+    "orientation": 0.009,
     "shift_px": [
      0,
-     0
+     4
     ],
-    "land_water": 0.991,
-    "water_invented": 0.009,
+    "land_water": 0.985,
+    "water_invented": 0.015,
     "water_missing": 0,
-    "class_agreement": 0.154,
+    "class_agreement": 0.122,
     "classes": {
      "vegetation": {
       "render": 0,
-      "drawing": 0.854,
+      "drawing": 0.906,
       "iou": 0
      },
      "built": {
       "render": 0.802,
-      "drawing": 0.072,
-      "iou": 0.09
+      "drawing": 0.037,
+      "iou": 0.045
      },
      "sand": {
       "render": 0,
-      "drawing": 0.05,
+      "drawing": 0.02,
       "iou": 0
      },
      "water": {
       "render": 0.039,
-      "drawing": 0.023,
-      "iou": 0.05
+      "drawing": 0.037,
+      "iou": 0.09
      }
     },
     "invented": 0,
-    "missing": 0.1543,
+    "missing": 0.1939,
     "dark": 0,
     "render_background": 0.038,
     "roads": {
@@ -112792,8 +112856,8 @@
     },
     "satellite": {
      "coverage": 1,
-     "land_water": 0.991,
-     "water_invented": 0.009,
+     "land_water": 0.983,
+     "water_invented": 0.017,
      "water_missing": 0,
      "vegetation": 0,
      "vegetation_sat": 0,
@@ -112801,20 +112865,20 @@
     },
     "osm_water_share": 0,
     "settlement": {
-     "roofs": 0.0075,
+     "roofs": 0.0064,
      "road": 0
     }
    },
-   "score": 2.6056,
+   "score": 2.7848,
    "parts": {
-    "structure": 0.924,
-    "land_water": 0.009,
-    "class_agreement": 0.846,
+    "structure": 0.972,
+    "land_water": 0.015,
+    "class_agreement": 0.878,
     "invented": 0,
-    "missing": 0.1543,
+    "missing": 0.1939,
     "dark": 0,
     "road": 0,
-    "sat_land_water": 0.009,
+    "sat_land_water": 0.017,
     "sat_vegetation": 1
    },
    "reasons": [
@@ -118579,9 +118643,95 @@
    "j": -7,
    "area": "outer",
    "version": "photo-audit-v2",
-   "run_id": "46952035660-1",
-   "audited": "2026-12-02T20:38:32.783Z",
-   "error": "render incomplete"
+   "run_id": "46978608610-1",
+   "audited": "2026-12-02T22:41:44.416Z",
+   "core_sha256": "ee0860c8716b550bfcd7b7be15a52a40a06fb839e0fc06867e8610c241ac6870",
+   "prompt_version": "tile-v10-inland-noref",
+   "procedural_sea": false,
+   "status": "done",
+   "render": {
+    "google_requests": 478,
+    "min_geometric_error_m": 2.006368774808128,
+    "background_share": 0.034,
+    "max_sse": 8
+   },
+   "satellite_used": true,
+   "metrics": {
+    "structure": 0.845,
+    "structure_unaligned": 0.477,
+    "orientation": 0.768,
+    "shift_px": [
+     4,
+     4
+    ],
+    "land_water": 0.994,
+    "water_invented": 0.006,
+    "water_missing": 0,
+    "class_agreement": 0.139,
+    "classes": {
+     "vegetation": {
+      "render": 0.017,
+      "drawing": 0.837,
+      "iou": 0.02
+     },
+     "built": {
+      "render": 0.81,
+      "drawing": 0.047,
+      "iou": 0.058
+     },
+     "sand": {
+      "render": 0,
+      "drawing": 0.068,
+      "iou": 0.006
+     },
+     "water": {
+      "render": 0.035,
+      "drawing": 0.045,
+      "iou": 0.065
+     }
+    },
+    "invented": 0,
+    "missing": 0.0089,
+    "dark": 0,
+    "render_background": 0.028,
+    "roads": {
+     "share": 0.0247,
+     "drawing": 0.208,
+     "render": 0.611
+    },
+    "satellite": {
+     "coverage": 1,
+     "land_water": 0.993,
+     "water_invented": 0.007,
+     "water_missing": 0,
+     "vegetation": 0.014,
+     "vegetation_sat": 0.019,
+     "water_sat": 0.007
+    },
+    "osm_water_share": 0,
+    "settlement": {
+     "roofs": 0.0095,
+     "road": 0.0244
+    }
+   },
+   "score": 1.5923,
+   "parts": {
+    "structure": 0,
+    "land_water": 0.006,
+    "class_agreement": 0.861,
+    "invented": 0,
+    "missing": 0.0089,
+    "dark": 0,
+    "road": 0.403,
+    "sat_land_water": 0.007,
+    "sat_vegetation": 0.986
+   },
+   "reasons": [
+    "classes",
+    "roads"
+   ],
+   "suspect": true,
+   "config": "photo-audit-config-v3"
   },
   "x-58_y-8": {
    "id": "x-58_y-8",
@@ -168602,14 +168752,14 @@
    "j": -13,
    "area": "outer",
    "version": "photo-audit-v2",
-   "run_id": "46929487033-1",
-   "audited": "2026-12-02T17:26:59.612Z",
-   "core_sha256": "d817f4938d8d886a77bc34b753b44b61a685cfa97e66f4d99cfc045eed3aa2d1",
-   "prompt_version": "tile-v10-inland-noref",
+   "run_id": "46978608610-1",
+   "audited": "2026-12-02T22:35:54.170Z",
+   "core_sha256": "ae62e0ef747a7f95ddb72095342a03c495be01aa621c806c0bf4453bbcbd8efe",
+   "prompt_version": "tile-v8-inland-noref",
    "procedural_sea": false,
    "status": "flagged",
    "render": {
-    "google_requests": 260,
+    "google_requests": 376,
     "min_geometric_error_m": 2.006368774808128,
     "background_share": 0,
     "max_sse": 8
@@ -168617,40 +168767,40 @@
    "satellite_used": true,
    "metrics": {
     "structure": 0.06,
-    "structure_unaligned": 0.038,
-    "orientation": 0.029,
+    "structure_unaligned": 0.027,
+    "orientation": 0.01,
     "shift_px": [
-     12,
-     16
+     -24,
+     8
     ],
-    "land_water": 0.986,
-    "water_invented": 0.014,
+    "land_water": 0.967,
+    "water_invented": 0.033,
     "water_missing": 0,
-    "class_agreement": 0.059,
+    "class_agreement": 0.035,
     "classes": {
      "vegetation": {
       "render": 0.003,
-      "drawing": 0.839,
+      "drawing": 0.893,
       "iou": 0.003
      },
      "built": {
       "render": 0.968,
-      "drawing": 0.042,
-      "iou": 0.043
+      "drawing": 0.017,
+      "iou": 0.018
      },
      "sand": {
       "render": 0,
-      "drawing": 0.077,
+      "drawing": 0.011,
       "iou": 0
      },
      "water": {
       "render": 0,
-      "drawing": 0.042,
+      "drawing": 0.078,
       "iou": 0
      }
     },
     "invented": 0,
-    "missing": 0.361,
+    "missing": 0.3699,
     "dark": 0,
     "render_background": 0,
     "roads": {
@@ -168660,8 +168810,8 @@
     },
     "satellite": {
      "coverage": 1,
-     "land_water": 0.987,
-     "water_invented": 0.013,
+     "land_water": 0.958,
+     "water_invented": 0.042,
      "water_missing": 0,
      "vegetation": 0,
      "vegetation_sat": 0,
@@ -168669,20 +168819,20 @@
     },
     "osm_water_share": 0,
     "settlement": {
-     "roofs": 0.0108,
+     "roofs": 0.0024,
      "road": 0
     }
    },
-   "score": 3.084,
+   "score": 3.1928,
    "parts": {
     "structure": 0.88,
-    "land_water": 0.014,
-    "class_agreement": 0.941,
+    "land_water": 0.033,
+    "class_agreement": 0.965,
     "invented": 0,
-    "missing": 0.361,
+    "missing": 0.3699,
     "dark": 0,
     "road": 0,
-    "sat_land_water": 0.013,
+    "sat_land_water": 0.042,
     "sat_vegetation": 1
    },
    "reasons": [
@@ -170666,55 +170816,55 @@
    "j": -13,
    "area": "outer",
    "version": "photo-audit-v2",
-   "run_id": "46929487033-1",
-   "audited": "2026-12-02T17:32:13.839Z",
-   "core_sha256": "d2d1f3aac953e4923e9e6f36ff9ce26d74e72913477b58632240bfb49e809239",
+   "run_id": "46978608610-1",
+   "audited": "2026-12-02T22:36:18.775Z",
+   "core_sha256": "a94a3fa9a6e43b2aaac50b2c845964ebe76f7c4a6ccb4c52ab219b90d6a9bf99",
    "prompt_version": "tile-v10-inland-noref",
    "procedural_sea": false,
    "status": "flagged",
    "render": {
-    "google_requests": 284,
+    "google_requests": 192,
     "min_geometric_error_m": 2.006368774808128,
     "background_share": 0,
     "max_sse": 8
    },
    "satellite_used": true,
    "metrics": {
-    "structure": 0.026,
-    "structure_unaligned": -0.008,
-    "orientation": 0.006,
+    "structure": 0.046,
+    "structure_unaligned": 0.033,
+    "orientation": 0.014,
     "shift_px": [
-     -32,
-     -16
+     4,
+     8
     ],
-    "land_water": 0.966,
-    "water_invented": 0.034,
+    "land_water": 0.972,
+    "water_invented": 0.028,
     "water_missing": 0,
-    "class_agreement": 0.074,
+    "class_agreement": 0.063,
     "classes": {
      "vegetation": {
       "render": 0.001,
-      "drawing": 0.812,
+      "drawing": 0.83,
       "iou": 0.002
      },
      "built": {
       "render": 0.945,
-      "drawing": 0.046,
-      "iou": 0.049
+      "drawing": 0.035,
+      "iou": 0.037
      },
      "sand": {
       "render": 0,
-      "drawing": 0.053,
+      "drawing": 0.033,
       "iou": 0
      },
      "water": {
       "render": 0,
-      "drawing": 0.09,
+      "drawing": 0.102,
       "iou": 0
      }
     },
     "invented": 0,
-    "missing": 0.1939,
+    "missing": 0.2793,
     "dark": 0,
     "render_background": 0,
     "roads": {
@@ -170724,8 +170874,8 @@
     },
     "satellite": {
      "coverage": 1,
-     "land_water": 0.967,
-     "water_invented": 0.033,
+     "land_water": 0.97,
+     "water_invented": 0.03,
      "water_missing": 0,
      "vegetation": 0,
      "vegetation_sat": 0,
@@ -170733,26 +170883,25 @@
     },
     "osm_water_share": 0,
     "settlement": {
-     "roofs": 0.0064,
+     "roofs": 0.0025,
      "road": 0
     }
    },
-   "score": 2.8628,
+   "score": 2.9896,
    "parts": {
-    "structure": 0.948,
-    "land_water": 0.034,
-    "class_agreement": 0.926,
+    "structure": 0.908,
+    "land_water": 0.028,
+    "class_agreement": 0.937,
     "invented": 0,
-    "missing": 0.1939,
+    "missing": 0.2793,
     "dark": 0,
     "road": 0,
-    "sat_land_water": 0.033,
+    "sat_land_water": 0.03,
     "sat_vegetation": 1
    },
    "reasons": [
     "structure",
     "orientation",
-    "shift",
     "classes",
     "missing"
    ],
@@ -170765,55 +170914,55 @@
    "j": -14,
    "area": "outer",
    "version": "photo-audit-v2",
-   "run_id": "46929487033-1",
-   "audited": "2026-12-02T17:37:42.742Z",
-   "core_sha256": "11578b8e458045e3c9a3e707274fb207b03bee1e0fbb7134c2482ec75548ae2d",
+   "run_id": "46978608610-1",
+   "audited": "2026-12-02T22:36:41.077Z",
+   "core_sha256": "8efdad867229c9135fa0bfe619bccf2fd3a68b089a6ff44eb8d1b664065f82e8",
    "prompt_version": "tile-v10-inland-noref",
    "procedural_sea": false,
-   "status": "flagged",
+   "status": "done",
    "render": {
-    "google_requests": 300,
+    "google_requests": 216,
     "min_geometric_error_m": 2.006368774808128,
     "background_share": 0,
     "max_sse": 8
    },
    "satellite_used": true,
    "metrics": {
-    "structure": 0.081,
-    "structure_unaligned": 0.056,
-    "orientation": 0.085,
+    "structure": 0.569,
+    "structure_unaligned": 0.234,
+    "orientation": 0.566,
     "shift_px": [
-     8,
-     0
+     4,
+     4
     ],
     "land_water": 1,
     "water_invented": 0,
     "water_missing": 0,
-    "class_agreement": 0.077,
+    "class_agreement": 0.06,
     "classes": {
      "vegetation": {
       "render": 0.006,
-      "drawing": 0.88,
-      "iou": 0.007
+      "drawing": 0.96,
+      "iou": 0.006
      },
      "built": {
       "render": 0.918,
-      "drawing": 0.033,
-      "iou": 0.036
+      "drawing": 0.016,
+      "iou": 0.018
      },
      "sand": {
       "render": 0,
-      "drawing": 0.033,
+      "drawing": 0.018,
       "iou": 0
      },
      "water": {
       "render": 0,
-      "drawing": 0.053,
-      "iou": 0.001
+      "drawing": 0.006,
+      "iou": 0
      }
     },
     "invented": 0,
-    "missing": 0.264,
+    "missing": 0.0931,
     "dark": 0,
     "render_background": 0,
     "roads": {
@@ -170826,33 +170975,30 @@
      "land_water": 1,
      "water_invented": 0,
      "water_missing": 0,
-     "vegetation": 0.009,
+     "vegetation": 0.008,
      "vegetation_sat": 0.006,
      "water_sat": 0
     },
     "osm_water_share": 0,
     "settlement": {
-     "roofs": 0.0047,
+     "roofs": 0.0011,
      "road": 0
     }
    },
-   "score": 2.7845,
+   "score": 1.6222,
    "parts": {
-    "structure": 0.838,
+    "structure": 0,
     "land_water": 0,
-    "class_agreement": 0.923,
+    "class_agreement": 0.94,
     "invented": 0,
-    "missing": 0.264,
+    "missing": 0.0931,
     "dark": 0,
     "road": 0,
     "sat_land_water": 0,
-    "sat_vegetation": 0.991
+    "sat_vegetation": 0.992
    },
    "reasons": [
-    "structure",
-    "orientation",
-    "classes",
-    "missing"
+    "classes"
    ],
    "suspect": true,
    "config": "photo-audit-config-v3"
@@ -203582,55 +203728,55 @@
    "j": -13,
    "area": "outer",
    "version": "photo-audit-v2",
-   "run_id": "46951990956-1",
-   "audited": "2026-12-02T19:45:53.648Z",
-   "core_sha256": "5a6c1954bc255cb0976b584fa6c194585ef762660deaad220692d23279a4c5d3",
+   "run_id": "46978608610-1",
+   "audited": "2026-12-02T22:38:49.162Z",
+   "core_sha256": "0625c8685411e402273869223deea5cfc9eaec4835143c25c63af17e3a4d4d95",
    "prompt_version": "tile-v10-inland-noref",
    "procedural_sea": false,
-   "status": "flagged",
+   "status": "done",
    "render": {
-    "google_requests": 288,
+    "google_requests": 368,
     "min_geometric_error_m": 2.006368774808128,
     "background_share": 0.015,
     "max_sse": 8
    },
    "satellite_used": true,
    "metrics": {
-    "structure": 0.147,
-    "structure_unaligned": 0.147,
-    "orientation": 0.176,
+    "structure": 0.643,
+    "structure_unaligned": 0.474,
+    "orientation": 0.66,
     "shift_px": [
      0,
-     0
+     -4
     ],
-    "land_water": 0.976,
-    "water_invented": 0.024,
+    "land_water": 0.98,
+    "water_invented": 0.02,
     "water_missing": 0,
-    "class_agreement": 0.309,
+    "class_agreement": 0.241,
     "classes": {
      "vegetation": {
       "render": 0,
-      "drawing": 0.763,
+      "drawing": 0.901,
       "iou": 0
      },
      "built": {
       "render": 0.521,
-      "drawing": 0.067,
-      "iou": 0.121
+      "drawing": 0.001,
+      "iou": 0.002
      },
      "sand": {
       "render": 0,
-      "drawing": 0.024,
+      "drawing": 0.002,
       "iou": 0
      },
      "water": {
       "render": 0.012,
-      "drawing": 0.136,
-      "iou": 0.047
+      "drawing": 0.093,
+      "iou": 0.048
      }
     },
     "invented": 0,
-    "missing": 0.0344,
+    "missing": 0,
     "dark": 0,
     "render_background": 0.01,
     "roads": {
@@ -203640,8 +203786,8 @@
     },
     "satellite": {
      "coverage": 1,
-     "land_water": 0.961,
-     "water_invented": 0.039,
+     "land_water": 0.964,
+     "water_invented": 0.036,
      "water_missing": 0,
      "vegetation": 0,
      "vegetation_sat": 0,
@@ -203649,27 +203795,24 @@
     },
     "osm_water_share": 0,
     "settlement": {
-     "roofs": 0.0035,
+     "roofs": 0,
      "road": 0
     }
    },
-   "score": 2.0528,
+   "score": 1.335,
    "parts": {
-    "structure": 0.706,
-    "land_water": 0.024,
-    "class_agreement": 0.691,
+    "structure": 0,
+    "land_water": 0.02,
+    "class_agreement": 0.759,
     "invented": 0,
-    "missing": 0.0344,
+    "missing": 0,
     "dark": 0,
     "road": 0,
-    "sat_land_water": 0.039,
+    "sat_land_water": 0.036,
     "sat_vegetation": 1
    },
-   "reasons": [
-    "structure",
-    "orientation"
-   ],
-   "suspect": true,
+   "reasons": [],
+   "suspect": false,
    "config": "photo-audit-config-v3"
   },
   "x34_y-14": {

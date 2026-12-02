@@ -1,0 +1,65 @@
+{
+ "run_id": "46991685241-1",
+ "url": "https://github.com/jonathanperis/itaverso/actions/runs/46991685241",
+ "started": "2026-12-02T23:10:51.042Z",
+ "finished": "2026-12-02T23:15:40.701Z",
+ "area": "outer",
+ "prompt_version": "tile-v8-inland-noref",
+ "batch": [
+  "x-6_y-9",
+  "x-5_y-10",
+  "x0_y-16",
+  "x18_y-13",
+  "x30_y-7",
+  "x-26_y-14",
+  "x-29_y-13",
+  "x33_y-14",
+  "x-40_y-10",
+  "x40_y-12",
+  "x-45_y-9",
+  "x-55_y-10",
+  "x-54_y-14",
+  "x-63_y-14",
+  "x-63_y-15",
+  "x-64_y-15"
+ ],
+ "done": [
+  "x0_y-16",
+  "x-26_y-14",
+  "x-29_y-13",
+  "x33_y-14",
+  "x-40_y-10",
+  "x-55_y-10",
+  "x-54_y-14",
+  "x-63_y-14",
+  "x-63_y-15",
+  "x-64_y-15"
+ ],
+ "flagged": [
+  "x-6_y-9",
+  "x-5_y-10",
+  "x18_y-13",
+  "x30_y-7",
+  "x40_y-12",
+  "x-45_y-9"
+ ],
+ "notRendered": [],
+ "noImage": [],
+ "stop_reason": null,
+ "xai": {
+  "calls": 25,
+  "images": 25,
+  "cost_usd": 1.89,
+  "cap": 28
+ },
+ "google": {
+  "requests": 5710,
+  "root_requests": 1,
+  "aborted": 0,
+  "cap": 15000,
+  "max_sse": 8,
+  "est_usd": 0.006
+ },
+ "ledger_lines": 82,
+ "zdr_confirmed": false
+}

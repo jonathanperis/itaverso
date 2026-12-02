@@ -1,6 +1,6 @@
 # Photo audit: every cell against real imagery (#149)
 
-Updated 2026-12-02T01:02:26.502Z. 1158 cells scored, **114 suspect**. Reasons: water invented 8, classes 55, missing 20, roads 53, structure 11, orientation 13, shift 6, roofs no road 2.
+Updated 2026-12-02T01:16:35.888Z. 1158 cells scored, **114 suspect**. Reasons: water invented 8, classes 55, missing 20, roads 53, structure 11, orientation 13, shift 6, roofs no road 2.
 
 Each stitched core is compared, inside the audit job only, with the Google 3D render of the same cell (same grid camera as generation) and with Google 2D satellite reprojected to our view at ground level; then with OpenStreetMap roads and water. The Google images are never stored or shown: this page has numbers, and crops of **our drawing and OSM only** (left the core; right the same with the OSM shoreline in cyan and OSM roads in yellow).
 
@@ -55,9 +55,9 @@ Score: 1 structure + 2 land water + 1 class agreement + 4 invented + 2 missing +
 | 39 | x1_y-10 | river-forest | 2.502 | 0.82 | 4,4 | 62.8 % | 36.6 % | 0.0 % | 0.9 % | 0.0 % | 0.88/0.88 | 36.0 % | 6.8 % | - | [crop](photo-audit/x1_y-10.jpg) |
 | 40 | x-64_y1 | south-strip | 2.478 | 0.75 | 0,-4 | 64.7 % | 15.8 % | 0.0 % | 0.3 % | 0.0 % | - | 57.5 % | 0.1 % | classes | [crop](photo-audit/x-64_y1.jpg) |
 | 41 | x16_y1 | inner-ring | 2.471 | 0.62 | 8,8 | 71.9 % | 32.0 % | 0.0 % | 13.1 % | 0.0 % | 0.67/0.79 | 58.1 % | 2.8 % | - |  |
-| 42 | x-1_y-7 | river-forest | 2.462 | 0.21 | 16,28 | 79.9 % | 25.0 % | 0.0 % | 0.5 % | 0.0 % | - | 78.5 % | 0.2 % | structure, orientation, shift | [crop](photo-audit/x-1_y-7.jpg) |
-| 43 | x21_y1 | inner-ring | 2.450 | 0.63 | 8,8 | 70.9 % | 35.6 % | 0.0 % | 20.0 % | 0.0 % | 0.78/0.84 | 68.7 % | 3.9 % | missing | [crop](photo-audit/x21_y1.jpg) |
-| 44 | x-64_y-4 | river-forest | 2.445 | 0.13 | 8,20 | 97.4 % | 21.3 % | 0.0 % | 10.1 % | 0.0 % | 0.70/0.98 | 97.7 % | 0.0 % | structure, orientation | [crop](photo-audit/x-64_y-4.jpg) |
+| 42 | x21_y1 | inner-ring | 2.450 | 0.63 | 8,8 | 70.9 % | 35.6 % | 0.0 % | 20.0 % | 0.0 % | 0.78/0.84 | 68.7 % | 3.9 % | missing | [crop](photo-audit/x21_y1.jpg) |
+| 43 | x-64_y-4 | river-forest | 2.445 | 0.13 | 8,20 | 97.4 % | 21.3 % | 0.0 % | 10.1 % | 0.0 % | 0.70/0.98 | 97.7 % | 0.0 % | structure, orientation | [crop](photo-audit/x-64_y-4.jpg) |
+| 44 | x-1_y-7 | river-forest | 2.443 | 0.21 | 16,28 | 80.8 % | 25.1 % | 0.0 % | 0.5 % | 0.0 % | - | 78.7 % | 0.2 % | structure, orientation, shift | [crop](photo-audit/x-1_y-7.jpg) |
 | 45 | x25_y-3 | river-forest | 2.431 | 0.28 | -4,-12 | 70.1 % | 39.5 % | 0.5 % | 0.0 % | 0.0 % | 0.27/0.12 | 72.4 % | 0.0 % | - |  |
 | 46 | x17_y1 | inner-ring | 2.426 | 0.66 | 8,8 | 72.5 % | 35.6 % | 0.0 % | 19.0 % | 0.0 % | 0.84/0.87 | 64.9 % | 2.7 % | missing | [crop](photo-audit/x17_y1.jpg) |
 | 47 | x23_y1 | inner-ring | 2.417 | 0.63 | 8,8 | 69.1 % | 35.7 % | 0.0 % | 13.4 % | 0.0 % | 0.71/0.81 | 63.8 % | 4.2 % | - |  |
@@ -84,23 +84,23 @@ Score: 1 structure + 2 land water + 1 class agreement + 4 invented + 2 missing +
 | 68 | x15_y1 | inner-ring | 2.233 | 0.66 | 4,8 | 74.1 % | 36.5 % | 0.0 % | 12.4 % | 0.0 % | 0.77/0.80 | 65.9 % | 4.3 % | - |  |
 | 69 | x14_y1 | inner-ring | 2.229 | 0.67 | 4,8 | 76.3 % | 36.5 % | 0.0 % | 15.8 % | 0.0 % | 0.67/0.77 | 72.5 % | 4.3 % | missing | [crop](photo-audit/x14_y1.jpg) |
 | 70 | x18_y1 | inner-ring | 2.217 | 0.65 | 4,8 | 74.7 % | 36.7 % | 0.0 % | 12.1 % | 0.0 % | 0.92/0.91 | 63.3 % | 6.2 % | - |  |
-| 71 | x0_y-6 | outer | 2.210 | 0.03 | 8,0 | 97.7 % | 31.9 % | 0.0 % | 0.8 % | 0.0 % | - | 97.4 % | 0.0 % | structure, orientation | [crop](photo-audit/x0_y-6.jpg) |
-| 72 | x15_y-8 | outer | 2.209 | 0.04 | 28,12 | 93.7 % | 43.5 % | 0.1 % | 0.9 % | 0.0 % | - | 93.5 % | 0.0 % | structure, orientation, shift | [crop](photo-audit/x15_y-8.jpg) |
-| 73 | x-61_y1 | south-strip | 2.198 | 0.81 | 4,4 | 84.5 % | 14.7 % | 0.0 % | 1.0 % | 0.0 % | 0.25/0.89 | 79.6 % | 2.0 % | classes, roads | [crop](photo-audit/x-61_y1.jpg) |
-| 74 | x-5_y-1 | sonhos-boca | 2.181 | 0.82 | 0,-4 | 73.8 % | 29.1 % | 0.0 % | 0.6 % | 0.0 % | - | 56.5 % | 0.0 % | - |  |
-| 75 | x-10_y2 | sonhos-boca | 2.162 | 0.59 | 4,4 | 72.3 % | 36.5 % | 0.0 % | 14.3 % | 0.0 % | 0.78/0.86 | 74.0 % | 22.6 % | - |  |
-| 76 | x-61_y-1 | south-strip | 2.159 | 0.77 | 0,0 | 91.0 % | 9.0 % | 0.0 % | 2.5 % | 0.0 % | 0.11/0.92 | 88.7 % | 0.2 % | classes, roads | [crop](photo-audit/x-61_y-1.jpg) |
-| 77 | x11_y1 | inner-ring | 2.157 | 0.77 | 0,4 | 76.6 % | 38.0 % | 0.0 % | 9.4 % | 0.0 % | 0.73/0.88 | 68.1 % | 2.7 % | - |  |
-| 78 | x-57_y3 | south-strip | 2.156 | 0.66 | 8,8 | 79.6 % | 22.4 % | 0.0 % | 6.0 % | 0.0 % | 0.57/0.85 | 77.4 % | 3.1 % | - |  |
-| 79 | x12_y1 | inner-ring | 2.152 | 0.62 | 4,8 | 76.3 % | 38.1 % | 0.0 % | 11.1 % | 0.0 % | 0.79/0.85 | 66.3 % | 5.7 % | - |  |
-| 80 | x3_y-13 | river-forest | 2.151 | 0.41 | 20,8 | 79.9 % | 29.2 % | 0.0 % | 2.8 % | 0.0 % | - | 70.5 % | 0.1 % | - |  |
-| 81 | x-64_y0 | south-strip | 2.146 | 0.31 | 0,-4 | 92.6 % | 12.7 % | 0.0 % | 7.4 % | 0.0 % | - | 89.7 % | 0.0 % | classes | [crop](photo-audit/x-64_y0.jpg) |
-| 82 | x-58_y0 | south-strip | 2.126 | 0.78 | 4,4 | 85.7 % | 29.6 % | 0.0 % | 0.9 % | 0.0 % | 0.52/0.86 | 53.6 % | 3.2 % | - |  |
-| 83 | x-3_y-1 | centro | 2.123 | 0.85 | 0,8 | 69.6 % | 50.7 % | 0.0 % | 1.4 % | 0.0 % | 0.58/0.72 | 51.7 % | 12.1 % | - |  |
-| 84 | x-63_y0 | south-strip | 2.108 | 0.36 | 4,8 | 94.7 % | 22.5 % | 0.0 % | 5.9 % | 0.0 % | 0.34/0.90 | 93.1 % | 3.4 % | roads | [crop](photo-audit/x-63_y0.jpg) |
-| 85 | x-3_y-2 | sonhos-boca | 2.107 | 0.69 | 4,4 | 73.2 % | 35.2 % | 0.0 % | 0.0 % | 0.0 % | 0.88/0.94 | 58.1 % | 5.4 % | - |  |
-| 86 | x-60_y0 | south-strip | 2.105 | 0.46 | 4,4 | 92.2 % | 13.4 % | 0.0 % | 5.5 % | 0.0 % | 0.35/0.92 | 89.4 % | 0.3 % | classes, roads | [crop](photo-audit/x-60_y0.jpg) |
-| 87 | x11_y-4 | inner-ring | 2.092 | 0.44 | 0,-12 | 84.6 % | 29.8 % | 0.0 % | 0.4 % | 0.0 % | 0.10/0.56 | 78.1 % | 0.3 % | roads | [crop](photo-audit/x11_y-4.jpg) |
+| 71 | x0_y-6 | outer | 2.214 | 0.03 | -20,-20 | 99.0 % | 29.5 % | 0.0 % | 2.0 % | 0.0 % | - | 98.8 % | 0.0 % | structure, orientation | [crop](photo-audit/x0_y-6.jpg) |
+| 72 | x-61_y1 | south-strip | 2.198 | 0.81 | 4,4 | 84.5 % | 14.7 % | 0.0 % | 1.0 % | 0.0 % | 0.25/0.89 | 79.6 % | 2.0 % | classes, roads | [crop](photo-audit/x-61_y1.jpg) |
+| 73 | x-5_y-1 | sonhos-boca | 2.181 | 0.82 | 0,-4 | 73.8 % | 29.1 % | 0.0 % | 0.6 % | 0.0 % | - | 56.5 % | 0.0 % | - |  |
+| 74 | x-10_y2 | sonhos-boca | 2.162 | 0.59 | 4,4 | 72.3 % | 36.5 % | 0.0 % | 14.3 % | 0.0 % | 0.78/0.86 | 74.0 % | 22.6 % | - |  |
+| 75 | x-61_y-1 | south-strip | 2.159 | 0.77 | 0,0 | 91.0 % | 9.0 % | 0.0 % | 2.5 % | 0.0 % | 0.11/0.92 | 88.7 % | 0.2 % | classes, roads | [crop](photo-audit/x-61_y-1.jpg) |
+| 76 | x11_y1 | inner-ring | 2.157 | 0.77 | 0,4 | 76.6 % | 38.0 % | 0.0 % | 9.4 % | 0.0 % | 0.73/0.88 | 68.1 % | 2.7 % | - |  |
+| 77 | x-57_y3 | south-strip | 2.156 | 0.66 | 8,8 | 79.6 % | 22.4 % | 0.0 % | 6.0 % | 0.0 % | 0.57/0.85 | 77.4 % | 3.1 % | - |  |
+| 78 | x12_y1 | inner-ring | 2.152 | 0.62 | 4,8 | 76.3 % | 38.1 % | 0.0 % | 11.1 % | 0.0 % | 0.79/0.85 | 66.3 % | 5.7 % | - |  |
+| 79 | x3_y-13 | river-forest | 2.151 | 0.41 | 20,8 | 79.9 % | 29.2 % | 0.0 % | 2.8 % | 0.0 % | - | 70.5 % | 0.1 % | - |  |
+| 80 | x-64_y0 | south-strip | 2.146 | 0.31 | 0,-4 | 92.6 % | 12.7 % | 0.0 % | 7.4 % | 0.0 % | - | 89.7 % | 0.0 % | classes | [crop](photo-audit/x-64_y0.jpg) |
+| 81 | x-58_y0 | south-strip | 2.126 | 0.78 | 4,4 | 85.7 % | 29.6 % | 0.0 % | 0.9 % | 0.0 % | 0.52/0.86 | 53.6 % | 3.2 % | - |  |
+| 82 | x-3_y-1 | centro | 2.123 | 0.85 | 0,8 | 69.6 % | 50.7 % | 0.0 % | 1.4 % | 0.0 % | 0.58/0.72 | 51.7 % | 12.1 % | - |  |
+| 83 | x-63_y0 | south-strip | 2.108 | 0.36 | 4,8 | 94.7 % | 22.5 % | 0.0 % | 5.9 % | 0.0 % | 0.34/0.90 | 93.1 % | 3.4 % | roads | [crop](photo-audit/x-63_y0.jpg) |
+| 84 | x-3_y-2 | sonhos-boca | 2.107 | 0.69 | 4,4 | 73.2 % | 35.2 % | 0.0 % | 0.0 % | 0.0 % | 0.88/0.94 | 58.1 % | 5.4 % | - |  |
+| 85 | x-60_y0 | south-strip | 2.105 | 0.46 | 4,4 | 92.2 % | 13.4 % | 0.0 % | 5.5 % | 0.0 % | 0.35/0.92 | 89.4 % | 0.3 % | classes, roads | [crop](photo-audit/x-60_y0.jpg) |
+| 86 | x11_y-4 | inner-ring | 2.092 | 0.44 | 0,-12 | 84.6 % | 29.8 % | 0.0 % | 0.4 % | 0.0 % | 0.10/0.56 | 78.1 % | 0.3 % | roads | [crop](photo-audit/x11_y-4.jpg) |
+| 87 | x15_y-8 | outer | 2.086 | 0.07 | -32,-4 | 97.7 % | 36.6 % | 0.0 % | 0.3 % | 0.0 % | - | 96.9 % | 0.0 % | structure, orientation, shift | [crop](photo-audit/x15_y-8.jpg) |
 | 88 | x0_y-9 | river-forest | 2.086 | 0.71 | 4,4 | 74.1 % | 36.0 % | 0.0 % | 1.5 % | 0.0 % | 0.53/0.73 | 60.7 % | 20.1 % | - |  |
 | 89 | x4_y-16 | river-forest | 2.079 | 0.69 | 0,-4 | 75.2 % | 36.5 % | 0.1 % | 0.6 % | 0.0 % | - | 55.5 % | 2.9 % | - |  |
 | 90 | x3_y-15 | river-forest | 2.075 | 0.58 | 0,-4 | 76.4 % | 29.6 % | 0.0 % | 0.6 % | 0.0 % | - | 61.3 % | 0.1 % | - |  |
@@ -1279,10 +1279,6 @@ Score: 1 structure + 2 land water + 1 class agreement + 4 invented + 2 missing +
 
 ![x-64_y1](photo-audit/x-64_y1.jpg)
 
-### x-1_y-7 (structure, orientation, shift)
-
-![x-1_y-7](photo-audit/x-1_y-7.jpg)
-
 ### x21_y1 (missing)
 
 ![x21_y1](photo-audit/x21_y1.jpg)
@@ -1290,6 +1286,10 @@ Score: 1 structure + 2 land water + 1 class agreement + 4 invented + 2 missing +
 ### x-64_y-4 (structure, orientation)
 
 ![x-64_y-4](photo-audit/x-64_y-4.jpg)
+
+### x-1_y-7 (structure, orientation, shift)
+
+![x-1_y-7](photo-audit/x-1_y-7.jpg)
 
 ### x17_y1 (missing)
 
@@ -1347,10 +1347,6 @@ Score: 1 structure + 2 land water + 1 class agreement + 4 invented + 2 missing +
 
 ![x0_y-6](photo-audit/x0_y-6.jpg)
 
-### x15_y-8 (structure, orientation, shift)
-
-![x15_y-8](photo-audit/x15_y-8.jpg)
-
 ### x-61_y1 (classes, roads)
 
 ![x-61_y1](photo-audit/x-61_y1.jpg)
@@ -1374,6 +1370,10 @@ Score: 1 structure + 2 land water + 1 class agreement + 4 invented + 2 missing +
 ### x11_y-4 (roads)
 
 ![x11_y-4](photo-audit/x11_y-4.jpg)
+
+### x15_y-8 (structure, orientation, shift)
+
+![x15_y-8](photo-audit/x15_y-8.jpg)
 
 ### x-59_y0 (classes)
 
@@ -1622,5 +1622,6 @@ Score: 1 structure + 2 land water + 1 class agreement + 4 invented + 2 missing +
 | [46735593296-1](https://github.com/jonathanperis/itaverso/actions/runs/46735593296) | 37 | 0 | 2 | 327 | 0.208 | - |
 | [46750514062-1](https://github.com/jonathanperis/itaverso/actions/runs/46750514062) | 28 | 0 | 2 | 262 | 0.169 | - |
 | [46783369103-1](https://github.com/jonathanperis/itaverso/actions/runs/46783369103) | 6 | 0 | 1 | 73 | 0.050 | - |
+| [46784265338-1](https://github.com/jonathanperis/itaverso/actions/runs/46784265338) | 4 | 0 | 1 | 57 | 0.040 | - |
 
 Attribution: 3D base data: Google. Image model: xAI Grok Imagine. Compared with: 3D base data and 2D satellite: Google (transient, never stored). Roads and water: © OpenStreetMap contributors, ODbL 1.0.

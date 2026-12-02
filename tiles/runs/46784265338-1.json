@@ -1,0 +1,43 @@
+{
+ "run_id": "46784265338-1",
+ "url": "https://github.com/jonathanperis/itaverso/actions/runs/46784265338",
+ "started": "2026-12-02T01:15:46.496Z",
+ "finished": "2026-12-02T01:16:35.871Z",
+ "area": "photo-audit",
+ "kind": "photo-audit",
+ "version": "photo-audit-v2",
+ "mock": false,
+ "batch": [
+  "x0_y-6",
+  "x-1_y-7",
+  "x-7_y-7",
+  "x15_y-8"
+ ],
+ "audited": [
+  "x0_y-6",
+  "x-1_y-7",
+  "x-7_y-7",
+  "x15_y-8"
+ ],
+ "failed": [],
+ "stop_reason": null,
+ "xai": {
+  "calls": 0,
+  "images": 0,
+  "cost_usd": 0,
+  "cap": 0
+ },
+ "google": {
+  "requests": 1477,
+  "root_requests": 1,
+  "aborted": 0,
+  "cap": 4000,
+  "max_sse": 8,
+  "tiles_2d": 57,
+  "sessions_2d": 1,
+  "aborted_2d": 0,
+  "failed_2d": 0,
+  "cap_2d": 200,
+  "est_usd": 0.0402
+ }
+}

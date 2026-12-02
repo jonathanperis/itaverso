@@ -12,7 +12,7 @@ const W = FRAME_PX;
 const HALF_OVERLAP = (FRAME_PX - CELL_PX) / 2; // 64
 
 /** Overlap of our frame with neighbour (di, dj): our x/y ranges; neighbour px = ours - d*CELL_PX. */
-function overlapRect(di, dj) {
+export function overlapRect(di, dj) {
   return {
     x0: Math.max(0, di * CELL_PX), x1: Math.min(W, W + di * CELL_PX),
     y0: Math.max(0, dj * CELL_PX), y1: Math.min(W, W + dj * CELL_PX),
@@ -109,4 +109,22 @@ export function toneMatch(px, neighbours) {
     }
   }
   return { px: out, corrections: corr.map((c) => ({ ...c, gain: c.gain.map((v) => +v.toFixed(3)), offset: c.offset.map((v) => +v.toFixed(1)) })) };
+}
+
+/**
+ * Neighbour context for conditioning (#126, ADR-003 open question): a FRAME_PX square,
+ * neutral grey, with the finished neighbours' pixels copied into the parts of this frame
+ * they overlap. Stylized output only (finished tiles), never a render.
+ */
+export function neighbourContext(neighbours, grey = 128) {
+  const out = Buffer.alloc(W * W * 3, grey);
+  for (const nb of neighbours) {
+    const r = overlapRect(nb.di, nb.dj);
+    const ox = nb.di * CELL_PX, oy = nb.dj * CELL_PX;
+    for (let y = r.y0; y < r.y1; y++) for (let x = r.x0; x < r.x1; x++) {
+      const k = (y * W + x) * 3, kn = ((y - oy) * W + (x - ox)) * 3;
+      out[k] = nb.px[kn]; out[k + 1] = nb.px[kn + 1]; out[k + 2] = nb.px[kn + 2];
+    }
+  }
+  return out;
 }

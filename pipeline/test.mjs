@@ -311,5 +311,16 @@ console.log("sea: procedural frames seamless,", SEA_IDS.size, "open-sea cells");
   for (const a of committed) { assert.ok(ids.has(a.cell), a.cell); assert.ok(Number.isInteger(a.phase) && a.extra >= 1 && a.approved && a.issue, JSON.stringify(a)); }
   console.log("qa: candidate names and re-roll counts OK");
 }
+{
+  // neighbour context (#126): neighbours' overlap strips land where they overlap, grey elsewhere
+  const { neighbourContext, overlapRect } = await import("./seams.mjs");
+  const W = g.FRAME_PX, C = g.CELL_PX, fill = (v) => Buffer.alloc(W * W * 3, v);
+  const ctx = neighbourContext([{ di: 1, dj: 0, px: fill(200) }, { di: 0, dj: -1, px: fill(50) }]);
+  const at = (x, y) => ctx[(y * W + x) * 3];
+  const r = overlapRect(1, 0);
+  assert.equal(r.x0, C); assert.equal(at(W - 1, W / 2), 200); assert.equal(at(W / 2, 0), 50);
+  assert.equal(at(W / 2, W / 2), 128); assert.equal(at(C - 1, W / 2), 128);
+  console.log("seams: neighbour context OK");
+}
 // Photo audit (#149): synthetic cases, satellite reprojection, budget, mock end to end
 await import("./test-photo-audit.mjs");

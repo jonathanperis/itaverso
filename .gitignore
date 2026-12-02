@@ -7,3 +7,6 @@ __pycache__/
 /tools/grid/cache/overpass4.json
 recordings/
 /tools/grid/cache/overpass5.json
+
+# macOS Finder metadata
+.DS_Store

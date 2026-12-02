@@ -1,0 +1,19 @@
+{
+  "id": "tile",
+  "version": "v9b-inland",
+  "prompt": "tile-v9b-inland.txt",
+  "source": "tile-v9-inland with a featureless dense-canopy reference (cropped from cell x-1_y-3), because v9 copied the clearings of its x-1_y-5 reference into forest cells (structure 0.03 on x0_y-6). Fallback tile-v8-inland-noref.",
+  "model": "grok-imagine-image-2.0",
+  "endpoint": "/v1/images/edits",
+  "resolution": "1k",
+  "inputs": [
+    "base render (IMAGE_0)",
+    "forest style reference (IMAGE_1)"
+  ],
+  "reference": {
+    "path": "docs/research/style/reference-dense-forest-tile.png",
+    "sha256": "4016eff36c08806d2ae5a07355cebfc63202bdd8d4f923811d2a8819cc927438"
+  },
+  "fallback": "tile-v8-inland-noref",
+  "river_teal": true
+}

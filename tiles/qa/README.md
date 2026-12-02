@@ -1,6 +1,6 @@
 # Manual QA (#38)
 
-Updated 2026-12-01T23:37:28.915Z. Stylized tiles, stitched cores and OpenStreetMap only (ADR-003 section 5); raw renders are never shown.
+Updated 2026-12-02T00:34:44.694Z. Stylized tiles, stitched cores and OpenStreetMap only (ADR-003 section 5); raw renders are never shown.
 
 Each sheet lists the cells that need review first (rejected, flagged, or re-rolled and not reviewed yet): the stitched cell with 40 m of its neighbours (dashed square = the cell), the same with an OSM overlay (cyan coastline, blue river, orange main road, pink dashed residential areas), and the kept candidates. All other cells follow as small thumbnails.
 
@@ -70,8 +70,8 @@ Contact sheet: `qa/river-forest.jpg` in the private source bucket; open it with 
 |---|---|---|---|---|---|---|
 | x-2_y-3 | flagged | reference_copy, framing, seam | tile-v7-inland | 1 of 3 | not reviewed | `x-2_y-3__tile-v5__46154849540-1__a1.webp` |
 | x-1_y-4 | flagged | geometry | tile-v8-inland-noref | 5 of 5 | not reviewed | `x-1_y-4__tile-v8-inland-noref__46748176775-1__a1.webp`<br>`x-1_y-4__tile-v7-inland__46214671422-1__a1.webp`<br>`x-1_y-4__tile-v7-inland__46185498114-1__a1.webp`<br>`x-1_y-4__tile-v7-inland-noref__46708606473-1__a2.webp`<br>`x-1_y-4__tile-v7-inland-noref__46708606473-1__a1.webp`<br>`x-1_y-4__tile-v7-inland-noref__46185498114-1__a2.webp`<br>`x-1_y-4__tile-v6__46172215571-1__a1.webp`<br>`x-1_y-4__tile-v6-noref__46172215571-1__a2.webp`<br>`x-1_y-4__tile-v3-noref__46154849540-1__a3.webp` |
-| x-1_y-7 | flagged | framing | tile-v8-inland-noref | 2 of 3 | not reviewed | `x-1_y-7__tile-v8-inland-noref__46729643095-1__a2.webp`<br>`x-1_y-7__tile-v7-inland-noref__46706149890-1__a2.webp`<br>`x-1_y-7__tile-v7-inland-noref__46706149890-1__a1.webp`<br>`x-1_y-7__tile-v3-noref__46154849540-1__a3.webp` |
-| x-7_y-7 | flagged | geometry | tile-v8-inland-noref | 2 of 3 | not reviewed | `x-7_y-7__tile-v8-inland-noref__46729643095-1__a1.webp`<br>`x-7_y-7__tile-v7-inland-noref__46706122689-1__a2.webp`<br>`x-7_y-7__tile-v7-inland-noref__46706122689-1__a1.webp`<br>`x-7_y-7__tile-v3-noref__46155735719-1__a3.webp` |
+| x-1_y-7 | flagged | framing | tile-v9-inland | 3 of 3 | not reviewed | `x-1_y-7__tile-v9-inland__46778523148-1__a2.webp`<br>`x-1_y-7__tile-v8-inland-noref__46729643095-1__a2.webp`<br>`x-1_y-7__tile-v8-inland-noref__46729643095-1__a1.webp`<br>`x-1_y-7__tile-v7-inland-noref__46706149890-1__a2.webp`<br>`x-1_y-7__tile-v7-inland-noref__46706149890-1__a1.webp`<br>`x-1_y-7__tile-v3-noref__46154849540-1__a3.webp` |
+| x-7_y-7 | flagged | geometry, framing | tile-v9-inland | 3 of 3 | not reviewed | `x-7_y-7__tile-v9-inland__46778523148-1__a1.webp`<br>`x-7_y-7__tile-v8-inland-noref__46729643095-1__a2.webp`<br>`x-7_y-7__tile-v8-inland-noref__46729643095-1__a1.webp`<br>`x-7_y-7__tile-v7-inland-noref__46706122689-1__a2.webp`<br>`x-7_y-7__tile-v7-inland-noref__46706122689-1__a1.webp`<br>`x-7_y-7__tile-v3-noref__46155735719-1__a3.webp` |
 | x23_y-2 | flagged | geometry | tile-v8-inland-noref | 2 of 3 | not reviewed | `x23_y-2__tile-v8-inland-noref__46737519280-1__a2.webp`<br>`x23_y-2__tile-v7-inland-noref__46706122689-1__a2.webp`<br>`x23_y-2__tile-v7-inland-noref__46706122689-1__a1.webp`<br>`x23_y-2__tile-v3-noref__46161663834-1__a3.webp` |
 | x-4_y-7 | done | - | tile-v8-inland-noref | 2 of 3 | not reviewed | `x-4_y-7__tile-v7-inland-noref__46706122689-1__a2.webp`<br>`x-4_y-7__tile-v7-inland-noref__46706122689-1__a1.webp`<br>`x-4_y-7__tile-v3__46155735719-1__a1.webp` |
 | x-3_y-9 | done | - | tile-v8-inland-noref | 2 of 3 | not reviewed | `x-3_y-9__tile-v7-inland-noref__46706176635-1__a2.webp`<br>`x-3_y-9__tile-v7-inland-noref__46706176635-1__a1.webp`<br>`x-3_y-9__tile-v3__46155735719-1__a1.webp` |
@@ -109,11 +109,13 @@ Contact sheet: `qa/outer.jpg` in the private source bucket; open it with `node p
 
 | Cell | Status | Reasons | Prompt | Re-rolls | Review | Candidates kept |
 |---|---|---|---|---|---|---|
+| x0_y-6 | flagged | geometry | tile-v9-inland | 2 of 3 | not reviewed | `x0_y-6__tile-v9-inland__46778523148-1__a2.webp`<br>`x0_y-6__tile-v8-inland-noref__46729643095-1__a1.webp`<br>`x0_y-6__tile-v6__46711184387-1__a2.webp` |
 | x-6_y-7 | flagged | geometry | tile-v8-inland-noref | 0 of 3 | not reviewed | - |
 | x-4_y-12 | flagged | framing | tile-v8-inland-noref | 0 of 3 | not reviewed | - |
 | x-9_y-12 | flagged | framing | tile-v8-inland-noref | 0 of 3 | not reviewed | - |
+| x15_y-8 | flagged | geometry | tile-v8-inland-noref | 1 of 3 | not reviewed | `x15_y-8__tile-v9-inland__46778523148-1__a1.webp`<br>`x15_y-8__tile-v8-inland-noref__46747597976-1__a1.webp` |
 | x19_y-6 | flagged | seam | tile-v8-inland-noref | 0 of 3 | not reviewed | - |
-| x0_y-6 | done | - | tile-v8-inland-noref | 1 of 3 | not reviewed | `x0_y-6__tile-v6__46711184387-1__a2.webp` |
-| x0_y-7 | done | - | tile-v8-inland-noref | 1 of 3 | not reviewed | `x0_y-7__tile-v7-inland-noref__46711184387-1__a2.webp` |
+| x0_y-7 | done | - | tile-v8-inland-noref | 2 of 3 | not reviewed | `x0_y-7__tile-v9-inland__46778523148-1__a1.webp`<br>`x0_y-7__tile-v8-inland-noref__46729643095-1__a1.webp`<br>`x0_y-7__tile-v7-inland-noref__46711184387-1__a2.webp` |
+| x10_y-6 | done | - | tile-v9-inland | 1 of 3 | not reviewed | `x10_y-6__tile-v8-inland-noref__46736731766-1__a1.webp` |
 
 Attribution: 3D base data: Google. Image model: xAI Grok Imagine. Map overlay: © OpenStreetMap contributors, ODbL.

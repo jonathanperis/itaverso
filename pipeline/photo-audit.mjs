@@ -383,9 +383,11 @@ async function main() {
   };
   fs.mkdirSync(QA, { recursive: true });
   fs.writeFileSync(outPath, JSON.stringify(out, null, 1) + "\n");
-  // crops: the worst CROP_TOP plus every suspect cell up to CROP_MAX
+  // crops: the worst CROP_TOP, the cells asked for by name and audited in this run (kept until the
+  // next run, so redraws that pass can be reviewed by eye), plus every suspect up to CROP_MAX
   const cropIds = new Set(all.slice(0, CROP_TOP).map((r) => r.id));
   for (const r of all) if (r.suspect && cropIds.size < CROP_MAX) cropIds.add(r.id);
+  for (const id of cellsInput) if (rows[id] && cells[id]) cropIds.add(id);
   for (const f of fs.readdirSync(CROPS)) if (f.endsWith(".jpg") && !cropIds.has(f.slice(0, -4))) fs.rmSync(path.join(CROPS, f));
   for (const id of cropIds) {
     const r = cells[id], f = path.join(CROPS, `${id}.jpg`);

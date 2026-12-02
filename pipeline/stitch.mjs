@@ -15,6 +15,8 @@
 // Open-sea cells (sea.mjs) go last and are not tone-matched one by one: they are drawn
 // with one shared tint field fitted to the water of the model-drawn cells around them,
 // so the sea has no per-cell tone steps.
+// Last, the mean green of neighbouring green cells is evened (#126, eventone.mjs; EVEN_TONE=0
+// turns it off).
 //
 // Incremental (#125, stitchcache.mjs): every step (placing a frame, compositing the OSM
 // water of a core, drawing an open-sea cell, fitting the tint fields) is keyed by a hash of
@@ -42,6 +44,7 @@ import { seaRegions } from "./seapool.mjs";
 import { SEA, SEA_IDS, SEA_MODEL, drawSea, drawSeaRegion } from "./sea.mjs";
 import { RIVER_IDS, RIVER_RECOLOUR, recolourRiver } from "./river.mjs";
 import { OSM_WATER_MODEL, SEA_CELL_SHARE, isWater, isSurf, classifyCore, cellWater, cellSeaShare, compositeWater, fitWaterTints, offsetSampler } from "./water.mjs";
+import { EVEN_TONE, greenStats, toneShifts, applyShifts } from "./eventone.mjs";
 import { StepCache, stitchCodeHash, sha256 } from "./stitchcache.mjs";
 
 export const STITCH_VERSION = "stitch-v2";
@@ -932,20 +935,31 @@ async function main() {
   }
   const { canvas, meta } = res;
 
+  // even green tone (#126, eventone.mjs): applied to the cores as they are written. It is not
+  // part of the step cache: it depends on every green cell nearby, and the cores' own hashes
+  // (core_raw_sha256) already decide what is re-encoded.
   let t = Date.now();
+  const shifts = process.env.EVEN_TONE === "0" ? new Map()
+    : toneShifts(cells.filter((c) => !c.sea).map((c) => ({ i: c.i, j: c.j, ...greenStats(readCore(canvas, c.i, c.j)) })));
+  const finalCore = (c) => applyShifts(readCore(canvas, c.i, c.j), c.i, c.j, shifts);
+  timings.tone = Date.now() - t;
+  log(`${EVEN_TONE}: ${shifts.size} green cells evened (${(timings.tone / 1000).toFixed(1)} s)`);
+
+  t = Date.now();
   const index = {
     version: STITCH_VERSION, updated: new Date().toISOString(), format: "docs/stitched-tiles.md",
     core_px: CELL_PX, metres_per_px: 0.25, feather_px: F, sea_model: SEA_MODEL,
     placement: "core of cell (i, j) covers canvas px x in [896 i - 448, 896 i + 448), y in [896 j - 448, 896 j + 448)",
     attribution: "3D base data: Google. Image model: xAI Grok Imagine. Open sea and OSM water: procedural. Water mask: © OpenStreetMap contributors, ODbL.",
     osm_water: osmWater ? OSM_WATER_MODEL : null,
+    even_tone: shifts.size ? EVEN_TONE : null,
     code, // hash of the stitch code, data and encoder (stitchcache.mjs); a change restitches everything
     cells: {},
   };
   const coreSha = new Map();
   let written = 0;
   for (const c of cells) {
-    const rgb = readCore(canvas, c.i, c.j), core = sha256(rgb);
+    const rgb = finalCore(c), core = sha256(rgb);
     coreSha.set(c.id, core);
     // test aid: raw cores, to compare an incremental and a full stitch pixel by pixel
     if (process.env.STITCH_RAW_DIR) {
@@ -957,7 +971,7 @@ async function main() {
     const m = meta[c.id];
     index.cells[c.id] = {
       i: c.i, j: c.j, area: c.area, file, status: c.s.status, source: c.s.file, source_sha256: c.sha,
-      model: c.s.model, prompt_version: c.s.prompt_version, procedural_sea: c.sea, tone: m.tone, sea: m.sea ?? undefined, river: m.river ?? undefined, osm_water: m.osm_water ?? undefined,
+      model: c.s.model, prompt_version: c.s.prompt_version, procedural_sea: c.sea, tone: m.tone, even_tone: shifts.get(`${c.i},${c.j}`)?.map((v) => +v.toFixed(1)), sea: m.sea ?? undefined, river: m.river ?? undefined, osm_water: m.osm_water ?? undefined,
       seams: Object.fromEntries(Object.entries(m.seams).map(([k, v]) => [k, { cost: v.cost, overlap_share: v.overlap_share, cut_every_16px: v.cut }])),
       inputs: m.inputs, core_raw_sha256: core,
     };
@@ -979,7 +993,7 @@ async function main() {
     const h = sha256(JSON.stringify([code, file, list.map((c) => [c.id, coreSha.get(c.id)]), opts.seams ? list.map((c) => meta[c.id].seams) : null]));
     index.previews[file] = h;
     if (prevCells?.previews?.[file] === h && fs.existsSync(path.join(T, file))) return;
-    const m = await coreMosaic(list.map((c) => ({ ...c, rgb: readCore(canvas, c.i, c.j) })), SCALE, opts.seams ? { seams: list.flatMap((c) => seamPolylines(c.i, c.j, meta[c.id].seams)) } : {});
+    const m = await coreMosaic(list.map((c) => ({ ...c, rgb: finalCore(c) })), SCALE, opts.seams ? { seams: list.flatMap((c) => seamPolylines(c.i, c.j, meta[c.id].seams)) } : {});
     // an area may have no stored tile yet (its folder is missing; #176 "outer", the slim branch)
     fs.mkdirSync(path.dirname(path.join(T, file)), { recursive: true });
     await m.img.jpeg({ quality: 85 }).toFile(path.join(T, file));

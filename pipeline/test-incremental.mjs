@@ -8,6 +8,7 @@ import path from "node:path";
 import sharp from "sharp";
 import * as g from "./grid.mjs";
 import { readCore, stitchAll, tintDelta } from "./stitch.mjs";
+import { evenTone, applyShifts } from "./eventone.mjs";
 import { StepCache } from "./stitchcache.mjs";
 import { offsetSampler } from "./water.mjs";
 
@@ -58,6 +59,9 @@ const world = (X, Y) => [120 + 60 * Math.sin(X / 37), 140 + 50 * Math.cos(Y / 23
     assert.notEqual(inc.meta["x-58_y4"].inputs.place, full.meta["x-58_y4"].inputs.place);
     assert.deepEqual(same(cores(inc, cs2), cores(fresh, cs2)), [], "incremental stitch = fresh full stitch, byte for byte");
     assert.deepEqual(JSON.parse(JSON.stringify(inc.meta)), JSON.parse(JSON.stringify(fresh.meta)), "same index metadata");
+    // the even green tone on top gives the same cores for both
+    const finalCores = (r, cc) => { const sh = evenTone(cc, (c) => readCore(r.canvas, c.i, c.j)); return new Map(cc.map((c) => [c.id, applyShifts(readCore(r.canvas, c.i, c.j), c.i, c.j, sh)])); };
+    assert.deepEqual(same(finalCores(inc, cs2), finalCores(fresh, cs2)), [], "even tone: incremental = full");
     // with a tint tolerance, reused water and sea stay within 1 level of a full stitch
     const cs3 = await mkCells({ "-58,4": 25, "-57,4": -9 });
     const tol = await stitchAll(cs3, { cache: new StepCache(dir), tintEps: 0.5 });

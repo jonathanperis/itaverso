@@ -44,7 +44,7 @@ import { seaRegions } from "./seapool.mjs";
 import { SEA, SEA_IDS, SEA_MODEL, drawSea, drawSeaRegion } from "./sea.mjs";
 import { RIVER_IDS, RIVER_RECOLOUR, recolourRiver } from "./river.mjs";
 import { OSM_WATER_MODEL, SEA_CELL_SHARE, isWater, isSurf, classifyCore, cellWater, cellSeaShare, compositeWater, fitWaterTints, offsetSampler } from "./water.mjs";
-import { EVEN_TONE, greenStats, toneShifts, applyShifts } from "./eventone.mjs";
+import { EVEN_TONE, evenTone, applyShifts } from "./eventone.mjs";
 import { StepCache, stitchCodeHash, sha256 } from "./stitchcache.mjs";
 
 export const STITCH_VERSION = "stitch-v2";
@@ -939,11 +939,10 @@ async function main() {
   // part of the step cache: it depends on every green cell nearby, and the cores' own hashes
   // (core_raw_sha256) already decide what is re-encoded.
   let t = Date.now();
-  const shifts = process.env.EVEN_TONE === "0" ? new Map()
-    : toneShifts(cells.filter((c) => !c.sea).map((c) => ({ i: c.i, j: c.j, ...greenStats(readCore(canvas, c.i, c.j)) })));
+  const shifts = evenTone(cells, (c) => readCore(canvas, c.i, c.j));
   const finalCore = (c) => applyShifts(readCore(canvas, c.i, c.j), c.i, c.j, shifts);
   timings.tone = Date.now() - t;
-  log(`${EVEN_TONE}: ${shifts.size} green cells evened (${(timings.tone / 1000).toFixed(1)} s)`);
+  log(`${EVEN_TONE}: ${shifts.size} green cells shifted (${(timings.tone / 1000).toFixed(1)} s)`);
 
   t = Date.now();
   const index = {

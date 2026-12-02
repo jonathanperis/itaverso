@@ -1,14 +1,19 @@
 // Low-frequency tone of the green (#126). Every cell is drawn on its own, so whole cells of
 // forest come out a little lighter or darker than their neighbours; the stitch hides the edge
 // but not the slow step, and zoomed out the forest looks like a patchwork. The mean colour of
-// the green pixels of each mostly green cell is moved part-way to the Gaussian-smoothed mean
+// the green pixels of each green cell is moved part-way to the Gaussian-smoothed mean
 // of the green cells around it. The shift is one smooth field over the whole canvas (bilinear
 // between cell centres), weighted per pixel by how green it is, so it adds no seam and leaves
 // water, roads, roofs and sand alone.
 import { CELL_PX } from "./grid.mjs";
 
 export const EVEN_TONE = "even-tone-v1";
-export const SIGMA = 1.5, STRENGTH = 0.7, MAX_SHIFT = 24, MIN_GREEN = 0.6;
+export const SIGMA = 1.5, STRENGTH = 0.7, MAX_SHIFT = 24;
+/** A cell counts from GREEN[0] green share, fully from GREEN[1]: no jump at a threshold. */
+export const GREEN = [0.4, 0.7];
+/** Shifts are rounded to this many levels, so a re-roll does not rewrite cells far away. */
+export const QUANTUM = 1;
+const RADIUS = 3; // cells (2 sigma)
 const STEP = 4; // pixel sampling of the cell means
 const ramp = (v) => (v <= 0 ? 0 : v >= 1 ? 1 : v * v * (3 - 2 * v));
 
@@ -31,20 +36,22 @@ export function greenStats(rgb, size = CELL_PX) {
 
 /** Per-cell colour shifts: Map "i,j" -> [r, g, b], from [{ i, j, share, mean }]. */
 export function toneShifts(cells, { sigma = SIGMA, strength = STRENGTH, max = MAX_SHIFT } = {}) {
-  const ok = cells.filter((c) => c.mean && c.share >= MIN_GREEN);
+  const ok = cells.map((c) => ({ ...c, w: c.mean ? ramp((c.share - GREEN[0]) / (GREEN[1] - GREEN[0])) : 0 })).filter((c) => c.w > 0);
   const at = new Map(ok.map((c) => [`${c.i},${c.j}`, c]));
-  const R = Math.ceil(3 * sigma), out = new Map();
+  const R = RADIUS, out = new Map();
   for (const c of ok) {
     let w = 0;
     const s = [0, 0, 0];
     for (let dj = -R; dj <= R; dj++) for (let di = -R; di <= R; di++) {
       const n = at.get(`${c.i + di},${c.j + dj}`);
       if (!n) continue;
-      const k = Math.exp(-(di * di + dj * dj) / (2 * sigma * sigma));
+      const k = n.w * Math.exp(-(di * di + dj * dj) / (2 * sigma * sigma));
       w += k;
       for (let q = 0; q < 3; q++) s[q] += k * n.mean[q];
     }
-    out.set(`${c.i},${c.j}`, s.map((v, q) => Math.max(-max, Math.min(max, strength * (v / w - c.mean[q])))));
+    // + 0 turns -0 into 0
+    const sh = s.map((v, q) => Math.round((c.w * Math.max(-max, Math.min(max, strength * (v / w - c.mean[q])))) / QUANTUM) * QUANTUM + 0);
+    if (sh.some((v) => v !== 0)) out.set(`${c.i},${c.j}`, sh);
   }
   return out;
 }
@@ -75,4 +82,9 @@ export function applyShifts(rgb, i, j, shifts, size = CELL_PX) {
     }
   }
   return out;
+}
+
+/** Shifts of a placed map: [{ i, j, sea }] and a reader of their raw cores. Open-sea cells have none. */
+export function evenTone(cells, read) {
+  return process.env.EVEN_TONE === "0" ? new Map() : toneShifts(cells.filter((c) => !c.sea).map((c) => ({ i: c.i, j: c.j, ...greenStats(read(c)) })));
 }

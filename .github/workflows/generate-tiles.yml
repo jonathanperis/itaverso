@@ -55,6 +55,10 @@ on:
         description: "Stitch and QA sheets after this batch (incremental, #125: only the new cells and what they reach; a full restitch is Stitch tiles and QA with full_stitch)"
         type: boolean
         default: true
+      deploy:
+        description: "Redeploy the public map after this run. Off by default: review the stitched result by eye first, then dispatch Viewer"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -302,7 +306,7 @@ jobs:
       # Viewer job only re-encodes the pyramid tiles whose inputs changed.
       - name: Redeploy the map (dispatch Viewer)
         # only after runs that re-stitched, so the site never mixes stale stitched cores with new cells
-        if: always() && inputs.stitch && steps.gen.outcome != 'skipped'
+        if: always() && inputs.deploy && inputs.stitch && steps.gen.outcome != 'skipped'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

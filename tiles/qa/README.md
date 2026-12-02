@@ -1,6 +1,6 @@
 # Manual QA (#38)
 
-Updated 2026-12-02T01:12:09.665Z. Stylized tiles, stitched cores and OpenStreetMap only (ADR-003 section 5); raw renders are never shown.
+Updated 2026-12-02T01:22:41.958Z. Stylized tiles, stitched cores and OpenStreetMap only (ADR-003 section 5); raw renders are never shown.
 
 Each sheet lists the cells that need review first (rejected, flagged, or re-rolled and not reviewed yet): the stitched cell with 40 m of its neighbours (dashed square = the cell), the same with an OSM overlay (cyan coastline, blue river, orange main road, pink dashed residential areas), and the kept candidates. All other cells follow as small thumbnails.
 
@@ -113,9 +113,9 @@ Contact sheet: `qa/outer.jpg` in the private source bucket; open it with `node p
 | x-6_y-7 | flagged | geometry | tile-v8-inland-noref | 0 of 3 | not reviewed | - |
 | x-4_y-12 | flagged | framing | tile-v8-inland-noref | 0 of 3 | not reviewed | - |
 | x-9_y-12 | flagged | framing | tile-v8-inland-noref | 0 of 3 | not reviewed | - |
-| x15_y-8 | flagged | reference_copy, geometry, framing | tile-v9b-inland | 2 of 3 | not reviewed | `x15_y-8__tile-v9-inland__46778523148-1__a1.webp`<br>`x15_y-8__tile-v8-inland-noref__46778523148-1__a2.webp`<br>`x15_y-8__tile-v8-inland-noref__46747597976-1__a1.webp` |
 | x19_y-6 | flagged | seam | tile-v8-inland-noref | 0 of 3 | not reviewed | - |
 | x0_y-7 | done | - | tile-v8-inland-noref | 2 of 3 | not reviewed | `x0_y-7__tile-v9-inland__46778523148-1__a1.webp`<br>`x0_y-7__tile-v8-inland-noref__46729643095-1__a1.webp`<br>`x0_y-7__tile-v7-inland-noref__46711184387-1__a2.webp` |
 | x10_y-6 | done | - | tile-v9-inland | 1 of 3 | not reviewed | `x10_y-6__tile-v8-inland-noref__46736731766-1__a1.webp` |
+| x15_y-8 | done | - | tile-v10-inland-noref | 3 of 3 | not reviewed | `x15_y-8__tile-v9b-inland__46784194750-1__a1.webp`<br>`x15_y-8__tile-v9-inland__46778523148-1__a1.webp`<br>`x15_y-8__tile-v8-inland-noref__46778523148-1__a2.webp`<br>`x15_y-8__tile-v8-inland-noref__46747597976-1__a1.webp` |
 
 Attribution: 3D base data: Google. Image model: xAI Grok Imagine. Map overlay: © OpenStreetMap contributors, ODbL.

@@ -1,14 +1,14 @@
 # Itaverso tile coverage
 
-Updated 2026-12-02T03:40:26.494Z. Stylized tiles only; raw base renders are never stored (ADR-001).
+Updated 2026-12-02T03:47:53.419Z. Stylized tiles only; raw base renders are never stored (ADR-001).
 
-**1304 of 2332 cells drawn, 1028 to go** (29 flagged for manual QA).
+**1304 of 2332 cells drawn, 1028 to go** (28 flagged for manual QA).
 
 | Area | Issue | Phase | Cells | Done | Flagged | To go |
 |---|---|---|---|---|---|---|
 | Centro (`centro`) | #46 | 2 | 37 | 37 | 0 | 0 |
 | Praia dos Sonhos + Cama de Anchieta + Boca da Barra (`sonhos-boca`) | #47 | 2 | 57 | 56 | 1 | 0 |
-| Cibratel, Jardim Suarão, Belas Artes (`inner-ring`) | #76 | 6 | 485 | 479 | 6 | 0 |
+| Cibratel, Jardim Suarão, Belas Artes (`inner-ring`) | #76 | 6 | 485 | 480 | 5 | 0 |
 | Gaivota, Loty, Jardim Coronel and the south strip (`south-strip`) | #77 | 6 | 169 | 162 | 7 | 0 |
 | River and Atlantic Forest edge (`river-forest`) | #78 | 6 | 237 | 231 | 6 | 0 |
 | Rest of the map rectangle (`outer`) | #176 | 6 | 1347 | 310 | 9 | 1028 |
@@ -17,7 +17,7 @@ Updated 2026-12-02T03:40:26.494Z. Stylized tiles only; raw base renders are neve
 
 | Runs | xAI calls | xAI images | xAI $ (API cost field) | Google root requests | Google $ (est.) | Google tile requests ($0) |
 |---|---|---|---|---|---|---|
-| 114 | 1931 | 1927 | $148.24 | 158 | $6.446 | 789340 |
+| 115 | 1952 | 1948 | $149.71 | 159 | $6.452 | 793393 |
 
 Google bills Photorealistic 3D Tiles per root request (one per session) at about $0.006; the renderer's tile requests are not billed (billing report, #2, #17).
 
@@ -40,7 +40,7 @@ Google bills Photorealistic 3D Tiles per root request (one per session) at about
 
 ## Manual QA (#38)
 
-50 accepted, 0 rejected, 29 flagged and not reviewed yet; 291 manual re-rolls so far (at most 3 per cell per phase).
+50 accepted, 0 rejected, 28 flagged and not reviewed yet; 311 manual re-rolls so far (at most 3 per cell per phase).
 Contact sheets per area, flagged and rejected cells first: `qa/README.md`.
 
 ## Stitched output and previews (stitch.mjs, #35)

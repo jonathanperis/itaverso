@@ -33,6 +33,10 @@ on:
         description: "Restitch everything, ignoring the stitch cache and the stored cores (#125; normally only what changed is restitched)"
         type: boolean
         default: false
+      deploy:
+        description: "Redeploy the public map after this run. Off by default: review the stitched result by eye first, then dispatch Viewer"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -248,7 +252,8 @@ jobs:
       # GITHUB_TOKEN do not trigger workflows, so dispatch Viewer explicitly). Free; the
       # Viewer job only re-encodes the pyramid tiles whose inputs changed.
       - name: Redeploy the map (dispatch Viewer)
-        if: always()
+        # off by default: results are checked by eye before they go live
+        if: always() && inputs.deploy
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

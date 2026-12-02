@@ -1,6 +1,6 @@
 # Manual QA (#38)
 
-Updated 2026-12-02T13:51:37.371Z. Stylized tiles, stitched cores and OpenStreetMap only (ADR-003 section 5); raw renders are never shown.
+Updated 2026-12-02T18:38:40.044Z. Stylized tiles, stitched cores and OpenStreetMap only (ADR-003 section 5); raw renders are never shown.
 
 Each sheet lists the cells that need review first (rejected, flagged, or re-rolled and not reviewed yet): the stitched cell with 40 m of its neighbours (dashed square = the cell), the same with an OSM overlay (cyan coastline, blue river, orange main road, pink dashed residential areas), and the kept candidates. All other cells follow as small thumbnails.
 
@@ -9,12 +9,12 @@ Each sheet lists the cells that need review first (rejected, flagged, or re-roll
 
 ## Centro (`centro`)
 
-Contact sheet: `qa/centro.jpg` in the private source bucket; open it with `node pipeline/sourcesync.mjs presign qa/centro.jpg` (docs/source-bucket.md).
+Contact sheet: `qa/centro.jpg` (a tall area continues in `qa/centro-2.jpg` and so on) in the private source bucket; open it with `node pipeline/sourcesync.mjs presign qa/centro.jpg` (docs/source-bucket.md).
 
 
 ## Praia dos Sonhos + Cama de Anchieta + Boca da Barra (`sonhos-boca`)
 
-Contact sheet: `qa/sonhos-boca.jpg` in the private source bucket; open it with `node pipeline/sourcesync.mjs presign qa/sonhos-boca.jpg` (docs/source-bucket.md).
+Contact sheet: `qa/sonhos-boca.jpg` (a tall area continues in `qa/sonhos-boca-2.jpg` and so on) in the private source bucket; open it with `node pipeline/sourcesync.mjs presign qa/sonhos-boca.jpg` (docs/source-bucket.md).
 
 | Cell | Status | Reasons | Prompt | Re-rolls | Review | Candidates kept |
 |---|---|---|---|---|---|---|
@@ -26,7 +26,7 @@ Contact sheet: `qa/sonhos-boca.jpg` in the private source bucket; open it with `
 
 ## Cibratel, Jardim Suarão, Belas Artes (`inner-ring`)
 
-Contact sheet: `qa/inner-ring.jpg` in the private source bucket; open it with `node pipeline/sourcesync.mjs presign qa/inner-ring.jpg` (docs/source-bucket.md).
+Contact sheet: `qa/inner-ring.jpg` (a tall area continues in `qa/inner-ring-2.jpg` and so on) in the private source bucket; open it with `node pipeline/sourcesync.mjs presign qa/inner-ring.jpg` (docs/source-bucket.md).
 
 | Cell | Status | Reasons | Prompt | Re-rolls | Review | Candidates kept |
 |---|---|---|---|---|---|---|
@@ -37,6 +37,7 @@ Contact sheet: `qa/inner-ring.jpg` in the private source bucket; open it with `n
 | x-37_y2 | flagged | geometry, framing, seam | tile-v6 | 3 of 3 | not reviewed | `x-37_y2__tile-v6__46706203276-1__a2.webp`<br>`x-37_y2__tile-v6__46215349481-1__a1.webp`<br>`x-37_y2__tile-v6__46171785104-1__a1.webp`<br>`x-37_y2__tile-v6-noref__46171785104-1__a2.webp`<br>`x-37_y2__tile-v3__46137241714-1__a1.webp` |
 | x2_y-4 | done | - | tile-v7-inland | 1 of 3 | not reviewed | `x2_y-4__tile-v3__46115327187-1.webp` |
 | x11_y-4 | done | - | tile-v10-inland-noref | 3 of 3 | not reviewed | `x11_y-4__tile-v8-inland-noref__46737553475-1__a2.webp`<br>`x11_y-4__tile-v8-inland-noref__46737553475-1__a1.webp`<br>`x11_y-4__tile-v7-inland-noref__46706176635-1__a2.webp`<br>`x11_y-4__tile-v7-inland-noref__46706176635-1__a1.webp`<br>`x11_y-4__tile-v3-noref__46119218871-1__a3.webp`<br>`x11_y-4__tile-v10-inland-noref__46792981044-1__a1.webp` |
+| x-14_y-6 | done | - | tile-v7-inland | 1 of 3 | not reviewed | `x-14_y-6__tile-v5__46123415051-1__a1.webp` |
 | x22_y-2 | done | - | tile-v10-inland-noref | 4 of 4 | not reviewed | `x22_y-2__tile-v8-inland-noref__46737553475-1__a1.webp`<br>`x22_y-2__tile-v7-inland-noref__46706149890-1__a2.webp`<br>`x22_y-2__tile-v7-inland-noref__46706149890-1__a1.webp`<br>`x22_y-2__tile-v6__46171806724-1__a1.webp`<br>`x22_y-2__tile-v6-noref__46171806724-1__a2.webp`<br>`x22_y-2__tile-v3__46126127783-1__a1.webp` |
 | x-34_y2 | done | - | tile-v6-noref | 3 of 3 | not reviewed | `x-34_y2__tile-v6__46818383530-1__a1.webp`<br>`x-34_y2__tile-v6__46706203276-1__a1.webp`<br>`x-34_y2__tile-v6__46215349481-1__a1.webp`<br>`x-34_y2__tile-v6-noref__46706203276-1__a2.webp`<br>`x-34_y2__tile-v3-noref__46134994239-1__a3.webp` |
 | x-38_y-1 | done | - | tile-v7-inland-noref | 2 of 3 | not reviewed | `x-38_y-1__tile-v6__46172215571-1__a2.webp`<br>`x-38_y-1__tile-v6__46172215571-1__a1.webp`<br>`x-38_y-1__tile-v5__46137241714-1__a1.webp` |
@@ -44,7 +45,7 @@ Contact sheet: `qa/inner-ring.jpg` in the private source bucket; open it with `n
 
 ## Gaivota, Loty, Jardim Coronel and the south strip (`south-strip`)
 
-Contact sheet: `qa/south-strip.jpg` in the private source bucket; open it with `node pipeline/sourcesync.mjs presign qa/south-strip.jpg` (docs/source-bucket.md).
+Contact sheet: `qa/south-strip.jpg` (a tall area continues in `qa/south-strip-2.jpg` and so on) in the private source bucket; open it with `node pipeline/sourcesync.mjs presign qa/south-strip.jpg` (docs/source-bucket.md).
 
 | Cell | Status | Reasons | Prompt | Re-rolls | Review | Candidates kept |
 |---|---|---|---|---|---|---|
@@ -65,7 +66,7 @@ Contact sheet: `qa/south-strip.jpg` in the private source bucket; open it with `
 
 ## River and Atlantic Forest edge (`river-forest`)
 
-Contact sheet: `qa/river-forest.jpg` in the private source bucket; open it with `node pipeline/sourcesync.mjs presign qa/river-forest.jpg` (docs/source-bucket.md).
+Contact sheet: `qa/river-forest.jpg` (a tall area continues in `qa/river-forest-2.jpg` and so on) in the private source bucket; open it with `node pipeline/sourcesync.mjs presign qa/river-forest.jpg` (docs/source-bucket.md).
 
 | Cell | Status | Reasons | Prompt | Re-rolls | Review | Candidates kept |
 |---|---|---|---|---|---|---|
@@ -106,7 +107,7 @@ Contact sheet: `qa/river-forest.jpg` in the private source bucket; open it with 
 
 ## Rest of the map rectangle (`outer`)
 
-Contact sheet: `qa/outer.jpg` in the private source bucket; open it with `node pipeline/sourcesync.mjs presign qa/outer.jpg` (docs/source-bucket.md).
+Contact sheet: `qa/outer.jpg` (a tall area continues in `qa/outer-2.jpg` and so on) in the private source bucket; open it with `node pipeline/sourcesync.mjs presign qa/outer.jpg` (docs/source-bucket.md).
 
 | Cell | Status | Reasons | Prompt | Re-rolls | Review | Candidates kept |
 |---|---|---|---|---|---|---|
@@ -176,6 +177,37 @@ Contact sheet: `qa/outer.jpg` in the private source bucket; open it with `node p
 | x-37_y-12 | flagged | geometry | tile-v10-inland-noref | 0 of 3 | not reviewed | - |
 | x32_y-17 | flagged | geometry, framing | tile-v10-inland-noref | 0 of 3 | not reviewed | - |
 | x-40_y-10 | flagged | geometry | tile-v10-inland-noref | 0 of 3 | not reviewed | - |
+| x-37_y-13 | flagged | geometry | tile-v10-inland-noref | 0 of 3 | not reviewed | - |
+| x-34_y-16 | flagged | geometry | tile-v10-inland-noref | 0 of 3 | not reviewed | - |
+| x36_y-15 | flagged | geometry | tile-v10-inland-noref | 0 of 3 | not reviewed | - |
+| x-40_y-12 | flagged | geometry | tile-v10-inland-noref | 0 of 3 | not reviewed | - |
+| x-39_y-13 | flagged | geometry | tile-v10-inland-noref | 0 of 3 | not reviewed | - |
+| x-35_y-17 | flagged | geometry, framing | tile-v10-inland-noref | 0 of 3 | not reviewed | - |
+| x-41_y-12 | flagged | geometry, framing | tile-v10-inland-noref | 0 of 3 | not reviewed | - |
+| x-41_y-13 | flagged | geometry, framing | tile-v10-inland-noref | 0 of 3 | not reviewed | - |
+| x-37_y-17 | flagged | geometry | tile-v10-inland-noref | 0 of 3 | not reviewed | - |
+| x-49_y-6 | flagged | seam | tile-v10-inland-noref | 0 of 3 | not reviewed | - |
+| x-40_y-15 | flagged | geometry | tile-v10-inland-noref | 0 of 3 | not reviewed | - |
+| x-38_y-17 | flagged | geometry | tile-v10-inland-noref | 0 of 3 | not reviewed | - |
+| x-40_y-16 | flagged | geometry | tile-v10-inland-noref | 0 of 3 | not reviewed | - |
+| x-39_y-17 | flagged | geometry | tile-v10-inland-noref | 0 of 3 | not reviewed | - |
+| x-46_y-11 | flagged | geometry | tile-v10-inland-noref | 0 of 3 | not reviewed | - |
+| x-43_y-14 | flagged | geometry | tile-v10-inland-noref | 0 of 3 | not reviewed | - |
+| x-43_y-15 | flagged | geometry | tile-v10-inland-noref | 0 of 3 | not reviewed | - |
+| x-41_y-17 | flagged | geometry | tile-v10-inland-noref | 0 of 3 | not reviewed | - |
+| x-42_y-17 | flagged | geometry | tile-v10-inland-noref | 0 of 3 | not reviewed | - |
+| x-50_y-10 | flagged | geometry | tile-v10-inland-noref | 0 of 3 | not reviewed | - |
+| x-48_y-12 | flagged | geometry | tile-v10-inland-noref | 0 of 3 | not reviewed | - |
+| x-47_y-13 | flagged | geometry | tile-v10-inland-noref | 0 of 3 | not reviewed | - |
+| x-43_y-17 | flagged | geometry | tile-v10-inland-noref | 0 of 3 | not reviewed | - |
+| x-49_y-12 | flagged | geometry | tile-v10-inland-noref | 0 of 3 | not reviewed | - |
+| x-51_y-11 | flagged | geometry, framing | tile-v10-inland-noref | 0 of 3 | not reviewed | - |
+| x-55_y-10 | flagged | geometry | tile-v10-inland-noref | 0 of 3 | not reviewed | - |
+| x-55_y-11 | flagged | geometry | tile-v10-inland-noref | 0 of 3 | not reviewed | - |
+| x-53_y-13 | flagged | geometry | tile-v10-inland-noref | 0 of 3 | not reviewed | - |
+| x-62_y-13 | flagged | geometry | tile-v10-inland-noref | 0 of 3 | not reviewed | - |
+| x-63_y-14 | flagged | geometry | tile-v10-inland-noref | 0 of 3 | not reviewed | - |
+| x-64_y-15 | flagged | geometry | tile-v10-inland-noref | 0 of 3 | not reviewed | - |
 | x0_y-6 | done | - | tile-v10-inland-noref | 4 of 4 | not reviewed | `x0_y-6__tile-v9b-inland__46784194750-1__a1.webp`<br>`x0_y-6__tile-v9-inland__46778523148-1__a2.webp`<br>`x0_y-6__tile-v9-inland__46778523148-1__a1.webp`<br>`x0_y-6__tile-v8-inland-noref__46729643095-1__a1.webp`<br>`x0_y-6__tile-v6__46711184387-1__a2.webp` |
 | x0_y-7 | done | - | tile-v10-inland-noref | 3 of 3 | not reviewed | `x0_y-7__tile-v9-inland__46778523148-1__a1.webp`<br>`x0_y-7__tile-v8-inland-noref__46778523148-1__a2.webp`<br>`x0_y-7__tile-v8-inland-noref__46729643095-1__a1.webp`<br>`x0_y-7__tile-v7-inland-noref__46711184387-1__a2.webp` |
 | x-6_y-7 | done | - | tile-v10-inland-noref | 1 of 3 | not reviewed | `x-6_y-7__tile-v8-inland-noref__46736696798-1__a2.webp` |

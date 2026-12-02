@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-02T23:28:00.923Z",
+ "updated": "2026-12-02T23:32:21.467Z",
  "seed": [
   0,
   0
@@ -11,21 +11,21 @@
   "done": 2251,
   "flagged": 81,
   "pending": 0,
-  "runs": 177,
-  "xai_calls": 3349,
-  "xai_images": 3331,
-  "xai_usd": 247.62,
-  "google_requests": 1497992,
-  "google_root_requests": 259,
-  "google_tile_requests": 1497992,
+  "runs": 178,
+  "xai_calls": 3351,
+  "xai_images": 3333,
+  "xai_usd": 247.76,
+  "google_requests": 1498433,
+  "google_root_requests": 260,
+  "google_tile_requests": 1498433,
   "google_2d_tile_requests": 16216,
-  "google_est_usd": 11.2836
+  "google_est_usd": 11.2896
  },
  "qa": {
   "accepted": 49,
   "rejected": 0,
   "unreviewedFlagged": 81,
-  "rerolls": 520
+  "rerolls": 521
  },
  "areas": {
   "centro": {
@@ -25881,25 +25881,24 @@
    "issue": 76,
    "status": "flagged",
    "file": "inner-ring/x-1_y-3.webp",
-   "prompt_version": "tile-v10-inland-noref",
-   "prompt_sha256": "f0df62e72ad9e2979a4984e58f999fd8a270d31c598e9af37d21d878a0ca78c0",
+   "prompt_version": "tile-v8-inland-noref",
+   "prompt_sha256": "2964d00e88893ce96e0e7680038eac86c5240d9e47553c6761a50bb22e76b157",
    "reference_sha256": null,
    "model": "grok-imagine-image-2.0",
-   "request_id": "4dc57a01-5a7b-93b3-832b-b55784e5da2e",
+   "request_id": "52ebb113-826f-9e4a-996a-aed66e2c49ac",
    "cost_usd": 0.14,
    "attempts": 2,
    "reasons": [
-    "geometry",
     "framing"
    ],
    "checks": {
-    "geometry": 0.056,
-    "geometry_best": 0.154,
+    "geometry": 0.18,
+    "geometry_best": 0.408,
     "shift_px": [
-     0,
-     -24
+     -4,
+     -12
     ],
-    "sea_share": 0.0065
+    "sea_share": 0.0039
    },
    "seam": {
     "neighbours": [
@@ -25912,52 +25911,52 @@
      "x-1_y-2",
      "x0_y-2"
     ],
-    "mad_before": 40.9,
-    "mad_after": 34.8,
-    "tone_mad_before": 27.6,
-    "tone_mad_after": 15.7
+    "mad_before": 31.4,
+    "mad_after": 33.3,
+    "tone_mad_before": 17.3,
+    "tone_mad_after": 15.6
    },
    "tone": [
     {
      "di": -1,
      "dj": -1,
      "gain": [
-      1.471,
-      1.28,
-      1.168
+      1.6,
+      1.6,
+      1.6
      ],
      "offset": [
-      -34.9,
-      -66.2,
-      -26.6
+      -3.5,
+      -74.2,
+      -36.1
      ]
     },
     {
      "di": 0,
      "dj": -1,
      "gain": [
-      0.837,
-      0.912,
-      0.961
+      1.6,
+      1.6,
+      1.6
      ],
      "offset": [
-      -15,
-      -9.9,
-      -9.8
+      -25.3,
+      -64.8,
+      -32.2
      ]
     },
     {
      "di": 1,
      "dj": -1,
      "gain": [
-      0.848,
-      0.95,
-      0.865
+      1.333,
+      1.517,
+      1.229
      ],
      "offset": [
-      -36.8,
-      -16.5,
-      -19.4
+      -30.8,
+      -52.5,
+      -30.5
      ]
     },
     {
@@ -25965,85 +25964,85 @@
      "dj": 0,
      "gain": [
       1.6,
-      1.547,
+      1.6,
       1.6
      ],
      "offset": [
-      -47.5,
-      -96.8,
-      -44.1
+      -2.9,
+      -69.4,
+      -37.6
      ]
     },
     {
      "di": 1,
      "dj": 0,
      "gain": [
-      0.86,
-      1.066,
-      0.977
+      1.377,
+      1.6,
+      1.387
      ],
      "offset": [
-      -28.8,
-      -26,
-      -12.5
+      -27.4,
+      -59.3,
+      -30.8
      ]
     },
     {
      "di": -1,
      "dj": 1,
      "gain": [
-      0.794,
-      0.892,
-      0.723
+      1.36,
+      1.6,
+      1.16
      ],
      "offset": [
-      10.5,
-      -5.9,
-      -7.3
+      -2.2,
+      -68.4,
+      -30.8
      ]
     },
     {
      "di": 0,
      "dj": 1,
      "gain": [
-      0.663,
-      0.873,
-      0.6
+      1.142,
+      1.378,
+      0.808
      ],
      "offset": [
-      -6,
-      -24.1,
-      5.5
+      -21.9,
+      -64.6,
+      -4.7
      ]
     },
     {
      "di": 1,
      "dj": 1,
      "gain": [
-      0.795,
-      0.848,
-      0.867
+      1.328,
+      1.314,
+      1.288
      ],
      "offset": [
-      0.3,
-      0.6,
-      2.1
+      -12.2,
+      -34.1,
+      -19.7
      ]
     }
    ],
    "render": {
-    "seconds": 13.3,
+    "seconds": 10.5,
     "google_requests": 440,
     "min_geometric_error_m": 2.006368774808128,
     "max_sse": 8,
     "background_share": 0
    },
    "zdr_confirmed": false,
-   "run_id": "46792878370-1",
+   "run_id": "46992417745-1",
    "attempt": 2,
-   "updated": "2026-12-02T02:27:53.819Z",
+   "updated": "2026-12-02T23:32:21.407Z",
    "review": null,
-   "rerolls": 3
+   "rerolls": 4
   },
   "x-1_y-4": {
    "i": -1,

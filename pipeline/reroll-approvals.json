@@ -147,6 +147,41 @@
       "extra": 1,
       "approved": "2026-12-01",
       "issue": 176
+    },
+    {
+      "cell": "x-37_y2",
+      "phase": 6,
+      "extra": 2,
+      "approved": "2026-12-01",
+      "issue": 149
+    },
+    {
+      "cell": "x-7_y-7",
+      "phase": 6,
+      "extra": 1,
+      "approved": "2026-12-01",
+      "issue": 149
+    },
+    {
+      "cell": "x-1_y-4",
+      "phase": 6,
+      "extra": 1,
+      "approved": "2026-12-01",
+      "issue": 149
+    },
+    {
+      "cell": "x23_y-2",
+      "phase": 6,
+      "extra": 1,
+      "approved": "2026-12-01",
+      "issue": 149
+    },
+    {
+      "cell": "x-1_y-3",
+      "phase": 6,
+      "extra": 1,
+      "approved": "2026-12-01",
+      "issue": 149
     }
   ]
 }

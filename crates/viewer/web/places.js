@@ -502,7 +502,7 @@ export function initPlaces(opts) {
       li.append(el('span', {}, k), el('span', {}, v));
       return li;
     }));
-    $('#place-src').replaceChildren(ext('https://adsb.fi/', w['plane-credit']));
+    $('#place-src').replaceChildren(ext('https://adsb.fi/', w['plane-credit']), ' · ', ext('https://www.adsb.lol/', 'adsb.lol'));
     $('#place-share').hidden = true;
     if (!panel.open) panel.show();
     panel.querySelector('.scroll').scrollTop = 0;

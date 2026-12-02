@@ -21,7 +21,7 @@ What we know:
   - The style reference tile goes in as a second input.
   - Each call costs $0.08 at 1k with the reference and takes 20–28 s.
 - **There is no seed.** Two identical requests differed by 22/255 (mean absolute difference per channel). Two overlapping tiles differed by about 30/255 in the overlap, against 3/255 for the base renders. The geometry lines up; tone and some roof colours do not.
-- **Neighbour conditioning is untested.** It would mean sending already-drawn neighbours as extra inputs; the API takes up to 5 images.
+- **Neighbour conditioning was tested and dropped (#126, 2026-12-02).** Sending the drawn neighbours as an extra input cut the overlap difference by only about 11 % (criterion: from about 30 to under 15); see section 4.
 - **Cost (#17):** the xAI part of the whole city is about $105 at the baseline. The Google part is $0 or $1,505–3,156, depending on an unresolved billing question.
 
 ## Decision
@@ -32,7 +32,7 @@ What we know:
 |---|---|
 | Endpoint | `POST https://api.x.ai/v1/images/edits` |
 | Model | `grok-imagine-image-2.0` (not the cheaper `grok-imagine-image`, which looked like a filtered photo and painted wet sand as sea) |
-| Inputs | `images: [<base render>, <style reference tile>]`, both sent as base64 data URIs. Neighbour inputs only if the seam test below passes. |
+| Inputs | `images: [<base render>, <style reference tile>]`, both sent as base64 data URIs. No neighbour inputs: the seam test failed (#126). |
 | Prompt | the `R-reference` prompt from #15/#16, versioned as `tile-v1` (see Prompt management) |
 | Output | `resolution: "1k"`, `n: 1`, `response_format: "b64_json"` |
 | Seed | none (the API has no seed) |
@@ -80,7 +80,7 @@ What we know:
   - The stitched seam is not visible at 100 % in a blind check.
   - Geometry scores do not get worse.
   - The model does not copy content from a neighbour into the new frame.
-- **Not run yet.** The bake-off workflow is not on `main`, and its script only takes one reference image. This test is the first thing to run once #34 can send extra inputs, before Phase 2 goes beyond the first batch.
+- **Tested 2026-12-02 (#126): dropped.** With the neighbours' edge strips as one composite input (`tile-v10-inland-nb`), the overlap difference fell only from 33.2 to 29.8 and from 30.2 to 26.8 on two cells, far from the < 15 criterion, and tone after matching was no better. The stitcher (tone match, minimum-cost seam, feather) stays as it is. See `docs/research/seams/neighbour-conditioning.md`.
 - **A cheaper variant to try in the same test:** send the neighbours' edge strips pasted into one composite image. That is 1 extra input instead of up to 3.
 
 ### 5. Retries, QA and re-rolls (#38)

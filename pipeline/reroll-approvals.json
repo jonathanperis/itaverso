@@ -42,6 +42,111 @@
       "extra": 1,
       "approved": "2026-12-01",
       "issue": 149
+    },
+    {
+      "cell": "x-13_y-10",
+      "phase": 6,
+      "extra": 1,
+      "approved": "2026-12-01",
+      "issue": 176
+    },
+    {
+      "cell": "x-1_y-4",
+      "phase": 6,
+      "extra": 1,
+      "approved": "2026-12-01",
+      "issue": 176
+    },
+    {
+      "cell": "x-1_y-7",
+      "phase": 6,
+      "extra": 1,
+      "approved": "2026-12-01",
+      "issue": 176
+    },
+    {
+      "cell": "x-22_y-5",
+      "phase": 6,
+      "extra": 1,
+      "approved": "2026-12-01",
+      "issue": 176
+    },
+    {
+      "cell": "x-29_y-5",
+      "phase": 6,
+      "extra": 1,
+      "approved": "2026-12-01",
+      "issue": 176
+    },
+    {
+      "cell": "x-29_y-6",
+      "phase": 6,
+      "extra": 1,
+      "approved": "2026-12-01",
+      "issue": 176
+    },
+    {
+      "cell": "x-7_y-7",
+      "phase": 6,
+      "extra": 1,
+      "approved": "2026-12-01",
+      "issue": 176
+    },
+    {
+      "cell": "x0_y-6",
+      "phase": 6,
+      "extra": 1,
+      "approved": "2026-12-01",
+      "issue": 176
+    },
+    {
+      "cell": "x17_y-6",
+      "phase": 6,
+      "extra": 1,
+      "approved": "2026-12-01",
+      "issue": 176
+    },
+    {
+      "cell": "x22_y-2",
+      "phase": 6,
+      "extra": 1,
+      "approved": "2026-12-01",
+      "issue": 176
+    },
+    {
+      "cell": "x23_y-3",
+      "phase": 6,
+      "extra": 1,
+      "approved": "2026-12-01",
+      "issue": 176
+    },
+    {
+      "cell": "x24_y-3",
+      "phase": 6,
+      "extra": 1,
+      "approved": "2026-12-01",
+      "issue": 176
+    },
+    {
+      "cell": "x2_y-17",
+      "phase": 6,
+      "extra": 1,
+      "approved": "2026-12-01",
+      "issue": 176
+    },
+    {
+      "cell": "x3_y-16",
+      "phase": 6,
+      "extra": 1,
+      "approved": "2026-12-01",
+      "issue": 176
+    },
+    {
+      "cell": "x3_y-17",
+      "phase": 6,
+      "extra": 1,
+      "approved": "2026-12-01",
+      "issue": 176
     }
   ]
 }

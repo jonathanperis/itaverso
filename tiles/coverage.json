@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-02T23:24:32.653Z",
+ "updated": "2026-12-02T23:28:00.923Z",
  "seed": [
   0,
   0
@@ -8,24 +8,24 @@
  "attribution": "3D base data: Google. Image model: xAI Grok Imagine.",
  "totals": {
   "cells": 2332,
-  "done": 2250,
-  "flagged": 82,
+  "done": 2251,
+  "flagged": 81,
   "pending": 0,
-  "runs": 176,
-  "xai_calls": 3347,
-  "xai_images": 3329,
-  "xai_usd": 247.46,
-  "google_requests": 1497539,
-  "google_root_requests": 258,
-  "google_tile_requests": 1497539,
+  "runs": 177,
+  "xai_calls": 3349,
+  "xai_images": 3331,
+  "xai_usd": 247.62,
+  "google_requests": 1497992,
+  "google_root_requests": 259,
+  "google_tile_requests": 1497992,
   "google_2d_tile_requests": 16216,
-  "google_est_usd": 11.2776
+  "google_est_usd": 11.2836
  },
  "qa": {
   "accepted": 49,
   "rejected": 0,
-  "unreviewedFlagged": 82,
-  "rerolls": 519
+  "unreviewedFlagged": 81,
+  "rerolls": 520
  },
  "areas": {
   "centro": {
@@ -51,8 +51,8 @@
    "phase": 6,
    "issue": 76,
    "total": 485,
-   "done": 480,
-   "flagged": 5,
+   "done": 481,
+   "flagged": 4,
    "pending": 0
   },
   "south-strip": {
@@ -70683,29 +70683,24 @@
    "j": 2,
    "area": "inner-ring",
    "issue": 76,
-   "status": "flagged",
+   "status": "done",
    "file": "inner-ring/x-36_y2.webp",
-   "prompt_version": "tile-v6",
-   "prompt_sha256": "3b21d9ca10d13072e852e7e7aa5ec50d22fc416928f8c451c0c4e5d14a30f254",
-   "reference_sha256": "643272c2364ca585116d3ef0fa056fa747c4ea77d8c97b2380f272e4bdf516b6",
+   "prompt_version": "tile-v6-noref",
+   "prompt_sha256": "bbf7ba99ddafd72c20583af0c1891af7a34f3b4862405945b31106065b2f3967",
+   "reference_sha256": null,
    "model": "grok-imagine-image-2.0",
-   "request_id": "2de68c4d-1022-9c5e-be05-5c7260b895df",
-   "cost_usd": 0.18,
+   "request_id": "cc6c22c6-95b9-96cc-a0df-c9b6bef737b1",
+   "cost_usd": 0.16,
    "attempts": 2,
-   "reasons": [
-    "geometry",
-    "framing",
-    "seam"
-   ],
+   "reasons": [],
    "checks": {
-    "geometry": 0.08,
-    "geometry_best": 0.227,
+    "geometry": 0.428,
+    "geometry_best": 0.667,
     "shift_px": [
-     16,
-     24
+     8,
+     8
     ],
-    "sea_share": 0.2599,
-    "reference_copy": 0.2
+    "sea_share": 0.2867
    },
    "seam": {
     "neighbours": [
@@ -70715,126 +70710,141 @@
      "x-37_y2",
      "x-35_y2",
      "x-37_y3",
-     "x-36_y3"
+     "x-36_y3",
+     "x-35_y3"
     ],
-    "mad_before": 46.4,
-    "mad_after": 40.2,
-    "tone_mad_before": 34.4,
-    "tone_mad_after": 29
+    "mad_before": 30.9,
+    "mad_after": 27.4,
+    "tone_mad_before": 20.6,
+    "tone_mad_after": 16.1
    },
    "tone": [
     {
      "di": -1,
      "dj": -1,
      "gain": [
-      0.735,
-      0.891,
-      1.03
+      0.886,
+      1.062,
+      1.114
      ],
      "offset": [
-      24.2,
-      26.7,
-      25.5
+      -2.1,
+      -27.1,
+      -6.1
      ]
     },
     {
      "di": 0,
      "dj": -1,
      "gain": [
-      0.778,
-      0.806,
-      0.692
+      0.962,
+      1.115,
+      1.17
      ],
      "offset": [
-      -15.9,
-      4.7,
-      12.4
+      -12.6,
+      -32.9,
+      -9.1
      ]
     },
     {
      "di": 1,
      "dj": -1,
      "gain": [
-      0.603,
-      0.6,
-      0.627
+      0.86,
+      0.938,
+      1.323
      ],
      "offset": [
-      26.7,
-      55.7,
-      -0.1
+      17.7,
+      12.9,
+      -22.8
      ]
     },
     {
      "di": -1,
      "dj": 0,
      "gain": [
-      0.7,
-      0.764,
-      0.881
+      0.732,
+      0.958,
+      1.11
      ],
      "offset": [
-      8.7,
-      19.7,
-      5.1
+      15.1,
+      -10,
+      -23.5
      ]
     },
     {
      "di": 1,
      "dj": 0,
      "gain": [
-      1.029,
-      0.956,
-      0.861
+      0.955,
+      1.087,
+      1.09
      ],
      "offset": [
-      -1.7,
-      11.6,
-      25.2
+      6.3,
+      -11.5,
+      -5.8
      ]
     },
     {
      "di": -1,
      "dj": 1,
      "gain": [
-      0.939,
-      1.013,
-      1.182
-     ],
-     "offset": [
-      34.7,
-      6.7,
-      -24.6
-     ]
-    },
-    {
-     "di": 0,
-     "dj": 1,
-     "gain": [
-      1.322,
-      1.549,
+      1.6,
+      1.6,
       1.6
      ],
      "offset": [
-      28.3,
-      -68.5,
-      -87.7
+      46.4,
+      -55.4,
+      -71.6
+     ]
+    },
+    {
+     "di": 0,
+     "dj": 1,
+     "gain": [
+      1.05,
+      1.225,
+      1.368
+     ],
+     "offset": [
+      24.8,
+      -18.2,
+      -45.9
+     ]
+    },
+    {
+     "di": 1,
+     "dj": 1,
+     "gain": [
+      0.796,
+      0.766,
+      0.884
+     ],
+     "offset": [
+      19.3,
+      48.6,
+      38.2
      ]
     }
    ],
    "render": {
-    "seconds": 7.3,
-    "google_requests": 316,
+    "seconds": 9.6,
+    "google_requests": 452,
     "min_geometric_error_m": 2.006368774808128,
     "max_sse": 8,
     "background_share": 0
    },
    "zdr_confirmed": false,
-   "run_id": "46706203276-1",
-   "attempt": 1,
-   "updated": "2026-12-01T18:21:02.378Z",
+   "run_id": "46991781948-1",
+   "attempt": 2,
+   "updated": "2026-12-02T23:28:00.881Z",
    "review": null,
-   "rerolls": 2
+   "rerolls": 3
   },
   "x-36_y3": {
    "i": -36,

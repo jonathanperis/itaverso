@@ -88,9 +88,15 @@ export class S3Client {
 
   /** Object bytes, or null when the key does not exist. */
   async get(key) {
-    const res = await this._req("GET", key, { okStatus: [200, 404] });
-    if (res.status === 404) { await res.arrayBuffer().catch(() => null); return null; }
-    return Buffer.from(await res.arrayBuffer());
+    // _req retries up to the response headers; a connection cut while the body streams ("terminated") retries here
+    for (let attempt = 0; ; attempt++) {
+      const res = await this._req("GET", key, { okStatus: [200, 404] });
+      if (res.status === 404) { await res.arrayBuffer().catch(() => null); return null; }
+      try { return Buffer.from(await res.arrayBuffer()); } catch (e) {
+        if (attempt >= this.retries) throw new Error(`S3 GET ${key}: body ${e.code || e.name || "read error"}`);
+        await new Promise((r) => setTimeout(r, Math.min(8000, 250 * 2 ** attempt)));
+      }
+    }
   }
   /** { size, etag, meta } or null. */
   async head(key) {

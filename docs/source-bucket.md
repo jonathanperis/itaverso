@@ -9,7 +9,7 @@
 
 | Where | What |
 |---|---|
-| Bucket, under `tiles/` | Every pipeline image, with the branch's old layout: `<area>/x*_y*.webp` frames, `base/b*_*.webp` base frames, `<area>/history/*.webp` kept candidates, `stitched/<area>/x*_y*.webp` and `stitched/base/b*_*.webp` cores, the previews (`<area>/preview.jpg`, `phase2-preview.jpg`, `stitched/phase2-seams.jpg`) and the QA contact sheets (`qa/<area>.jpg`). |
+| Bucket, under `tiles/` | Every pipeline image, with the branch's old layout: `<area>/x*_y*.webp` frames, `base/b*_*.webp` base frames, `<area>/history/*.webp` kept candidates, `stitched/<area>/x*_y*.webp` and `stitched/base/b*_*.webp` cores, the previews (`<area>/preview.jpg`, `phase2-preview.jpg`, `stitched/phase2-seams.jpg`) and the QA contact sheets (`qa/<area>.jpg`, continued in `qa/<area>-2.jpg` when an area is too tall for one JPEG). |
 | `tiles` branch | The metadata: `coverage.json`, `ledger.jsonl`, `runs/`, `COVERAGE.md`, `stitched/index.json`, `base/index.json`, `qa/README.md`, `qa/sheets.json`, `qa/audit.{md,json}`, `qa/photo-audit.{md,json}`, `qa/photo-audit-calibration.json`, `atlas.{gpkg,geojson}`, and **`objects.json`**. |
 | `tiles` branch, small images | The QA crops `qa/audit/<cell>.jpg` and `qa/photo-audit/<cell>.jpg` (about 13 MB, rewritten only when a cell changes). They stay in git so that `qa/audit.md` and `qa/photo-audit.md` render on GitHub. |
 

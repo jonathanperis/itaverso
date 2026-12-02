@@ -322,5 +322,17 @@ console.log("sea: procedural frames seamless,", SEA_IDS.size, "open-sea cells");
   assert.equal(at(W / 2, W / 2), 128); assert.equal(at(C - 1, W / 2), 128);
   console.log("seams: neighbour context OK");
 }
+{
+  // a contact sheet taller than a JPEG allows is cut into pages at row starts
+  const { sheetPages } = await import("./qa.mjs");
+  assert.deepEqual(sheetPages([], 500, 1000), [{ top: 0, bottom: 500 }]);
+  const rows = Array.from({ length: 30 }, (_, k) => 40 + k * 100);
+  const pages = sheetPages(rows, 3040, 1000);
+  assert.equal(pages[0].top, 0); assert.equal(pages.at(-1).bottom, 3040);
+  for (let n = 1; n < pages.length; n++) { assert.equal(pages[n].top, pages[n - 1].bottom); assert.ok(rows.includes(pages[n].top)); }
+  assert.ok(pages.every((q) => q.bottom - q.top <= 1000));
+  assert.throws(() => sheetPages([], 2000, 1000));
+  console.log("qa: contact sheet pages OK");
+}
 // Photo audit (#149): synthetic cases, satellite reprojection, budget, mock end to end
 await import("./test-photo-audit.mjs");

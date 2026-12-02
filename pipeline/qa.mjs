@@ -165,6 +165,22 @@ function needsReview(s) {
   return 9;
 }
 
+// A JPEG is at most 65,500 px tall: an area with more cells than fit goes on several pages,
+// cut only at the start of a row (`breaks`, ascending), so no cell is split.
+export const SHEET_MAX_PX = 60000;
+export function sheetPages(breaks, height, max = SHEET_MAX_PX) {
+  const pages = [];
+  let top = 0;
+  while (height - top > max) {
+    const cut = breaks.filter((b) => b > top && b - top <= max).pop();
+    if (cut === undefined) throw new Error(`no row break within ${max} px of ${top}`);
+    pages.push({ top, bottom: cut });
+    top = cut;
+  }
+  pages.push({ top, bottom: height });
+  return pages;
+}
+
 export async function sheet() {
   const cov = JSON.parse(fs.readFileSync(covPath, "utf8"));
   const indexPath = path.join(T, "stitched", "index.json");
@@ -205,13 +221,15 @@ export async function sheet() {
     let y = GAP;
     comps.push({ input: label(W - 2 * GAP, 26, [`${a.name} (${a.key}): ${review.length} to review, ${rest.length} other cells`], "#000", 0), left: GAP, top: y });
     y += 30;
+    const breaks = [];
     // the sheets live in the private source bucket (#142), not on the branch: a presigned link opens one
-    md.push(`## ${a.name} (\`${a.key}\`)`, "", `Contact sheet: \`qa/${a.key}.jpg\` in the private source bucket; open it with \`node pipeline/sourcesync.mjs presign qa/${a.key}.jpg\` (docs/source-bucket.md).`, "");
+    md.push(`## ${a.name} (\`${a.key}\`)`, "", `Contact sheet: \`qa/${a.key}.jpg\` (a tall area continues in \`qa/${a.key}-2.jpg\` and so on) in the private source bucket; open it with \`node pipeline/sourcesync.mjs presign qa/${a.key}.jpg\` (docs/source-bucket.md).`, "");
     if (review.length) md.push("| Cell | Status | Reasons | Prompt | Re-rolls | Review | Candidates kept |", "|---|---|---|---|---|---|---|");
     for (let k = 0; k < review.length; k++) {
       const c = review[k], s = cov.cells[c.id];
       const x = GAP + (k % PER_ROW) * (ENTRY_W + GAP);
       if (k && k % PER_ROW === 0) y += HEAD + P + GAP;
+      if (k % PER_ROW === 0) breaks.push(y);
       const n = draw ? await neighbourhood(c.id, index, scale) : null;
       const histDir = path.join(T, c.area, "history");
       const hist = fs.existsSync(histDir) ? fs.readdirSync(histDir).filter((f) => f.startsWith(`${c.id}__`)).sort().reverse() : [];
@@ -236,13 +254,21 @@ export async function sheet() {
     for (let k = 0; draw && k < rest.length; k++) {
       const c = rest[k], s = cov.cells[c.id];
       const x = GAP + (k % perRow) * (RT + 6), ty = y + Math.floor(k / perRow) * (RT + 6);
+      if (k % perRow === 0) breaks.push(ty);
       comps.push({ input: await sharp(path.join(T, "stitched", index.cells[c.id].file)).resize(RT, RT).png().toBuffer(), left: x, top: ty });
       comps.push({ input: label(RT, 18, [`${c.id}${s.review?.mark === "accept" ? " (accepted)" : ""}`], "#000", 0.65), left: x, top: ty + RT - 18 });
     }
     y += Math.ceil(rest.length / perRow) * (RT + 6) + GAP;
     if (!draw) { console.log(`qa/${a.key}.jpg: unchanged`); continue; }
-    await sharp({ create: { width: W, height: y, channels: 3, background: { r: 245, g: 243, b: 238 } } }).composite(comps).jpeg({ quality: 82 }).toFile(path.join(T, "qa", `${a.key}.jpg`));
-    console.log(`qa/${a.key}.jpg: ${review.length} to review, ${rest.length} other (${W}x${y})`);
+    const pages = sheetPages(breaks, y);
+    for (let n = 0; n < pages.length; n++) {
+      const { top, bottom } = pages[n], name = `${a.key}${n ? `-${n + 1}` : ""}.jpg`;
+      const part = comps.filter((c) => c.top >= top && c.top < bottom).map((c) => ({ ...c, top: c.top - top }));
+      await sharp({ create: { width: W, height: bottom - top, channels: 3, background: { r: 245, g: 243, b: 238 } } }).composite(part).jpeg({ quality: 82 }).toFile(path.join(T, "qa", name));
+      console.log(`qa/${name}: ${review.length} to review, ${rest.length} other in the area (${W}x${bottom - top})`);
+    }
+    // a sheet that got shorter must not leave an old last page behind
+    for (let n = pages.length + 1; fs.existsSync(path.join(T, "qa", `${a.key}-${n}.jpg`)); n++) fs.rmSync(path.join(T, "qa", `${a.key}-${n}.jpg`));
   }
   md.push("Attribution: 3D base data: Google. Image model: xAI Grok Imagine. Map overlay: © OpenStreetMap contributors, ODbL.", "");
   // a run that changes nothing leaves README.md as it was (only its date line would differ)

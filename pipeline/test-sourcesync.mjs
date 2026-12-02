@@ -116,6 +116,13 @@ try {
   assert.equal((await client.head("t/a.webp")).size, 3);
   await client.del("t/a.webp");
   assert.equal(await client.head("t/a.webp"), null);
+  // a body cut mid-download ("terminated") is read again; with no tries left it fails
+  let cuts = 0;
+  const cut = (n) => async () => ({ status: 200, arrayBuffer: async () => { if (cuts++ < n) throw new TypeError("terminated"); return new Uint8Array([7]).buffer; } });
+  assert.deepEqual(await new S3Client({ endpoint, bucket: BUCKET, ...CREDS, retries: 1, fetchImpl: cut(1) }).get("k"), Buffer.from([7]));
+  assert.equal(cuts, 2);
+  cuts = 0;
+  await assert.rejects(new S3Client({ endpoint, bucket: BUCKET, ...CREDS, retries: 1, fetchImpl: cut(9) }).get("k"), /body TypeError/);
   const bad = new S3Client({ endpoint, bucket: BUCKET, accessKeyId: CREDS.accessKeyId, secretAccessKey: "wrong" });
   await assert.rejects(bad.get("t/a.webp"), /HTTP 403 SignatureDoesNotMatch/);
   console.log("s3 client: OK (signatures checked by the mock, a 500 retried)");

@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-02T15:51:44.630Z",
+ "updated": "2026-12-02T15:56:11.170Z",
  "seed": [
   0,
   0
@@ -11,21 +11,21 @@
   "done": 2091,
   "flagged": 113,
   "pending": 128,
-  "runs": 155,
-  "xai_calls": 3053,
-  "xai_images": 3038,
-  "xai_usd": 226.59,
-  "google_requests": 1133953,
-  "google_root_requests": 207,
-  "google_tile_requests": 1133953,
+  "runs": 156,
+  "xai_calls": 3054,
+  "xai_images": 3039,
+  "xai_usd": 226.67,
+  "google_requests": 1134430,
+  "google_root_requests": 208,
+  "google_tile_requests": 1134430,
   "google_2d_tile_requests": 10647,
-  "google_est_usd": 7.6302
+  "google_est_usd": 7.6362
  },
  "qa": {
   "accepted": 49,
   "rejected": 0,
   "unreviewedFlagged": 113,
-  "rerolls": 410
+  "rerolls": 411
  },
  "areas": {
   "centro": {
@@ -12027,49 +12027,109 @@
    "issue": 76,
    "status": "done",
    "file": "inner-ring/x-14_y-6.webp",
-   "prompt_version": "tile-v5",
-   "prompt_sha256": "839541b254764a87a3528bc84345f34725bd83c97e41ed01664298874eb7a774",
-   "reference_sha256": "643272c2364ca585116d3ef0fa056fa747c4ea77d8c97b2380f272e4bdf516b6",
+   "prompt_version": "tile-v7-inland",
+   "prompt_sha256": "cefae867fe79657943d5b5506ace91b86902b91fe4b45cbd73d73701855aaf66",
+   "reference_sha256": "dda8b8c5c2262caf565cb0245ada702b3e196ab2f30b66c4e00a80655b11691d",
    "model": "grok-imagine-image-2.0",
-   "request_id": "0ff09178-9163-904e-b406-fd883ee528a6",
+   "request_id": "acf3fe67-06ea-9f3a-a844-fdc725c216a1",
    "cost_usd": 0.08,
    "attempts": 1,
    "reasons": [],
    "checks": {
-    "geometry": 0.538,
-    "geometry_best": 0.61,
+    "geometry": 0.751,
+    "geometry_best": 0.755,
     "shift_px": [
      4,
-     4
+     0
     ],
-    "sea_share": 0.0544,
-    "reference_copy": -0.026
+    "sea_share": 0.0611,
+    "reference_copy": 0.099
    },
    "seam": {
     "neighbours": [
+     "x-15_y-7",
+     "x-14_y-7",
+     "x-13_y-7",
+     "x-15_y-6",
      "x-13_y-6",
      "x-15_y-5",
      "x-14_y-5",
      "x-13_y-5"
     ],
-    "mad_before": 47.1,
-    "mad_after": 41.4,
-    "tone_mad_before": 25.3,
-    "tone_mad_after": 17.3
+    "mad_before": 44.4,
+    "mad_after": 40.2,
+    "tone_mad_before": 25.4,
+    "tone_mad_after": 16.3
    },
    "tone": [
+    {
+     "di": -1,
+     "dj": -1,
+     "gain": [
+      1.084,
+      1.136,
+      1.089
+     ],
+     "offset": [
+      -0.6,
+      -8.2,
+      -4.5
+     ]
+    },
+    {
+     "di": 0,
+     "dj": -1,
+     "gain": [
+      1.074,
+      1.122,
+      1.156
+     ],
+     "offset": [
+      6.7,
+      -4.1,
+      -8.7
+     ]
+    },
+    {
+     "di": 1,
+     "dj": -1,
+     "gain": [
+      1.046,
+      1.15,
+      1.144
+     ],
+     "offset": [
+      3.7,
+      -9.5,
+      -2.1
+     ]
+    },
+    {
+     "di": -1,
+     "dj": 0,
+     "gain": [
+      1.088,
+      1.457,
+      1.237
+     ],
+     "offset": [
+      50.4,
+      -28.6,
+      -15.7
+     ]
+    },
     {
      "di": 1,
      "dj": 0,
      "gain": [
-      0.969,
-      0.997,
-      0.986
+      1.095,
+      1.155,
+      1.185
      ],
      "offset": [
-      11.7,
-      9.9,
-      10
+      8.7,
+      -2.1,
+      -4.3
      ]
     },
     {
@@ -12081,53 +12141,53 @@
       1.6
      ],
      "offset": [
-      130.4,
-      -82.3,
-      -140
+      117.8,
+      -46,
+      -85.3
      ]
     },
     {
      "di": 0,
      "dj": 1,
      "gain": [
-      0.914,
-      1.077,
-      0.919
+      1.195,
+      1.551,
+      1.419
      ],
      "offset": [
-      54.4,
-      -11.9,
-      -10.6
+      47.5,
+      -44.1,
+      -31.4
      ]
     },
     {
      "di": 1,
      "dj": 1,
      "gain": [
-      0.989,
-      1.015,
-      1.024
+      1.085,
+      1.135,
+      1.224
      ],
      "offset": [
-      16.9,
-      10.8,
-      5.7
+      17.4,
+      3.6,
+      -6.8
      ]
     }
    ],
    "render": {
-    "seconds": 6.5,
-    "google_requests": 140,
+    "seconds": 13.6,
+    "google_requests": 476,
     "min_geometric_error_m": 2.006368774808128,
     "max_sse": 8,
     "background_share": 0
    },
    "zdr_confirmed": false,
-   "run_id": "46123415051-1",
+   "run_id": "46910935531-1",
    "attempt": 1,
-   "updated": "2026-11-28T08:04:14.436Z",
+   "updated": "2026-12-02T15:56:11.111Z",
    "review": null,
-   "rerolls": 0
+   "rerolls": 1
   },
   "x-14_y-7": {
    "i": -14,

@@ -1,6 +1,6 @@
 # Manual QA (#38)
 
-Updated 2026-12-02T10:14:18.067Z. Stylized tiles, stitched cores and OpenStreetMap only (ADR-003 section 5); raw renders are never shown.
+Updated 2026-12-02T10:29:01.600Z. Stylized tiles, stitched cores and OpenStreetMap only (ADR-003 section 5); raw renders are never shown.
 
 Each sheet lists the cells that need review first (rejected, flagged, or re-rolled and not reviewed yet): the stitched cell with 40 m of its neighbours (dashed square = the cell), the same with an OSM overlay (cyan coastline, blue river, orange main road, pink dashed residential areas), and the kept candidates. All other cells follow as small thumbnails.
 
@@ -32,12 +32,13 @@ Contact sheet: `qa/inner-ring.jpg` in the private source bucket; open it with `n
 |---|---|---|---|---|---|---|
 | x-1_y-3 | flagged | geometry, framing | tile-v10-inland-noref | 3 of 3 | not reviewed | `x-1_y-3__tile-v8-inland-noref__46737553475-1__a2.webp`<br>`x-1_y-3__tile-v8-inland-noref__46737553475-1__a1.webp`<br>`x-1_y-3__tile-v7-inland-noref__46706176635-1__a2.webp`<br>`x-1_y-3__tile-v7-inland-noref__46706176635-1__a1.webp`<br>`x-1_y-3__tile-v3__46115327187-1.webp`<br>`x-1_y-3__tile-v10-inland-noref__46792878370-1__a1.webp` |
 | x-33_y2 | flagged | seam | tile-v6-noref | 2 of 3 | not reviewed | `x-33_y2__tile-v6__46706203276-1__a1.webp`<br>`x-33_y2__tile-v6__46215349481-1__a1.webp`<br>`x-33_y2__tile-v3-noref__46134994239-1__a2.webp` |
-| x-34_y2 | flagged | seam | tile-v6-noref | 2 of 3 | not reviewed | `x-34_y2__tile-v6__46706203276-1__a1.webp`<br>`x-34_y2__tile-v6__46215349481-1__a1.webp`<br>`x-34_y2__tile-v3-noref__46134994239-1__a3.webp` |
+| x-35_y2 | flagged | seam | tile-v6 | 1 of 3 | not reviewed | `x-35_y2__tile-v6__46818383530-1__a2.webp`<br>`x-35_y2__tile-v3__46134994239-1__a1.webp` |
 | x-36_y2 | flagged | geometry, framing, seam | tile-v6 | 2 of 3 | not reviewed | `x-36_y2__tile-v6__46706203276-1__a2.webp`<br>`x-36_y2__tile-v6__46215349481-1__a1.webp`<br>`x-36_y2__tile-v3__46137241714-1__a3.webp` |
 | x-37_y2 | flagged | geometry, framing, seam | tile-v6 | 3 of 3 | not reviewed | `x-37_y2__tile-v6__46706203276-1__a2.webp`<br>`x-37_y2__tile-v6__46215349481-1__a1.webp`<br>`x-37_y2__tile-v6__46171785104-1__a1.webp`<br>`x-37_y2__tile-v6-noref__46171785104-1__a2.webp`<br>`x-37_y2__tile-v3__46137241714-1__a1.webp` |
 | x2_y-4 | done | - | tile-v7-inland | 1 of 3 | not reviewed | `x2_y-4__tile-v3__46115327187-1.webp` |
 | x11_y-4 | done | - | tile-v10-inland-noref | 3 of 3 | not reviewed | `x11_y-4__tile-v8-inland-noref__46737553475-1__a2.webp`<br>`x11_y-4__tile-v8-inland-noref__46737553475-1__a1.webp`<br>`x11_y-4__tile-v7-inland-noref__46706176635-1__a2.webp`<br>`x11_y-4__tile-v7-inland-noref__46706176635-1__a1.webp`<br>`x11_y-4__tile-v3-noref__46119218871-1__a3.webp`<br>`x11_y-4__tile-v10-inland-noref__46792981044-1__a1.webp` |
 | x22_y-2 | done | - | tile-v10-inland-noref | 4 of 4 | not reviewed | `x22_y-2__tile-v8-inland-noref__46737553475-1__a1.webp`<br>`x22_y-2__tile-v7-inland-noref__46706149890-1__a2.webp`<br>`x22_y-2__tile-v7-inland-noref__46706149890-1__a1.webp`<br>`x22_y-2__tile-v6__46171806724-1__a1.webp`<br>`x22_y-2__tile-v6-noref__46171806724-1__a2.webp`<br>`x22_y-2__tile-v3__46126127783-1__a1.webp` |
+| x-34_y2 | done | - | tile-v6-noref | 3 of 3 | not reviewed | `x-34_y2__tile-v6__46818383530-1__a1.webp`<br>`x-34_y2__tile-v6__46706203276-1__a1.webp`<br>`x-34_y2__tile-v6__46215349481-1__a1.webp`<br>`x-34_y2__tile-v6-noref__46706203276-1__a2.webp`<br>`x-34_y2__tile-v3-noref__46134994239-1__a3.webp` |
 | x-38_y-1 | done | - | tile-v7-inland-noref | 2 of 3 | not reviewed | `x-38_y-1__tile-v6__46172215571-1__a2.webp`<br>`x-38_y-1__tile-v6__46172215571-1__a1.webp`<br>`x-38_y-1__tile-v5__46137241714-1__a1.webp` |
 | x-38_y2 | done | - | tile-v6 | 1 of 3 | not reviewed | `x-38_y2__tile-v6__46171785104-1__a1.webp`<br>`x-38_y2__tile-v3__46137241714-1__a1.webp` |
 
@@ -47,17 +48,17 @@ Contact sheet: `qa/south-strip.jpg` in the private source bucket; open it with `
 
 | Cell | Status | Reasons | Prompt | Re-rolls | Review | Candidates kept |
 |---|---|---|---|---|---|---|
-| x-58_y4 | flagged | seam | tile-v6-noref | 1 of 3 | not reviewed | `x-58_y4__tile-v6__46706203276-1__a1.webp`<br>`x-58_y4__tile-v3__46150868468-1__a1.webp` |
+| x-58_y4 | flagged | geometry, seam | tile-v6-noref | 2 of 3 | not reviewed | `x-58_y4__tile-v6__46818383530-1__a1.webp`<br>`x-58_y4__tile-v6__46706203276-1__a1.webp`<br>`x-58_y4__tile-v6-noref__46706203276-1__a2.webp`<br>`x-58_y4__tile-v3__46150868468-1__a1.webp` |
 | x-63_y0 | flagged | framing | tile-v7-inland | 0 of 3 | not reviewed | - |
+| x-59_y4 | flagged | geometry, seam | tile-v6-noref | 2 of 3 | not reviewed | `x-59_y4__tile-v6__46818383530-1__a1.webp`<br>`x-59_y4__tile-v6__46706203276-1__a1.webp`<br>`x-59_y4__tile-v6-noref__46706203276-1__a2.webp`<br>`x-59_y4__tile-v3-noref__46150868468-1__a2.webp` |
 | x-62_y2 | flagged | seam | tile-v7-inland | 0 of 3 | not reviewed | - |
-| x-60_y4 | flagged | geometry, seam | tile-v6-noref | 1 of 3 | not reviewed | `x-60_y4__tile-v6__46706203276-1__a1.webp`<br>`x-60_y4__tile-v3-noref__46150868468-1__a3.webp` |
+| x-60_y4 | flagged | geometry, framing, seam | tile-v6-noref | 2 of 3 | not reviewed | `x-60_y4__tile-v6__46818383530-1__a1.webp`<br>`x-60_y4__tile-v6__46706203276-1__a1.webp`<br>`x-60_y4__tile-v6-noref__46706203276-1__a2.webp`<br>`x-60_y4__tile-v3-noref__46150868468-1__a3.webp` |
 | x-61_y4 | flagged | geometry, framing, seam | tile-v6-noref | 1 of 3 | not reviewed | `x-61_y4__tile-v6__46706203276-1__a1.webp`<br>`x-61_y4__tile-v6-noref__46215961043-1__a2.webp` |
 | x-62_y4 | flagged | seam | tile-v6-noref | 1 of 3 | not reviewed | `x-62_y4__tile-v6__46706203276-1__a1.webp`<br>`x-62_y4__tile-v6-noref__46215961043-1__a2.webp` |
 | x-64_y4 | flagged | geometry, seam | tile-v6-noref | 1 of 3 | not reviewed | `x-64_y4__tile-v6__46706203276-1__a1.webp`<br>`x-64_y4__tile-v6__46215961043-1__a2.webp` |
 | x-53_y3 | done | - | tile-v6 | 1 of 3 | not reviewed | `x-53_y3__tile-v3__46145920548-1__a1.webp` |
 | x-59_y3 | done | - | tile-v7-inland-noref | 2 of 3 | not reviewed | `x-59_y3__tile-v6__46171785104-1__a1.webp`<br>`x-59_y3__tile-v5__46150868468-1__a2.webp` |
 | x-60_y3 | done | - | tile-v7-inland-noref | 2 of 3 | not reviewed | `x-60_y3__tile-v6__46171785104-1__a1.webp`<br>`x-60_y3__tile-v5__46150868468-1__a1.webp` |
-| x-59_y4 | done | - | tile-v6-noref | 1 of 3 | not reviewed | `x-59_y4__tile-v6__46706203276-1__a1.webp`<br>`x-59_y4__tile-v3-noref__46150868468-1__a2.webp` |
 | x-64_y0 | done | - | tile-v7-inland-noref | 1 of 3 | not reviewed | `x-64_y0__tile-v7-inland-noref__46706176635-1__a1.webp`<br>`x-64_y0__tile-v7-inland-noref__46215949452-1__a2.webp` |
 | x-64_y1 | done | - | tile-v10-inland-noref | 3 of 3 | not reviewed | `x-64_y1__tile-v8-inland-noref__46737553475-1__a1.webp`<br>`x-64_y1__tile-v7-inland-noref__46706176635-1__a2.webp`<br>`x-64_y1__tile-v7-inland-noref__46706176635-1__a1.webp`<br>`x-64_y1__tile-v7-inland-noref__46215949452-1__a2.webp` |
 | x-63_y4 | done | - | tile-v6 | 1 of 3 | not reviewed | `x-63_y4__tile-v6-noref__46215961043-1__a2.webp` |

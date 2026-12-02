@@ -1,15 +1,15 @@
 # Itaverso tile coverage
 
-Updated 2026-12-02T10:05:56.806Z. Stylized tiles only; raw base renders are never stored (ADR-001).
+Updated 2026-12-02T10:23:11.386Z. Stylized tiles only; raw base renders are never stored (ADR-001).
 
-**1604 of 2332 cells drawn, 728 to go** (57 flagged for manual QA).
+**1604 of 2332 cells drawn, 728 to go** (58 flagged for manual QA).
 
 | Area | Issue | Phase | Cells | Done | Flagged | To go |
 |---|---|---|---|---|---|---|
 | Centro (`centro`) | #46 | 2 | 37 | 37 | 0 | 0 |
 | Praia dos Sonhos + Cama de Anchieta + Boca da Barra (`sonhos-boca`) | #47 | 2 | 57 | 56 | 1 | 0 |
 | Cibratel, Jardim Suarão, Belas Artes (`inner-ring`) | #76 | 6 | 485 | 480 | 5 | 0 |
-| Gaivota, Loty, Jardim Coronel and the south strip (`south-strip`) | #77 | 6 | 169 | 162 | 7 | 0 |
+| Gaivota, Loty, Jardim Coronel and the south strip (`south-strip`) | #77 | 6 | 169 | 161 | 8 | 0 |
 | River and Atlantic Forest edge (`river-forest`) | #78 | 6 | 237 | 230 | 7 | 0 |
 | Rest of the map rectangle (`outer`) | #176 | 6 | 1347 | 582 | 37 | 728 |
 
@@ -17,7 +17,7 @@ Updated 2026-12-02T10:05:56.806Z. Stylized tiles only; raw base renders are neve
 
 | Runs | xAI calls | xAI images | xAI $ (API cost field) | Google root requests | Google $ (est.) | Google tile requests ($0) |
 |---|---|---|---|---|---|---|
-| 132 | 2367 | 2357 | $178.62 | 184 | $7.459 | 962676 |
+| 133 | 2377 | 2367 | $179.48 | 185 | $7.465 | 964121 |
 
 Google bills Photorealistic 3D Tiles per root request (one per session) at about $0.006; the renderer's tile requests are not billed (billing report, #2, #17).
 
@@ -40,7 +40,7 @@ Google bills Photorealistic 3D Tiles per root request (one per session) at about
 
 ## Manual QA (#38)
 
-50 accepted, 0 rejected, 57 flagged and not reviewed yet; 404 manual re-rolls so far (at most 3 per cell per phase).
+49 accepted, 0 rejected, 58 flagged and not reviewed yet; 409 manual re-rolls so far (at most 3 per cell per phase).
 Contact sheets per area, flagged and rejected cells first: `qa/README.md`.
 
 ## Stitched output and previews (stitch.mjs, #35)

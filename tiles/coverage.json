@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-02T23:20:43.403Z",
+ "updated": "2026-12-02T23:24:32.653Z",
  "seed": [
   0,
   0
@@ -11,21 +11,21 @@
   "done": 2250,
   "flagged": 82,
   "pending": 0,
-  "runs": 175,
-  "xai_calls": 3346,
-  "xai_images": 3328,
-  "xai_usd": 247.39,
-  "google_requests": 1497090,
-  "google_root_requests": 257,
-  "google_tile_requests": 1497090,
+  "runs": 176,
+  "xai_calls": 3347,
+  "xai_images": 3329,
+  "xai_usd": 247.46,
+  "google_requests": 1497539,
+  "google_root_requests": 258,
+  "google_tile_requests": 1497539,
   "google_2d_tile_requests": 16216,
-  "google_est_usd": 11.2716
+  "google_est_usd": 11.2776
  },
  "qa": {
   "accepted": 49,
   "rejected": 0,
   "unreviewedFlagged": 82,
-  "rerolls": 518
+  "rerolls": 519
  },
  "areas": {
   "centro": {
@@ -251156,106 +251156,166 @@
    "issue": 78,
    "status": "done",
    "file": "river-forest/x5_y-9.webp",
-   "prompt_version": "tile-v7-inland-noref",
-   "prompt_sha256": "43839c980ccd50000d469c070739c89172347431f902750430bde2bffae34192",
+   "prompt_version": "tile-v8-inland-noref",
+   "prompt_sha256": "2964d00e88893ce96e0e7680038eac86c5240d9e47553c6761a50bb22e76b157",
    "reference_sha256": null,
    "model": "grok-imagine-image-2.0",
-   "request_id": "0103b58b-6382-92bf-b3a7-d9fc837fabec",
+   "request_id": "ae1a96a6-40c4-99c9-b320-0f3f36fe8096",
    "cost_usd": 0.07,
    "attempts": 1,
    "reasons": [],
    "checks": {
-    "geometry": 0.597,
-    "geometry_best": 0.604,
+    "geometry": 0.517,
+    "geometry_best": 0.614,
     "shift_px": [
-     0,
+     4,
      4
     ],
-    "sea_share": 0.0073
+    "sea_share": 0.0009
    },
    "seam": {
     "neighbours": [
+     "x4_y-10",
+     "x5_y-10",
+     "x6_y-10",
      "x4_y-9",
+     "x6_y-9",
      "x4_y-8",
      "x5_y-8",
      "x6_y-8"
     ],
-    "mad_before": 32.8,
-    "mad_after": 27.1,
-    "tone_mad_before": 24.7,
-    "tone_mad_after": 13.3
+    "mad_before": 28.8,
+    "mad_after": 27.3,
+    "tone_mad_before": 18.3,
+    "tone_mad_after": 12
    },
    "tone": [
     {
      "di": -1,
-     "dj": 0,
+     "dj": -1,
      "gain": [
       1.6,
-      1.316,
-      1.533
+      1.573,
+      1.561
      ],
      "offset": [
+      -23.2,
+      -39.5,
+      -32
+     ]
+    },
+    {
+     "di": 0,
+     "dj": -1,
+     "gain": [
+      1.249,
+      1.258,
+      1.59
+     ],
+     "offset": [
+      -22.2,
       -16.5,
-      -28.4,
-      -48.4
+      -20.2
+     ]
+    },
+    {
+     "di": 1,
+     "dj": -1,
+     "gain": [
+      1.038,
+      1.214,
+      1.552
+     ],
+     "offset": [
+      -2.3,
+      -18.5,
+      -19.1
+     ]
+    },
+    {
+     "di": -1,
+     "dj": 0,
+     "gain": [
+      1.489,
+      1.45,
+      1.6
+     ],
+     "offset": [
+      -24.3,
+      -32.4,
+      -36.1
+     ]
+    },
+    {
+     "di": 1,
+     "dj": 0,
+     "gain": [
+      1.123,
+      1.241,
+      1.316
+     ],
+     "offset": [
+      -5.3,
+      -9.5,
+      -15.8
      ]
     },
     {
      "di": -1,
      "dj": 1,
      "gain": [
-      1.437,
-      1.132,
-      1.412
+      1.297,
+      1.208,
+      1.4
      ],
      "offset": [
-      2.6,
-      -5.9,
-      -24.9
+      4.9,
+      0.3,
+      0.7
      ]
     },
     {
      "di": 0,
      "dj": 1,
      "gain": [
-      1.516,
-      1.314,
-      1.408
+      1.598,
+      1.532,
+      1.6
      ],
      "offset": [
-      9.6,
-      -6.8,
-      -52
+      -23.9,
+      -27,
+      -38.3
      ]
     },
     {
      "di": 1,
      "dj": 1,
      "gain": [
-      1.067,
-      1.159,
-      1.376
+      1.554,
+      1.6,
+      1.6
      ],
      "offset": [
-      32.7,
-      1.6,
-      -57.6
+      -33.2,
+      -56.4,
+      -48.1
      ]
     }
    ],
    "render": {
-    "seconds": 9,
-    "google_requests": 352,
+    "seconds": 8.8,
+    "google_requests": 448,
     "min_geometric_error_m": 2.006368774808128,
     "max_sse": 8,
     "background_share": 0
    },
    "zdr_confirmed": false,
-   "run_id": "46706176635-1",
+   "run_id": "46991750268-1",
    "attempt": 1,
-   "updated": "2026-12-01T18:07:14.244Z",
+   "updated": "2026-12-02T23:24:32.607Z",
    "review": null,
-   "rerolls": 1
+   "rerolls": 2
   },
   "x5_y0": {
    "i": 5,

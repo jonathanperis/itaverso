@@ -1,0 +1,13 @@
+{
+  "id": "tile",
+  "version": "v10-inland-noref",
+  "prompt": "tile-v10-inland-noref.txt",
+  "source": "tile-v8-inland-noref (no invented villages, faithful geometry) with much stronger drawn-style wording, because v8 came out almost photographic on forest cells (#176).",
+  "model": "grok-imagine-image-2.0",
+  "endpoint": "/v1/images/edits",
+  "resolution": "1k",
+  "inputs": [
+    "base render (image)"
+  ],
+  "river_teal": true
+}

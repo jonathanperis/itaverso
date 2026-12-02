@@ -1,0 +1,40 @@
+{
+ "run_id": "46991718104-1",
+ "url": "https://github.com/jonathanperis/itaverso/actions/runs/46991718104",
+ "started": "2026-12-02T23:19:14.872Z",
+ "finished": "2026-12-02T23:20:43.341Z",
+ "area": "south-strip",
+ "prompt_version": "tile-v8-inland-noref",
+ "batch": [
+  "x-59_y0",
+  "x-64_y0",
+  "x-64_y-1",
+  "x-64_y-3"
+ ],
+ "done": [
+  "x-59_y0",
+  "x-64_y0",
+  "x-64_y-1",
+  "x-64_y-3"
+ ],
+ "flagged": [],
+ "notRendered": [],
+ "noImage": [],
+ "stop_reason": null,
+ "xai": {
+  "calls": 4,
+  "images": 4,
+  "cost_usd": 0.28,
+  "cap": 8
+ },
+ "google": {
+  "requests": 1463,
+  "root_requests": 1,
+  "aborted": 0,
+  "cap": 15000,
+  "max_sse": 8,
+  "est_usd": 0.006
+ },
+ "ledger_lines": 16,
+ "zdr_confirmed": false
+}

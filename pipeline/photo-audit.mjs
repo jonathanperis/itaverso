@@ -177,6 +177,7 @@ async function main() {
   const MIN_REQUESTS_PER_CELL = Math.floor(num("MIN_REQUESTS_PER_CELL", 600));
   const REAUDIT = process.env.REAUDIT === "1";
   const CROP_TOP = Math.floor(num("AUDIT_CROPS", 40, 200));
+  const CROP_MAX = 400; // suspects are reviewed by eye, so each needs a crop (about 120 KB on the tiles branch)
   const PRICES = googlePrices();
   const RUN_ID = process.env.GITHUB_RUN_ID ? `${process.env.GITHUB_RUN_ID}-${process.env.GITHUB_RUN_ATTEMPT || 1}` : `local-${Date.now()}`;
   const RUN_URL = process.env.GITHUB_RUN_ID ? `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}` : null;
@@ -382,9 +383,9 @@ async function main() {
   };
   fs.mkdirSync(QA, { recursive: true });
   fs.writeFileSync(outPath, JSON.stringify(out, null, 1) + "\n");
-  // crops: the worst CROP_TOP plus every suspect cell up to 120
+  // crops: the worst CROP_TOP plus every suspect cell up to CROP_MAX
   const cropIds = new Set(all.slice(0, CROP_TOP).map((r) => r.id));
-  for (const r of all) if (r.suspect && cropIds.size < 120) cropIds.add(r.id);
+  for (const r of all) if (r.suspect && cropIds.size < CROP_MAX) cropIds.add(r.id);
   for (const f of fs.readdirSync(CROPS)) if (f.endsWith(".jpg") && !cropIds.has(f.slice(0, -4))) fs.rmSync(path.join(CROPS, f));
   for (const id of cropIds) {
     const r = cells[id], f = path.join(CROPS, `${id}.jpg`);

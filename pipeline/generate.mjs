@@ -35,7 +35,7 @@ import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 import { FRAME_PX, CELL_PX, cellId } from "./grid.mjs";
 import { loadCells, buildOrder, areaKeys } from "./order.mjs";
-import { toneMatch, overlapMad } from "./seams.mjs";
+import { toneMatch, overlapMad, neighbourContext } from "./seams.mjs";
 import { checkFrame, thresholds } from "./checks.mjs";
 import { SEA_IDS, SEA_MODEL, drawSea } from "./sea.mjs";
 import { RIVER_IDS } from "./river.mjs";
@@ -241,6 +241,14 @@ async function callXai(c, baseFile, attempt, P) {
   if (P.meta.osm_mask) {
     const png = await sharp(osmMaskRegion(c.i * CELL_PX - FRAME_PX / 2, c.j * CELL_PX - FRAME_PX / 2, FRAME_PX), { raw: { width: FRAME_PX, height: FRAME_PX, channels: 3 } }).png().toBuffer();
     row.osm_mask_sha256 = crypto.createHash("sha256").update(png).digest("hex");
+    images.push({ url: `data:image/png;base64,${png.toString("base64")}` });
+  }
+  // "neighbour_context": true (#126): the finished neighbours' overlap strips, on grey, go in
+  // as the last input, so the model can continue colours and edges across the seams.
+  if (P.meta.neighbour_context) {
+    const nbs = await finishedNeighbours(c);
+    row.neighbour_context = nbs.map((n) => n.id);
+    const png = await sharp(neighbourContext(nbs), { raw: { width: FRAME_PX, height: FRAME_PX, channels: 3 } }).png().toBuffer();
     images.push({ url: `data:image/png;base64,${png.toString("base64")}` });
   }
   if (images.length > 1) body.images = images; else body.image = base;

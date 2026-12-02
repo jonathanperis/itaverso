@@ -1,8 +1,8 @@
 # Itaverso tile coverage
 
-Updated 2026-12-02T16:10:39.391Z. Stylized tiles only; raw base renders are never stored (ADR-001).
+Updated 2026-12-02T16:21:08.706Z. Stylized tiles only; raw base renders are never stored (ADR-001).
 
-**2234 of 2332 cells drawn, 98 to go** (115 flagged for manual QA).
+**2264 of 2332 cells drawn, 68 to go** (115 flagged for manual QA).
 
 | Area | Issue | Phase | Cells | Done | Flagged | To go |
 |---|---|---|---|---|---|---|
@@ -11,13 +11,13 @@ Updated 2026-12-02T16:10:39.391Z. Stylized tiles only; raw base renders are neve
 | Cibratel, Jardim Suarão, Belas Artes (`inner-ring`) | #76 | 6 | 485 | 480 | 5 | 0 |
 | Gaivota, Loty, Jardim Coronel and the south strip (`south-strip`) | #77 | 6 | 169 | 161 | 8 | 0 |
 | River and Atlantic Forest edge (`river-forest`) | #78 | 6 | 237 | 230 | 7 | 0 |
-| Rest of the map rectangle (`outer`) | #176 | 6 | 1347 | 1155 | 94 | 98 |
+| Rest of the map rectangle (`outer`) | #176 | 6 | 1347 | 1185 | 94 | 68 |
 
 ## Spend so far (all runs, one record each in runs/)
 
 | Runs | xAI calls | xAI images | xAI $ (API cost field) | Google root requests | Google $ (est.) | Google tile requests ($0) |
 |---|---|---|---|---|---|---|
-| 157 | 3090 | 3075 | $229.19 | 209 | $7.642 | 1141021 |
+| 158 | 3121 | 3106 | $231.36 | 210 | $7.648 | 1147510 |
 
 Google bills Photorealistic 3D Tiles per root request (one per session) at about $0.006; the renderer's tile requests are not billed (billing report, #2, #17).
 

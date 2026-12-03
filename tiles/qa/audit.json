@@ -1,9 +1,9 @@
 {
  "version": "audit-v1",
- "code": "f229819bba3c4c371cd31aa0c7ad6183fd48a1e2982c3a7a3b365dbb3e3aab80",
- "updated": "2026-12-03T01:01:22.487Z",
+ "code": "084098964a7ba2f44e521d610b3705ab474f0a0ac769a83467c8c72b5afee395",
+ "updated": "2026-12-03T03:31:24.652Z",
  "stitch_version": "stitch-v2",
- "osm_water": "osm-water-v4",
+ "osm_water": "osm-water-v5",
  "bands_px": {
   "sea_water": 200,
   "river_water": 44,
@@ -27,12 +27,12 @@
  "attribution": "Water mask: © OpenStreetMap contributors, ODbL 1.0",
  "totals": {
   "cells": 2332,
-  "suspect": 48,
+  "suspect": 49,
   "by_reason": {
    "land_offshore": 0,
    "water_on_land": 34,
    "dark": 1,
-   "rock": 13
+   "rock": 14
   }
  },
  "cells": {
@@ -123,14 +123,14 @@
     "land_offshore": 0,
     "water_on_land": 0,
     "dark": 0,
-    "rock": 0.0627
+    "rock": 0.0625
    },
-   "score": 0.1254,
+   "score": 0.125,
    "suspect": true,
    "reasons": [
     "rock"
    ],
-   "core_raw_sha256": "31128df76d15e762929d39f0918db8f783b9e905cde1842792dca846903fb298"
+   "core_raw_sha256": "36ea83784653bc441e483a2b5383f21d2d66a7ba1871b63ea50904cdaa7e6a10"
   },
   "x-9_y2": {
    "id": "x-9_y2",
@@ -154,7 +154,7 @@
    "reasons": [
     "rock"
    ],
-   "core_raw_sha256": "ba57037a3cef7bd7dc68135b63a352a756363b424cb79c8c951cb80faaed29a5"
+   "core_raw_sha256": "d161a8efa2a921c7e1b6feb9f15877739c92fca531ce97ac047a2974fcd4b826"
   },
   "x-4_y3": {
    "id": "x-4_y3",
@@ -228,6 +228,30 @@
    ],
    "core_raw_sha256": "5927d463e0bc5dd1c611e2c7ade5c3e0dacd7cad26c8954c5a1f9717b9b81338"
   },
+  "x-13_y2": {
+   "id": "x-13_y2",
+   "i": -13,
+   "j": 2,
+   "area": "inner-ring",
+   "status": "done",
+   "review": null,
+   "prompt_version": "tile-v3-noref",
+   "procedural_sea": false,
+   "osm_water_composite": true,
+   "osm_water_share": 0.594,
+   "metrics": {
+    "land_offshore": 0,
+    "water_on_land": 0,
+    "dark": 0,
+    "rock": 0.0326
+   },
+   "score": 0.0652,
+   "suspect": true,
+   "reasons": [
+    "rock"
+   ],
+   "core_raw_sha256": "cc442e4bf740387439dd737ab9bc73dc038da844261162b994f62a719c7892d6"
+  },
   "x-63_y4": {
    "id": "x-63_y4",
    "i": -63,
@@ -251,30 +275,6 @@
     "rock"
    ],
    "core_raw_sha256": "7cf33c7520e0bdd457d9b67aab73e9295789b59e6d60f733d065bf93edda195f"
-  },
-  "x-13_y2": {
-   "id": "x-13_y2",
-   "i": -13,
-   "j": 2,
-   "area": "inner-ring",
-   "status": "done",
-   "review": null,
-   "prompt_version": "tile-v3-noref",
-   "procedural_sea": false,
-   "osm_water_composite": true,
-   "osm_water_share": 0.594,
-   "metrics": {
-    "land_offshore": 0,
-    "water_on_land": 0,
-    "dark": 0,
-    "rock": 0.0316
-   },
-   "score": 0.0632,
-   "suspect": true,
-   "reasons": [
-    "rock"
-   ],
-   "core_raw_sha256": "78c156705db2cb1866c20fbec90a6123824f4008c89ababd5118f038fe73f582"
   },
   "x-62_y2": {
    "id": "x-62_y2",
@@ -514,7 +514,31 @@
    "reasons": [
     "water_on_land"
    ],
-   "core_raw_sha256": "442a626e85eefae9d9db57d2893002f8e9f3e771ce72ddf051670089b6fd76cd"
+   "core_raw_sha256": "9443322561fc77dfd2b0c21b3ff1262f9cab205f5918a3cd231277d34071ce8b"
+  },
+  "x-5_y2": {
+   "id": "x-5_y2",
+   "i": -5,
+   "j": 2,
+   "area": "sonhos-boca",
+   "status": "done",
+   "review": null,
+   "prompt_version": "tile-v3",
+   "procedural_sea": false,
+   "osm_water_composite": true,
+   "osm_water_share": 0.384,
+   "metrics": {
+    "land_offshore": 0.0001,
+    "water_on_land": 0,
+    "dark": 0,
+    "rock": 0.0154
+   },
+   "score": 0.0309,
+   "suspect": true,
+   "reasons": [
+    "rock"
+   ],
+   "core_raw_sha256": "3fb475cfcd9159d485b788da59b3dbd31262e023ff2870a4586fb14b948ea974"
   },
   "x-5_y3": {
    "id": "x-5_y3",
@@ -555,14 +579,14 @@
     "land_offshore": 0,
     "water_on_land": 0,
     "dark": 0,
-    "rock": 0.0153
+    "rock": 0.0154
    },
-   "score": 0.0306,
+   "score": 0.0308,
    "suspect": true,
    "reasons": [
     "rock"
    ],
-   "core_raw_sha256": "9284572f4ba11e782b7eba3633bd31e239a79dd4f2ac3aeb13cb974102f34f5b"
+   "core_raw_sha256": "4b9d53c5f5687d7c311e7d68c68ae73a9196843accd07fa0989f8bf79b6e46c0"
   },
   "x5_y-15": {
    "id": "x5_y-15",
@@ -603,12 +627,12 @@
     "land_offshore": 0,
     "water_on_land": 0,
     "dark": 0,
-    "rock": 0.0137
+    "rock": 0.0141
    },
-   "score": 0.0274,
+   "score": 0.0282,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "5d3922cae726da6eda422a86d3267a2fe39a71a5f39e50c2a297fb269d9203c2"
+   "core_raw_sha256": "58446f5dd1ead2cac42d9f7efeaa161bd1b93639e2ba1f1143ce6660d042e995"
   },
   "x-21_y-5": {
    "id": "x-21_y-5",
@@ -752,7 +776,7 @@
    "reasons": [
     "water_on_land"
    ],
-   "core_raw_sha256": "8672659b9fa07debf39da1d66ac11ad0e5813ced493d957f753b6a1c5d73e493"
+   "core_raw_sha256": "45b62d48517ad6236254181ebc30a6efca18e900f26f31b28c941168326ea2b3"
   },
   "x-11_y3": {
    "id": "x-11_y3",
@@ -824,6 +848,28 @@
    ],
    "core_raw_sha256": "11bd0cf1cc60bff45e6a1f7b3d0ffb7dda6e7cd42cd11bf51ae3abfa8d096c96"
   },
+  "x-6_y2": {
+   "id": "x-6_y2",
+   "i": -6,
+   "j": 2,
+   "area": "sonhos-boca",
+   "status": "flagged",
+   "review": null,
+   "prompt_version": "tile-v6",
+   "procedural_sea": false,
+   "osm_water_composite": true,
+   "osm_water_share": 0.625,
+   "metrics": {
+    "land_offshore": 0.0001,
+    "water_on_land": 0,
+    "dark": 0,
+    "rock": 0.0102
+   },
+   "score": 0.0205,
+   "suspect": false,
+   "reasons": [],
+   "core_raw_sha256": "0e28b5f2477b7359d155a09f13ac85eaaca20c6d800e0668509905bac120ff4a"
+  },
   "x2_y-15": {
    "id": "x2_y-15",
    "i": 2,
@@ -871,50 +917,6 @@
     "water_on_land"
    ],
    "core_raw_sha256": "4e4a32ac674b6d3b0f324bf807c7d6620855f8ea8f3c1ad1e5aeb40a7a98bed5"
-  },
-  "x-6_y2": {
-   "id": "x-6_y2",
-   "i": -6,
-   "j": 2,
-   "area": "sonhos-boca",
-   "status": "flagged",
-   "review": null,
-   "prompt_version": "tile-v6",
-   "procedural_sea": false,
-   "osm_water_composite": true,
-   "osm_water_share": 0.625,
-   "metrics": {
-    "land_offshore": 0.0001,
-    "water_on_land": 0,
-    "dark": 0,
-    "rock": 0.0098
-   },
-   "score": 0.0197,
-   "suspect": false,
-   "reasons": [],
-   "core_raw_sha256": "c10790bcf1f8c567ae25700277ca530b312d87200885a6a42fe4d2baef13851e"
-  },
-  "x-5_y2": {
-   "id": "x-5_y2",
-   "i": -5,
-   "j": 2,
-   "area": "sonhos-boca",
-   "status": "done",
-   "review": null,
-   "prompt_version": "tile-v3",
-   "procedural_sea": false,
-   "osm_water_composite": true,
-   "osm_water_share": 0.384,
-   "metrics": {
-    "land_offshore": 0.0001,
-    "water_on_land": 0,
-    "dark": 0,
-    "rock": 0.0097
-   },
-   "score": 0.0195,
-   "suspect": false,
-   "reasons": [],
-   "core_raw_sha256": "63d949544bc64eb8b177753ae3d8110e6dc00e28c263b777fe8951807ee1460f"
   },
   "x38_y-8": {
    "id": "x38_y-8",
@@ -1054,7 +1056,7 @@
    "score": 0.017,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "020e8872a6559ee32175674eaa51e48fd43f6533f62d2e6689300906d3cb8fcb"
+   "core_raw_sha256": "29bcde21474014a2d2577a5ab4284d15b2f9debde36b57aa4fcf9701f513b2c7"
   },
   "x-49_y3": {
    "id": "x-49_y3",
@@ -1071,12 +1073,12 @@
     "land_offshore": 0,
     "water_on_land": 0,
     "dark": 0,
-    "rock": 0.0083
+    "rock": 0.0082
    },
-   "score": 0.0166,
+   "score": 0.0164,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "98d73944aad7d3ede7dab0e487451abc956066ab1d2c895813ee382ee631c16d"
+   "core_raw_sha256": "12dc51b057d2f0f3c374cfc839076b47c346b5679164a3fc769c18a5560f742b"
   },
   "x5_y-16": {
    "id": "x5_y-16",
@@ -1117,12 +1119,12 @@
     "land_offshore": 0,
     "water_on_land": 0.0016,
     "dark": 0,
-    "rock": 0.0071
+    "rock": 0.007
    },
-   "score": 0.0158,
+   "score": 0.0156,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "5a4d62e907200e612d91bca7beec2cad7bb2c44d73fe25990f32977ff2743a30"
+   "core_raw_sha256": "df84c7ac7c494d4d0090bba4cff1601f9355bf891b78a6d091c58a3430325326"
   },
   "x-49_y-1": {
    "id": "x-49_y-1",
@@ -1171,6 +1173,28 @@
     "water_on_land"
    ],
    "core_raw_sha256": "fa08d7d33a6b38d59303f2ea5aa598ba85481bdfc90f203b8a7e302245134db7"
+  },
+  "x40_y1": {
+   "id": "x40_y1",
+   "i": 40,
+   "j": 1,
+   "area": "inner-ring",
+   "status": "done",
+   "review": "accept",
+   "prompt_version": "tile-v3-noref",
+   "procedural_sea": false,
+   "osm_water_composite": true,
+   "osm_water_share": 0.671,
+   "metrics": {
+    "land_offshore": 0,
+    "water_on_land": 0,
+    "dark": 0,
+    "rock": 0.0075
+   },
+   "score": 0.015,
+   "suspect": false,
+   "reasons": [],
+   "core_raw_sha256": "aaf03070696e86c6e61dac5deb76b03f567d2583b90a871ed3fb4eef850c8f77"
   },
   "x6_y-15": {
    "id": "x6_y-15",
@@ -1239,28 +1263,6 @@
    "suspect": false,
    "reasons": [],
    "core_raw_sha256": "ae8788214c63892d35958b06a931e5590b348fb32555488eb1b380d3f3cb338b"
-  },
-  "x40_y1": {
-   "id": "x40_y1",
-   "i": 40,
-   "j": 1,
-   "area": "inner-ring",
-   "status": "done",
-   "review": "accept",
-   "prompt_version": "tile-v3-noref",
-   "procedural_sea": false,
-   "osm_water_composite": true,
-   "osm_water_share": 0.671,
-   "metrics": {
-    "land_offshore": 0,
-    "water_on_land": 0,
-    "dark": 0,
-    "rock": 0.0074
-   },
-   "score": 0.0148,
-   "suspect": false,
-   "reasons": [],
-   "core_raw_sha256": "b0305c66fa744fcd8dcbd06a7d9d2e279cb96c912f67bbd734a7e433e894dd7a"
   },
   "x39_y-5": {
    "id": "x39_y-5",
@@ -1374,7 +1376,7 @@
    "score": 0.0132,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "363b313beff02db3bb1d9494a681b2921a326134e33445c47a37b6c9a071e119"
+   "core_raw_sha256": "d1a43963f4cf494b0b528e6b9367d2661abba01c8a0b4185fa5876c879fff3ce"
   },
   "x4_y1": {
    "id": "x4_y1",
@@ -1396,7 +1398,29 @@
    "score": 0.0131,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "776ffbfae4fa47eb5f0cad991f46f2299af3d08df8293738e1557f5fccfac27d"
+   "core_raw_sha256": "e8fc07ecff7bc46130ff0f854cb73b19d2a9b46a7c42a0df8500ac1fa89284fc"
+  },
+  "x-37_y2": {
+   "id": "x-37_y2",
+   "i": -37,
+   "j": 2,
+   "area": "inner-ring",
+   "status": "done",
+   "review": null,
+   "prompt_version": "tile-v6-noref",
+   "procedural_sea": false,
+   "osm_water_composite": true,
+   "osm_water_share": 0.372,
+   "metrics": {
+    "land_offshore": 0,
+    "water_on_land": 0,
+    "dark": 0,
+    "rock": 0.0062
+   },
+   "score": 0.0124,
+   "suspect": false,
+   "reasons": [],
+   "core_raw_sha256": "ab396a7770f520285d853af509efa3a7c0da343a4c96e36b046fbe5c71da18cb"
   },
   "x-44_y-1": {
    "id": "x-44_y-1",
@@ -1421,6 +1445,28 @@
     "water_on_land"
    ],
    "core_raw_sha256": "2bd2db09b453b96d93eccc0a3c0fc3a5790e6e17926610b490c9962302eb2535"
+  },
+  "x41_y1": {
+   "id": "x41_y1",
+   "i": 41,
+   "j": 1,
+   "area": "inner-ring",
+   "status": "done",
+   "review": "accept",
+   "prompt_version": "tile-v3-noref",
+   "procedural_sea": false,
+   "osm_water_composite": true,
+   "osm_water_share": 0.723,
+   "metrics": {
+    "land_offshore": 0,
+    "water_on_land": 0.0002,
+    "dark": 0,
+    "rock": 0.006
+   },
+   "score": 0.0122,
+   "suspect": false,
+   "reasons": [],
+   "core_raw_sha256": "fe8ba8f06fcd2597898ad578faf7584130ec1ce5b343bf88224a7a3646ad1a18"
   },
   "x34_y1": {
    "id": "x34_y1",
@@ -1468,28 +1514,6 @@
    ],
    "core_raw_sha256": "fd9d07e039413685d983f421b5ecf02ea47871b7680318ba06dd5d2ac78962de"
   },
-  "x-37_y2": {
-   "id": "x-37_y2",
-   "i": -37,
-   "j": 2,
-   "area": "inner-ring",
-   "status": "done",
-   "review": null,
-   "prompt_version": "tile-v6-noref",
-   "procedural_sea": false,
-   "osm_water_composite": true,
-   "osm_water_share": 0.372,
-   "metrics": {
-    "land_offshore": 0,
-    "water_on_land": 0,
-    "dark": 0,
-    "rock": 0.006
-   },
-   "score": 0.012,
-   "suspect": false,
-   "reasons": [],
-   "core_raw_sha256": "5dd42c6bc61d222e71785ec37438b8effcbac30d9086d33c050671169f98ac9f"
-  },
   "x-25_y1": {
    "id": "x-25_y1",
    "i": -25,
@@ -1510,7 +1534,7 @@
    "score": 0.0119,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "a8487493ad2b1b8163dbe2ee6e2d2774b2888cd683cb1c5fc8ce4ff473d6b6eb"
+   "core_raw_sha256": "22686a0ae89e1d8f25b2e2c1779add42a5da0676dfec3d93b5b00e14b2e1e820"
   },
   "x-8_y1": {
    "id": "x-8_y1",
@@ -1536,6 +1560,28 @@
    ],
    "core_raw_sha256": "35addf73628013275f69827bda5c9198fea588badaa197845c868d03f44ee217"
   },
+  "x1_y1": {
+   "id": "x1_y1",
+   "i": 1,
+   "j": 1,
+   "area": "centro",
+   "status": "done",
+   "review": null,
+   "prompt_version": "tile-v1",
+   "procedural_sea": false,
+   "osm_water_composite": true,
+   "osm_water_share": 0.163,
+   "metrics": {
+    "land_offshore": 0,
+    "water_on_land": 0.0042,
+    "dark": 0,
+    "rock": 0.0037
+   },
+   "score": 0.0116,
+   "suspect": false,
+   "reasons": [],
+   "core_raw_sha256": "724cc40ad944f35bb541c48ecf5b096a2ad9e85f1594d376faec8e9f1e7b1c4c"
+  },
   "x35_y1": {
    "id": "x35_y1",
    "i": 35,
@@ -1557,28 +1603,6 @@
    "suspect": false,
    "reasons": [],
    "core_raw_sha256": "b9ce3a05db16f9d6094c4f8749ac0a6a1bcf1f0406e71fb06272d2a2c7a8a059"
-  },
-  "x1_y1": {
-   "id": "x1_y1",
-   "i": 1,
-   "j": 1,
-   "area": "centro",
-   "status": "done",
-   "review": null,
-   "prompt_version": "tile-v1",
-   "procedural_sea": false,
-   "osm_water_composite": true,
-   "osm_water_share": 0.163,
-   "metrics": {
-    "land_offshore": 0,
-    "water_on_land": 0.0042,
-    "dark": 0,
-    "rock": 0.0035
-   },
-   "score": 0.0112,
-   "suspect": false,
-   "reasons": [],
-   "core_raw_sha256": "eaddea632df4f9873ed6a70298715036a5975882d5b2756854e88bf792505427"
   },
   "x15_y1": {
    "id": "x15_y1",
@@ -1738,6 +1762,28 @@
    "reasons": [],
    "core_raw_sha256": "98da886b65523b7212b7f7ee9539ef60e1188068114afe733578e2e6b065f559"
   },
+  "x-38_y2": {
+   "id": "x-38_y2",
+   "i": -38,
+   "j": 2,
+   "area": "inner-ring",
+   "status": "done",
+   "review": null,
+   "prompt_version": "tile-v6",
+   "procedural_sea": false,
+   "osm_water_composite": true,
+   "osm_water_share": 0.308,
+   "metrics": {
+    "land_offshore": 0,
+    "water_on_land": 0,
+    "dark": 0,
+    "rock": 0.0048
+   },
+   "score": 0.0096,
+   "suspect": false,
+   "reasons": [],
+   "core_raw_sha256": "b42f1a539f015cf318b6fca0afd87cf1717ae5229d09df7ac9b040c9a249445a"
+  },
   "x-41_y2": {
    "id": "x-41_y2",
    "i": -41,
@@ -1758,29 +1804,7 @@
    "score": 0.0096,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "94118caa8170cc9d2f76c21987c13883945b164855bd1b718c77c4df5c607a57"
-  },
-  "x41_y1": {
-   "id": "x41_y1",
-   "i": 41,
-   "j": 1,
-   "area": "inner-ring",
-   "status": "done",
-   "review": "accept",
-   "prompt_version": "tile-v3-noref",
-   "procedural_sea": false,
-   "osm_water_composite": true,
-   "osm_water_share": 0.723,
-   "metrics": {
-    "land_offshore": 0,
-    "water_on_land": 0.0002,
-    "dark": 0,
-    "rock": 0.0047
-   },
-   "score": 0.0096,
-   "suspect": false,
-   "reasons": [],
-   "core_raw_sha256": "b642881a316098653d98a370c0797efbf1a8a3c37b8caf43c095cbf9f038d484"
+   "core_raw_sha256": "b5845a172e94ba4fdbced0165d4d9845deab5b1d5c1a72a3f6f315a6fac22c23"
   },
   "x33_y1": {
    "id": "x33_y1",
@@ -1803,28 +1827,6 @@
    "suspect": false,
    "reasons": [],
    "core_raw_sha256": "447aa8251e939c65097df0d9c6de2308e836f2df693fcbbec0dabc0ebc2e403b"
-  },
-  "x-38_y2": {
-   "id": "x-38_y2",
-   "i": -38,
-   "j": 2,
-   "area": "inner-ring",
-   "status": "done",
-   "review": null,
-   "prompt_version": "tile-v6",
-   "procedural_sea": false,
-   "osm_water_composite": true,
-   "osm_water_share": 0.308,
-   "metrics": {
-    "land_offshore": 0,
-    "water_on_land": 0,
-    "dark": 0,
-    "rock": 0.0046
-   },
-   "score": 0.0092,
-   "suspect": false,
-   "reasons": [],
-   "core_raw_sha256": "77ad89c3f13a03c5b5cd6ddcb135fb5613a6882ed4e4a567220934b5b60bc8c5"
   },
   "x37_y1": {
    "id": "x37_y1",
@@ -1912,7 +1914,7 @@
    "score": 0.0083,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "27958bb4c83fe729f53ad8a2a63b2a2b66ea7fa684aaf3cf7982908693b1b5e0"
+   "core_raw_sha256": "3fa00bcf218382022224d32b025cb8ca92c8511ca9cdbe08435e4803a5c105c0"
   },
   "x22_y1": {
    "id": "x22_y1",
@@ -1935,28 +1937,6 @@
    "suspect": false,
    "reasons": [],
    "core_raw_sha256": "21d6d3d3a88aeb3b3debc89c3779b5f242a64994675d9fa5f04da1d391e698fd"
-  },
-  "x14_y1": {
-   "id": "x14_y1",
-   "i": 14,
-   "j": 1,
-   "area": "inner-ring",
-   "status": "done",
-   "review": null,
-   "prompt_version": "tile-v3",
-   "procedural_sea": false,
-   "osm_water_composite": true,
-   "osm_water_share": 0.214,
-   "metrics": {
-    "land_offshore": 0,
-    "water_on_land": 0.0003,
-    "dark": 0,
-    "rock": 0.0039
-   },
-   "score": 0.0081,
-   "suspect": false,
-   "reasons": [],
-   "core_raw_sha256": "8e5e6788da3d97ac6b0387dc2320cd832f96847d63bfffd13d7e5f6f3e6836c4"
   },
   "x-27_y1": {
    "id": "x-27_y1",
@@ -2000,7 +1980,29 @@
    "score": 0.0078,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "a8b7bfac6e2fc4f5bc53351afb562e8db233bd5bfc1fec521b8c634ad4dc93d5"
+   "core_raw_sha256": "a2c08b099c815fba64b4a9e70028ed2138c3a7ed79d0457cb7817685e9c43bd6"
+  },
+  "x14_y1": {
+   "id": "x14_y1",
+   "i": 14,
+   "j": 1,
+   "area": "inner-ring",
+   "status": "done",
+   "review": null,
+   "prompt_version": "tile-v3",
+   "procedural_sea": false,
+   "osm_water_composite": true,
+   "osm_water_share": 0.214,
+   "metrics": {
+    "land_offshore": 0,
+    "water_on_land": 0.0003,
+    "dark": 0,
+    "rock": 0.0037
+   },
+   "score": 0.0077,
+   "suspect": false,
+   "reasons": [],
+   "core_raw_sha256": "f122a509062ca8f609ca777c143c4f04ae2196d28149f1ef93312da4a31ae5c1"
   },
   "x-31_y2": {
    "id": "x-31_y2",
@@ -2022,7 +2024,7 @@
    "score": 0.0076,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "5bb97b01f85cc9e94bf0ad66cde2e597d205f25c860a0ce1a7b0b4b68667b7bf"
+   "core_raw_sha256": "17d0ca55804d924a283bb54374f0575290fa365cf131de47786b8cc2182f5102"
   },
   "x-46_y3": {
    "id": "x-46_y3",
@@ -2242,7 +2244,7 @@
    "score": 0.0068,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "5151aaea726f7ff9e5e0c37fa8003d015ae8c1e5909d82e2b03fcf70ade6b8bb"
+   "core_raw_sha256": "dd39535682cf4fc33e5e146cca881bd4df9985feb6ce2e7d888e59989c46470f"
   },
   "x-1_y-16": {
    "id": "x-1_y-16",
@@ -2308,7 +2310,7 @@
    "score": 0.0066,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "3e85409778668093849ea5d0aca9e1898f82f4c1884ac6f0ccbc749368e60165"
+   "core_raw_sha256": "0152a539ad0dcea6e2f4a5d912e5c595a6d812c89b9d69c4309b743f46e73f7c"
   },
   "x-29_y2": {
    "id": "x-29_y2",
@@ -2330,7 +2332,29 @@
    "score": 0.0064,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "7b621c923eb7ce0306c66e0a7c8fd44049c2f814fd52d44d2c666cecdc51daba"
+   "core_raw_sha256": "2ac8473469e738477d13483654250e1af3dfef0c7a5db84985f8381893c42c55"
+  },
+  "x-39_y2": {
+   "id": "x-39_y2",
+   "i": -39,
+   "j": 2,
+   "area": "inner-ring",
+   "status": "done",
+   "review": "accept",
+   "prompt_version": "tile-v3",
+   "procedural_sea": false,
+   "osm_water_composite": true,
+   "osm_water_share": 0.249,
+   "metrics": {
+    "land_offshore": 0,
+    "water_on_land": 0,
+    "dark": 0,
+    "rock": 0.0032
+   },
+   "score": 0.0064,
+   "suspect": false,
+   "reasons": [],
+   "core_raw_sha256": "6c195cb109b2cc69bb166a221023ee2688b0b5e46449fb85ea45211de9468ae1"
   },
   "x-44_y2": {
    "id": "x-44_y2",
@@ -2396,7 +2420,7 @@
    "score": 0.0063,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "c0c04b6021bb7e04aa29eeac0bb4c8204d02842bdbf9284f18aaaa4a812d9798"
+   "core_raw_sha256": "0b8c448d3c60743e9b3d75aee7e271b47318b8fb42ef9d9aa6c0afec1094f655"
   },
   "x-58_y4": {
    "id": "x-58_y4",
@@ -2462,29 +2486,7 @@
    "score": 0.0061,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "176f66ad5ae672a480e6321235a62bae45c9d717e35d471e751514da00d18347"
-  },
-  "x-39_y2": {
-   "id": "x-39_y2",
-   "i": -39,
-   "j": 2,
-   "area": "inner-ring",
-   "status": "done",
-   "review": "accept",
-   "prompt_version": "tile-v3",
-   "procedural_sea": false,
-   "osm_water_composite": true,
-   "osm_water_share": 0.249,
-   "metrics": {
-    "land_offshore": 0,
-    "water_on_land": 0,
-    "dark": 0,
-    "rock": 0.003
-   },
-   "score": 0.006,
-   "suspect": false,
-   "reasons": [],
-   "core_raw_sha256": "be6c5c7006395da8973166ec3eba6de855da576ed05ba45a6197a745cc0476cd"
+   "core_raw_sha256": "0f6dd83a94b24e8922120dd0809346d77dc47e0bf69e422a76cb39635c2da13b"
   },
   "x37_y-7": {
    "id": "x37_y-7",
@@ -2552,6 +2554,28 @@
    "reasons": [],
    "core_raw_sha256": "ca5696fb7da42f969868edaa744834d9c61bef0f00000fa428fd595174aaf6a3"
   },
+  "x7_y1": {
+   "id": "x7_y1",
+   "i": 7,
+   "j": 1,
+   "area": "inner-ring",
+   "status": "done",
+   "review": null,
+   "prompt_version": "tile-v3",
+   "procedural_sea": false,
+   "osm_water_composite": true,
+   "osm_water_share": 0.194,
+   "metrics": {
+    "land_offshore": 0,
+    "water_on_land": 0.0031,
+    "dark": 0,
+    "rock": 0.0013
+   },
+   "score": 0.0057,
+   "suspect": false,
+   "reasons": [],
+   "core_raw_sha256": "8687f2e244977439f7f72f4633b8b68862bb83173da44f3578bf695831212311"
+  },
   "x-61_y3": {
    "id": "x-61_y3",
    "i": -61,
@@ -2573,6 +2597,28 @@
    "suspect": false,
    "reasons": [],
    "core_raw_sha256": "75ab317ed683c828022129257767ae1401bb1b13b92370a6d8fd60c3129631a0"
+  },
+  "x0_y1": {
+   "id": "x0_y1",
+   "i": 0,
+   "j": 1,
+   "area": "centro",
+   "status": "done",
+   "review": null,
+   "prompt_version": "tile-v1",
+   "procedural_sea": false,
+   "osm_water_composite": true,
+   "osm_water_share": 0.226,
+   "metrics": {
+    "land_offshore": 0,
+    "water_on_land": 0.0019,
+    "dark": 0,
+    "rock": 0.0018
+   },
+   "score": 0.0055,
+   "suspect": false,
+   "reasons": [],
+   "core_raw_sha256": "dba528eaede64b10839478efc2f97a86b4f0f807f99b15597d188b7a39552cb9"
   },
   "x11_y-13": {
    "id": "x11_y-13",
@@ -2596,6 +2642,28 @@
    "reasons": [],
    "core_raw_sha256": "9f371e7dc115dee28f8e160b2efac4829fcc35b772e81db668c1f5c52844018d"
   },
+  "x-56_y3": {
+   "id": "x-56_y3",
+   "i": -56,
+   "j": 3,
+   "area": "south-strip",
+   "status": "done",
+   "review": null,
+   "prompt_version": "tile-v3",
+   "procedural_sea": false,
+   "osm_water_composite": true,
+   "osm_water_share": 0.107,
+   "metrics": {
+    "land_offshore": 0,
+    "water_on_land": 0.0002,
+    "dark": 0,
+    "rock": 0.0026
+   },
+   "score": 0.0054,
+   "suspect": false,
+   "reasons": [],
+   "core_raw_sha256": "e0a389f811bc8acd70657c4fa807d550482194b00e597a06570e6eb0fa885cfa"
+  },
   "x4_y-17": {
    "id": "x4_y-17",
    "i": 4,
@@ -2618,31 +2686,9 @@
    "reasons": [],
    "core_raw_sha256": "074957dced99242af39c147cb7000c46202b16bfa3fd67f2e5b12079511da0a5"
   },
-  "x0_y1": {
-   "id": "x0_y1",
-   "i": 0,
-   "j": 1,
-   "area": "centro",
-   "status": "done",
-   "review": null,
-   "prompt_version": "tile-v1",
-   "procedural_sea": false,
-   "osm_water_composite": true,
-   "osm_water_share": 0.226,
-   "metrics": {
-    "land_offshore": 0,
-    "water_on_land": 0.0019,
-    "dark": 0,
-    "rock": 0.0017
-   },
-   "score": 0.0053,
-   "suspect": false,
-   "reasons": [],
-   "core_raw_sha256": "f063473976fe44ab974075dedfe0c482f4f6039e021a70867a0797108a6653e8"
-  },
-  "x7_y1": {
-   "id": "x7_y1",
-   "i": 7,
+  "x11_y1": {
+   "id": "x11_y1",
+   "i": 11,
    "j": 1,
    "area": "inner-ring",
    "status": "done",
@@ -2650,29 +2696,7 @@
    "prompt_version": "tile-v3",
    "procedural_sea": false,
    "osm_water_composite": true,
-   "osm_water_share": 0.194,
-   "metrics": {
-    "land_offshore": 0,
-    "water_on_land": 0.0031,
-    "dark": 0,
-    "rock": 0.0011
-   },
-   "score": 0.0053,
-   "suspect": false,
-   "reasons": [],
-   "core_raw_sha256": "b9858bb932bb0891a34dc040bb49359e576f9062b606de9cdafa332efcef9021"
-  },
-  "x-50_y3": {
-   "id": "x-50_y3",
-   "i": -50,
-   "j": 3,
-   "area": "south-strip",
-   "status": "done",
-   "review": "accept",
-   "prompt_version": "tile-v5-noref",
-   "procedural_sea": false,
-   "osm_water_composite": true,
-   "osm_water_share": 0.617,
+   "osm_water_share": 0.21,
    "metrics": {
     "land_offshore": 0,
     "water_on_land": 0,
@@ -2682,7 +2706,7 @@
    "score": 0.0052,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "211105769cf212eca3bc0e021fe53e10704b7c20beea734fd65b6b51787e1f93"
+   "core_raw_sha256": "8828afe2b45a8e2471cf23de9cc9340d09a0ec160d2682ae1522e50aab92bd87"
   },
   "x-15_y1": {
    "id": "x-15_y1",
@@ -2704,29 +2728,29 @@
    "score": 0.005,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "0ef0903a881f3c71a026335536030acd09e488fd90bb565003727375b36e861c"
+   "core_raw_sha256": "851ac6c71022cf6ff33e9922817ca3ef8cb4aabdda10d00ab009147be0cdcb62"
   },
-  "x-56_y3": {
-   "id": "x-56_y3",
-   "i": -56,
+  "x-50_y3": {
+   "id": "x-50_y3",
+   "i": -50,
    "j": 3,
    "area": "south-strip",
    "status": "done",
-   "review": null,
-   "prompt_version": "tile-v3",
+   "review": "accept",
+   "prompt_version": "tile-v5-noref",
    "procedural_sea": false,
    "osm_water_composite": true,
-   "osm_water_share": 0.107,
+   "osm_water_share": 0.617,
    "metrics": {
     "land_offshore": 0,
-    "water_on_land": 0.0002,
+    "water_on_land": 0,
     "dark": 0,
-    "rock": 0.0024
+    "rock": 0.0025
    },
    "score": 0.005,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "6b4b798ae325497d80a8dc425c2878d6ec45c08a4eacbb83c56405d362b0effb"
+   "core_raw_sha256": "e12c75b341cccb1660aaef9de1967a91d7e8204938981cd3cd435c996f73783a"
   },
   "x4_y-10": {
    "id": "x4_y-10",
@@ -2815,28 +2839,6 @@
    "suspect": false,
    "reasons": [],
    "core_raw_sha256": "a7dafd01b0d0632368558798ec1bb91d79f77d2740b79ca31fc8f83f6280d4d3"
-  },
-  "x11_y1": {
-   "id": "x11_y1",
-   "i": 11,
-   "j": 1,
-   "area": "inner-ring",
-   "status": "done",
-   "review": null,
-   "prompt_version": "tile-v3",
-   "procedural_sea": false,
-   "osm_water_composite": true,
-   "osm_water_share": 0.21,
-   "metrics": {
-    "land_offshore": 0,
-    "water_on_land": 0,
-    "dark": 0,
-    "rock": 0.0024
-   },
-   "score": 0.0048,
-   "suspect": false,
-   "reasons": [],
-   "core_raw_sha256": "f654c62bcee0d0ef59d0a57c1295f6f4d2a20258e762b151352b0c1622d1f4a9"
   },
   "x5_y-2": {
    "id": "x5_y-2",
@@ -2946,7 +2948,7 @@
    "score": 0.0046,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "b8ede01803e5f404c81b2af1ba0b1789337685a2e0d2484c1f9350e642f4c14c"
+   "core_raw_sha256": "25ffe395ee7d2bdcfe9ecc56c8d5f262e0637c2b74b149bbf8ca91e08f2f94f6"
   },
   "x-1_y-15": {
    "id": "x-1_y-15",
@@ -2990,7 +2992,7 @@
    "score": 0.0045,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "62b0cff15b51e90ea24a5aba48f2cbc026139548f93387c56259253fab8eeb34"
+   "core_raw_sha256": "0b2dea6a07a53c1a8e7a65cbe25b2eecb80f49fa7f962d657ef3607e48c259c5"
   },
   "x-47_y2": {
    "id": "x-47_y2",
@@ -3036,28 +3038,6 @@
    "reasons": [],
    "core_raw_sha256": "a499483438d7aa18f2f4e4a247f3ab1d444f248ede889dbed1065d21046aa982"
   },
-  "x8_y1": {
-   "id": "x8_y1",
-   "i": 8,
-   "j": 1,
-   "area": "inner-ring",
-   "status": "done",
-   "review": null,
-   "prompt_version": "tile-v3",
-   "procedural_sea": false,
-   "osm_water_composite": true,
-   "osm_water_share": 0.19,
-   "metrics": {
-    "land_offshore": 0,
-    "water_on_land": 0.0013,
-    "dark": 0,
-    "rock": 0.0014
-   },
-   "score": 0.0041,
-   "suspect": false,
-   "reasons": [],
-   "core_raw_sha256": "73a6b69e5a56325f363be74906e684ce08db90b59d88fc70672104f5c54d2711"
-  },
   "x-45_y2": {
    "id": "x-45_y2",
    "i": -45,
@@ -3102,6 +3082,28 @@
    "reasons": [],
    "core_raw_sha256": "2ff22c638c8b9a48258366463c031085e94d747b1c84cca2a3da58921cb9243b"
   },
+  "x8_y1": {
+   "id": "x8_y1",
+   "i": 8,
+   "j": 1,
+   "area": "inner-ring",
+   "status": "done",
+   "review": null,
+   "prompt_version": "tile-v3",
+   "procedural_sea": false,
+   "osm_water_composite": true,
+   "osm_water_share": 0.19,
+   "metrics": {
+    "land_offshore": 0,
+    "water_on_land": 0.0013,
+    "dark": 0,
+    "rock": 0.0013
+   },
+   "score": 0.0039,
+   "suspect": false,
+   "reasons": [],
+   "core_raw_sha256": "26a6ed668e1292f497cb06767dcc061cbdf49c9538772fb2aea3f29608ed3e1f"
+  },
   "x-30_y2": {
    "id": "x-30_y2",
    "i": -30,
@@ -3122,7 +3124,7 @@
    "score": 0.0038,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "86c58047674ace769b36e1075ce52c7fc7a2a50bb2a0472b3fedc4cb1a5ac389"
+   "core_raw_sha256": "37653f89fae5af0cba514ad631f6546a8b146507ce1b86eef8deac34e857edf4"
   },
   "x-4_y-11": {
    "id": "x-4_y-11",
@@ -3168,6 +3170,28 @@
    "reasons": [],
    "core_raw_sha256": "abaccc523453c7a4ce4683d961d79a3f076d22e46c9328fc748d8098ef08acba"
   },
+  "x-14_y1": {
+   "id": "x-14_y1",
+   "i": -14,
+   "j": 1,
+   "area": "inner-ring",
+   "status": "done",
+   "review": null,
+   "prompt_version": "tile-v3",
+   "procedural_sea": false,
+   "osm_water_composite": true,
+   "osm_water_share": 0.048,
+   "metrics": {
+    "land_offshore": 0,
+    "water_on_land": 0.0003,
+    "dark": 0,
+    "rock": 0.0017
+   },
+   "score": 0.0037,
+   "suspect": false,
+   "reasons": [],
+   "core_raw_sha256": "e9886c6a7075d1a15b98fa3938b533ecbc15e0f17b4856a8643e147f4f18ab0c"
+  },
   "x-2_y-9": {
    "id": "x-2_y-9",
    "i": -2,
@@ -3188,7 +3212,29 @@
    "score": 0.0037,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "e7f96a8fde65c831203b86f53cc3e320d9f197264c8dc5100f8b678532a38351"
+   "core_raw_sha256": "7b9b0cb457574e0cbd2d7b8801ebb410c1850f9612fe67cf3937c53ec26cfa45"
+  },
+  "x-21_y1": {
+   "id": "x-21_y1",
+   "i": -21,
+   "j": 1,
+   "area": "inner-ring",
+   "status": "done",
+   "review": null,
+   "prompt_version": "tile-v3",
+   "procedural_sea": false,
+   "osm_water_composite": true,
+   "osm_water_share": 0.122,
+   "metrics": {
+    "land_offshore": 0,
+    "water_on_land": 0.0009,
+    "dark": 0,
+    "rock": 0.0014
+   },
+   "score": 0.0037,
+   "suspect": false,
+   "reasons": [],
+   "core_raw_sha256": "054170e72e23768510a775e3afbe22205c784dbf3a8e487f0127fac57f50f645"
   },
   "x-60_y4": {
    "id": "x-60_y4",
@@ -3234,6 +3280,28 @@
    "reasons": [],
    "core_raw_sha256": "33a2e82e596ab4897e69b2946236ee0d497b14bc0b49484e3e3b2a5c847fcac1"
   },
+  "x10_y1": {
+   "id": "x10_y1",
+   "i": 10,
+   "j": 1,
+   "area": "inner-ring",
+   "status": "done",
+   "review": null,
+   "prompt_version": "tile-v3",
+   "procedural_sea": false,
+   "osm_water_composite": true,
+   "osm_water_share": 0.21,
+   "metrics": {
+    "land_offshore": 0,
+    "water_on_land": 0.0004,
+    "dark": 0,
+    "rock": 0.0016
+   },
+   "score": 0.0036,
+   "suspect": false,
+   "reasons": [],
+   "core_raw_sha256": "35f7fa5496e8e5ae4f1407fb57c905c7d41401fbf617520a2f5e42a1f9712ce3"
+  },
   "x9_y-14": {
    "id": "x9_y-14",
    "i": 9,
@@ -3255,50 +3323,6 @@
    "suspect": false,
    "reasons": [],
    "core_raw_sha256": "4bbbb883776d1bdc1d78e202cad7e7f1348debfd51df5b5e15d5c4d8dc2e7a97"
-  },
-  "x-14_y1": {
-   "id": "x-14_y1",
-   "i": -14,
-   "j": 1,
-   "area": "inner-ring",
-   "status": "done",
-   "review": null,
-   "prompt_version": "tile-v3",
-   "procedural_sea": false,
-   "osm_water_composite": true,
-   "osm_water_share": 0.048,
-   "metrics": {
-    "land_offshore": 0,
-    "water_on_land": 0.0003,
-    "dark": 0,
-    "rock": 0.0016
-   },
-   "score": 0.0035,
-   "suspect": false,
-   "reasons": [],
-   "core_raw_sha256": "e1c05cd33a24f88841653db4d8899c11203335d8546b354d47762e55e2a0c0c2"
-  },
-  "x-21_y1": {
-   "id": "x-21_y1",
-   "i": -21,
-   "j": 1,
-   "area": "inner-ring",
-   "status": "done",
-   "review": null,
-   "prompt_version": "tile-v3",
-   "procedural_sea": false,
-   "osm_water_composite": true,
-   "osm_water_share": 0.122,
-   "metrics": {
-    "land_offshore": 0,
-    "water_on_land": 0.0009,
-    "dark": 0,
-    "rock": 0.0012
-   },
-   "score": 0.0033,
-   "suspect": false,
-   "reasons": [],
-   "core_raw_sha256": "6b5468573ec31ac0d25683c4e94dabf1c865df14ff2f527026078a21d8e5f596"
   },
   "x0_y-16": {
    "id": "x0_y-16",
@@ -3342,29 +3366,7 @@
    "score": 0.0032,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "1be8825fc6b04a46e8d43f15201dfe948d6e15a2c06e5b782121e0d4a357cb24"
-  },
-  "x10_y1": {
-   "id": "x10_y1",
-   "i": 10,
-   "j": 1,
-   "area": "inner-ring",
-   "status": "done",
-   "review": null,
-   "prompt_version": "tile-v3",
-   "procedural_sea": false,
-   "osm_water_composite": true,
-   "osm_water_share": 0.21,
-   "metrics": {
-    "land_offshore": 0,
-    "water_on_land": 0.0004,
-    "dark": 0,
-    "rock": 0.0014
-   },
-   "score": 0.0032,
-   "suspect": false,
-   "reasons": [],
-   "core_raw_sha256": "bf8afd3d2043dc9ece386e774b16417dcfe62574ada1cf3620fd5fee4a609786"
+   "core_raw_sha256": "6f0b13080541e82df9442292580fe3a4003acb6ec8196a40c0a277cfaf97b650"
   },
   "x-3_y-1": {
    "id": "x-3_y-1",
@@ -3386,7 +3388,51 @@
    "score": 0.0031,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "3799b89b0e9a5fef37e37a47e23187ba28d94dd4091f72689a5ef452c87dc256"
+   "core_raw_sha256": "d2c0e9529e4360f722457a8273cbf275dc7dae649ac5ea626fd7fe3b0f187188"
+  },
+  "x-55_y3": {
+   "id": "x-55_y3",
+   "i": -55,
+   "j": 3,
+   "area": "south-strip",
+   "status": "done",
+   "review": null,
+   "prompt_version": "tile-v3",
+   "procedural_sea": false,
+   "osm_water_composite": true,
+   "osm_water_share": 0.226,
+   "metrics": {
+    "land_offshore": 0,
+    "water_on_land": 0.0003,
+    "dark": 0,
+    "rock": 0.0014
+   },
+   "score": 0.0031,
+   "suspect": false,
+   "reasons": [],
+   "core_raw_sha256": "9a87a9ab19a5e4de012f6a2836ca89159c1f60511ca4b94fe68cadc8701fb090"
+  },
+  "x-20_y1": {
+   "id": "x-20_y1",
+   "i": -20,
+   "j": 1,
+   "area": "inner-ring",
+   "status": "done",
+   "review": null,
+   "prompt_version": "tile-v3",
+   "procedural_sea": false,
+   "osm_water_composite": true,
+   "osm_water_share": 0.145,
+   "metrics": {
+    "land_offshore": 0,
+    "water_on_land": 0.0012,
+    "dark": 0,
+    "rock": 0.0009
+   },
+   "score": 0.003,
+   "suspect": false,
+   "reasons": [],
+   "core_raw_sha256": "19be6a58f59364015b6256ed4cbc24bb85ed4d3403fd1fb5f66da0f1dd272f9a"
   },
   "x-32_y2": {
    "id": "x-32_y2",
@@ -3408,7 +3454,7 @@
    "score": 0.003,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "b979b1c19e876dd44c76fcc7c76403c6b8c5aa7387b9b3bda9a282e167fb1164"
+   "core_raw_sha256": "dc71b042140b2c65c781453df96ed03f22327b5fad4b4dc636881d79db71138b"
   },
   "x-63_y1": {
    "id": "x-63_y1",
@@ -3452,7 +3498,7 @@
    "score": 0.003,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "6bd51b096f9987b01cdb4a982d456de69da1a21c5601d2a148ae89f2ec950b42"
+   "core_raw_sha256": "5423fc4d8b8e9aece0cd68bb1799dac597a63e18c1a9270501ac83d53196ce8e"
   },
   "x1_y-1": {
    "id": "x1_y-1",
@@ -3542,28 +3588,6 @@
    "reasons": [],
    "core_raw_sha256": "abfdccef882377824729dc94b4c7b09c80aea883b2abf9d313104eb8a1e8e590"
   },
-  "x-20_y1": {
-   "id": "x-20_y1",
-   "i": -20,
-   "j": 1,
-   "area": "inner-ring",
-   "status": "done",
-   "review": null,
-   "prompt_version": "tile-v3",
-   "procedural_sea": false,
-   "osm_water_composite": true,
-   "osm_water_share": 0.145,
-   "metrics": {
-    "land_offshore": 0,
-    "water_on_land": 0.0012,
-    "dark": 0,
-    "rock": 0.0008
-   },
-   "score": 0.0028,
-   "suspect": false,
-   "reasons": [],
-   "core_raw_sha256": "1e695f1205eb7de3bb03fa84c7a9e9aae41225567badf8024a7e474a77af5d36"
-  },
   "x-28_y1": {
    "id": "x-28_y1",
    "i": -28,
@@ -3585,6 +3609,28 @@
    "suspect": false,
    "reasons": [],
    "core_raw_sha256": "e6f108e1beae3db4323ebe699fb243205bc5f55c503d7a4b6712b7a9efb723d6"
+  },
+  "x-51_y3": {
+   "id": "x-51_y3",
+   "i": -51,
+   "j": 3,
+   "area": "south-strip",
+   "status": "done",
+   "review": "accept",
+   "prompt_version": "tile-v5-noref",
+   "procedural_sea": false,
+   "osm_water_composite": true,
+   "osm_water_share": 0.56,
+   "metrics": {
+    "land_offshore": 0,
+    "water_on_land": 0.0008,
+    "dark": 0,
+    "rock": 0.001
+   },
+   "score": 0.0028,
+   "suspect": false,
+   "reasons": [],
+   "core_raw_sha256": "c05f64cb9c7ac4d9d7d837d0c5e979b2fe3192ef83757a68f6e5e071f3e79e62"
   },
   "x-61_y4": {
    "id": "x-61_y4",
@@ -3672,29 +3718,7 @@
    "score": 0.0027,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "bc27372d89790280c0588c77841ff72d943fac9da08b857ab554906737b8be1c"
-  },
-  "x-52_y3": {
-   "id": "x-52_y3",
-   "i": -52,
-   "j": 3,
-   "area": "south-strip",
-   "status": "done",
-   "review": "accept",
-   "prompt_version": "tile-v5",
-   "procedural_sea": false,
-   "osm_water_composite": true,
-   "osm_water_share": 0.454,
-   "metrics": {
-    "land_offshore": 0,
-    "water_on_land": 0.0011,
-    "dark": 0,
-    "rock": 0.0008
-   },
-   "score": 0.0027,
-   "suspect": false,
-   "reasons": [],
-   "core_raw_sha256": "d916ab47c0d13ce2fb961af5427cb7921ff5ae3253f0350ce539f7c3aba14067"
+   "core_raw_sha256": "059ba38b23d6be5ddab28c893c9a62dd8866c97c17b21c223d2d9abfb8c72073"
   },
   "x0_y-15": {
    "id": "x0_y-15",
@@ -3760,7 +3784,29 @@
    "score": 0.0026,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "7ffbf53b0275c8642f5d5563a46f7008b91310ce874e161b5d0b35526e0d1b34"
+   "core_raw_sha256": "5aa62344c00735cd5fc1fae83fb55368a28076e2bd610c52c5c7ca80f4587b94"
+  },
+  "x-52_y3": {
+   "id": "x-52_y3",
+   "i": -52,
+   "j": 3,
+   "area": "south-strip",
+   "status": "done",
+   "review": "accept",
+   "prompt_version": "tile-v5",
+   "procedural_sea": false,
+   "osm_water_composite": true,
+   "osm_water_share": 0.454,
+   "metrics": {
+    "land_offshore": 0,
+    "water_on_land": 0.001,
+    "dark": 0,
+    "rock": 0.0008
+   },
+   "score": 0.0026,
+   "suspect": false,
+   "reasons": [],
+   "core_raw_sha256": "ac661083ba16d803b6a9c89f99664e4564f5b9dc5a82dc50187880c1732eed74"
   },
   "x1_y-16": {
    "id": "x1_y-16",
@@ -3783,6 +3829,28 @@
    "suspect": false,
    "reasons": [],
    "core_raw_sha256": "7a4f3b39df2702846520ce5fb48047e96dc58fae45260a17e3a30f5c925c5659"
+  },
+  "x6_y1": {
+   "id": "x6_y1",
+   "i": 6,
+   "j": 1,
+   "area": "inner-ring",
+   "status": "done",
+   "review": null,
+   "prompt_version": "tile-v3",
+   "procedural_sea": false,
+   "osm_water_composite": true,
+   "osm_water_share": 0.184,
+   "metrics": {
+    "land_offshore": 0,
+    "water_on_land": 0.0006,
+    "dark": 0,
+    "rock": 0.001
+   },
+   "score": 0.0026,
+   "suspect": false,
+   "reasons": [],
+   "core_raw_sha256": "d8305f53380d7f98c0fc585baf264493b4af5fb65d637ca83636ebaf59eb6db2"
   },
   "x-46_y2": {
    "id": "x-46_y2",
@@ -3828,27 +3896,49 @@
    "reasons": [],
    "core_raw_sha256": "70d62a77f536530671e3415dd2b1bec3b5098e6138ceecdda5db669451664614"
   },
-  "x-55_y3": {
-   "id": "x-55_y3",
-   "i": -55,
+  "x-54_y3": {
+   "id": "x-54_y3",
+   "i": -54,
    "j": 3,
    "area": "south-strip",
+   "status": "done",
+   "review": "accept",
+   "prompt_version": "tile-v3",
+   "procedural_sea": false,
+   "osm_water_composite": true,
+   "osm_water_share": 0.333,
+   "metrics": {
+    "land_offshore": 0,
+    "water_on_land": 0.0007,
+    "dark": 0,
+    "rock": 0.0009
+   },
+   "score": 0.0025,
+   "suspect": false,
+   "reasons": [],
+   "core_raw_sha256": "b83302c520c0992b972530026928dc40d4c9f051df65c92ef2d9eca4de5fc17c"
+  },
+  "x5_y1": {
+   "id": "x5_y1",
+   "i": 5,
+   "j": 1,
+   "area": "inner-ring",
    "status": "done",
    "review": null,
    "prompt_version": "tile-v3",
    "procedural_sea": false,
    "osm_water_composite": true,
-   "osm_water_share": 0.226,
+   "osm_water_share": 0.169,
    "metrics": {
     "land_offshore": 0,
-    "water_on_land": 0.0003,
+    "water_on_land": 0.0009,
     "dark": 0,
-    "rock": 0.0011
+    "rock": 0.0008
    },
    "score": 0.0025,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "ec5e0d2ffc47bcee20213ab08a92f5ffc9a36e5b02966e27825bc99c8ecac56c"
+   "core_raw_sha256": "9058b83df680eac3c2c3e6d14305c5ca09e566d9bcb030fc3ee8c4de182210f3"
   },
   "x-12_y0": {
    "id": "x-12_y0",
@@ -3872,28 +3962,6 @@
    "reasons": [],
    "core_raw_sha256": "a4741a5b722213c69fbdb76bf7304f923562fdd25194cec3f87351ecea4f2dc6"
   },
-  "x-23_y1": {
-   "id": "x-23_y1",
-   "i": -23,
-   "j": 1,
-   "area": "inner-ring",
-   "status": "done",
-   "review": null,
-   "prompt_version": "tile-v3",
-   "procedural_sea": false,
-   "osm_water_composite": true,
-   "osm_water_share": 0.128,
-   "metrics": {
-    "land_offshore": 0,
-    "water_on_land": 0,
-    "dark": 0,
-    "rock": 0.0012
-   },
-   "score": 0.0024,
-   "suspect": false,
-   "reasons": [],
-   "core_raw_sha256": "ed2b2d9f48aebc9de7231859a76dd1a17086aadae402ce5109f5ff19495e3257"
-  },
   "x-29_y1": {
    "id": "x-29_y1",
    "i": -29,
@@ -3916,27 +3984,27 @@
    "reasons": [],
    "core_raw_sha256": "e7cb13bb9b8f486e1c2345b53b8a9c618bb92a18d6c5172deba4b08131d71f55"
   },
-  "x-51_y3": {
-   "id": "x-51_y3",
-   "i": -51,
-   "j": 3,
-   "area": "south-strip",
+  "x-40_y2": {
+   "id": "x-40_y2",
+   "i": -40,
+   "j": 2,
+   "area": "inner-ring",
    "status": "done",
-   "review": "accept",
-   "prompt_version": "tile-v5-noref",
+   "review": null,
+   "prompt_version": "tile-v3",
    "procedural_sea": false,
    "osm_water_composite": true,
-   "osm_water_share": 0.56,
+   "osm_water_share": 0.215,
    "metrics": {
     "land_offshore": 0,
-    "water_on_land": 0.0008,
+    "water_on_land": 0,
     "dark": 0,
-    "rock": 0.0008
+    "rock": 0.0012
    },
    "score": 0.0024,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "3b0e5f2c0526116baea2dcf681a025a1028315a5018b5f220b550eaa53c6c577"
+   "core_raw_sha256": "950a245cb1db48df1799c0193cb7b4ab804cb119402094d8ab008b7ff02bfd44"
   },
   "x-9_y-1": {
    "id": "x-9_y-1",
@@ -4004,31 +4072,9 @@
    "reasons": [],
    "core_raw_sha256": "427eff2aa231cedc4a2eeb5d20c8c903e18dc534ade229b7ba565658ecf2ce6a"
   },
-  "x-54_y3": {
-   "id": "x-54_y3",
-   "i": -54,
-   "j": 3,
-   "area": "south-strip",
-   "status": "done",
-   "review": "accept",
-   "prompt_version": "tile-v3",
-   "procedural_sea": false,
-   "osm_water_composite": true,
-   "osm_water_share": 0.333,
-   "metrics": {
-    "land_offshore": 0,
-    "water_on_land": 0.0007,
-    "dark": 0,
-    "rock": 0.0008
-   },
-   "score": 0.0023,
-   "suspect": false,
-   "reasons": [],
-   "core_raw_sha256": "c5ffb395e1fde24f77d47f66e3de031e7dd941a2db985320f40f6cefafd0ebb0"
-  },
-  "x5_y1": {
-   "id": "x5_y1",
-   "i": 5,
+  "x-23_y1": {
+   "id": "x-23_y1",
+   "i": -23,
    "j": 1,
    "area": "inner-ring",
    "status": "done",
@@ -4036,29 +4082,7 @@
    "prompt_version": "tile-v3",
    "procedural_sea": false,
    "osm_water_composite": true,
-   "osm_water_share": 0.169,
-   "metrics": {
-    "land_offshore": 0,
-    "water_on_land": 0.0009,
-    "dark": 0,
-    "rock": 0.0007
-   },
-   "score": 0.0023,
-   "suspect": false,
-   "reasons": [],
-   "core_raw_sha256": "1713c7b81879f81082292db4604403a288b58cee09ffbb6ab2b6dc5d96ceee03"
-  },
-  "x-40_y2": {
-   "id": "x-40_y2",
-   "i": -40,
-   "j": 2,
-   "area": "inner-ring",
-   "status": "done",
-   "review": null,
-   "prompt_version": "tile-v3",
-   "procedural_sea": false,
-   "osm_water_composite": true,
-   "osm_water_share": 0.215,
+   "osm_water_share": 0.128,
    "metrics": {
     "land_offshore": 0,
     "water_on_land": 0,
@@ -4068,7 +4092,29 @@
    "score": 0.0022,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "772fdc090348b8a273d1c9e1884c3c03958a102059c184934a682c4e616a241c"
+   "core_raw_sha256": "fbf03d63a325094593b7915c5b27f6360a665c3cd3fdcf6a3e2ac51d97ed780b"
+  },
+  "x-36_y2": {
+   "id": "x-36_y2",
+   "i": -36,
+   "j": 2,
+   "area": "inner-ring",
+   "status": "done",
+   "review": null,
+   "prompt_version": "tile-v6-noref",
+   "procedural_sea": false,
+   "osm_water_composite": true,
+   "osm_water_share": 0.436,
+   "metrics": {
+    "land_offshore": 0,
+    "water_on_land": 0,
+    "dark": 0,
+    "rock": 0.0011
+   },
+   "score": 0.0022,
+   "suspect": false,
+   "reasons": [],
+   "core_raw_sha256": "17b997373b92abb74cc6584d73611e29468bf7d5b7293a81be976953d22fadd9"
   },
   "x-7_y2": {
    "id": "x-7_y2",
@@ -4091,28 +4137,6 @@
    "suspect": false,
    "reasons": [],
    "core_raw_sha256": "ea1011212a654733c309b552316997dbbc72b3b9d16747811a5f7ed097b4be19"
-  },
-  "x6_y1": {
-   "id": "x6_y1",
-   "i": 6,
-   "j": 1,
-   "area": "inner-ring",
-   "status": "done",
-   "review": null,
-   "prompt_version": "tile-v3",
-   "procedural_sea": false,
-   "osm_water_composite": true,
-   "osm_water_share": 0.184,
-   "metrics": {
-    "land_offshore": 0,
-    "water_on_land": 0.0006,
-    "dark": 0,
-    "rock": 0.0008
-   },
-   "score": 0.0022,
-   "suspect": false,
-   "reasons": [],
-   "core_raw_sha256": "34680a779a9a7d340c7f2b8fc66b251917a1f2d557d4c268ecaaf44b6a9c8128"
   },
   "x-19_y-1": {
    "id": "x-19_y-1",
@@ -4156,7 +4180,29 @@
    "score": 0.0021,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "d2e92add408398b56c96df00f286a53079e12de256eed6f937efada174cd37a1"
+   "core_raw_sha256": "2c14d09cf4f2c049dce11a530a61e0a3a415b938260cea33bafca374cc53f49f"
+  },
+  "x-53_y3": {
+   "id": "x-53_y3",
+   "i": -53,
+   "j": 3,
+   "area": "south-strip",
+   "status": "done",
+   "review": null,
+   "prompt_version": "tile-v6",
+   "procedural_sea": false,
+   "osm_water_composite": true,
+   "osm_water_share": 0.397,
+   "metrics": {
+    "land_offshore": 0,
+    "water_on_land": 0.0003,
+    "dark": 0,
+    "rock": 0.0009
+   },
+   "score": 0.0021,
+   "suspect": false,
+   "reasons": [],
+   "core_raw_sha256": "c391945e0e4ccdcb72ebfe6ebcbcb79083b082498b106c5c233b38676a507852"
   },
   "x-35_y2": {
    "id": "x-35_y2",
@@ -4178,7 +4224,7 @@
    "score": 0.002,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "97af03f539cd8a861ea56d67995c15c35c93e6c8962f4417d60943b8e45020c0"
+   "core_raw_sha256": "5c61b8a338ededdd39d845c03b67d0173d181def8aebda4ecea74eef463b3db1"
   },
   "x-58_y1": {
    "id": "x-58_y1",
@@ -4244,7 +4290,29 @@
    "score": 0.0018,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "0ce07b12a1d704800d9ee4e2a8c4bdda2c3b85bfb97312d8dfe4af725fca3f79"
+   "core_raw_sha256": "2673dd7cc19f43c0a9b86b19295dbd34fbbec91dd16e4618d67a6180942c69e5"
+  },
+  "x-22_y1": {
+   "id": "x-22_y1",
+   "i": -22,
+   "j": 1,
+   "area": "inner-ring",
+   "status": "done",
+   "review": null,
+   "prompt_version": "tile-v3",
+   "procedural_sea": false,
+   "osm_water_composite": true,
+   "osm_water_share": 0.128,
+   "metrics": {
+    "land_offshore": 0,
+    "water_on_land": 0,
+    "dark": 0,
+    "rock": 0.0009
+   },
+   "score": 0.0018,
+   "suspect": false,
+   "reasons": [],
+   "core_raw_sha256": "ca6a968a7dd1563bc365067266fbfb450a2e358aa50f0b07177732081ecf1724"
   },
   "x-31_y1": {
    "id": "x-31_y1",
@@ -4267,28 +4335,6 @@
    "suspect": false,
    "reasons": [],
    "core_raw_sha256": "b2bf5e23f1fc9b83616da660a29666234f1f1e46f8730cd2c6a7d76488594ff4"
-  },
-  "x-36_y2": {
-   "id": "x-36_y2",
-   "i": -36,
-   "j": 2,
-   "area": "inner-ring",
-   "status": "done",
-   "review": null,
-   "prompt_version": "tile-v6-noref",
-   "procedural_sea": false,
-   "osm_water_composite": true,
-   "osm_water_share": 0.436,
-   "metrics": {
-    "land_offshore": 0,
-    "water_on_land": 0,
-    "dark": 0,
-    "rock": 0.0009
-   },
-   "score": 0.0018,
-   "suspect": false,
-   "reasons": [],
-   "core_raw_sha256": "f7ee946a219f077cfa5dd9ec1494b4d05c99ff4c97af55a316b9b4b6bab9d419"
   },
   "x32_y-1": {
    "id": "x32_y-1",
@@ -4332,29 +4378,7 @@
    "score": 0.0017,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "c17a9c6ff9b42b962871a888aeae2828716ace1ac9ee0708ec5ae92fea759d0b"
-  },
-  "x-53_y3": {
-   "id": "x-53_y3",
-   "i": -53,
-   "j": 3,
-   "area": "south-strip",
-   "status": "done",
-   "review": null,
-   "prompt_version": "tile-v6",
-   "procedural_sea": false,
-   "osm_water_composite": true,
-   "osm_water_share": 0.397,
-   "metrics": {
-    "land_offshore": 0,
-    "water_on_land": 0.0003,
-    "dark": 0,
-    "rock": 0.0007
-   },
-   "score": 0.0017,
-   "suspect": false,
-   "reasons": [],
-   "core_raw_sha256": "12d290a3a6b103b1056305f9519338182809f33bcdf259cceaee86981850e606"
+   "core_raw_sha256": "10361669244f7991cfece429f5d0cf93c9757ba5c2c09ee7e471c9a72a861cea"
   },
   "x11_y-17": {
    "id": "x11_y-17",
@@ -4398,29 +4422,7 @@
    "score": 0.0016,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "0729dd822c91ba6f30070546a7ef7f52f70cf45688c5070f4107a8de6d70ab31"
-  },
-  "x-22_y1": {
-   "id": "x-22_y1",
-   "i": -22,
-   "j": 1,
-   "area": "inner-ring",
-   "status": "done",
-   "review": null,
-   "prompt_version": "tile-v3",
-   "procedural_sea": false,
-   "osm_water_composite": true,
-   "osm_water_share": 0.128,
-   "metrics": {
-    "land_offshore": 0,
-    "water_on_land": 0,
-    "dark": 0,
-    "rock": 0.0008
-   },
-   "score": 0.0016,
-   "suspect": false,
-   "reasons": [],
-   "core_raw_sha256": "d79b4c8c6301431dfc48bdf9d6809ba7a18041af876195af8dd0a50f9ee25af9"
+   "core_raw_sha256": "18afb1f2620cc44546f27de9022dd012b78b71e5e6ed46d2d6aff2fe0e3c1ae1"
   },
   "x25_y1": {
    "id": "x25_y1",
@@ -4554,28 +4556,6 @@
    "reasons": [],
    "core_raw_sha256": "4acdd711965b75e2f8203b696803a97b154b816c06fafe991cbf2b343e88d3d9"
   },
-  "x41_y-14": {
-   "id": "x41_y-14",
-   "i": 41,
-   "j": -14,
-   "area": "outer",
-   "status": "done",
-   "review": null,
-   "prompt_version": "tile-v10-inland-noref",
-   "procedural_sea": false,
-   "osm_water_composite": false,
-   "osm_water_share": 0,
-   "metrics": {
-    "land_offshore": 0,
-    "water_on_land": 0.0015,
-    "dark": 0,
-    "rock": 0
-   },
-   "score": 0.0015,
-   "suspect": false,
-   "reasons": [],
-   "core_raw_sha256": "b29e2842360dc13060d527617ad9ee61bfa07a52010c919a1785a60e26d5cd80"
-  },
   "x9_y1": {
    "id": "x9_y1",
    "i": 9,
@@ -4596,7 +4576,7 @@
    "score": 0.0015,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "8b28f446df18bae6882287c932bca2d29645716e6a82656fe72b11534f8f710b"
+   "core_raw_sha256": "3f4be60cc8d3d7d5f4f349ff06ad58c612e2d049143375c3d64b6ab7fcbbc01d"
   },
   "x1_y-13": {
    "id": "x1_y-13",
@@ -4706,7 +4686,29 @@
    "score": 0.0013,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "ed02b5d1158ebf41d55a3a851058841ee79954123212e0bd549e4222523b994d"
+   "core_raw_sha256": "a24cc943d5978345cd10fdd42e9270fb107d5ef06b7486e0ec7db354436e12d5"
+  },
+  "x41_y-14": {
+   "id": "x41_y-14",
+   "i": 41,
+   "j": -14,
+   "area": "outer",
+   "status": "done",
+   "review": null,
+   "prompt_version": "tile-v10-inland-noref",
+   "procedural_sea": false,
+   "osm_water_composite": false,
+   "osm_water_share": 0,
+   "metrics": {
+    "land_offshore": 0,
+    "water_on_land": 0.0013,
+    "dark": 0,
+    "rock": 0
+   },
+   "score": 0.0013,
+   "suspect": false,
+   "reasons": [],
+   "core_raw_sha256": "feb194a4b7524e78f4b94957d6ec21a61a93fca06047a21bd1f58a0b56858361"
   },
   "x-19_y1": {
    "id": "x-19_y1",
@@ -4728,7 +4730,7 @@
    "score": 0.0012,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "5e8a84447a943a46d5fac2628eb64be26f4b17129482fa0ba7f8f4e2a9458060"
+   "core_raw_sha256": "5a37c67bcbe9e0852addf2e77c5cd2d9740b125ff6536bc1ece060c6a47de3ba"
   },
   "x-22_y-5": {
    "id": "x-22_y-5",
@@ -4794,7 +4796,7 @@
    "score": 0.0012,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "6dd2c7f16af03ae496eef455aacbaa03e58c9c352fc6f695b90c7d9b3996c616"
+   "core_raw_sha256": "e60db1c4590e96ef21420b04342e56baecfa99b441f022e091854ba02e59e6d7"
   },
   "x-59_y-1": {
    "id": "x-59_y-1",
@@ -4838,7 +4840,7 @@
    "score": 0.0012,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "485a541426133ecdeccb32656f0b59bf773fc18685e8e21cd83cc5151531fd1f"
+   "core_raw_sha256": "ea289a682718543638ea43510c8cebf0b123b7e13a7b02d71199710fa2ad7cde"
   },
   "x-9_y0": {
    "id": "x-9_y0",
@@ -4992,7 +4994,7 @@
    "score": 0.0012,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "9a1783b9fbbc857637ac34321d139b96310fd74a5d164bfe54ddb64aece5b42c"
+   "core_raw_sha256": "46fc59f654a523f8bc4c2fb1a0017e3c26682a498446416fa490731916552444"
   },
   "x7_y-16": {
    "id": "x7_y-16",
@@ -5080,29 +5082,7 @@
    "score": 0.001,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "a306a6ccbee7d9b1801d8f09679a96fecf2f9569f694ed1b53f1da989938d03a"
-  },
-  "x40_y-11": {
-   "id": "x40_y-11",
-   "i": 40,
-   "j": -11,
-   "area": "outer",
-   "status": "done",
-   "review": null,
-   "prompt_version": "tile-v10-inland-noref",
-   "procedural_sea": false,
-   "osm_water_composite": false,
-   "osm_water_share": 0.016,
-   "metrics": {
-    "land_offshore": 0,
-    "water_on_land": 0.001,
-    "dark": 0,
-    "rock": 0
-   },
-   "score": 0.001,
-   "suspect": false,
-   "reasons": [],
-   "core_raw_sha256": "a1cf8fb0998df2d939e98d4071135209f54e16953d2664a99cd1d5f7641179e8"
+   "core_raw_sha256": "751e0dec745117dd47eabf15bea06cadd5da73604b0b6a76e8f1657ee0b49b3d"
   },
   "x-11_y-2": {
    "id": "x-11_y-2",
@@ -5146,7 +5126,7 @@
    "score": 0.0009,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "76b8e3cd6d32a08d36bf7d85217528913060a569f300e9c7d537335277684ca2"
+   "core_raw_sha256": "2794ed813e4cbc29352c0db403c50b3be33aa3e5f338bf013dd92dc01d027d24"
   },
   "x-19_y-14": {
    "id": "x-19_y-14",
@@ -5212,7 +5192,7 @@
    "score": 0.0009,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "b7880ede7f47b408af932841d4e879dd5a39f96fc32f463715d959dfe081078d"
+   "core_raw_sha256": "4f0eac7f22f5406ea4f6638eeeb7e79de1dfd9d5c288bd222950ef15a9850af4"
   },
   "x12_y-5": {
    "id": "x12_y-5",
@@ -5323,6 +5303,50 @@
    "suspect": false,
    "reasons": [],
    "core_raw_sha256": "b8784ea16e7e9fa5267859f69113af7271c374450a798b61d1d51a3c2a4a6124"
+  },
+  "x40_y-11": {
+   "id": "x40_y-11",
+   "i": 40,
+   "j": -11,
+   "area": "outer",
+   "status": "done",
+   "review": null,
+   "prompt_version": "tile-v10-inland-noref",
+   "procedural_sea": false,
+   "osm_water_composite": false,
+   "osm_water_share": 0.016,
+   "metrics": {
+    "land_offshore": 0,
+    "water_on_land": 0.0009,
+    "dark": 0,
+    "rock": 0
+   },
+   "score": 0.0009,
+   "suspect": false,
+   "reasons": [],
+   "core_raw_sha256": "f8511e35d95236486058420d2592da8773afee65cf63f79cd87badefdbd2f485"
+  },
+  "x-15_y-6": {
+   "id": "x-15_y-6",
+   "i": -15,
+   "j": -6,
+   "area": "inner-ring",
+   "status": "done",
+   "review": null,
+   "prompt_version": "tile-v5",
+   "procedural_sea": false,
+   "osm_water_composite": false,
+   "osm_water_share": 0.003,
+   "metrics": {
+    "land_offshore": 0,
+    "water_on_land": 0.0002,
+    "dark": 0.0002,
+    "rock": 0
+   },
+   "score": 0.0008,
+   "suspect": false,
+   "reasons": [],
+   "core_raw_sha256": "502e61d35ab06e18839be8e78841c58509cc5b4a5502176db942422643d6e8f0"
   },
   "x-47_y-2": {
    "id": "x-47_y-2",
@@ -5544,28 +5568,6 @@
    "reasons": [],
    "core_raw_sha256": "34178294cd7292437b4ab59b42257a771247f3a972e484c44147fa7719a60af3"
   },
-  "x41_y-13": {
-   "id": "x41_y-13",
-   "i": 41,
-   "j": -13,
-   "area": "outer",
-   "status": "done",
-   "review": null,
-   "prompt_version": "tile-v10-inland-noref",
-   "procedural_sea": false,
-   "osm_water_composite": false,
-   "osm_water_share": 0.006,
-   "metrics": {
-    "land_offshore": 0,
-    "water_on_land": 0.0007,
-    "dark": 0,
-    "rock": 0
-   },
-   "score": 0.0007,
-   "suspect": false,
-   "reasons": [],
-   "core_raw_sha256": "89eb096a52e436bdb7182460b77a0fda9a849f2dece0caa5e8b7b66b8257cd45"
-  },
   "x-1_y-9": {
    "id": "x-1_y-9",
    "i": -1,
@@ -5586,7 +5588,7 @@
    "score": 0.0006,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "3b44c5e8f4a8cb7fd18aea9fc1418a7312d3f021906b231c6e07ce58f4df2a1b"
+   "core_raw_sha256": "8e38c413b634e282f7211d483b21feed3fc685a6fd4e079f55d18b99bf88edd1"
   },
   "x-12_y-10": {
    "id": "x-12_y-10",
@@ -5786,6 +5788,28 @@
    "reasons": [],
    "core_raw_sha256": "2db155ee42020312edb3bfd33318b1061fb1b3c96b6317d6efa5f4b5b3cfea06"
   },
+  "x41_y-13": {
+   "id": "x41_y-13",
+   "i": 41,
+   "j": -13,
+   "area": "outer",
+   "status": "done",
+   "review": null,
+   "prompt_version": "tile-v10-inland-noref",
+   "procedural_sea": false,
+   "osm_water_composite": false,
+   "osm_water_share": 0.006,
+   "metrics": {
+    "land_offshore": 0,
+    "water_on_land": 0.0006,
+    "dark": 0,
+    "rock": 0
+   },
+   "score": 0.0006,
+   "suspect": false,
+   "reasons": [],
+   "core_raw_sha256": "06f9ce16b7a0024f24dc1d6e26d312184ca42930658789dea2962acf104450e4"
+  },
   "x5_y-12": {
    "id": "x5_y-12",
    "i": 5,
@@ -5982,7 +6006,7 @@
    "score": 0.0005,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "f55ca053c7c2fb171fafd015bb2f7a740bda6c9475ec2112b60f50a3de4b5db5"
+   "core_raw_sha256": "951ac040efa4d1164b453f8e132c101146420e8a1b87a6c096d435ce98d3ab1b"
   },
   "x8_y-3": {
    "id": "x8_y-3",
@@ -6400,7 +6424,7 @@
    "score": 0.0003,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "87246b57ddca4587e39540303cf79bef6f17b42ae07544a8ade23f2ce7cd3347"
+   "core_raw_sha256": "1fd4a2c5e34ce871c78538a98709401079c3b926257c5ab8f5ea473221cc3e42"
   },
   "x-2_y0": {
    "id": "x-2_y0",
@@ -6730,7 +6754,7 @@
    "score": 0.0003,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "cc47904f1004b2e65600614e79cbd2d5a0848e4b1d131adb48c91fd1f0898479"
+   "core_raw_sha256": "9fbfce078c153f4c692cc07458ca8c3f89463f8767ff1082fad6cae56e0da192"
   },
   "x1_y-3": {
    "id": "x1_y-3",
@@ -6974,28 +6998,6 @@
    "reasons": [],
    "core_raw_sha256": "d5384a03ae416df6a1309563976982b45bb6d95c2bba41148372e500d79a774d"
   },
-  "x40_y-16": {
-   "id": "x40_y-16",
-   "i": 40,
-   "j": -16,
-   "area": "outer",
-   "status": "done",
-   "review": null,
-   "prompt_version": "tile-v10-inland-noref",
-   "procedural_sea": false,
-   "osm_water_composite": false,
-   "osm_water_share": 0,
-   "metrics": {
-    "land_offshore": 0,
-    "water_on_land": 0.0003,
-    "dark": 0,
-    "rock": 0
-   },
-   "score": 0.0003,
-   "suspect": false,
-   "reasons": [],
-   "core_raw_sha256": "ffd12e8e0a3905629057048e8c52fa8e44581ffc1ffb0f724b13de4ebb11ce59"
-  },
   "x40_y-5": {
    "id": "x40_y-5",
    "i": 40,
@@ -7127,28 +7129,6 @@
    "suspect": false,
    "reasons": [],
    "core_raw_sha256": "c5989e3dd20a6d4f9fed4369d1e1a923391aa446eb96b46cd0eca69dbcc1b23b"
-  },
-  "x-15_y-6": {
-   "id": "x-15_y-6",
-   "i": -15,
-   "j": -6,
-   "area": "inner-ring",
-   "status": "done",
-   "review": null,
-   "prompt_version": "tile-v5",
-   "procedural_sea": false,
-   "osm_water_composite": false,
-   "osm_water_share": 0.003,
-   "metrics": {
-    "land_offshore": 0,
-    "water_on_land": 0.0002,
-    "dark": 0,
-    "rock": 0
-   },
-   "score": 0.0002,
-   "suspect": false,
-   "reasons": [],
-   "core_raw_sha256": "bf8b5bf2022127816d1554ac03a6eaf0e65aa30c84ebbbe5de4d728556e18ad1"
   },
   "x-3_y-2": {
    "id": "x-3_y-2",
@@ -7368,7 +7348,7 @@
    "score": 0.0002,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "60df48bbd3333f43c4a55b1afa6a361d7ffbe7baac3d9cb1610edd5d2e653571"
+   "core_raw_sha256": "e00081b9396817c7056c7e096ea1ab86033f452383ed8ac888dbd2676529d778"
   },
   "x39_y-8": {
    "id": "x39_y-8",
@@ -7392,28 +7372,6 @@
    "reasons": [],
    "core_raw_sha256": "2831fb6dcc44e26bf1fa2c2b1bb17533d66a89d0580f4f8d250cdc8fded16bd0"
   },
-  "x40_y-12": {
-   "id": "x40_y-12",
-   "i": 40,
-   "j": -12,
-   "area": "outer",
-   "status": "flagged",
-   "review": "reject",
-   "prompt_version": "tile-v10-inland-noref",
-   "procedural_sea": false,
-   "osm_water_composite": false,
-   "osm_water_share": 0.018,
-   "metrics": {
-    "land_offshore": 0,
-    "water_on_land": 0.0002,
-    "dark": 0,
-    "rock": 0
-   },
-   "score": 0.0002,
-   "suspect": false,
-   "reasons": [],
-   "core_raw_sha256": "6abc8ebecf14be3039ea5a2a5dc761ed27d8a71c88a8e91ce7e30663fa6010db"
-  },
   "x40_y-14": {
    "id": "x40_y-14",
    "i": 40,
@@ -7434,7 +7392,29 @@
    "score": 0.0002,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "8501aa0bec1aa66fb4230abf7e830148a9f5c12a52bc298c0f1b3e3d6f9266ac"
+   "core_raw_sha256": "2420b60f9eb367087a641c9108491cf4edbb52fd7714248baf211ccadd798c44"
+  },
+  "x40_y-16": {
+   "id": "x40_y-16",
+   "i": 40,
+   "j": -16,
+   "area": "outer",
+   "status": "done",
+   "review": null,
+   "prompt_version": "tile-v10-inland-noref",
+   "procedural_sea": false,
+   "osm_water_composite": false,
+   "osm_water_share": 0,
+   "metrics": {
+    "land_offshore": 0,
+    "water_on_land": 0.0002,
+    "dark": 0,
+    "rock": 0
+   },
+   "score": 0.0002,
+   "suspect": false,
+   "reasons": [],
+   "core_raw_sha256": "c7a498509056b660754f955fc0b2bbab35f41ba36f59acb14571905c1c43d209"
   },
   "x8_y-11": {
    "id": "x8_y-11",
@@ -7610,7 +7590,7 @@
    "score": 0.0001,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "223502ef45aad60932fbebe92571157214fad7a64a989acaf38e3d287d4cd69c"
+   "core_raw_sha256": "6a4c18a0d8dd9fd4dc6b6912478e1556a46163e6ccae04f2c85a93145ca7bd57"
   },
   "x-2_y-6": {
    "id": "x-2_y-6",
@@ -7742,7 +7722,7 @@
    "score": 0.0001,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "971596262a60eb5f54686263c72c861ed5143e5ddb4976d6b186e3dd1e4e09d2"
+   "core_raw_sha256": "f2212a9fe5bc75804769422796d78fd7ad3c2ab95055a66e3001e92ffe67c29e"
   },
   "x-4_y-5": {
    "id": "x-4_y-5",
@@ -8204,7 +8184,7 @@
    "score": 0.0001,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "1eff5de9769119e0872eaa87c01642d4006ce13f8e0f1f65164754c017a63c9d"
+   "core_raw_sha256": "0f82c6e41dba27bb5371824f7f0f27ddf014b7eef88c8cefdb9774ed61b6c5ef"
   },
   "x41_y-10": {
    "id": "x41_y-10",
@@ -8226,7 +8206,7 @@
    "score": 0.0001,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "5a6743b2c05d74df12a662ea65a2c45002e12b63e50e24a29d9be4c671f5af80"
+   "core_raw_sha256": "d7b9d24e5ee561d8e981bb32207f4d1015fc792fdc0448fa48fcc2a1e834e9f5"
   },
   "x41_y0": {
    "id": "x41_y0",
@@ -9546,7 +9526,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "82d9e1abf87e18b3d88a5f59e7e3b21b6485ba729b81b6424cd51c5308c44ea6"
+   "core_raw_sha256": "c9a7f3cd1a60fb6bd738f5eeb7bab89749062f27c7a0bf578ebc5a2dc3b8e04c"
   },
   "x-12_y-8": {
    "id": "x-12_y-8",
@@ -9568,7 +9548,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "a2505978a5dd87e3154464c9867217332f3ecf62d5515376b515735c3a9c7330"
+   "core_raw_sha256": "ca16cc5b13a8cc198d0b4277429e1af4c740ad99e11fd8516dfefca41e2cb745"
   },
   "x-12_y-9": {
    "id": "x-12_y-9",
@@ -9898,7 +9878,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "01526bfd999dd827f07628e51b5f43cb2379e3b25bde6447d98ae9ae2405ba2f"
+   "core_raw_sha256": "4092b959a20571807d260d9b631b5011d8e0747bf2024de1bdeef6ec4e1ff793"
   },
   "x-13_y-8": {
    "id": "x-13_y-8",
@@ -9920,7 +9900,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "cc6968118d986b453bc5e53d2bf8e0f68b9960d67b8aca938ec5994d11e30361"
+   "core_raw_sha256": "507e938cd19659071fa19645e8a40aa7762cee6b3f52bd2ae0d3c5327f7cc3ce"
   },
   "x-13_y-9": {
    "id": "x-13_y-9",
@@ -9942,7 +9922,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "e645875827cb445ec5fa04847c9d4fa1829788e41694b1bbc33f3e8456e53690"
+   "core_raw_sha256": "5a8013844d6e99f76ba3551148f281537f7647c86dc5e62bd045201aff65a46f"
   },
   "x-13_y0": {
    "id": "x-13_y0",
@@ -10030,7 +10010,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "7a2f919816da9b4e45b84adf7ae4eb4815cfcff069bfaac235df352c68a03635"
+   "core_raw_sha256": "53c1fdc7e66a19fb3e8e274bbd4eb26eb3c8b377dbd64e3c05f8086c4b52fcd6"
   },
   "x-14_y-11": {
    "id": "x-14_y-11",
@@ -10272,7 +10252,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "cf3059926954f2ec48fdf27893e928b4199628aa758619e7fa4d2e4a24a2533b"
+   "core_raw_sha256": "19f6b24fa1f8b1f0d080fa102a6827a1b9ca800277b05fe2e9bd4a2971833633"
   },
   "x-14_y-6": {
    "id": "x-14_y-6",
@@ -10294,7 +10274,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "64b9ba1423368881472def32de67c30da0621da623f31cf0fc81a52225137690"
+   "core_raw_sha256": "0a10ceaf61166250f38593a9dc950cc8d957efacaefa948d18d47aeae00945d9"
   },
   "x-14_y-7": {
    "id": "x-14_y-7",
@@ -10316,7 +10296,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "3703964a1ae129c2c0d4eba1bed604956a1cf43f2d7c46c70bbab4e4cf76ff0f"
+   "core_raw_sha256": "cbfa04331a5305a8efd0d3433027bc7dc65573854ae9c8122631c807b5e3d4b8"
   },
   "x-14_y-8": {
    "id": "x-14_y-8",
@@ -10338,7 +10318,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "ce0f5249bd2d819100a66e46585e212794d8cc8fd3163ad652561fec02483d1f"
+   "core_raw_sha256": "c0c4a7417c70320740a562d16e5514d7e283537dfa0c739e479a60cd67fd29e8"
   },
   "x-14_y-9": {
    "id": "x-14_y-9",
@@ -10360,7 +10340,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "28890abdb8d935e3a10adeb2e3ab1d6ba4f54af28e3d162d1a0371a51dc433ce"
+   "core_raw_sha256": "22afbcc7dce3efe489cddc9307ed9e4203f0a809552ac6a09576ebf19c7ec65b"
   },
   "x-14_y3": {
    "id": "x-14_y3",
@@ -10448,7 +10428,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "de6b58c5cf4a1d235e8ffc3f155e31a43b2eed87520230c0e32c1ea7afd8ed53"
+   "core_raw_sha256": "6610aed717059eff0b3cbb9bc32cc786ecdef7c9d57b0ea317a468a3e3cfafc7"
   },
   "x-15_y-11": {
    "id": "x-15_y-11",
@@ -10668,7 +10648,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "fa189b4d8b7b5a24883682936653f6c317e7fb2d2e84adc12c049587a572ab68"
+   "core_raw_sha256": "1425933216a857472bd4642fa94860bd82350483e657ab8814a2b4f4f7dbd181"
   },
   "x-15_y-8": {
    "id": "x-15_y-8",
@@ -10690,7 +10670,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "bb732a11f1daf5e78325f984dd3c096078ee9bf8f3b93a6daebc0d15f8dbd933"
+   "core_raw_sha256": "926df1b81d3f550e23742481d3324450c253acd5bfc6d7c08ee7c55076876158"
   },
   "x-15_y-9": {
    "id": "x-15_y-9",
@@ -10712,7 +10692,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "adae05776affa9c61a4e24541249632a329dd9dfa9167581472d789cd1366f54"
+   "core_raw_sha256": "434c3cb79b61d3b4aa863e379311691cdfd29e700976f06319c9534212fbf0f5"
   },
   "x-15_y0": {
    "id": "x-15_y0",
@@ -10844,7 +10824,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "62e96d9881a0022a48f2c4fdff5b817ce212c3e476ec03cf5012a20892e3eb79"
+   "core_raw_sha256": "9a34616633a692444a95f7a343182bfcc4973ea1d0aac4f6fe917280b26070c4"
   },
   "x-16_y-11": {
    "id": "x-16_y-11",
@@ -11086,7 +11066,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "f0dd061b4a3e33b8b66e8c3ef643ff13cec345704999bb10cb00d5391a5e3117"
+   "core_raw_sha256": "e49c21c4df5473733e9ead286fc4f292d8d3d3463cc17739fd57a38e38d394a3"
   },
   "x-16_y-6": {
    "id": "x-16_y-6",
@@ -11108,7 +11088,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "b04fee22138a975677d7fc39547e506fe765b39c267c68fb3d9799c04be54ac1"
+   "core_raw_sha256": "92cfb100ae69f66f10baf678f5752b8ac3ad3fb24b49743b2e77611a61de5da8"
   },
   "x-16_y-8": {
    "id": "x-16_y-8",
@@ -11130,7 +11110,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "a07d24eea8296758345fe9bcf39875e647c1036065e94b24eb2657503e361b12"
+   "core_raw_sha256": "48c27de1a47cf12eb93765e680bb598765f4da3cb4b5b51720052db5583d870c"
   },
   "x-16_y-9": {
    "id": "x-16_y-9",
@@ -11152,7 +11132,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "41870c0304b7f5a3066f64d6b498f596a72659d8304429c717701637400f213f"
+   "core_raw_sha256": "20098f47fed094dd591ac12351ed2f1efade9d72356e7c24f09b4556d1231dfa"
   },
   "x-16_y0": {
    "id": "x-16_y0",
@@ -11548,7 +11528,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "dbf0ee7ae4078840e41e338a8b069979f0eff5f30dbf12331f8d29dec2ebe1bd"
+   "core_raw_sha256": "8aebb8f5c1604aa71e36094725607dd0d9f85455e7437166fe266e6a72751f47"
   },
   "x-17_y-7": {
    "id": "x-17_y-7",
@@ -11570,7 +11550,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "3fa14333cbc75eb82d2cba7f672997f1e55c6b237753f16c26abffc35f6f2272"
+   "core_raw_sha256": "c1844466f4d99641ff1a0a87f4e7742769eb19e6814992cec6ef0fe7bb63a582"
   },
   "x-17_y-8": {
    "id": "x-17_y-8",
@@ -11592,7 +11572,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "287e6554b2fe50c02a4850e59f931d72dae75d9a305785c6e3b489bc764ed196"
+   "core_raw_sha256": "ecbc7f114a13632560fd4151a4890d339e063519de8140a5ad4839140c4bfd7c"
   },
   "x-17_y-9": {
    "id": "x-17_y-9",
@@ -11614,7 +11594,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "4e0e48661bff066dee77ba1bde18478ac790e7337fe5ccc0996f855f3f5d134c"
+   "core_raw_sha256": "5042260a90cded8bb611e4602154ec8ee7e16bbfd4118e3ff6282c558fb0cc72"
   },
   "x-17_y0": {
    "id": "x-17_y0",
@@ -12010,7 +11990,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "4b3659ed8ed7879d7ec700b8f0138428d17249104438090e5208d1ded2efb598"
+   "core_raw_sha256": "539f9f070c93bd7f2ccbc9aa81f7f2f874a0f99e8743cd92600a7a9e821045ff"
   },
   "x-18_y-7": {
    "id": "x-18_y-7",
@@ -12032,7 +12012,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "33d8cab8b8c2be8998827f41be2f5847044b4148204e197fe1338b4b9f8c790d"
+   "core_raw_sha256": "376f1b900a398ef015ed976671cb2dd24b10861aba724f35c1fa41c41f464f74"
   },
   "x-18_y-8": {
    "id": "x-18_y-8",
@@ -16432,7 +16412,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "64eaca667eb57305626d0d5a6ace9f412a801eb1769586f30a06c82f07dfacc2"
+   "core_raw_sha256": "1e30c2c69d885f5a6d7b60d57b427d469af267a201bb70f7f2b2be20c4b5a6cb"
   },
   "x-28_y-10": {
    "id": "x-28_y-10",
@@ -16850,7 +16830,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "207c12c6a2a3180ae6ece4d212670fd1e5173db327cd751b402a30e4627f3c23"
+   "core_raw_sha256": "257e98310f2e28a6e80e55005bc4bf2a40ea11f26d80653a8d191a4459ee4671"
   },
   "x-28_y4": {
    "id": "x-28_y4",
@@ -16872,7 +16852,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "86eb733f82b0d74331e9eff92e84bfdfe941e602d232feaaeb06f1c03ff0d0fd"
+   "core_raw_sha256": "b0d7e246466f88e6b1c73aedc3782bf0669555a966f9c9939e5a7da0672e8537"
   },
   "x-29_y-1": {
    "id": "x-29_y-1",
@@ -17268,7 +17248,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "1db6dc0ac1ca4d03dce50339d8d74158508b2f38577b02d1bb1c8aaf44cf7648"
+   "core_raw_sha256": "2ac7b103015e079ed175eee370cde875bf108a20537fea54b9daae86a62665e6"
   },
   "x-29_y4": {
    "id": "x-29_y4",
@@ -17290,7 +17270,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "53682330d383af89384d3ff5b5f50d3ec87560ddbbe18cb6c68952ba4e769c9a"
+   "core_raw_sha256": "338d85193c147f758933a1bb86d94ea0557575ad203dd681878372832dfcddf7"
   },
   "x-3_y-10": {
    "id": "x-3_y-10",
@@ -17994,7 +17974,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "1950afc2659adda15a49d9d1eb72e6ccd25b21f7b560bba2513dd94a7bff368e"
+   "core_raw_sha256": "8f8ca8d23bcec859c912d7e5cf2e07ad9364e90f154b65072805a1af8f7f7330"
   },
   "x-30_y4": {
    "id": "x-30_y4",
@@ -18016,7 +17996,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "776301d1a05a1803639d27ffd827a0905aec7a3816f62e089bd9843d0c3d0ca9"
+   "core_raw_sha256": "8443fa91040e52a41e70a8d1e9426d7b916862c38c03626f3271924ea13a152b"
   },
   "x-31_y-1": {
    "id": "x-31_y-1",
@@ -18434,7 +18414,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "65fcea308034d53fba297a79befe7964dc280e9fccd8db56fe3cbb234e0aff18"
+   "core_raw_sha256": "4bce003eb266596ea6dc1ecae6b79667541a6e2bba642c9ae728808cebb75739"
   },
   "x-32_y-1": {
    "id": "x-32_y-1",
@@ -23626,7 +23606,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "26b568f8f2a8e36cb8ec57944223f1d9986160b2fe0299d635debbc651568ce3"
+   "core_raw_sha256": "56e78d4facecce4b314f20f2c9aaf9ee231715f46b23d33105a05497c43df64e"
   },
   "x-43_y-1": {
    "id": "x-43_y-1",
@@ -24484,7 +24464,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "ab160569a158b352622777ff099890928a68aba721194faaf3a5d4d1cfa829c2"
+   "core_raw_sha256": "f72f5a238e77cc3f73689fe034da6c70cf37e8a6ff1d3372b38c104fa803b4e2"
   },
   "x-44_y4": {
    "id": "x-44_y4",
@@ -26662,7 +26642,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "f24979f3e0259bc6bda6559665c4d3d5b6f9b10b2023def79b35e485362f61cd"
+   "core_raw_sha256": "f10760096761c2fd222d73d406387095c2ecbf735e66589a1e1ec54b73b4e76c"
   },
   "x-5_y-10": {
    "id": "x-5_y-10",
@@ -29390,7 +29370,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "e12c9a1fa3b97a0a8db49f367244bafcdd3b360f240f8db75be6daabbd414813"
+   "core_raw_sha256": "6db7f6d3eac67cc42fdc28864b0e9c97118fa7ee25d2a5d33aa2698faa5e1410"
   },
   "x-56_y-10": {
    "id": "x-56_y-10",
@@ -44152,7 +44132,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "159ea032a167b17d876878c076397dd6ea821a2b867e21b452ea3f0b06535643"
+   "core_raw_sha256": "7e732f6b22d441d5a44da78e2f605625fee248c2c517d694adeeaf01437b385c"
   },
   "x3_y-13": {
    "id": "x3_y-13",
@@ -47584,7 +47564,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "4d7274e10413c34133c65fded16ae4060eaac2c8074cf8fd406176e866f78e59"
+   "core_raw_sha256": "a51e5dbc5ff0760b1721d3a44465335c3824eee4f6fde4370be31a0a2a5a40f0"
   },
   "x37_y-12": {
    "id": "x37_y-12",
@@ -47606,7 +47586,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "7f07dc7036c087baba61e696e76ee58f99d3664a090c669545f605238fcfe92b"
+   "core_raw_sha256": "d5049c02422c8348d66bcc5698f4edfd733c8cddd9931c4292c8be160d272dc2"
   },
   "x37_y-13": {
    "id": "x37_y-13",
@@ -47628,7 +47608,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "26bf94aa2916a8719696a1dddbc7bffb60187da92e0253298ed6053114fc7425"
+   "core_raw_sha256": "c79981547b89bc66e5f646bc0cdcf94d10eeb377290a955508fc746c883035e9"
   },
   "x37_y-14": {
    "id": "x37_y-14",
@@ -47650,7 +47630,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "e5a46994d4fdcd8b0e801165f9e920dc2d67499733b7ecb7ec9dc5e5d5285400"
+   "core_raw_sha256": "511c77e488a02e4a9f54af0054707021b7a77aba93cf9ef657005ff53202b776"
   },
   "x37_y-15": {
    "id": "x37_y-15",
@@ -47672,7 +47652,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "e4540c5355d9ab323c1a89b6393f82339b08acd9bbb60fc7d30d184d6edc8eae"
+   "core_raw_sha256": "a949f17158b753634113cd1bc7b3337d3f6d4cf9641f50146aadd4ebc060e02c"
   },
   "x37_y-16": {
    "id": "x37_y-16",
@@ -47694,7 +47674,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "d5fc11bff5637c9d3e91e1aeb10fd1fa8bdcdffaf3319d2089d1e2487a76946f"
+   "core_raw_sha256": "5d9b0236e7d1bd30e4328e62ff5cc6886b83780c54458eb5690fb6746c70a16d"
   },
   "x37_y-2": {
    "id": "x37_y-2",
@@ -47980,7 +47960,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "1e8660b0014aea1bbf061009c9823a89e4feeb4d51cc51d66924ca46ac0befe2"
+   "core_raw_sha256": "46889f62edeb6cfb76b52ca7af53d09d13765da97a4344f92d21f968c19438ee"
   },
   "x38_y-11": {
    "id": "x38_y-11",
@@ -48002,7 +47982,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "7e1f89b50ce0dcefc9097320dda5465279889a104af9302fcabddafb22f5802d"
+   "core_raw_sha256": "e5c20d915989aa0ac87b2ae88887afbdddc5d3281d1a49b56d1005ca9c5ea17c"
   },
   "x38_y-12": {
    "id": "x38_y-12",
@@ -48024,7 +48004,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "6332f3d054586ccdeff7a850920b61f793cc276998f283d9532866fcb6f66101"
+   "core_raw_sha256": "1a27dcdf6c7f19e0f47ab608a5919d978e80217652d86b45a85a634770bee23f"
   },
   "x38_y-13": {
    "id": "x38_y-13",
@@ -48046,7 +48026,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "b52816e08cfad4eac3b21a383ae88e5181a8d86ab4c7ef3cc2ad600a90f0e98e"
+   "core_raw_sha256": "5749ddce488144b62b7f0a1a55e8483a0ff1c3f6211e6008a9516732905ea3d6"
   },
   "x38_y-14": {
    "id": "x38_y-14",
@@ -48068,7 +48048,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "4cef3fe00d86fc549a92f38f7bad0044a6e8f2e91d71a69764b0b1af654bda6c"
+   "core_raw_sha256": "54419c450b59bbf40963f78d70ac9d147f2024160bd6d99d75e0b946c870910f"
   },
   "x38_y-15": {
    "id": "x38_y-15",
@@ -48090,7 +48070,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "05bd4b7c8bbc9e81aea878659241278f2aaf8748f8ad26c33097092901d928c8"
+   "core_raw_sha256": "6732fd8f71eac99424dd299c2a430597b818de5e4c292a339b9107086b78a48b"
   },
   "x38_y-17": {
    "id": "x38_y-17",
@@ -48222,7 +48202,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "99f480858301f0bebcb15bf8872c247888ed3dea8069914a682cd44e6f04da6c"
+   "core_raw_sha256": "c99ed43ac82d46cbdc2373d5b32f64320f95c878461680bbc5ad03ad97fa4aa7"
   },
   "x38_y0": {
    "id": "x38_y0",
@@ -48354,7 +48334,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "47808ec512171ad72158772478b3fde559447037098a279263c12e3b25d35661"
+   "core_raw_sha256": "14758255c23bac2dce459b39e40703fbf0ce189d2f3882d3d180ad95ae3f1d16"
   },
   "x39_y-11": {
    "id": "x39_y-11",
@@ -48376,7 +48356,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "a0ab477765af3e607e9952a9cd9e93d0e9776247cee1d23d1396765b2abe706e"
+   "core_raw_sha256": "7265c5947a89e2efdc49101225b25de290131de5ebef17634637c48990f4d563"
   },
   "x39_y-12": {
    "id": "x39_y-12",
@@ -48398,7 +48378,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "8840c329dd4c263436c449836c7a9d8cbeb19b65fdc5a4ba8206a36821cb9d62"
+   "core_raw_sha256": "d6bad485cfaf2ac8b23c12c90b2dacb68bd0cb9a136fad40237f80e7340401a1"
   },
   "x39_y-13": {
    "id": "x39_y-13",
@@ -48420,7 +48400,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "9b322a0bdcebcc037afa85dc817e2f1e268a34aad27ac0bcdba4ef202673b13f"
+   "core_raw_sha256": "5f66b223dcd636594d207af10c0d1123c3f07d3d71d912b278c83e0c6951852c"
   },
   "x39_y-14": {
    "id": "x39_y-14",
@@ -48442,7 +48422,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "f5cd02540117c40b7901ded2de3372b00a2ef001c01587761798194aee335db6"
+   "core_raw_sha256": "131a469983e89469ae7764f7e192afb5819f8f5d0f169f9d0535ed47d8b0ec93"
   },
   "x39_y-15": {
    "id": "x39_y-15",
@@ -48464,7 +48444,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "f355ca5d0e32c04e9f852757395492ec0ac1a5123ce4a7baf0b1ab8941b85388"
+   "core_raw_sha256": "aaf009f8295e38d4130a4cd37181470cde0f71836576d46ff32c403a7c826f4b"
   },
   "x39_y-16": {
    "id": "x39_y-16",
@@ -48486,7 +48466,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "235fa22462ffef58141de67efa7e6b87adc6afddf4d70499df1b3ef39d65b4e9"
+   "core_raw_sha256": "b5d9680a1f092070fd80b2e04c64af17a2ed1ec09a25694603625eea27daf65c"
   },
   "x39_y-2": {
    "id": "x39_y-2",
@@ -48728,7 +48708,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "63bbde0602fff924bf5d64ad3d8659aebff64797d4f3e91b3ba2ad5f3ce28fa8"
+   "core_raw_sha256": "78202e727455faf16d5aeaa6384bae85479f888437ad10fb8e35196e7ce2a8cb"
   },
   "x4_y-14": {
    "id": "x4_y-14",
@@ -49014,7 +48994,29 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "2fa444585b0515da5937e7ef52c0aa8ba1f0d3319fa51634e168b37b4a7c2b5f"
+   "core_raw_sha256": "c2112174cea7a96b222e779700ea89aa536a4d954bacced5b1c95e980934fdd8"
+  },
+  "x40_y-12": {
+   "id": "x40_y-12",
+   "i": 40,
+   "j": -12,
+   "area": "outer",
+   "status": "done",
+   "review": null,
+   "prompt_version": "tile-v8-inland-noref",
+   "procedural_sea": false,
+   "osm_water_composite": false,
+   "osm_water_share": 0.018,
+   "metrics": {
+    "land_offshore": 0,
+    "water_on_land": 0,
+    "dark": 0,
+    "rock": 0
+   },
+   "score": 0,
+   "suspect": false,
+   "reasons": [],
+   "core_raw_sha256": "6087890922c7e3d06ea86a74666db072ad865b46dcd558127c7d797289640eb0"
   },
   "x40_y-15": {
    "id": "x40_y-15",
@@ -49036,7 +49038,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "226a0886313197eaaec0a01d9ff1ca4f42f387e70f05b4158808ac3a6d9e208f"
+   "core_raw_sha256": "8e56d7a6ad486990d610fb87a2c8fcc3fe14528f6a4920163387df5eda9d33f8"
   },
   "x40_y-2": {
    "id": "x40_y-2",
@@ -49168,7 +49170,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "0ffdd8965abbbc1cd762f6a5ab8f6e2847a7381dd5fcbde0d7be598954404546"
+   "core_raw_sha256": "616f5d340b570bedfe13d88c6a241825c59f0db3869e7a805483b100bba3cc41"
   },
   "x40_y-9": {
    "id": "x40_y-9",
@@ -49190,7 +49192,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "02e466f2ab43340fd782c42fc927c866fc34ce93319d63a4b47425d42983c166"
+   "core_raw_sha256": "17717c42ce5ad5ff495f42c9308fb1f8bfa494668ea3f31c4c7697dfb89c502e"
   },
   "x40_y0": {
    "id": "x40_y0",
@@ -49322,7 +49324,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "128e99e810139751b69a7b8f65f85ac98df7d082027ed601553d6e1939253485"
+   "core_raw_sha256": "d3e598cbc83ed3ee3d51dd6906e8c00bf55ef2cc9f344023bafe2e50ef3d4eb6"
   },
   "x41_y-12": {
    "id": "x41_y-12",
@@ -49344,7 +49346,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "e097d21cf4c8586e93db2ffd856a08a906be7bdb2d68cdad174cf27f8d95af37"
+   "core_raw_sha256": "b0232fd716e0f49b4e2f4edb99e7a1395b69d1f4bdf47b40f6bf754f1c1842d5"
   },
   "x41_y-15": {
    "id": "x41_y-15",
@@ -49366,7 +49368,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "46c5f3e4489f413782baca19d2fe02d1995fb31693a43d6ebcbcb1a72a8fb1e2"
+   "core_raw_sha256": "9f0cd9ac3cfca2e0f6b125dd5ebca0a113decf3a3fa5c12f525dbc3777b6a583"
   },
   "x41_y-16": {
    "id": "x41_y-16",
@@ -49388,7 +49390,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "fcb43054bdcffb82d9f6c0d951374ff2c2cc105b8d0678d9ba98419cdd3497f8"
+   "core_raw_sha256": "9e80707b9a8e5eedf21ba0246b96193a5b04e4f1f9aa65c02d14669261c33bb2"
   },
   "x41_y-17": {
    "id": "x41_y-17",
@@ -49410,7 +49412,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "5a299bab3dc70cf6cf49a712a010c5af50f692b5deeecec977f421531f5a0c38"
+   "core_raw_sha256": "cb21b3e4b80c7c25909e512c75a82de1ae5ba5ab104a1bb511e6d3dcfe5a0c93"
   },
   "x41_y-3": {
    "id": "x41_y-3",
@@ -49542,7 +49544,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "20532eac20d51e929eaf703dc366ac9a9d1d2d48b3ad045c8b8821d49c223abd"
+   "core_raw_sha256": "700a1e82dcb71c8f7e5309060967ad8769bd3284ea64d6d6b359752c73ffd7d1"
   },
   "x41_y-9": {
    "id": "x41_y-9",
@@ -49564,7 +49566,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "0af11e4cd5b28bce00f412d1b98c463826d36e278bd9e1af42cedb96e6476c9e"
+   "core_raw_sha256": "3c1fecaa01bf22c64a20014b408763bc3efe3da4b3d1246799ec95523ea1507c"
   },
   "x41_y2": {
    "id": "x41_y2",
@@ -51148,7 +51150,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "56447bfc2c92aa799298717baeb48f36f2c2fed761d8a9509ac6671a470682c8"
+   "core_raw_sha256": "9d01a5b0b8f852385ac38983f4a1f60afbf612d3494877a1689e0ed62be3c68d"
   },
   "x9_y-15": {
    "id": "x9_y-15",

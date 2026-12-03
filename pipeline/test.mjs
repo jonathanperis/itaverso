@@ -206,6 +206,7 @@ console.log("sea: procedural frames seamless,", SEA_IDS.size, "open-sea cells");
 {
   const { seaBinary } = await import("./osmwater.mjs");
   const { compositeWater, classifyCore, cellWater, isWater, isForeign } = await import("./water.mjs");
+  const { beachLine } = await import("./beach.mjs");
   const { seaPixel, riverPixel } = await import("./sea.mjs");
   const { auditCore, osmCell } = await import("./audit.mjs");
   // the Matriz is land, the open sea off the centre (x2_y2) is sea, Boca da Barra's mouth is near the line
@@ -233,7 +234,8 @@ console.log("sea: procedural frames seamless,", SEA_IDS.size, "open-sea cells");
   for (let y = 0; y < 896; y += 5) for (let x = 0; x < 896; x += 5) {
     const q = (y + 256) * osm.S + x + 256, p = (y * 896 + x) * 3, [r, gg, b] = [b1[p], b1[p + 1], b1[p + 2]];
     if (cw.dist[(y + 256) * cw.S + x + 256] > 240) { wet++; if (isWater(r, gg, b) || !isForeign(r, gg, b)) dry++; }
-    if (!osm.water[q]) { landN++; if (r === raw57[p] && gg === raw57[p + 1] && b === raw57[p + 2]) landKept++; }
+    const bl = beachLine(-57 * 896 - 448 + x); // a beach line may lie landward of OSM's (#217)
+    if (!osm.water[q] && !(bl && 4 * 896 - 448 + y > bl.y - bl.fill - 60)) { landN++; if (r === raw57[p] && gg === raw57[p + 1] && b === raw57[p + 2]) landKept++; }
   }
   assert.ok(wet > 1000 && dry === wet, `offshore pixels are water after the composite: ${dry}/${wet}`);
   assert.ok(landN > 0 && landKept === landN, `land kept: ${landKept}/${landN}`);
@@ -251,13 +253,16 @@ console.log("sea: procedural frames seamless,", SEA_IDS.size, "open-sea cells");
   // umbrellas on a drawn beach seaward of the OSM line stay (#149, x-6_y2); a house there is still
   // replaced, also when its roof and surroundings are roof-coloured rather than sand
   {
-    const bw = cellWater(-6, 2);
+    // off the beach-line stretches, where the near-zone rule still decides
+    const { coastPy } = await import("./sea.mjs");
+    const bi = 8, bj = Math.floor((coastPy(8 * 896) + 448) / 896);
+    const bw = cellWater(bi, bj);
     const run2 = (paint) => {
       const cv = new Canvas();
-      placeTile(cv, -6, 2, mk(paint), { tone: false });
-      const raw = Uint8Array.from(readCore(cv, -6, 2));
-      compositeWater(cv, -6, 2, { classes: new Map([[g.cellId(-6, 2), classifyCore(cv, -6, 2)]]), cellIdOf });
-      return [raw, readCore(cv, -6, 2)];
+      placeTile(cv, bi, bj, mk(paint), { tone: false });
+      const raw = Uint8Array.from(readCore(cv, bi, bj));
+      compositeWater(cv, bi, bj, { classes: new Map([[g.cellId(bi, bj), classifyCore(cv, bi, bj)]]), cellIdOf });
+      return [raw, readCore(cv, bi, bj)];
     };
     const share = ([raw, done], pick) => {
       let n = 0, moved = 0;
@@ -278,6 +283,41 @@ console.log("sea: procedural frames seamless,", SEA_IDS.size, "open-sea cells");
     assert.ok(n2 > 300 && house > 0.97, `a house-sized object on the beach is replaced: ${house}`);
     const [n3, roofs] = share(run2((x, y) => dot(x, y) ? [40, 70, 60] : [220, 140, 90]), dot);
     assert.ok(n3 > 100 && roofs > 0.9, `objects among roofs are replaced: ${roofs}`);
+  }
+  // one beach line (#217): seaward of it houses become sea, landward drawn sea becomes sand, a thin
+  // drain and dry sand stay; the line is continuous and neighbouring cores agree on their edge
+  {
+    const { isBeach } = await import("./water.mjs");
+    let prevL = null;
+    for (let X = -66 * 896; X < 43 * 896; X += 1) { const l = beachLine(X); if (l && prevL) assert.ok(Math.abs(l.y - prevL.y) < 6 && Math.abs(l.w - prevL.w) < 0.05, `beach line jumps at ${X}`); prevL = l; }
+    const drain = (X) => Math.abs(X - (-30 * 896 + 100)) < 5;
+    const paint = (i, j) => mk((x, y) => {
+      const X = i * 896 - 512 + x, Y = j * 896 - 512 + y, d = Y - (beachLine(X)?.y ?? 0);
+      if (d > 40) return (x >> 5) % 2 ? [200, 90, 60] : [90, 150, 60]; // invented houses in the sea
+      if (d > -150) return drain(X) ? [60, 120, 130] : d > -120 ? [40, 150, 190] : [235, 195, 120]; // the cell drew sea up to 120 px landward of the line
+      return drain(X) ? [60, 70, 60] : [235, 195, 120];
+    });
+    const jj = Math.floor((beachLine(-30 * 896).y + 448) / 896), ids = [[-30, jj - 1], [-30, jj], [-29, jj]];
+    const go = (order) => {
+      const cv = new Canvas();
+      for (const [i, j] of ids) placeTile(cv, i, j, paint(i, j), { tone: false });
+      const classes = new Map(ids.map(([i, j]) => [g.cellId(i, j), classifyCore(cv, i, j)]));
+      for (const [i, j] of order) compositeWater(cv, i, j, { classes, cellIdOf });
+      return ids.map(([i, j]) => Buffer.from(readCore(cv, i, j)));
+    };
+    const r1 = go(ids), r2 = go([...ids].reverse());
+    assert.ok(r1.every((b, k) => Buffer.compare(b, r2[k]) === 0), "beach line does not depend on cell order");
+    let sea = 0, seaN = 0, sandN = 0, sandOk = 0, kept = 0, keptN = 0;
+    for (const [k, cj] of [[0, jj - 1], [1, jj]]) for (let y = 0; y < 896; y += 3) for (let x = 100; x < 800; x += 3) {
+      const X = -30 * 896 - 448 + x, Y = cj * 896 - 448 + y, d = Y - beachLine(X).y, p = (y * 896 + x) * 3, [r, gg, b] = [r1[k][p], r1[k][p + 1], r1[k][p + 2]];
+      if (d > 30 && d < 350) { seaN++; if (isWater(r, gg, b) || !isForeign(r, gg, b)) sea++; }
+      if (d < -20 && d > -100 && Math.abs(X - (-30 * 896 + 100)) > 80) { sandN++; if (isBeach(r, gg, b)) sandOk++; }
+      if (drain(X) && d < -190 && d > -400 && Math.abs(X - (-30 * 896 + 100)) < 4) { keptN++; if (Math.abs(r - 60) < 12 && Math.abs(gg - 70) < 12) kept++; }
+    }
+    assert.ok(seaN > 1000 && sea === seaN, `seaward of the line is sea: ${sea}/${seaN}`);
+    assert.ok(sandN > 1000 && sandOk > 0.99 * sandN, `landward gap is sand: ${sandOk}/${sandN}`);
+    assert.ok(keptN > 20 && kept === keptN, `drain kept: ${kept}/${keptN}`);
+    console.log("beach line: OK");
   }
   // a black blotch on land is flagged as dark
   const blot = Uint8Array.from(raw57);

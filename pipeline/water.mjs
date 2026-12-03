@@ -36,7 +36,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CELL_PX } from "./grid.mjs";
 import { seaBinary, riverBinary, chamfer, boxBlur } from "./osmwater.mjs";
-import { beachLine, sandColour } from "./beach.mjs";
+import { beachLine, sandColour, swellOrigin } from "./beach.mjs";
 import { waterColour, coastPy, riverPixel, seaPixel } from "./sea.mjs";
 
 export const OSM_WATER_MODEL = "osm-water-v6";
@@ -272,8 +272,7 @@ export function compositeWater(canvas, i, j, { classes, cellIdOf, seaTint = null
     }
     if (touched && a <= 0.002) changed++;
     if (a <= 0.002) continue;
-    // near the line the waves follow it; they return to the coast line 600 px out, where open-sea cells use it
-    const cy = bl ? coastY[x] + (bl.y - coastY[x]) * bl.w * (1 - smooth01((Y - bl.y) / 600)) : coastY[x];
+    const cy = swellOrigin(X, Y, coastY[x]);
     const col = waterColour(X, Y, { river: w.river[q], coastY: cy, seaTint, riverTint });
     for (let c = 0; c < 3; c++) { const v = out[p + c] + (col[c] - out[p + c]) * a; out[p + c] = v < 0 ? 0 : v > 255 ? 255 : Math.round(v); }
     changed++;
@@ -371,7 +370,7 @@ export function fitWaterTints(canvas, cells, extentCells = cells) {
           add(X, Y, [r - t[0], g - t[1], b - t[2]]);
         } else {
           if (w.river[q] > 0.05) continue;
-          const t = seaPixel(X, Y);
+          const t = seaPixel(X, Y, swellOrigin(X, Y));
           if (t.foam > 0.15) continue;
           add(X, Y, [r - t[0], g - t[1], b - t[2]]);
         }

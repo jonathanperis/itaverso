@@ -45,3 +45,13 @@ export function sandColour(X, Y, d) {
   const wet = 1 - 0.08 * (1 - s01(d / 90)), n = (hash(X >> 1, Y >> 1) - 0.5) * 6 + (hash(X >> 4, Y >> 3) - 0.5) * 4;
   return [250 * wet + n, 205 * wet + n, 122 * wet + n];
 }
+
+/**
+ * Canvas Y the swell is measured from at (X, Y): the beach line at the shore, easing back to the
+ * coast line 600 px out. Used by every procedural sea pixel (composite and open sea alike), so the
+ * two wave fields agree where they blend.
+ */
+export function swellOrigin(X, Y, coastY = coastPy(X)) {
+  const l = beachLine(X);
+  return l ? coastY + (l.y - coastY) * l.w * (1 - s01((Y - l.y) / 600)) : coastY;
+}

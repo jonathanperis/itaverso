@@ -325,6 +325,15 @@ console.log("sea: procedural frames seamless,", SEA_IDS.size, "open-sea cells");
     assert.ok(seaN > 1000 && sea === seaN, `seaward of the line is sea: ${sea}/${seaN}`);
     assert.ok(sandN > 1000 && sandOk > 0.99 * sandN, `landward gap is sand: ${sandOk}/${sandN}`);
     assert.ok(keptN > 20 && kept === keptN, `drain kept: ${kept}/${keptN}`);
+    // open sea and composite draw the same waves: one wave origin, also next to the line
+    const { drawSeaRegion, waterColour } = await import("./sea.mjs");
+    const { swellOrigin } = await import("./beach.mjs");
+    const lx = -30 * 896, ly = Math.round(beachLine(lx).y), reg = drawSeaRegion(lx, ly + 60, 40, 40);
+    assert.ok(Math.abs(swellOrigin(lx, ly) - beachLine(lx).y) < 1, "waves follow the line at the shore");
+    for (let y = 0; y < 40; y++) for (let x = 0; x < 40; x++) {
+      const c = waterColour(lx + x, ly + 60 + y, { coastY: swellOrigin(lx + x, ly + 60 + y) });
+      for (let q = 0; q < 3; q++) assert.ok(Math.abs(c[q] - reg[(y * 40 + x) * 3 + q]) <= 1, "open sea = composite sea");
+    }
     console.log("beach line: OK");
   }
   // a black blotch on land is flagged as dark

@@ -328,6 +328,18 @@ console.log("sea: procedural frames seamless,", SEA_IDS.size, "open-sea cells");
     // sand zones: a sea pocket on the beach becomes sand, a stream mouth stays a channel
     {
       const { sandZone } = await import("./beach.mjs");
+      const { isLeaf } = await import("./water.mjs");
+      assert.ok(isLeaf(70, 140, 45) && isLeaf(40, 95, 25)); assert.ok(!isLeaf(60, 140, 95) && !isLeaf(50, 120, 75) && !isLeaf(40, 150, 190));
+      // plants and the road bank inside a full zone stay
+      {
+        const ci = -49, cj = Math.floor((beachLine(ci * 896).y - 250 + 448) / 896), v = new Canvas();
+        placeTile(v, ci, cj, mk(() => [70, 140, 45]), { tone: false });
+        compositeWater(v, ci, cj, { classes: new Map([[g.cellId(ci, cj), classifyCore(v, ci, cj)]]), cellIdOf });
+        const b = readCore(v, ci, cj);
+        let n = 0, kept = 0;
+        for (let y = 60; y < 836; y += 4) for (let x = 60; x < 836; x += 4) { const d = cj * 896 - 448 + y - beachLine(ci * 896 - 448 + x).y, p = (y * 896 + x) * 3; if (d < -250 && d > -380) { n++; if (Math.abs(b[p] - 70) < 8 && Math.abs(b[p + 1] - 140) < 8) kept++; } }
+        assert.ok(n > 500 && kept === n, `plants kept in a full zone: ${kept}/${n}`);
+      }
       for (let d = -400; d < 0; d += 20) { let q = null; for (let X = -50 * 896; X < -27 * 896; X += 2) { const z = sandZone(X, 0, d), v = z ? z.w : 0; if (q !== null) assert.ok(Math.abs(v - q) < 0.05, `sand zone steps at ${X / 896}, d ${d}`); q = v; } }
       for (let X = -29.3 * 896; X < -27.5 * 896; X += 8) assert.ok(sandZone(X, 0, -40).w > 0.6, `zones overlap at ${X / 896}`);
       const ci = -47, cj2 = Math.floor((beachLine(ci * 896).y - 120 + 448) / 896), cv = new Canvas();

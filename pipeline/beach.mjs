@@ -9,7 +9,7 @@
 import { CELL_PX } from "./grid.mjs";
 import { coastPy } from "./sea.mjs";
 
-export const BEACH_MODEL = "beach-line-v3";
+export const BEACH_MODEL = "beach-line-v4";
 const FADE = 400; // px over which a stretch fades in at its ends
 // [cell column, metres seaward of the coast line, metres of drawn sea to fill landward of it]
 const STRETCHES = [
@@ -25,7 +25,7 @@ const STRETCHES = [
 // `metres` landward of it everything that is not sand becomes sand, except the stream mouths (real,
 // owner 2026-12-02), which stay as narrow channels. [from column, to column, metres, full]; `full`
 // repaints the sand too (ghost houses drawn in sand colours).
-const ZONES = [[-49.75, -48.25, 125, 1], [-48.45, -46.0, 62], [-45.7, -44.4, 16], [-37.8, -35.9, 38], [-30.9, -29.2, 46], [-29.4, -28.1, 40], [-28.6, -27.2, 26], [-31.9, -31.2, 62]].map(([a, b, m, full]) => [a * CELL_PX, b * CELL_PX, m * 4, full ?? 0]);
+const ZONES = [[-49.75, -48.95, 106, 1], [-49.75, -48.25, 92, 1], [-48.45, -46.0, 62], [-45.7, -44.4, 16], [-37.8, -35.9, 38], [-30.9, -29.2, 46], [-29.4, -28.1, 40], [-28.6, -27.2, 26], [-31.9, -31.2, 62]].map(([a, b, m, full]) => [a * CELL_PX, b * CELL_PX, m * 4, full ?? 0]);
 const STREAMS = [-48.32, -47.76, -46.77, -27.87].map((c) => c * CELL_PX);
 const s01 = (v) => (v <= 0 ? 0 : v >= 1 ? 1 : v * v * (3 - 2 * v));
 const cache = new Map();
@@ -57,7 +57,12 @@ export function sandZone(X, Y, d) {
   }
   if (!any) return null;
   let stream = 0;
-  for (const s of STREAMS) stream = Math.max(stream, 1 - s01((Math.abs(X - s - 14 * Math.sin(Y / 53)) - 13) / 12));
+  // narrow, meandering and of uneven width, with soft banks; wider at the sea (d near 0)
+  for (const s of STREAMS) {
+    const mid = s + 20 * Math.sin(Y / 61 + s) + 9 * Math.sin(Y / 23.7) + 3 * Math.sin(Y / 9.1);
+    const half = 5 + 3 * Math.sin(Y / 37 + s) + 8 * s01((d + 60) / 60);
+    stream = Math.max(stream, 1 - s01((Math.abs(X - mid) - half) / 16));
+  }
   return { w, stream, full };
 }
 const hash = (x, y) => { let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };

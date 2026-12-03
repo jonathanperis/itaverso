@@ -164,7 +164,7 @@ export function waterWeight(w, q, foreign, structure) {
  * Raw classification (Uint8, 896 x 896) of the core of cell (i, j) on the canvas: bit 1
  * "foreign" (not water, surf or sand, or a dark blotch, or dark line work: a pixel much
  * darker than its 13 px neighbourhood, which is how the style draws outlines of houses
- * and rocks; open water has none), bit 2 grey or white structure.
+ * and rocks; open water has none), bit 2 grey or white structure, bit 3 sand.
  */
 const LINE_R = 6, LINE_DROP = 38;
 export function classifyCore(canvas, i, j) {
@@ -180,10 +180,16 @@ export function classifyCore(canvas, i, j) {
     const r = rgb[Q * 3], g = rgb[Q * 3 + 1], b = rgb[Q * 3 + 2];
     let v = isForeign(r, g, b) || (L[Q] < 150 && L[Q] < mean[Q] - LINE_DROP) ? 1 : 0;
     if (isStructure(r, g, b)) v |= 2;
+    if (isSand(r, g, b)) v |= 4;
     f[y * C + x] = v;
   }
   return f;
 }
+
+/** Radius (px) of the neighbourhood that decides whether an object stands on sand. */
+const SAND_R = 40;
+/** Canvas px around a core that its water composite reads. */
+export const WATER_MARGIN = FOREIGN_GROW + FOREIGN_SOFT + SAND_R + 2;
 
 /**
  * Composite procedural water over the core of cell (i, j). `classes` maps cell id ->
@@ -195,8 +201,9 @@ export function compositeWater(canvas, i, j, { classes, cellIdOf, seaTint = null
   if (!w) return null;
   const { S, X0, Y0 } = w;
   // foreign / structure over the window (core + FOREIGN_GROW + FOREIGN_SOFT margin is enough)
-  const G = FOREIGN_GROW + FOREIGN_SOFT + 2, L = PAD - G, WS = C + 2 * G;
+  const G = WATER_MARGIN, L = PAD - G, WS = C + 2 * G;
   const fRaw = new Float32Array(WS * WS), sRaw = new Float32Array(WS * WS);
+  const sand = new Float32Array(WS * WS), open = new Float32Array(WS * WS);
   const { rgb: Cv, filled } = canvas.read(X0 + L, Y0 + L, WS, WS);
   for (let y = 0; y < WS; y++) for (let x = 0; x < WS; x++) {
     const X = X0 + L + x, Y = Y0 + L + y, q = y * WS + x;
@@ -204,14 +211,19 @@ export function compositeWater(canvas, i, j, { classes, cellIdOf, seaTint = null
     const cls = classes.get(cellIdOf(ci, cj));
     let v;
     if (cls) v = cls[(Y - (cj * C - H)) * C + (X - (ci * C - H))];
-    else if (filled[q]) { const r = Cv[q * 3], g = Cv[q * 3 + 1], b = Cv[q * 3 + 2]; v = (isForeign(r, g, b) ? 1 : 0) | (isStructure(r, g, b) ? 2 : 0); }
+    else if (filled[q]) { const r = Cv[q * 3], g = Cv[q * 3 + 1], b = Cv[q * 3 + 2]; v = (isForeign(r, g, b) ? 1 : 0) | (isStructure(r, g, b) ? 2 : 0) | (isSand(r, g, b) ? 4 : 0); }
     else v = 0;
     fRaw[q] = v & 1; sRaw[q] = (v >> 1) & 1;
+    if (filled[q] && !(v & 1)) { open[q] = 1; if (v & 4) sand[q] = 1; }
   }
   // grow foreign objects by FOREIGN_GROW px (any foreign pixel nearby), then soften
   const grown = boxBlur(fRaw, WS, WS, FOREIGN_GROW);
   for (let q = 0; q < WS * WS; q++) grown[q] = grown[q] > 0.12 ? 1 : 0;
   const foreign = boxBlur(grown, WS, WS, FOREIGN_SOFT), structure = boxBlur(sRaw, WS, WS, 1);
+  // umbrellas, people and huts on a drawn beach (seaward of the OSM shoreline) stay: painting sea over
+  // them, while the sand around them is kept, left teal spots on the sand (#149, x-6_y2)
+  const sandNear = boxBlur(sand, WS, WS, SAND_R), openNear = boxBlur(open, WS, WS, SAND_R);
+  for (let q = 0; q < WS * WS; q++) foreign[q] *= 1 - smooth01(((openNear[q] > 0.02 ? sandNear[q] / openNear[q] : 0) - 0.55) / 0.3);
   // the core
   const { rgb: core, filled: coreFilled } = canvas.read(i * C - H, j * C - H, C, C);
   const out = Uint8Array.from(core);

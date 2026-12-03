@@ -248,6 +248,26 @@ console.log("sea: procedural frames seamless,", SEA_IDS.size, "open-sea cells");
   const before = auditCore(-57, 4, raw57, osm), after = auditCore(-57, 4, b1, osm);
   assert.ok(before.suspect && before.metrics.land_offshore > 0.3, `audit before: ${JSON.stringify(before.metrics)}`);
   assert.ok(!after.reasons.includes("land_offshore"), `audit after: ${JSON.stringify(after.metrics)}`);
+  // umbrellas on a drawn beach seaward of the OSM line stay: no sea painted over them (#149, x-6_y2)
+  {
+    const dot = (x, y) => (x % 120 - 60) ** 2 + (y % 120 - 60) ** 2 < 64;
+    const beach = mk((x, y) => dot(x, y) ? [40, 70, 160 - 100] : [230, 195, 120]);
+    const cv = new Canvas();
+    placeTile(cv, -6, 2, beach, { tone: false });
+    const raw = Uint8Array.from(readCore(cv, -6, 2));
+    const classes = new Map([[g.cellId(-6, 2), classifyCore(cv, -6, 2)]]);
+    compositeWater(cv, -6, 2, { classes, cellIdOf });
+    const done = readCore(cv, -6, 2);
+    const bw = cellWater(-6, 2);
+    let n = 0, moved = 0;
+    for (let y = 60; y < 836; y++) for (let x = 60; x < 836; x++) {
+      const d = bw.dist[(y + 256) * bw.S + x + 256], p = (y * 896 + x) * 3;
+      if (d < 20 || d > 120 || bw.river[(y + 256) * bw.S + x + 256] > 0) continue;
+      n++;
+      if (Math.abs(done[p] - raw[p]) + Math.abs(done[p + 1] - raw[p + 1]) + Math.abs(done[p + 2] - raw[p + 2]) > 12) moved++;
+    }
+    assert.ok(n > 1000 && moved < n * 0.005, `objects on a drawn beach kept: ${moved} of ${n} px changed`);
+  }
   // a black blotch on land is flagged as dark
   const blot = Uint8Array.from(raw57);
   for (let y = 100; y < 300; y++) for (let x = 100; x < 300; x++) blot.fill(8, (y * 896 + x) * 3, (y * 896 + x) * 3 + 3);
@@ -321,6 +341,14 @@ console.log("sea: procedural frames seamless,", SEA_IDS.size, "open-sea cells");
   assert.equal(r.x0, C); assert.equal(at(W - 1, W / 2), 200); assert.equal(at(W / 2, 0), 50);
   assert.equal(at(W / 2, W / 2), 128); assert.equal(at(C - 1, W / 2), 128);
   console.log("seams: neighbour context OK");
+  // a corner whose content differs (dark tree against bright roof) does not fit a wild tone (#149)
+  const { MAX_TONE_SHIFT, MIN_TONE_GAIN } = await import("./seams.mjs");
+  const noisy = (m, k) => { const b = Buffer.alloc(W * W * 3); for (let p = 0; p < b.length; p++) b[p] = m + ((p * 7919) % 13 - 6) * k; return b; };
+  const wild = toneMatch(noisy(40, 1), [{ di: -1, dj: 1, px: noisy(200, 4) }]).corrections[0];
+  for (let c2 = 0; c2 < 3; c2++) {
+    assert.ok(wild.gain[c2] <= 1 / MIN_TONE_GAIN + 0.01 && wild.gain[c2] >= MIN_TONE_GAIN - 0.01, "tone gain bounded");
+    assert.ok(Math.abs(wild.gain[c2] * 40 + wild.offset[c2] - 40) <= MAX_TONE_SHIFT + 1, "tone shift bounded");
+  }
 }
 {
   // a contact sheet taller than a JPEG allows is cut into pages at row starts

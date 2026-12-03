@@ -67,6 +67,11 @@ export function overlapMad(px, neighbours, block = 1) {
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
+// A corner overlap is only 128 x 128 px: a dark tree against a bright roof there fitted gains of 1.6
+// and offsets above 100, which smeared the corner orange (#149, x-14_y-6). Neighbours drawn from
+// the same photo differ by far less in tone; a larger gap is content, not tone.
+export const MIN_TONE_GAIN = 0.8, MAX_TONE_SHIFT = 32;
+
 /**
  * Tone-match frame `px` (raw RGB, 1024x1024) to finished neighbours [{di, dj, px}].
  * Each neighbour gets its own linear correction per channel (gain, offset), fully applied
@@ -78,9 +83,9 @@ export function toneMatch(px, neighbours) {
     const s = stats(px, nb);
     const g = [], o = [];
     for (let c = 0; c < 3; c++) {
-      const ma = s.a[c] / s.n, mb = s.b[c] / s.n;
+      const ma = s.a[c] / s.n, mb = ma + clamp(s.b[c] / s.n - s.a[c] / s.n, -MAX_TONE_SHIFT, MAX_TONE_SHIFT);
       const sa = Math.sqrt(Math.max(1, s.aa[c] / s.n - ma * ma)), sb = Math.sqrt(Math.max(1, s.bb[c] / s.n - mb * mb));
-      const gain = clamp(sb / sa, 0.6, 1.6);
+      const gain = clamp(sb / sa, MIN_TONE_GAIN, 1 / MIN_TONE_GAIN);
       g.push(gain); o.push(mb - gain * ma);
     }
     return { di: nb.di, dj: nb.dj, gain: g, offset: o };

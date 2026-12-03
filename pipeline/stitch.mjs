@@ -43,7 +43,7 @@ import { baseOrder, baseRect, BASE_STEP, BASE_MPP } from "./base.mjs";
 import { seaRegions } from "./seapool.mjs";
 import { SEA, SEA_IDS, SEA_MODEL, drawSea, drawSeaRegion } from "./sea.mjs";
 import { RIVER_IDS, RIVER_RECOLOUR, recolourRiver } from "./river.mjs";
-import { OSM_WATER_MODEL, SEA_CELL_SHARE, isWater, isSurf, classifyCore, cellWater, cellSeaShare, compositeWater, fitWaterTints, offsetSampler } from "./water.mjs";
+import { OSM_WATER_MODEL, SEA_CELL_SHARE, isWater, isSurf, classifyCore, WATER_MARGIN, cellWater, cellSeaShare, compositeWater, fitWaterTints, offsetSampler } from "./water.mjs";
 import { EVEN_TONE, evenTone, applyShifts } from "./eventone.mjs";
 import { StepCache, stitchCodeHash, sha256 } from "./stitchcache.mjs";
 
@@ -565,7 +565,7 @@ export async function stitchAll(cells, { log = () => {}, osmWater = true, cache 
     timings.tints = Date.now() - t;
     // keys and reuse decisions before any composite is written (each reads the canvas as
     // the model cells left it, like the classification below)
-    const wetIds = new Set(wet.map((c) => c.id)), M = 32;
+    const wetIds = new Set(wet.map((c) => c.id)), M = WATER_MARGIN;
     const plan = wet.map((c) => {
       const nb = [];
       for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) nb.push(wetIds.has(cellId(c.i + di, c.j + dj)) ? 1 : 0);

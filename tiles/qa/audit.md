@@ -1,6 +1,6 @@
 # Land/water audit against OpenStreetMap (#138)
 
-Updated 2026-12-03T00:04:12.067Z. Stitcher stitch-v2, water from OSM (osm-water-v4). Stylized cores and OpenStreetMap only; raw renders are never shown.
+Updated 2026-12-03T00:37:52.877Z. Stitcher stitch-v2, water from OSM (osm-water-v4). Stylized cores and OpenStreetMap only; raw renders are never shown.
 
 **2332 cells scored, 48 suspect** (land offshore 0, water on land 34, dark 1, rock 13).
 
@@ -66,77 +66,77 @@ Crops: left the stitched cell, right the same with the OSM shoreline (cyan) and 
 | 53 | x39_y-5 | outer | 0.014 | 0.0 % | 1.4 % | 0.0 % | 0.0 % | water_on_land | done | tile-v10-inland-noref | [crop](audit/x39_y-5.jpg) |
 | 56 | x11_y-16 | outer | 0.013 | 0.0 % | 1.3 % | 0.0 % | 0.0 % | water_on_land | done | tile-v10-inland-noref | [crop](audit/x11_y-16.jpg) |
 | 59 | x-44_y-1 | south-strip | 0.012 | 0.0 % | 1.2 % | 0.0 % | 0.0 % | water_on_land | done | tile-v5 | [crop](audit/x-44_y-1.jpg) |
-| 62 | x4_y-16 | river-forest | 0.012 | 0.0 % | 1.2 % | 0.0 % | 0.0 % | water_on_land | done | tile-v5 | [crop](audit/x4_y-16.jpg) |
+| 61 | x4_y-16 | river-forest | 0.012 | 0.0 % | 1.2 % | 0.0 % | 0.0 % | water_on_land | done | tile-v5 | [crop](audit/x4_y-16.jpg) |
 | 64 | x-8_y1 | sonhos-boca | 0.012 | 0.0 % | 1.2 % | 0.0 % | 0.0 % | water_on_land | done | tile-v3 | [crop](audit/x-8_y1.jpg) |
 | 68 | x-59_y2 | south-strip | 0.011 | 0.0 % | 1.1 % | 0.0 % | 0.0 % | water_on_land | done | tile-v5 | [crop](audit/x-59_y2.jpg) |
 | 69 | x-59_y4 | south-strip | 0.011 | 0.0 % | 0.0 % | 0.0 % | 0.5 % | - | flagged | tile-v6-noref | [crop](audit/x-59_y4.jpg) |
 | 72 | x33_y0 | inner-ring | 0.010 | 0.0 % | 1.0 % | 0.0 % | 0.0 % | water_on_land | done | tile-v5 | [crop](audit/x33_y0.jpg) |
 | 104 | x-58_y4 | south-strip | 0.006 | 0.0 % | 0.0 % | 0.0 % | 0.3 % | - | flagged | tile-v6-noref | [crop](audit/x-58_y4.jpg) |
 | 140 | x-60_y4 | south-strip | 0.004 | 0.0 % | 0.0 % | 0.0 % | 0.2 % | - | flagged | tile-v6-noref | [crop](audit/x-60_y4.jpg) |
+| 145 | x0_y-16 | outer | 0.003 | 0.0 % | 0.3 % | 0.0 % | 0.0 % | - | flagged (rejected) | tile-v8-inland-noref | [crop](audit/x0_y-16.jpg) |
 | 158 | x-61_y4 | south-strip | 0.003 | 0.0 % | 0.0 % | 0.0 % | 0.1 % | - | flagged | tile-v6-noref | [crop](audit/x-61_y4.jpg) |
 | 184 | x-35_y2 | inner-ring | 0.002 | 0.0 % | 0.0 % | 0.0 % | 0.1 % | - | flagged | tile-v6 | [crop](audit/x-35_y2.jpg) |
 | 214 | x-62_y4 | south-strip | 0.001 | 0.0 % | 0.0 % | 0.0 % | 0.1 % | - | flagged | tile-v6-noref | [crop](audit/x-62_y4.jpg) |
-| 233 | x17_y-7 | outer | 0.001 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x17_y-7.jpg) |
-| 254 | x-6_y-9 | outer | 0.001 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v6 | [crop](audit/x-6_y-9.jpg) |
-| 289 | x-26_y-13 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-26_y-13.jpg) |
-| 295 | x-5_y-8 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-5_y-8.jpg) |
-| 349 | x-5_y-10 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v6 | [crop](audit/x-5_y-10.jpg) |
-| 375 | x-1_y-3 | inner-ring | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v8-inland-noref | [crop](audit/x-1_y-3.jpg) |
-| 376 | x-1_y-4 | river-forest | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v8-inland-noref | [crop](audit/x-1_y-4.jpg) |
-| 385 | x-10_y-10 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-10_y-10.jpg) |
-| 569 | x-2_y-12 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-2_y-12.jpg) |
-| 581 | x-20_y-12 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-20_y-12.jpg) |
-| 601 | x-21_y-12 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-21_y-12.jpg) |
-| 652 | x-23_y-7 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-23_y-7.jpg) |
-| 653 | x-23_y-8 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-23_y-8.jpg) |
-| 675 | x-24_y-9 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-24_y-9.jpg) |
-| 682 | x-25_y-11 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-25_y-11.jpg) |
-| 693 | x-25_y-7 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-25_y-7.jpg) |
-| 705 | x-26_y-15 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-26_y-15.jpg) |
-| 713 | x-26_y-7 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-26_y-7.jpg) |
-| 721 | x-27_y-10 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-27_y-10.jpg) |
-| 741 | x-28_y-10 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-28_y-10.jpg) |
-| 746 | x-28_y-15 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-28_y-15.jpg) |
-| 753 | x-28_y-6 | river-forest | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-28_y-6.jpg) |
-| 754 | x-28_y-7 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v8-inland-noref | [crop](audit/x-28_y-7.jpg) |
-| 768 | x-29_y-16 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-29_y-16.jpg) |
-| 769 | x-29_y-17 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-29_y-17.jpg) |
-| 806 | x-30_y-6 | river-forest | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-30_y-6.jpg) |
-| 814 | x-31_y-10 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v8-inland-noref | [crop](audit/x-31_y-10.jpg) |
-| 815 | x-31_y-11 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-31_y-11.jpg) |
-| 834 | x-32_y-11 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-32_y-11.jpg) |
-| 847 | x-32_y-9 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-32_y-9.jpg) |
-| 878 | x-34_y-16 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-34_y-16.jpg) |
-| 900 | x-35_y-17 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-35_y-17.jpg) |
-| 914 | x-36_y-12 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-36_y-12.jpg) |
-| 935 | x-37_y-12 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-37_y-12.jpg) |
-| 940 | x-37_y-17 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-37_y-17.jpg) |
-| 961 | x-38_y-17 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-38_y-17.jpg) |
-| 1031 | x-41_y-13 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-41_y-13.jpg) |
-| 1074 | x-43_y-15 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-43_y-15.jpg) |
-| 1076 | x-43_y-17 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-43_y-17.jpg) |
-| 1123 | x-45_y-9 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v8-inland-noref | [crop](audit/x-45_y-9.jpg) |
-| 1188 | x-49_y-12 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-49_y-12.jpg) |
-| 1197 | x-49_y-6 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-49_y-6.jpg) |
-| 1207 | x-5_y-12 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-5_y-12.jpg) |
-| 1218 | x-5_y-7 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-5_y-7.jpg) |
-| 1219 | x-5_y-9 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-5_y-9.jpg) |
-| 1280 | x-53_y-13 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-53_y-13.jpg) |
-| 1314 | x-55_y-11 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v8-inland-noref | [crop](audit/x-55_y-11.jpg) |
-| 1458 | x-62_y-13 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-62_y-13.jpg) |
-| 1489 | x-63_y0 | south-strip | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v7-inland | [crop](audit/x-63_y0.jpg) |
-| 1697 | x16_y-10 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x16_y-10.jpg) |
-| 1720 | x17_y-13 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v8-inland-noref | [crop](audit/x17_y-13.jpg) |
-| 1730 | x17_y-9 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x17_y-9.jpg) |
-| 1739 | x18_y-13 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v8-inland-noref | [crop](audit/x18_y-13.jpg) |
-| 1778 | x2_y-17 | river-forest | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x2_y-17.jpg) |
-| 1790 | x20_y-10 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x20_y-10.jpg) |
-| 1860 | x23_y-2 | river-forest | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v8-inland-noref | [crop](audit/x23_y-2.jpg) |
-| 1887 | x24_y-8 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x24_y-8.jpg) |
-| 1888 | x24_y-9 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x24_y-9.jpg) |
-| 1928 | x26_y-8 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x26_y-8.jpg) |
-| 2020 | x30_y-17 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x30_y-17.jpg) |
-| 2026 | x30_y-7 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v8-inland-noref | [crop](audit/x30_y-7.jpg) |
+| 234 | x17_y-7 | outer | 0.001 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x17_y-7.jpg) |
+| 288 | x-26_y-13 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-26_y-13.jpg) |
+| 294 | x-5_y-8 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-5_y-8.jpg) |
+| 297 | x-6_y-9 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged (rejected) | tile-v8-inland-noref | [crop](audit/x-6_y-9.jpg) |
+| 331 | x40_y-12 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged (rejected) | tile-v10-inland-noref | [crop](audit/x40_y-12.jpg) |
+| 376 | x-1_y-3 | inner-ring | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v8-inland-noref | [crop](audit/x-1_y-3.jpg) |
+| 377 | x-1_y-4 | river-forest | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v8-inland-noref | [crop](audit/x-1_y-4.jpg) |
+| 386 | x-10_y-10 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-10_y-10.jpg) |
+| 570 | x-2_y-12 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-2_y-12.jpg) |
+| 582 | x-20_y-12 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-20_y-12.jpg) |
+| 602 | x-21_y-12 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-21_y-12.jpg) |
+| 653 | x-23_y-7 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-23_y-7.jpg) |
+| 654 | x-23_y-8 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-23_y-8.jpg) |
+| 676 | x-24_y-9 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-24_y-9.jpg) |
+| 683 | x-25_y-11 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-25_y-11.jpg) |
+| 694 | x-25_y-7 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-25_y-7.jpg) |
+| 706 | x-26_y-15 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-26_y-15.jpg) |
+| 714 | x-26_y-7 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-26_y-7.jpg) |
+| 722 | x-27_y-10 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-27_y-10.jpg) |
+| 742 | x-28_y-10 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-28_y-10.jpg) |
+| 747 | x-28_y-15 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-28_y-15.jpg) |
+| 754 | x-28_y-6 | river-forest | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-28_y-6.jpg) |
+| 755 | x-28_y-7 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v8-inland-noref | [crop](audit/x-28_y-7.jpg) |
+| 769 | x-29_y-16 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-29_y-16.jpg) |
+| 770 | x-29_y-17 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-29_y-17.jpg) |
+| 807 | x-30_y-6 | river-forest | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-30_y-6.jpg) |
+| 815 | x-31_y-10 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v8-inland-noref | [crop](audit/x-31_y-10.jpg) |
+| 816 | x-31_y-11 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-31_y-11.jpg) |
+| 835 | x-32_y-11 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-32_y-11.jpg) |
+| 848 | x-32_y-9 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-32_y-9.jpg) |
+| 879 | x-34_y-16 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-34_y-16.jpg) |
+| 901 | x-35_y-17 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-35_y-17.jpg) |
+| 915 | x-36_y-12 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-36_y-12.jpg) |
+| 936 | x-37_y-12 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-37_y-12.jpg) |
+| 941 | x-37_y-17 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-37_y-17.jpg) |
+| 962 | x-38_y-17 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-38_y-17.jpg) |
+| 1032 | x-41_y-13 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-41_y-13.jpg) |
+| 1075 | x-43_y-15 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-43_y-15.jpg) |
+| 1077 | x-43_y-17 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-43_y-17.jpg) |
+| 1124 | x-45_y-9 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v8-inland-noref | [crop](audit/x-45_y-9.jpg) |
+| 1189 | x-49_y-12 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-49_y-12.jpg) |
+| 1198 | x-49_y-6 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-49_y-6.jpg) |
+| 1207 | x-5_y-10 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged (rejected) | tile-v8-inland-noref | [crop](audit/x-5_y-10.jpg) |
+| 1209 | x-5_y-12 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-5_y-12.jpg) |
+| 1220 | x-5_y-7 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-5_y-7.jpg) |
+| 1221 | x-5_y-9 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-5_y-9.jpg) |
+| 1282 | x-53_y-13 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-53_y-13.jpg) |
+| 1316 | x-55_y-11 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v8-inland-noref | [crop](audit/x-55_y-11.jpg) |
+| 1460 | x-62_y-13 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-62_y-13.jpg) |
+| 1491 | x-63_y0 | south-strip | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v7-inland | [crop](audit/x-63_y0.jpg) |
+| 1699 | x16_y-10 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x16_y-10.jpg) |
+| 1722 | x17_y-13 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v8-inland-noref | [crop](audit/x17_y-13.jpg) |
+| 1732 | x17_y-9 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x17_y-9.jpg) |
+| 1741 | x18_y-13 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v8-inland-noref | [crop](audit/x18_y-13.jpg) |
+| 1780 | x2_y-17 | river-forest | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x2_y-17.jpg) |
+| 1792 | x20_y-10 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x20_y-10.jpg) |
+| 1862 | x23_y-2 | river-forest | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v8-inland-noref | [crop](audit/x23_y-2.jpg) |
+| 1889 | x24_y-8 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x24_y-8.jpg) |
+| 1890 | x24_y-9 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x24_y-9.jpg) |
+| 1930 | x26_y-8 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x26_y-8.jpg) |
 
 ## Crops
 
@@ -454,7 +454,7 @@ Crops: left the stitched cell, right the same with the OSM shoreline (cyan) and 
 | x-6_y-6 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 12.0 % |
 | x-6_y-7 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x-6_y-8 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 9.4 % |
-| x-6_y-9 | 0.001 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
+| x-6_y-9 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x-6_y-10 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x-6_y-11 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x-6_y-12 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
@@ -2659,7 +2659,7 @@ Crops: left the stitched cell, right the same with the OSM shoreline (cyan) and 
 | x41_y-11 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x41_y-12 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x41_y-13 | 0.001 | 0.0 % | 0.1 % | 0.0 % | 0.0 % | 0.6 % |
-| x41_y-14 | 0.001 | 0.0 % | 0.1 % | 0.0 % | 0.0 % | 0.0 % |
+| x41_y-14 | 0.002 | 0.0 % | 0.1 % | 0.0 % | 0.0 % | 0.0 % |
 | x41_y-15 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 4.0 % |
 | x41_y-16 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x41_y-17 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |

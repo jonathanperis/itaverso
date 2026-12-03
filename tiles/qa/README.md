@@ -1,6 +1,6 @@
 # Manual QA (#38)
 
-Updated 2026-12-02T23:59:12.028Z. Stylized tiles, stitched cores and OpenStreetMap only (ADR-003 section 5); raw renders are never shown.
+Updated 2026-12-03T00:34:20.411Z. Stylized tiles, stitched cores and OpenStreetMap only (ADR-003 section 5); raw renders are never shown.
 
 Each sheet lists the cells that need review first (rejected, flagged, or re-rolled and not reviewed yet): the stitched cell with 40 m of its neighbours (dashed square = the cell), the same with an OSM overlay (cyan coastline, blue river, orange main road, pink dashed residential areas), and the kept candidates. All other cells follow as small thumbnails.
 
@@ -114,12 +114,14 @@ Contact sheet: `qa/outer.jpg` (a tall area continues in `qa/outer-2.jpg` and so 
 
 | Cell | Status | Reasons | Prompt | Re-rolls | Review | Candidates kept |
 |---|---|---|---|---|---|---|
+| x-6_y-9 | flagged | - | tile-v8-inland-noref | 3 of 3 | reject: tile-v6 drew the style reference's beach here; back to the earlier candidate (#149) | `x-6_y-9__tile-v6__46991685241-1__a2.webp`<br>`x-6_y-9__tile-v6__46991685241-1__a1.webp`<br>`x-6_y-9__tile-v6__46988041912-1__a2.webp`<br>`x-6_y-9__tile-v6__46988041912-1__a1.webp`<br>`x-6_y-9__tile-v10-inland-noref__46792927441-1__a1.webp` |
+| x-5_y-10 | flagged | - | tile-v8-inland-noref | 3 of 3 | reject: tile-v6 drew the style reference's beach here; back to the earlier candidate (#149) | `x-5_y-10__tile-v6__46991685241-1__a2.webp`<br>`x-5_y-10__tile-v6__46991685241-1__a1.webp`<br>`x-5_y-10__tile-v6__46988041912-1__a2.webp`<br>`x-5_y-10__tile-v6__46988041912-1__a1.webp`<br>`x-5_y-10__tile-v10-inland-noref__46792910908-1__a1.webp` |
+| x0_y-16 | flagged | - | tile-v8-inland-noref | 3 of 3 | reject: tile-v6 drew the style reference's beach here; back to the earlier candidate (#149) | `x0_y-16__tile-v6__46991685241-1__a1.webp`<br>`x0_y-16__tile-v6__46988076506-1__a1.webp`<br>`x0_y-16__tile-v10-inland-noref__46792962284-1__a1.webp` |
+| x40_y-12 | flagged | - | tile-v10-inland-noref | 2 of 3 | reject: tile-v6 drew the style reference's beach here; back to the earlier candidate (#149) | `x40_y-12__tile-v6__46991685241-1__a2.webp`<br>`x40_y-12__tile-v6__46991685241-1__a1.webp`<br>`x40_y-12__tile-v6__46988076506-1__a2.webp`<br>`x40_y-12__tile-v6__46988076506-1__a1.webp` |
 | x-5_y-7 | flagged | framing | tile-v10-inland-noref | 1 of 3 | not reviewed | `x-5_y-7__tile-v8-inland-noref__46736696798-1__a1.webp`<br>`x-5_y-7__tile-v10-inland-noref__46792927441-1__a2.webp` |
 | x-5_y-8 | flagged | geometry, framing | tile-v10-inland-noref | 1 of 3 | not reviewed | `x-5_y-8__tile-v8-inland-noref__46736696798-1__a1.webp`<br>`x-5_y-8__tile-v10-inland-noref__46792927441-1__a1.webp` |
 | x-5_y-9 | flagged | framing | tile-v10-inland-noref | 1 of 3 | not reviewed | `x-5_y-9__tile-v8-inland-noref__46736696798-1__a1.webp`<br>`x-5_y-9__tile-v10-inland-noref__46792927441-1__a1.webp` |
 | x-2_y-12 | flagged | geometry | tile-v10-inland-noref | 1 of 3 | not reviewed | `x-2_y-12__tile-v8-inland-noref__46736731766-1__a1.webp`<br>`x-2_y-12__tile-v10-inland-noref__46792894293-1__a2.webp` |
-| x-6_y-9 | flagged | geometry, framing, seam | tile-v6 | 3 of 3 | not reviewed | `x-6_y-9__tile-v8-inland-noref__46736731766-1__a1.webp`<br>`x-6_y-9__tile-v6__46991685241-1__a2.webp`<br>`x-6_y-9__tile-v6__46988041912-1__a2.webp`<br>`x-6_y-9__tile-v6__46988041912-1__a1.webp`<br>`x-6_y-9__tile-v10-inland-noref__46792927441-1__a1.webp` |
-| x-5_y-10 | flagged | geometry, framing, seam | tile-v6 | 3 of 3 | not reviewed | `x-5_y-10__tile-v8-inland-noref__46736731766-1__a1.webp`<br>`x-5_y-10__tile-v6__46991685241-1__a1.webp`<br>`x-5_y-10__tile-v6__46988041912-1__a2.webp`<br>`x-5_y-10__tile-v6__46988041912-1__a1.webp`<br>`x-5_y-10__tile-v10-inland-noref__46792910908-1__a1.webp` |
 | x-5_y-12 | flagged | geometry | tile-v10-inland-noref | 1 of 3 | not reviewed | `x-5_y-12__tile-v8-inland-noref__46736763858-1__a1.webp` |
 | x-10_y-10 | flagged | geometry, framing | tile-v10-inland-noref | 1 of 3 | not reviewed | `x-10_y-10__tile-v8-inland-noref__46747545884-1__a2.webp`<br>`x-10_y-10__tile-v10-inland-noref__46792861873-1__a1.webp` |
 | x8_y-12 | flagged | geometry | tile-v10-inland-noref | 1 of 3 | not reviewed | `x8_y-12__tile-v8-inland-noref__46747545884-1__a1.webp`<br>`x8_y-12__tile-v10-inland-noref__46793053472-1__a2.webp` |
@@ -162,7 +164,6 @@ Contact sheet: `qa/outer.jpg` (a tall area continues in `qa/outer-2.jpg` and so 
 | x-37_y-12 | flagged | geometry | tile-v10-inland-noref | 0 of 3 | not reviewed | - |
 | x32_y-17 | flagged | geometry, framing | tile-v10-inland-noref | 0 of 3 | not reviewed | - |
 | x-34_y-16 | flagged | geometry | tile-v10-inland-noref | 0 of 3 | not reviewed | - |
-| x40_y-12 | flagged | geometry, framing, seam | tile-v6 | 2 of 3 | not reviewed | `x40_y-12__tile-v6__46991685241-1__a1.webp`<br>`x40_y-12__tile-v6__46988076506-1__a2.webp`<br>`x40_y-12__tile-v6__46988076506-1__a1.webp`<br>`x40_y-12__tile-v10-inland-noref__46897770500-1__a1.webp` |
 | x-35_y-17 | flagged | geometry, framing | tile-v10-inland-noref | 0 of 3 | not reviewed | - |
 | x-45_y-9 | flagged | geometry, framing | tile-v8-inland-noref | 2 of 3 | not reviewed | `x-45_y-9__tile-v8-inland-noref__46991685241-1__a1.webp`<br>`x-45_y-9__tile-v8-inland-noref__46988041912-1__a2.webp`<br>`x-45_y-9__tile-v8-inland-noref__46988041912-1__a1.webp`<br>`x-45_y-9__tile-v10-inland-noref__46897799350-1__a1.webp` |
 | x-41_y-13 | flagged | geometry, framing | tile-v10-inland-noref | 0 of 3 | not reviewed | - |
@@ -215,7 +216,6 @@ Contact sheet: `qa/outer.jpg` (a tall area continues in `qa/outer-2.jpg` and so 
 | x-3_y-13 | done | - | tile-v8-inland-noref | 2 of 3 | not reviewed | `x-3_y-13__tile-v8-inland-noref__46736763858-1__a1.webp`<br>`x-3_y-13__tile-v10-inland-noref__46792894293-1__a2.webp`<br>`x-3_y-13__tile-v10-inland-noref__46792894293-1__a1.webp` |
 | x-2_y-14 | done | - | tile-v10-inland-noref | 1 of 3 | not reviewed | `x-2_y-14__tile-v8-inland-noref__46736763858-1__a2.webp` |
 | x-1_y-15 | done | - | tile-v10-inland-noref | 1 of 3 | not reviewed | `x-1_y-15__tile-v8-inland-noref__46736763858-1__a1.webp` |
-| x0_y-16 | done | - | tile-v6 | 3 of 3 | not reviewed | `x0_y-16__tile-v8-inland-noref__46736763858-1__a1.webp`<br>`x0_y-16__tile-v6__46988076506-1__a1.webp`<br>`x0_y-16__tile-v10-inland-noref__46792962284-1__a1.webp` |
 | x11_y-6 | done | - | tile-v10-inland-noref | 1 of 3 | not reviewed | `x11_y-6__tile-v8-inland-noref__46736763858-1__a1.webp` |
 | x10_y-7 | done | - | tile-v10-inland-noref | 1 of 3 | not reviewed | `x10_y-7__tile-v8-inland-noref__46736763858-1__a1.webp` |
 | x-9_y-8 | done | - | tile-v10-inland-noref | 1 of 3 | not reviewed | `x-9_y-8__tile-v8-inland-noref__46736763858-1__a1.webp` |

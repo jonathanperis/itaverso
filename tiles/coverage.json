@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-02T23:40:27.598Z",
+ "updated": "2026-12-03T00:25:14.292Z",
  "seed": [
   0,
   0
@@ -8,23 +8,23 @@
  "attribution": "3D base data: Google. Image model: xAI Grok Imagine.",
  "totals": {
   "cells": 2332,
-  "done": 2253,
-  "flagged": 79,
+  "done": 2252,
+  "flagged": 80,
   "pending": 0,
-  "runs": 180,
+  "runs": 181,
   "xai_calls": 3357,
   "xai_images": 3339,
   "xai_usd": 248.19,
-  "google_requests": 1500119,
-  "google_root_requests": 262,
-  "google_tile_requests": 1500119,
-  "google_2d_tile_requests": 16216,
-  "google_est_usd": 11.3016
+  "google_requests": 1522058,
+  "google_root_requests": 265,
+  "google_tile_requests": 1522058,
+  "google_2d_tile_requests": 16962,
+  "google_est_usd": 11.7672
  },
  "qa": {
   "accepted": 49,
-  "rejected": 0,
-  "unreviewedFlagged": 79,
+  "rejected": 4,
+  "unreviewedFlagged": 76,
   "rerolls": 525
  },
  "areas": {
@@ -78,8 +78,8 @@
    "phase": 6,
    "issue": 176,
    "total": 1347,
-   "done": 1286,
-   "flagged": 61,
+   "done": 1285,
+   "flagged": 62,
    "pending": 0
   }
  },
@@ -132456,26 +132456,22 @@
    "issue": 176,
    "status": "flagged",
    "file": "outer/x-5_y-10.webp",
-   "prompt_version": "tile-v6",
-   "prompt_sha256": "3b21d9ca10d13072e852e7e7aa5ec50d22fc416928f8c451c0c4e5d14a30f254",
-   "reference_sha256": "643272c2364ca585116d3ef0fa056fa747c4ea77d8c97b2380f272e4bdf516b6",
+   "prompt_version": "tile-v8-inland-noref",
+   "prompt_sha256": "2964d00e88893ce96e0e7680038eac86c5240d9e47553c6761a50bb22e76b157",
+   "reference_sha256": null,
    "model": "grok-imagine-image-2.0",
-   "request_id": "bc9c77eb-4623-9f2b-915c-8fe7345d1e75",
+   "request_id": "7ce9d2ca-4238-9d63-ad13-aa60685751d3",
    "cost_usd": 0.18,
    "attempts": 2,
-   "reasons": [
-    "geometry",
-    "framing",
-    "seam"
-   ],
+   "reasons": [],
    "checks": {
-    "geometry": 0.022,
-    "geometry_best": 0.034,
+    "geometry": 0.482,
+    "geometry_best": 0.63,
     "shift_px": [
-     8,
-     -20
+     0,
+     -4
     ],
-    "sea_share": 0.2281
+    "sea_share": 0
    },
    "seam": {
     "neighbours": [
@@ -132615,11 +132611,18 @@
     "background_share": 0
    },
    "zdr_confirmed": false,
-   "run_id": "46991685241-1",
-   "attempt": 2,
-   "updated": "2026-12-02T23:15:04.813Z",
-   "review": null,
-   "rerolls": 3
+   "run_id": "46736731766-1",
+   "attempt": 1,
+   "updated": "2026-12-03T00:25:14.245Z",
+   "review": {
+    "mark": "reject",
+    "note": "tile-v6 drew the style reference's beach here; back to the earlier candidate (#149)",
+    "ts": "2026-12-03T00:25:14.245Z",
+    "qa_run": "47002724582-1",
+    "picked": "x-5_y-10__tile-v8-inland-noref__46736731766-1__a1.webp"
+   },
+   "rerolls": 3,
+   "picked_from": "outer/history/x-5_y-10__tile-v8-inland-noref__46736731766-1__a1.webp"
   },
   "x-5_y-11": {
    "i": -5,
@@ -149429,26 +149432,22 @@
    "issue": 176,
    "status": "flagged",
    "file": "outer/x-6_y-9.webp",
-   "prompt_version": "tile-v6",
-   "prompt_sha256": "3b21d9ca10d13072e852e7e7aa5ec50d22fc416928f8c451c0c4e5d14a30f254",
-   "reference_sha256": "643272c2364ca585116d3ef0fa056fa747c4ea77d8c97b2380f272e4bdf516b6",
+   "prompt_version": "tile-v8-inland-noref",
+   "prompt_sha256": "2964d00e88893ce96e0e7680038eac86c5240d9e47553c6761a50bb22e76b157",
+   "reference_sha256": null,
    "model": "grok-imagine-image-2.0",
-   "request_id": "f699a31a-e80f-94ec-9c18-616855622972",
+   "request_id": "f070ac23-3786-92f8-b5c8-e61a8e53b114",
    "cost_usd": 0.18,
    "attempts": 2,
-   "reasons": [
-    "geometry",
-    "framing",
-    "seam"
-   ],
+   "reasons": [],
    "checks": {
-    "geometry": -0.012,
-    "geometry_best": 0.011,
+    "geometry": 0.408,
+    "geometry_best": 0.512,
     "shift_px": [
-     -16,
-     20
+     4,
+     4
     ],
-    "sea_share": 0.2696
+    "sea_share": 0.0039
    },
    "seam": {
     "neighbours": [
@@ -149588,11 +149587,18 @@
     "background_share": 0
    },
    "zdr_confirmed": false,
-   "run_id": "46991685241-1",
+   "run_id": "46736731766-1",
    "attempt": 1,
-   "updated": "2026-12-02T23:15:03.687Z",
-   "review": null,
-   "rerolls": 3
+   "updated": "2026-12-03T00:25:14.244Z",
+   "review": {
+    "mark": "reject",
+    "note": "tile-v6 drew the style reference's beach here; back to the earlier candidate (#149)",
+    "ts": "2026-12-03T00:25:14.244Z",
+    "qa_run": "47002724582-1",
+    "picked": "x-6_y-9__tile-v8-inland-noref__46736731766-1__a1.webp"
+   },
+   "rerolls": 3,
+   "picked_from": "outer/history/x-6_y-9__tile-v8-inland-noref__46736731766-1__a1.webp"
   },
   "x-6_y0": {
    "i": -6,
@@ -160096,24 +160102,24 @@
    "j": -16,
    "area": "outer",
    "issue": 176,
-   "status": "done",
+   "status": "flagged",
    "file": "outer/x0_y-16.webp",
-   "prompt_version": "tile-v6",
-   "prompt_sha256": "3b21d9ca10d13072e852e7e7aa5ec50d22fc416928f8c451c0c4e5d14a30f254",
-   "reference_sha256": "643272c2364ca585116d3ef0fa056fa747c4ea77d8c97b2380f272e4bdf516b6",
+   "prompt_version": "tile-v8-inland-noref",
+   "prompt_sha256": "2964d00e88893ce96e0e7680038eac86c5240d9e47553c6761a50bb22e76b157",
+   "reference_sha256": null,
    "model": "grok-imagine-image-2.0",
-   "request_id": "45dddc12-cb4a-92f2-baee-d7157902b52d",
+   "request_id": "059578c6-6e44-9d9b-96f0-db203697319f",
    "cost_usd": 0.09,
    "attempts": 1,
    "reasons": [],
    "checks": {
-    "geometry": 0.499,
-    "geometry_best": 0.499,
+    "geometry": 0.55,
+    "geometry_best": 0.69,
     "shift_px": [
-     0,
-     0
+     8,
+     4
     ],
-    "sea_share": 0.2753
+    "sea_share": 0.1074
    },
    "seam": {
     "neighbours": [
@@ -160253,11 +160259,18 @@
     "background_share": 0
    },
    "zdr_confirmed": false,
-   "run_id": "46991685241-1",
+   "run_id": "46736763858-1",
    "attempt": 1,
-   "updated": "2026-12-02T23:15:05.579Z",
-   "review": null,
-   "rerolls": 3
+   "updated": "2026-12-03T00:25:14.247Z",
+   "review": {
+    "mark": "reject",
+    "note": "tile-v6 drew the style reference's beach here; back to the earlier candidate (#149)",
+    "ts": "2026-12-03T00:25:14.247Z",
+    "qa_run": "47002724582-1",
+    "picked": "x0_y-16__tile-v8-inland-noref__46736763858-1__a1.webp"
+   },
+   "rerolls": 3,
+   "picked_from": "outer/history/x0_y-16__tile-v8-inland-noref__46736763858-1__a1.webp"
   },
   "x0_y-17": {
    "i": 0,
@@ -242743,26 +242756,22 @@
    "issue": 176,
    "status": "flagged",
    "file": "outer/x40_y-12.webp",
-   "prompt_version": "tile-v6",
-   "prompt_sha256": "3b21d9ca10d13072e852e7e7aa5ec50d22fc416928f8c451c0c4e5d14a30f254",
-   "reference_sha256": "643272c2364ca585116d3ef0fa056fa747c4ea77d8c97b2380f272e4bdf516b6",
+   "prompt_version": "tile-v10-inland-noref",
+   "prompt_sha256": "f0df62e72ad9e2979a4984e58f999fd8a270d31c598e9af37d21d878a0ca78c0",
+   "reference_sha256": null,
    "model": "grok-imagine-image-2.0",
-   "request_id": "ffc92a0f-1fd7-956d-a920-8fa7b35d9d99",
+   "request_id": "c749cf0b-aa9a-93c8-98b3-4bbfbdc1a962",
    "cost_usd": 0.18,
    "attempts": 2,
-   "reasons": [
-    "geometry",
-    "framing",
-    "seam"
-   ],
+   "reasons": [],
    "checks": {
-    "geometry": -0.164,
-    "geometry_best": -0.138,
+    "geometry": 0.549,
+    "geometry_best": 0.753,
     "shift_px": [
-     12,
-     -24
+     4,
+     4
     ],
-    "sea_share": 0.2368
+    "sea_share": 0.0001
    },
    "seam": {
     "neighbours": [
@@ -242902,11 +242911,18 @@
     "background_share": 0.005
    },
    "zdr_confirmed": false,
-   "run_id": "46991685241-1",
-   "attempt": 2,
-   "updated": "2026-12-02T23:15:35.329Z",
-   "review": null,
-   "rerolls": 2
+   "run_id": "46897770500-1",
+   "attempt": 1,
+   "updated": "2026-12-03T00:25:14.247Z",
+   "review": {
+    "mark": "reject",
+    "note": "tile-v6 drew the style reference's beach here; back to the earlier candidate (#149)",
+    "ts": "2026-12-03T00:25:14.247Z",
+    "qa_run": "47002724582-1",
+    "picked": "x40_y-12__tile-v10-inland-noref__46897770500-1__a1.webp"
+   },
+   "rerolls": 2,
+   "picked_from": "outer/history/x40_y-12__tile-v10-inland-noref__46897770500-1__a1.webp"
   },
   "x40_y-13": {
    "i": 40,

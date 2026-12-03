@@ -16,6 +16,7 @@
 //  - optional `tint(X, Y)`: a smooth RGB offset field. The stitcher (stitch.mjs) fits it
 //    to the water of the model-drawn coast cells around the sea, so the procedural sea
 //    continues their colour without per-cell tone steps.
+import { swellOrigin } from "./beach.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -154,7 +155,7 @@ export function drawSeaRegion(X0, Y0, w, h, { tint = null } = {}) {
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       const X = X0 + x, Y = Y0 + y;
-      const col = seaPixel(X, Y, coast[x]);
+      const col = seaPixel(X, Y, swellOrigin(X, Y, coast[x]));
       const t = tint ? tint(X, Y) : null;
       const keep = 1 - Math.min(1, col.foam);
       const dither = hash(X, Y, 99) - 0.5;
@@ -230,7 +231,7 @@ export function seaRegionFloat(X0, Y0, w, h) {
   for (let x = 0; x < w; x++) {
     const cy = coastPy(X0 + x);
     for (let y = 0; y < h; y++) {
-      const X = X0 + x, Y = Y0 + y, col = seaPixel(X, Y, cy), q = y * w + x, dither = hash(X, Y, 99) - 0.5;
+      const X = X0 + x, Y = Y0 + y, col = seaPixel(X, Y, swellOrigin(X, Y, cy)), q = y * w + x, dither = hash(X, Y, 99) - 0.5;
       keep[q] = 1 - Math.min(1, col.foam);
       for (let c = 0; c < 3; c++) rgb[q * 3 + c] = col[c] + dither;
     }

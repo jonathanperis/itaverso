@@ -36,9 +36,10 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CELL_PX } from "./grid.mjs";
 import { seaBinary, riverBinary, chamfer, boxBlur } from "./osmwater.mjs";
+import { beachLine, sandColour, swellOrigin } from "./beach.mjs";
 import { waterColour, coastPy, riverPixel, seaPixel } from "./sea.mjs";
 
-export const OSM_WATER_MODEL = "osm-water-v5";
+export const OSM_WATER_MODEL = "osm-water-v6";
 export const SEA_FAR_M = 128, SEA_FAR_F = 96; // px from OSM land: procedural water from 128 px, fully from 224 px
 export const RIVER_FAR_M = 20, RIVER_FAR_F = 24;
 export const SEA_CELL_SHARE = 0.75, SEA_CELL_F = 48;
@@ -80,6 +81,8 @@ export const isSurf = (r, g, b) => r + g + b >= 540 && b >= r - 25; // white or 
 export const isSand = (r, g, b) => r >= g && g >= b - 4 && r - b > 28 && r > 150 && luma(r, g, b) > 140;
 /** Beach sand for the "stands on sand" test: not the terracotta and tan roofs isSand also takes. */
 export const isBeach = (r, g, b) => isSand(r, g, b) && g > 0.74 * r;
+/** Drawn sea, surf or murky shallows, for filling a gap in the beach (#217); never vegetation. */
+export const isShallows = (r, g, b) => isWater(r, g, b) || isSurf(r, g, b) || (!isBeach(r, g, b) && r < 200 && g < r + 14 && g > 0.8 * r && r - b > 18 && r - b < 75 && luma(r, g, b) > 95);
 export const isDark = (r, g, b) => luma(r, g, b) < 55;
 /** Black or near-black and neutral: smears and holes, not the dark green of forest shade. */
 export function isBlack(r, g, b) {
@@ -116,8 +119,17 @@ export function cellWater(i, j) {
     if (sea[q]) riv[q] = 0;
     water[q] = sea[q] | riv[q];
   }
+  // on the beach stretches the sea starts at the one beach line (#217)
+  const beach = new Array(S).fill(null);
+  let beachCore = false;
+  for (let x = 0; x < S; x++) {
+    const l = beachLine(X0 + x);
+    if (!l) continue;
+    beach[x] = l;
+    if (x >= PAD && x < PAD + C && l.y - l.fill - 60 < Y0 + PAD + C && l.y + 1000 > Y0 + PAD) beachCore = true;
+  }
   for (let y = PAD; y < PAD + C; y += 4) for (let x = PAD; x < PAD + C; x += 4) coreWater += water[y * S + x];
-  if (!coreWater) return null;
+  if (!coreWater && !beachCore) return null;
   const dist = chamfer(water, S, S, PAD);
   let rv = Float32Array.from(riv);
   rv = boxBlur(boxBlur(rv, S, S, RIVER_FADE), S, S, RIVER_FADE);
@@ -150,7 +162,7 @@ export function cellWater(i, j) {
   // inside a sea cell the factor is 1 by its own flag (corners included, where a blur of the
   // region is only ~0.25); outside it fades with the blur
   for (let q = 0; q < S * S; q++) seaCell[q] = seaCell[q] ? 1 : Math.min(1, 2 * edge[q]);
-  return { S, X0, Y0, sea, riv, water, dist, river: rv, seaCell, bridge: bridgeMask(X0, Y0, S), coreWaterShare: (coreWater * 16) / (C * C) };
+  return { S, X0, Y0, sea, riv, water, dist, river: rv, seaCell, beach: beachCore ? beach : null, bridge: bridgeMask(X0, Y0, S), coreWaterShare: (coreWater * 16) / (C * C) };
 }
 
 /** Composite weight of procedural water at window pixel q, given foreign (0..1) and structure (0..1). */
@@ -167,7 +179,7 @@ export function waterWeight(w, q, foreign, structure) {
  * Raw classification (Uint8, 896 x 896) of the core of cell (i, j) on the canvas: bit 1
  * "foreign" (not water, surf or sand, or a dark blotch, or dark line work: a pixel much
  * darker than its 13 px neighbourhood, which is how the style draws outlines of houses
- * and rocks; open water has none), bit 2 grey or white structure, bit 3 sand.
+ * and rocks; open water has none), bit 2 grey or white structure, bit 3 sand, bit 4 shallows.
  */
 const LINE_R = 6, LINE_DROP = 38;
 export function classifyCore(canvas, i, j) {
@@ -184,6 +196,7 @@ export function classifyCore(canvas, i, j) {
     let v = isForeign(r, g, b) || (L[Q] < 150 && L[Q] < mean[Q] - LINE_DROP) ? 1 : 0;
     if (isStructure(r, g, b)) v |= 2;
     if (isBeach(r, g, b)) v |= 4;
+    if (isShallows(r, g, b)) v |= 8;
     f[y * C + x] = v;
   }
   return f;
@@ -208,7 +221,7 @@ export function compositeWater(canvas, i, j, { classes, cellIdOf, seaTint = null
   // foreign / structure over the window (core + FOREIGN_GROW + FOREIGN_SOFT margin is enough)
   const G = WATER_MARGIN, L = PAD - G, WS = C + 2 * G;
   const fRaw = new Float32Array(WS * WS), sRaw = new Float32Array(WS * WS);
-  const sand = new Float32Array(WS * WS), open = new Float32Array(WS * WS);
+  const shallow = new Float32Array(WS * WS), sand = new Float32Array(WS * WS), open = new Float32Array(WS * WS);
   const { rgb: Cv, filled } = canvas.read(X0 + L, Y0 + L, WS, WS);
   for (let y = 0; y < WS; y++) for (let x = 0; x < WS; x++) {
     const X = X0 + L + x, Y = Y0 + L + y, q = y * WS + x;
@@ -216,9 +229,9 @@ export function compositeWater(canvas, i, j, { classes, cellIdOf, seaTint = null
     const cls = classes.get(cellIdOf(ci, cj));
     let v;
     if (cls) v = cls[(Y - (cj * C - H)) * C + (X - (ci * C - H))];
-    else if (filled[q]) { const r = Cv[q * 3], g = Cv[q * 3 + 1], b = Cv[q * 3 + 2]; v = (isForeign(r, g, b) ? 1 : 0) | (isStructure(r, g, b) ? 2 : 0) | (isBeach(r, g, b) ? 4 : 0); }
+    else if (filled[q]) { const r = Cv[q * 3], g = Cv[q * 3 + 1], b = Cv[q * 3 + 2]; v = (isForeign(r, g, b) ? 1 : 0) | (isStructure(r, g, b) ? 2 : 0) | (isBeach(r, g, b) ? 4 : 0) | (isShallows(r, g, b) ? 8 : 0); }
     else v = 0;
-    fRaw[q] = v & 1; sRaw[q] = (v >> 1) & 1;
+    fRaw[q] = v & 1; sRaw[q] = (v >> 1) & 1; shallow[q] = v & 8 ? 1 : 0;
     if (filled[q] && !(v & 1)) { open[q] = 1; if (v & 4) sand[q] = 1; }
   }
   // grow foreign objects by FOREIGN_GROW px (any foreign pixel nearby), then soften
@@ -230,6 +243,8 @@ export function compositeWater(canvas, i, j, { classes, cellIdOf, seaTint = null
   // only small objects: a house or rock fills most of its own neighbourhood and is still replaced
   const sandNear = boxBlur(sand, WS, WS, SAND_R), openNear = boxBlur(open, WS, WS, SAND_R), crowd = boxBlur(fRaw, WS, WS, OBJECT_R);
   for (let q = 0; q < WS * WS; q++) foreign[q] *= 1 - smooth01((sandNear[q] / (openNear[q] + 0.05) - 0.55) / 0.3) * (1 - smooth01((crowd[q] - 0.35) / 0.15));
+  // drawn sea to fill with sand: where most of the 12 m around is sea, so streams and drains stay
+  const gap = w.beach ? boxBlur(shallow, WS, WS, 24) : null, own = w.beach ? boxBlur(shallow, WS, WS, 2) : null;
   // the core
   const { rgb: core, filled: coreFilled } = canvas.read(i * C - H, j * C - H, C, C);
   const out = Uint8Array.from(core);
@@ -239,11 +254,27 @@ export function compositeWater(canvas, i, j, { classes, cellIdOf, seaTint = null
   for (let y = 0; y < C; y++) for (let x = 0; x < C; x++) {
     const q = (y + PAD) * S + (x + PAD), qf = (y + G) * WS + (x + G);
     if (!coreFilled[y * C + x]) continue;
-    const a = waterWeight(w, q, foreign[qf], structure[qf]);
-    if (a <= 0.002) continue;
     const X = i * C - H + x, Y = j * C - H + y, p = (y * C + x) * 3;
-    const col = waterColour(X, Y, { river: w.river[q], coastY: coastY[x], seaTint, riverTint });
-    for (let c = 0; c < 3; c++) { const v = core[p + c] + (col[c] - core[p + c]) * a; out[p + c] = v < 0 ? 0 : v > 255 ? 255 : Math.round(v); }
+    let a = waterWeight(w, q, foreign[qf], structure[qf]);
+    let touched = false;
+    const bl = w.beach?.[x + PAD];
+    if (bl) {
+      const d = Y - bl.y, e = bl.w * (1 - w.river[q]) * (w.bridge ? 1 - w.bridge[q] : 1);
+      a += ((d > 0 ? smooth01(d / 14) : 0) - a) * e * smooth01((bl.fill + 400 + d) / 200);
+      const s = d < 14 ? e * smooth01((gap[qf] - 0.4) / 0.2) * smooth01((own[qf] - 0.2) / 0.5) * smooth01((bl.fill + d) / 40) * (1 - smooth01(d / 14)) : 0;
+      // the swash: a thin foam edge along the line
+      const fw = e * 0.7 * (1 - smooth01((Math.abs(d) - 2) / 6));
+      if (s > 0.002 || fw > 0.002) {
+        const sc = sandColour(X, Y, -d);
+        for (let c = 0; c < 3; c++) { let v = out[p + c] + (sc[c] - out[p + c]) * s; v += (244 - v) * fw; out[p + c] = v < 0 ? 0 : v > 255 ? 255 : Math.round(v); }
+        touched = true;
+      }
+    }
+    if (touched && a <= 0.002) changed++;
+    if (a <= 0.002) continue;
+    const cy = swellOrigin(X, Y, coastY[x]);
+    const col = waterColour(X, Y, { river: w.river[q], coastY: cy, seaTint, riverTint });
+    for (let c = 0; c < 3; c++) { const v = out[p + c] + (col[c] - out[p + c]) * a; out[p + c] = v < 0 ? 0 : v > 255 ? 255 : Math.round(v); }
     changed++;
     if (a > 0.98) full++;
   }
@@ -339,7 +370,7 @@ export function fitWaterTints(canvas, cells, extentCells = cells) {
           add(X, Y, [r - t[0], g - t[1], b - t[2]]);
         } else {
           if (w.river[q] > 0.05) continue;
-          const t = seaPixel(X, Y);
+          const t = seaPixel(X, Y, swellOrigin(X, Y));
           if (t.foam > 0.15) continue;
           add(X, Y, [r - t[0], g - t[1], b - t[2]]);
         }

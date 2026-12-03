@@ -1,0 +1,57 @@
+// One waterline for the beaches (#217). Every coast cell draws its own, up to about 50 m landward
+// or 40 m seaward of the OSM coastline, so the beach width jumped from cell to cell and second
+// coasts (houses, trees) stayed in the sea. On the stretches below the waterline is this one line:
+// the sea's coast line (sea.mjs coastPy, from OSM) plus an offset, set by hand from the widths most
+// neighbouring cells draw (by-eye walk of the coast, #217) and interpolated smoothly. water.mjs
+// draws procedural sea seaward of it, and sand over drawn sea landward of it (`fill` metres deep).
+// Stretches that were already consistent (about x1 to x39), headlands and river mouths are left out.
+// Map data (c) OpenStreetMap contributors, ODbL 1.0.
+import { CELL_PX } from "./grid.mjs";
+import { coastPy } from "./sea.mjs";
+
+export const BEACH_MODEL = "beach-line-v1";
+const FADE = 400; // px over which a stretch fades in at its ends
+// [cell column, metres seaward of the coast line, metres of drawn sea to fill landward of it]
+const STRETCHES = [
+  [[-66, -37, 14], [-63, -37, 14], [-62, -33, 16], [-61, -25, 16], [-60, -22, 20], [-58.6, -20, 20], [-58, -14, 10], [-57.2, -6, 4]],
+  [[-56.3, 12, 8], [-54, 16, 8], [-52, 20, 8], [-50, 22, 8], [-49, 18, 80], [-48, 8, 85], [-47, -4, 75], [-46, -12, 40], [-45, -16, 30], [-44, -18, 12], [-42, -14, 14],
+    [-41, -4, 10], [-40, 8, 8], [-38, 5, 10], [-36, 7, 12], [-34, 4, 12], [-32, 8, 12], [-31, 2, 14], [-30, -4, 60], [-29, -6, 60], [-28, -9, 45], [-27, -10, 20], [-25, -9, 16],
+    [-24, 2, 10], [-20, 4, 8], [-18, 6, 8], [-16, 3, 8], [-15, 4, 8], [-14.6, 2, 8]],
+  [[-8.3, 24, 8], [-7.5, 30, 55], [-6.5, 36, 55], [-5.5, 36, 30], [-4.65, 35, 20]],
+  [[38.4, -14, 10], [39.4, -20, 8], [40.2, -14, 8], [43, -8, 8]],
+].map((k) => k.map(([c, o, f]) => [c * CELL_PX, o * 4, f * 4]));
+
+const s01 = (v) => (v <= 0 ? 0 : v >= 1 ? 1 : v * v * (3 - 2 * v));
+const cache = new Map();
+/** { y, fill, w } at canvas X: the line's canvas Y, the fill depth in px, the strength 0..1; null off the stretches. */
+export function beachLine(X) {
+  if (cache.has(X)) return cache.get(X);
+  let r = null;
+  for (const k of STRETCHES) {
+    if (X <= k[0][0] || X >= k[k.length - 1][0]) continue;
+    let q = 0;
+    while (X > k[q + 1][0]) q++;
+    const t = s01((X - k[q][0]) / (k[q + 1][0] - k[q][0]));
+    const off = k[q][1] + (k[q + 1][1] - k[q][1]) * t, fill = k[q][2] + (k[q + 1][2] - k[q][2]) * t;
+    const wiggle = 6 * Math.sin(X / 91) + 4 * Math.sin(X / 37.3) + 2 * Math.sin(X / 13.7);
+    r = { y: coastPy(X) + off + wiggle, fill, w: s01(Math.min(X - k[0][0], k[k.length - 1][0] - X) / FADE) };
+  }
+  cache.set(X, r);
+  return r;
+}
+const hash = (x, y) => { let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+/** Beach sand, wetter and darker towards the line (`d` px landward of it). */
+export function sandColour(X, Y, d) {
+  const wet = 1 - 0.08 * (1 - s01(d / 90)), n = (hash(X >> 1, Y >> 1) - 0.5) * 6 + (hash(X >> 4, Y >> 3) - 0.5) * 4;
+  return [250 * wet + n, 205 * wet + n, 122 * wet + n];
+}
+
+/**
+ * Canvas Y the swell is measured from at (X, Y): the beach line at the shore, easing back to the
+ * coast line 600 px out. Used by every procedural sea pixel (composite and open sea alike), so the
+ * two wave fields agree where they blend.
+ */
+export function swellOrigin(X, Y, coastY = coastPy(X)) {
+  const l = beachLine(X);
+  return l ? coastY + (l.y - coastY) * l.w * (1 - s01((Y - l.y) / 600)) : coastY;
+}

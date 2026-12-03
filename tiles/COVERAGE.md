@@ -1,23 +1,23 @@
 # Itaverso tile coverage
 
-Updated 2026-12-03T14:35:37.306Z. Stylized tiles only; raw base renders are never stored (ADR-001).
+Updated 2026-12-03T14:58:23.937Z. Stylized tiles only; raw base renders are never stored (ADR-001).
 
-**2332 of 2332 cells drawn, 0 to go** (68 flagged for manual QA).
+**2332 of 2332 cells drawn, 0 to go** (64 flagged for manual QA).
 
 | Area | Issue | Phase | Cells | Done | Flagged | To go |
 |---|---|---|---|---|---|---|
 | Centro (`centro`) | #46 | 2 | 37 | 37 | 0 | 0 |
 | Praia dos Sonhos + Cama de Anchieta + Boca da Barra (`sonhos-boca`) | #47 | 2 | 57 | 57 | 0 | 0 |
-| Cibratel, Jardim Suarão, Belas Artes (`inner-ring`) | #76 | 6 | 485 | 480 | 5 | 0 |
-| Gaivota, Loty, Jardim Coronel and the south strip (`south-strip`) | #77 | 6 | 169 | 160 | 9 | 0 |
+| Cibratel, Jardim Suarão, Belas Artes (`inner-ring`) | #76 | 6 | 485 | 481 | 4 | 0 |
+| Gaivota, Loty, Jardim Coronel and the south strip (`south-strip`) | #77 | 6 | 169 | 161 | 8 | 0 |
 | River and Atlantic Forest edge (`river-forest`) | #78 | 6 | 237 | 233 | 4 | 0 |
-| Rest of the map rectangle (`outer`) | #176 | 6 | 1347 | 1297 | 50 | 0 |
+| Rest of the map rectangle (`outer`) | #176 | 6 | 1347 | 1299 | 48 | 0 |
 
 ## Spend so far (all runs, one record each in runs/)
 
 | Runs | xAI calls | xAI images | xAI $ (API cost field) | Google root requests | Google $ (est.) | Google tile requests ($0) |
 |---|---|---|---|---|---|---|
-| 202 | 3377 | 3359 | $249.70 | 352 | $19.376 | 2095510 |
+| 203 | 3377 | 3359 | $249.70 | 353 | $19.411 | 2096951 |
 
 Google bills Photorealistic 3D Tiles per root request (one per session) at about $0.006; the renderer's tile requests are not billed (billing report, #2, #17).
 
@@ -40,7 +40,7 @@ Google bills Photorealistic 3D Tiles per root request (one per session) at about
 
 ## Manual QA (#38)
 
-98 accepted, 3 rejected, 65 flagged and not reviewed yet; 539 manual re-rolls so far (at most 3 per cell per phase).
+391 accepted, 3 rejected, 61 flagged and not reviewed yet; 539 manual re-rolls so far (at most 3 per cell per phase).
 Contact sheets per area, flagged and rejected cells first: `qa/README.md`.
 
 ## Stitched output and previews (stitch.mjs, #35)

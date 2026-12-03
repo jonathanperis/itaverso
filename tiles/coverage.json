@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-03T14:35:37.306Z",
+ "updated": "2026-12-03T14:58:23.937Z",
  "seed": [
   0,
   0
@@ -8,23 +8,23 @@
  "attribution": "3D base data: Google. Image model: xAI Grok Imagine.",
  "totals": {
   "cells": 2332,
-  "done": 2264,
-  "flagged": 68,
+  "done": 2268,
+  "flagged": 64,
   "pending": 0,
-  "runs": 202,
+  "runs": 203,
   "xai_calls": 3377,
   "xai_images": 3359,
   "xai_usd": 249.7,
-  "google_requests": 2095510,
-  "google_root_requests": 352,
-  "google_tile_requests": 2095510,
-  "google_2d_tile_requests": 28774,
-  "google_est_usd": 19.3764
+  "google_requests": 2096951,
+  "google_root_requests": 353,
+  "google_tile_requests": 2096951,
+  "google_2d_tile_requests": 28822,
+  "google_est_usd": 19.4112
  },
  "qa": {
-  "accepted": 98,
+  "accepted": 391,
   "rejected": 3,
-  "unreviewedFlagged": 65,
+  "unreviewedFlagged": 61,
   "rerolls": 539
  },
  "areas": {
@@ -51,8 +51,8 @@
    "phase": 6,
    "issue": 76,
    "total": 485,
-   "done": 480,
-   "flagged": 5,
+   "done": 481,
+   "flagged": 4,
    "pending": 0
   },
   "south-strip": {
@@ -60,8 +60,8 @@
    "phase": 6,
    "issue": 77,
    "total": 169,
-   "done": 160,
-   "flagged": 9,
+   "done": 161,
+   "flagged": 8,
    "pending": 0
   },
   "river-forest": {
@@ -78,8 +78,8 @@
    "phase": 6,
    "issue": 176,
    "total": 1347,
-   "done": 1297,
-   "flagged": 50,
+   "done": 1299,
+   "flagged": 48,
    "pending": 0
   }
  },
@@ -1343,8 +1343,13 @@
    "zdr_confirmed": false,
    "run_id": "46792861873-1",
    "attempt": 1,
-   "updated": "2026-12-02T02:19:18.471Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 1
   },
   "x-10_y-17": {
@@ -1451,8 +1456,13 @@
    "zdr_confirmed": false,
    "run_id": "46817943060-1",
    "attempt": 2,
-   "updated": "2026-12-02T07:41:29.307Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-10_y-2": {
@@ -3905,8 +3915,13 @@
    "zdr_confirmed": false,
    "run_id": "46792861873-1",
    "attempt": 1,
-   "updated": "2026-12-02T02:19:18.020Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 1
   },
   "x-11_y-16": {
@@ -4121,8 +4136,13 @@
    "zdr_confirmed": false,
    "run_id": "46817959642-1",
    "attempt": 1,
-   "updated": "2026-12-02T07:52:09.447Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-11_y-2": {
@@ -8872,8 +8892,13 @@
    "zdr_confirmed": false,
    "run_id": "46817943060-1",
    "attempt": 1,
-   "updated": "2026-12-02T07:41:27.387Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-13_y-15": {
@@ -24112,8 +24137,13 @@
    "zdr_confirmed": false,
    "run_id": "46792878370-1",
    "attempt": 1,
-   "updated": "2026-12-02T02:28:07.476Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 1
   },
   "x-19_y-9": {
@@ -25642,8 +25672,13 @@
    "zdr_confirmed": false,
    "run_id": "46792878370-1",
    "attempt": 1,
-   "updated": "2026-12-02T02:27:58.000Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 1
   },
   "x-1_y-17": {
@@ -25879,7 +25914,7 @@
    "j": -3,
    "area": "inner-ring",
    "issue": 76,
-   "status": "flagged",
+   "status": "done",
    "file": "inner-ring/x-1_y-3.webp",
    "prompt_version": "tile-v8-inland-noref",
    "prompt_sha256": "2964d00e88893ce96e0e7680038eac86c5240d9e47553c6761a50bb22e76b157",
@@ -26040,8 +26075,13 @@
    "zdr_confirmed": false,
    "run_id": "46992417745-1",
    "attempt": 2,
-   "updated": "2026-12-02T23:32:21.407Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 4
   },
   "x-1_y-4": {
@@ -30115,8 +30155,13 @@
    "zdr_confirmed": false,
    "run_id": "46818059107-1",
    "attempt": 1,
-   "updated": "2026-12-02T09:44:01.459Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-21_y-14": {
@@ -39605,8 +39650,13 @@
    "zdr_confirmed": false,
    "run_id": "46818092309-1",
    "attempt": 1,
-   "updated": "2026-12-02T10:05:56.227Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-25_y-13": {
@@ -47442,8 +47492,13 @@
    "zdr_confirmed": false,
    "run_id": "46863400000-1",
    "attempt": 1,
-   "updated": "2026-12-02T13:00:20.780Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-28_y-17": {
@@ -60170,8 +60225,13 @@
    "zdr_confirmed": false,
    "run_id": "46863495045-1",
    "attempt": 1,
-   "updated": "2026-12-02T13:44:43.852Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-32_y-2": {
@@ -62122,8 +62182,13 @@
    "zdr_confirmed": false,
    "run_id": "46863423298-1",
    "attempt": 1,
-   "updated": "2026-12-02T13:10:17.369Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-33_y-14": {
@@ -62338,8 +62403,13 @@
    "zdr_confirmed": false,
    "run_id": "46863469604-1",
    "attempt": 1,
-   "updated": "2026-12-02T13:33:41.827Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-33_y-16": {
@@ -64284,8 +64354,13 @@
    "zdr_confirmed": false,
    "run_id": "46863400000-1",
    "attempt": 1,
-   "updated": "2026-12-02T13:00:27.815Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-34_y-12": {
@@ -64934,8 +65009,13 @@
    "zdr_confirmed": false,
    "run_id": "46897770500-1",
    "attempt": 2,
-   "updated": "2026-12-02T14:26:12.895Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-34_y-2": {
@@ -67264,7 +67344,7 @@
    "j": -17,
    "area": "outer",
    "issue": 176,
-   "status": "flagged",
+   "status": "done",
    "file": "outer/x-35_y-17.webp",
    "prompt_version": "tile-v10-inland-noref",
    "prompt_sha256": "f0df62e72ad9e2979a4984e58f999fd8a270d31c598e9af37d21d878a0ca78c0",
@@ -67366,8 +67446,13 @@
    "zdr_confirmed": false,
    "run_id": "46897770500-1",
    "attempt": 1,
-   "updated": "2026-12-02T14:26:23.423Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-35_y-2": {
@@ -69650,8 +69735,13 @@
    "zdr_confirmed": false,
    "run_id": "46897770500-1",
    "attempt": 1,
-   "updated": "2026-12-02T14:26:22.291Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-36_y-17": {
@@ -72089,7 +72179,7 @@
    "j": -17,
    "area": "outer",
    "issue": 176,
-   "status": "flagged",
+   "status": "done",
    "file": "outer/x-37_y-17.webp",
    "prompt_version": "tile-v10-inland-noref",
    "prompt_sha256": "f0df62e72ad9e2979a4984e58f999fd8a270d31c598e9af37d21d878a0ca78c0",
@@ -72190,8 +72280,13 @@
    "zdr_confirmed": false,
    "run_id": "46897799350-1",
    "attempt": 2,
-   "updated": "2026-12-02T14:51:35.578Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.893Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.893Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-37_y-2": {
@@ -79324,8 +79419,13 @@
    "zdr_confirmed": false,
    "run_id": "46988041912-1",
    "attempt": 1,
-   "updated": "2026-12-02T22:54:24.203Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 2
   },
   "x-3_y-14": {
@@ -79828,8 +79928,13 @@
    "zdr_confirmed": false,
    "run_id": "46792910908-1",
    "attempt": 1,
-   "updated": "2026-12-02T02:43:23.187Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 1
   },
   "x-3_y-17": {
@@ -79951,8 +80056,13 @@
    "zdr_confirmed": false,
    "run_id": "46792910908-1",
    "attempt": 1,
-   "updated": "2026-12-02T02:43:24.792Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 1
   },
   "x-3_y-2": {
@@ -84998,8 +85108,13 @@
    "zdr_confirmed": false,
    "run_id": "46988076506-1",
    "attempt": 2,
-   "updated": "2026-12-02T23:04:18.075Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.893Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.893Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 1
   },
   "x-41_y-2": {
@@ -88757,8 +88872,13 @@
    "zdr_confirmed": false,
    "run_id": "46142947267-1",
    "attempt": 1,
-   "updated": "2026-11-28T12:17:59.819Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-43_y-10": {
@@ -92047,8 +92167,13 @@
    "zdr_confirmed": false,
    "run_id": "46910792815-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:29:55.676Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-44_y-17": {
@@ -92482,8 +92607,13 @@
    "zdr_confirmed": false,
    "run_id": "46144024143-1",
    "attempt": 1,
-   "updated": "2026-11-28T12:38:35.705Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.897Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.897Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-44_y-5": {
@@ -93729,8 +93859,13 @@
    "zdr_confirmed": false,
    "run_id": "46897827619-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:02:25.600Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-45_y-11": {
@@ -94377,8 +94512,13 @@
    "zdr_confirmed": false,
    "run_id": "46910830073-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:40:39.134Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-45_y-17": {
@@ -94485,8 +94625,13 @@
    "zdr_confirmed": false,
    "run_id": "46910830073-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:40:45.345Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-45_y-2": {
@@ -96510,8 +96655,13 @@
    "zdr_confirmed": false,
    "run_id": "46910792815-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:29:47.410Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-46_y-14": {
@@ -96618,8 +96768,13 @@
    "zdr_confirmed": false,
    "run_id": "46910792815-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:29:54.700Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-46_y-15": {
@@ -96726,8 +96881,13 @@
    "zdr_confirmed": false,
    "run_id": "46910830073-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:40:38.705Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.897Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.897Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-46_y-16": {
@@ -96834,8 +96994,13 @@
    "zdr_confirmed": false,
    "run_id": "46910830073-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:40:44.949Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.893Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.893Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-46_y-17": {
@@ -96942,8 +97107,13 @@
    "zdr_confirmed": false,
    "run_id": "46910866170-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:51:32.821Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-46_y-2": {
@@ -99123,8 +99293,13 @@
    "zdr_confirmed": false,
    "run_id": "46910830073-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:40:44.541Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-47_y-16": {
@@ -99344,8 +99519,13 @@
    "zdr_confirmed": false,
    "run_id": "46910866170-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:51:38.082Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-47_y-2": {
@@ -101309,8 +101489,13 @@
    "zdr_confirmed": false,
    "run_id": "46910830073-1",
    "attempt": 2,
-   "updated": "2026-12-02T15:40:37.844Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-48_y-14": {
@@ -101525,8 +101710,13 @@
    "zdr_confirmed": false,
    "run_id": "46910830073-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:40:50.154Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-48_y-16": {
@@ -101633,8 +101823,13 @@
    "zdr_confirmed": false,
    "run_id": "46910866170-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:51:37.696Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-48_y-17": {
@@ -101741,8 +101936,13 @@
    "zdr_confirmed": false,
    "run_id": "46910866170-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:51:43.360Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-48_y-2": {
@@ -102191,8 +102391,13 @@
    "zdr_confirmed": false,
    "run_id": "46706176635-1",
    "attempt": 1,
-   "updated": "2026-12-01T18:07:16.763Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 1
   },
   "x-48_y-6": {
@@ -103662,8 +103867,13 @@
    "zdr_confirmed": false,
    "run_id": "46910830073-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:40:43.686Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-49_y-14": {
@@ -104094,8 +104304,13 @@
    "zdr_confirmed": false,
    "run_id": "46921488895-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:10:31.007Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-49_y-2": {
@@ -106291,8 +106506,13 @@
    "zdr_confirmed": false,
    "run_id": "46792910908-1",
    "attempt": 1,
-   "updated": "2026-12-02T02:43:19.597Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 1
   },
   "x-4_y-14": {
@@ -108635,8 +108855,13 @@
    "zdr_confirmed": false,
    "run_id": "46988041912-1",
    "attempt": 1,
-   "updated": "2026-12-02T22:54:41.458Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 1
   },
   "x-50_y-11": {
@@ -108743,8 +108968,13 @@
    "zdr_confirmed": false,
    "run_id": "46910792815-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:29:59.921Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-50_y-12": {
@@ -109072,8 +109302,13 @@
    "zdr_confirmed": false,
    "run_id": "46910866170-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:51:36.908Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-50_y-15": {
@@ -109396,8 +109631,13 @@
    "zdr_confirmed": false,
    "run_id": "46921488895-1",
    "attempt": 2,
-   "updated": "2026-12-02T16:10:36.716Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-50_y-2": {
@@ -109832,8 +110072,13 @@
    "zdr_confirmed": false,
    "run_id": "46165145491-1",
    "attempt": 3,
-   "updated": "2026-11-28T16:41:22.955Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-50_y-6": {
@@ -111206,8 +111451,13 @@
    "zdr_confirmed": false,
    "run_id": "46988041912-1",
    "attempt": 1,
-   "updated": "2026-12-02T22:54:42.260Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 1
   },
   "x-51_y-12": {
@@ -111314,8 +111564,13 @@
    "zdr_confirmed": false,
    "run_id": "46910830073-1",
    "attempt": 2,
-   "updated": "2026-12-02T15:40:48.834Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-51_y-13": {
@@ -111643,8 +111898,13 @@
    "zdr_confirmed": false,
    "run_id": "46921488895-1",
    "attempt": 2,
-   "updated": "2026-12-02T16:10:30.159Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-51_y-16": {
@@ -111751,8 +112011,13 @@
    "zdr_confirmed": false,
    "run_id": "46921488895-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:10:36.211Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-51_y-17": {
@@ -111968,8 +112233,13 @@
    "zdr_confirmed": false,
    "run_id": "46145920548-1",
    "attempt": 1,
-   "updated": "2026-11-28T13:01:21.131Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-51_y-3": {
@@ -112727,8 +112997,13 @@
    "zdr_confirmed": false,
    "run_id": "46910792815-1",
    "attempt": 2,
-   "updated": "2026-12-02T15:29:51.861Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.893Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.893Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-51_y0": {
@@ -113456,8 +113731,13 @@
    "zdr_confirmed": false,
    "run_id": "46910830073-1",
    "attempt": 2,
-   "updated": "2026-12-02T15:40:42.345Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-52_y-11": {
@@ -113780,8 +114060,13 @@
    "zdr_confirmed": false,
    "run_id": "46910866170-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:51:41.807Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.893Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.893Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-52_y-14": {
@@ -113888,8 +114173,13 @@
    "zdr_confirmed": false,
    "run_id": "46921488895-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:10:29.630Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-52_y-15": {
@@ -115886,8 +116176,13 @@
    "zdr_confirmed": false,
    "run_id": "46910866170-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:51:35.775Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-53_y-12": {
@@ -116868,8 +117163,13 @@
    "zdr_confirmed": false,
    "run_id": "46165145491-1",
    "attempt": 1,
-   "updated": "2026-11-28T16:41:24.489Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-53_y-5": {
@@ -117193,8 +117493,13 @@
    "zdr_confirmed": false,
    "run_id": "46910792815-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:29:50.725Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.897Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.897Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-53_y-8": {
@@ -118564,8 +118869,13 @@
    "zdr_confirmed": false,
    "run_id": "46921488895-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:10:34.960Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-54_y-14": {
@@ -118732,8 +119042,13 @@
    "zdr_confirmed": false,
    "run_id": "46991685241-1",
    "attempt": 1,
-   "updated": "2026-12-02T23:15:38.113Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 2
   },
   "x-54_y-15": {
@@ -119383,8 +119698,13 @@
    "zdr_confirmed": false,
    "run_id": "46165145491-1",
    "attempt": 1,
-   "updated": "2026-11-28T16:41:25.467Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-54_y-5": {
@@ -119492,8 +119812,13 @@
    "zdr_confirmed": false,
    "run_id": "46165145491-1",
    "attempt": 1,
-   "updated": "2026-11-28T16:41:26.772Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-54_y-6": {
@@ -119600,8 +119925,13 @@
    "zdr_confirmed": false,
    "run_id": "46910792815-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:29:50.194Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.897Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.897Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-54_y-7": {
@@ -119708,8 +120038,13 @@
    "zdr_confirmed": false,
    "run_id": "46910792815-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:29:57.843Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.897Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.897Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-54_y-8": {
@@ -119816,8 +120151,13 @@
    "zdr_confirmed": false,
    "run_id": "46910830073-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:40:41.392Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-54_y-9": {
@@ -120865,8 +121205,13 @@
    "zdr_confirmed": false,
    "run_id": "47003848998-1",
    "attempt": 1,
-   "updated": "2026-12-03T00:43:54.675Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 3
   },
   "x-55_y-12": {
@@ -120973,8 +121318,13 @@
    "zdr_confirmed": false,
    "run_id": "46921488895-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:10:34.561Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-55_y-13": {
@@ -121249,8 +121599,13 @@
    "zdr_confirmed": false,
    "run_id": "46988076506-1",
    "attempt": 2,
-   "updated": "2026-12-02T23:04:22.128Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 1
   },
   "x-55_y-15": {
@@ -122009,8 +122364,13 @@
    "zdr_confirmed": false,
    "run_id": "46165145491-1",
    "attempt": 1,
-   "updated": "2026-11-28T16:41:27.641Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-55_y-6": {
@@ -122225,8 +122585,13 @@
    "zdr_confirmed": false,
    "run_id": "46910830073-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:40:40.951Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-55_y-8": {
@@ -122333,8 +122698,13 @@
    "zdr_confirmed": false,
    "run_id": "46910830073-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:40:47.047Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-55_y-9": {
@@ -123147,8 +123517,13 @@
    "zdr_confirmed": false,
    "run_id": "46921488895-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:10:27.773Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.893Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.893Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-56_y-11": {
@@ -123579,8 +123954,13 @@
    "zdr_confirmed": false,
    "run_id": "46921525902-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:21:08.175Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.893Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.893Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-56_y-15": {
@@ -123903,8 +124283,13 @@
    "zdr_confirmed": false,
    "run_id": "46921600002-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:42:54.729Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-56_y-2": {
@@ -124338,8 +124723,13 @@
    "zdr_confirmed": false,
    "run_id": "46910792815-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:29:56.797Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-56_y-6": {
@@ -124446,8 +124836,13 @@
    "zdr_confirmed": false,
    "run_id": "46910830073-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:40:40.526Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.897Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.897Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-56_y-7": {
@@ -124554,8 +124949,13 @@
    "zdr_confirmed": false,
    "run_id": "46910830073-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:40:46.622Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-56_y-8": {
@@ -124662,8 +125062,13 @@
    "zdr_confirmed": false,
    "run_id": "46910866170-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:51:34.474Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-56_y-9": {
@@ -124770,8 +125175,13 @@
    "zdr_confirmed": false,
    "run_id": "46910866170-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:51:40.076Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-56_y0": {
@@ -125476,8 +125886,13 @@
    "zdr_confirmed": false,
    "run_id": "46921488895-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:10:33.612Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.897Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.897Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-57_y-11": {
@@ -125584,8 +125999,13 @@
    "zdr_confirmed": false,
    "run_id": "46921525902-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:20:56.412Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-57_y-12": {
@@ -126016,8 +126436,13 @@
    "zdr_confirmed": false,
    "run_id": "46921562821-1",
    "attempt": 2,
-   "updated": "2026-12-02T16:33:22.647Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-57_y-16": {
@@ -126124,8 +126549,13 @@
    "zdr_confirmed": false,
    "run_id": "46921600002-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:42:54.194Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-57_y-17": {
@@ -126232,8 +126662,13 @@
    "zdr_confirmed": false,
    "run_id": "46921600002-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:42:58.853Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-57_y-2": {
@@ -126667,8 +127102,13 @@
    "zdr_confirmed": false,
    "run_id": "46910830073-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:40:40.100Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.897Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.897Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-57_y-6": {
@@ -126775,8 +127215,13 @@
    "zdr_confirmed": false,
    "run_id": "46910830073-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:40:46.206Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-57_y-7": {
@@ -126883,8 +127328,13 @@
    "zdr_confirmed": false,
    "run_id": "46910866170-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:51:34.058Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-57_y-8": {
@@ -126991,8 +127441,13 @@
    "zdr_confirmed": false,
    "run_id": "46910866170-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:51:39.682Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-57_y-9": {
@@ -127099,8 +127554,13 @@
    "zdr_confirmed": false,
    "run_id": "46921488895-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:10:27.336Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-57_y0": {
@@ -127823,8 +128283,13 @@
    "zdr_confirmed": false,
    "run_id": "46921488895-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:10:39.362Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-58_y-11": {
@@ -127931,8 +128396,13 @@
    "zdr_confirmed": false,
    "run_id": "46921525902-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:21:01.887Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-58_y-12": {
@@ -128039,8 +128509,13 @@
    "zdr_confirmed": false,
    "run_id": "46921525902-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:21:07.298Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-58_y-13": {
@@ -129122,8 +129597,13 @@
    "zdr_confirmed": false,
    "run_id": "46910866170-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:51:33.642Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-58_y-7": {
@@ -129230,8 +129710,13 @@
    "zdr_confirmed": false,
    "run_id": "46910866170-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:51:39.294Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.897Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.897Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-58_y-8": {
@@ -129338,8 +129823,13 @@
    "zdr_confirmed": false,
    "run_id": "46921488895-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:10:26.887Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.897Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.897Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-58_y-9": {
@@ -129446,8 +129936,13 @@
    "zdr_confirmed": false,
    "run_id": "46921488895-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:10:33.185Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-58_y0": {
@@ -129837,8 +130332,13 @@
    "zdr_confirmed": false,
    "run_id": "46150868468-1",
    "attempt": 2,
-   "updated": "2026-11-28T13:55:04.992Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-58_y4": {
@@ -130073,8 +130573,13 @@
    "zdr_confirmed": false,
    "run_id": "46149253758-1",
    "attempt": 1,
-   "updated": "2026-11-28T13:41:06.107Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-59_y-10": {
@@ -130289,8 +130794,13 @@
    "zdr_confirmed": false,
    "run_id": "46921525902-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:21:06.838Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-59_y-12": {
@@ -130397,8 +130907,13 @@
    "zdr_confirmed": false,
    "run_id": "46921562821-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:33:17.362Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-59_y-13": {
@@ -130505,8 +131020,13 @@
    "zdr_confirmed": false,
    "run_id": "46921562821-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:33:21.796Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-59_y-14": {
@@ -130613,8 +131133,13 @@
    "zdr_confirmed": false,
    "run_id": "46921562821-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:33:25.775Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.897Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.897Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-59_y-15": {
@@ -130721,8 +131246,13 @@
    "zdr_confirmed": false,
    "run_id": "46921600002-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:42:57.798Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-59_y-16": {
@@ -130937,8 +131467,13 @@
    "zdr_confirmed": false,
    "run_id": "46921600002-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:43:05.563Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-59_y-2": {
@@ -131264,8 +131799,13 @@
    "zdr_confirmed": false,
    "run_id": "46166538894-1",
    "attempt": 1,
-   "updated": "2026-11-28T16:47:46.963Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-59_y-5": {
@@ -131372,8 +131912,13 @@
    "zdr_confirmed": false,
    "run_id": "46910866170-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:51:33.241Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-59_y-6": {
@@ -131480,8 +132025,13 @@
    "zdr_confirmed": false,
    "run_id": "46910866170-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:51:38.883Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-59_y-7": {
@@ -131804,8 +132354,13 @@
    "zdr_confirmed": false,
    "run_id": "46921488895-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:10:38.938Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.897Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.897Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-59_y0": {
@@ -131972,8 +132527,13 @@
    "zdr_confirmed": false,
    "run_id": "46991718104-1",
    "attempt": 1,
-   "updated": "2026-12-02T23:20:41.560Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 1
   },
   "x-59_y1": {
@@ -132081,8 +132641,13 @@
    "zdr_confirmed": false,
    "run_id": "46149253758-1",
    "attempt": 1,
-   "updated": "2026-11-28T13:41:06.848Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-59_y2": {
@@ -132358,8 +132923,13 @@
    "zdr_confirmed": false,
    "run_id": "46706176635-1",
    "attempt": 1,
-   "updated": "2026-12-01T18:07:17.359Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 2
   },
   "x-59_y4": {
@@ -134069,8 +134639,14 @@
    },
    "zdr_confirmed": false,
    "run_id": "46106361923-1",
-   "updated": "2026-11-28T04:29:27.225Z",
-   "rerolls": 0
+   "updated": "2026-12-03T14:58:23.894Z",
+   "rerolls": 0,
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   }
   },
   "x-5_y-3": {
    "i": -5,
@@ -134175,8 +134751,14 @@
    },
    "zdr_confirmed": false,
    "run_id": "46106361923-1",
-   "updated": "2026-11-28T04:29:30.665Z",
-   "rerolls": 0
+   "updated": "2026-12-03T14:58:23.895Z",
+   "rerolls": 0,
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   }
   },
   "x-5_y-4": {
    "i": -5,
@@ -135651,8 +136233,13 @@
    "zdr_confirmed": false,
    "run_id": "46150868468-1",
    "attempt": 2,
-   "updated": "2026-11-28T13:55:02.714Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-60_y-10": {
@@ -135759,8 +136346,13 @@
    "zdr_confirmed": false,
    "run_id": "46921525902-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:21:06.432Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.892Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.892Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-60_y-11": {
@@ -135867,8 +136459,13 @@
    "zdr_confirmed": false,
    "run_id": "46921562821-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:33:16.977Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-60_y-12": {
@@ -135975,8 +136572,13 @@
    "zdr_confirmed": false,
    "run_id": "46921562821-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:33:21.416Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.897Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.897Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-60_y-13": {
@@ -136083,8 +136685,13 @@
    "zdr_confirmed": false,
    "run_id": "46921562821-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:33:25.388Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-60_y-14": {
@@ -136191,8 +136798,13 @@
    "zdr_confirmed": false,
    "run_id": "46921600002-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:42:57.253Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-60_y-15": {
@@ -136299,8 +136911,13 @@
    "zdr_confirmed": false,
    "run_id": "46921600002-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:43:01.457Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-60_y-16": {
@@ -136407,8 +137024,13 @@
    "zdr_confirmed": false,
    "run_id": "46921600002-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:43:05.028Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-60_y-17": {
@@ -136624,8 +137246,13 @@
    "zdr_confirmed": false,
    "run_id": "46150868468-1",
    "attempt": 1,
-   "updated": "2026-11-28T13:56:08.490Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-60_y-3": {
@@ -136733,8 +137360,13 @@
    "zdr_confirmed": false,
    "run_id": "46150868468-1",
    "attempt": 1,
-   "updated": "2026-11-28T13:56:43.079Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-60_y-4": {
@@ -136842,8 +137474,13 @@
    "zdr_confirmed": false,
    "run_id": "46166538894-1",
    "attempt": 1,
-   "updated": "2026-11-28T16:47:47.528Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-60_y-5": {
@@ -136950,8 +137587,13 @@
    "zdr_confirmed": false,
    "run_id": "46910866170-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:51:38.482Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-60_y-6": {
@@ -137058,8 +137700,13 @@
    "zdr_confirmed": false,
    "run_id": "46910866170-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:51:44.602Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-60_y-7": {
@@ -137166,8 +137813,13 @@
    "zdr_confirmed": false,
    "run_id": "46921488895-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:10:32.311Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.897Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.897Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-60_y-8": {
@@ -137274,8 +137926,13 @@
    "zdr_confirmed": false,
    "run_id": "46921488895-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:10:38.510Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-60_y-9": {
@@ -137446,8 +138103,13 @@
    "zdr_confirmed": false,
    "run_id": "46149253758-1",
    "attempt": 1,
-   "updated": "2026-11-28T13:41:05.368Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-60_y1": {
@@ -137832,8 +138494,13 @@
    "zdr_confirmed": false,
    "run_id": "46706176635-1",
    "attempt": 1,
-   "updated": "2026-12-01T18:07:17.964Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 2
   },
   "x-60_y4": {
@@ -138069,8 +138736,13 @@
    "zdr_confirmed": false,
    "run_id": "46150868468-1",
    "attempt": 1,
-   "updated": "2026-11-28T13:56:07.594Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-61_y-10": {
@@ -138177,8 +138849,13 @@
    "zdr_confirmed": false,
    "run_id": "46921562821-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:33:16.606Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-61_y-11": {
@@ -138501,8 +139178,13 @@
    "zdr_confirmed": false,
    "run_id": "46921600002-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:42:56.729Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-61_y-14": {
@@ -138717,8 +139399,13 @@
    "zdr_confirmed": false,
    "run_id": "46921600002-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:43:04.506Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-61_y-16": {
@@ -138825,8 +139512,13 @@
    "zdr_confirmed": false,
    "run_id": "46921600002-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:43:07.701Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-61_y-17": {
@@ -139042,8 +139734,13 @@
    "zdr_confirmed": false,
    "run_id": "46150868468-1",
    "attempt": 1,
-   "updated": "2026-11-28T13:56:42.211Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-61_y-3": {
@@ -139260,8 +139957,13 @@
    "zdr_confirmed": false,
    "run_id": "46166538894-1",
    "attempt": 1,
-   "updated": "2026-11-28T16:47:48.121Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-61_y-5": {
@@ -139368,8 +140070,13 @@
    "zdr_confirmed": false,
    "run_id": "46910866170-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:51:44.207Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-61_y-6": {
@@ -139476,8 +140183,13 @@
    "zdr_confirmed": false,
    "run_id": "46921488895-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:10:31.876Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-61_y-7": {
@@ -139584,8 +140296,13 @@
    "zdr_confirmed": false,
    "run_id": "46921488895-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:10:38.078Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.897Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.897Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-61_y-8": {
@@ -139692,8 +140409,13 @@
    "zdr_confirmed": false,
    "run_id": "46921525902-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:21:00.599Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-61_y-9": {
@@ -139800,8 +140522,13 @@
    "zdr_confirmed": false,
    "run_id": "46921525902-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:21:06.013Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.897Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.897Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-61_y0": {
@@ -139864,8 +140591,13 @@
    "zdr_confirmed": false,
    "run_id": "46150868468-1",
    "attempt": 1,
-   "updated": "2026-11-28T13:55:02.115Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-61_y1": {
@@ -139973,8 +140705,13 @@
    "zdr_confirmed": false,
    "run_id": "46150868468-1",
    "attempt": 1,
-   "updated": "2026-11-28T13:56:08.059Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-61_y2": {
@@ -140176,8 +140913,13 @@
    "zdr_confirmed": false,
    "run_id": "46150868468-1",
    "attempt": 1,
-   "updated": "2026-11-28T13:56:45.669Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-61_y4": {
@@ -140398,8 +141140,13 @@
    "zdr_confirmed": false,
    "run_id": "46150868468-1",
    "attempt": 1,
-   "updated": "2026-11-28T13:56:41.372Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-62_y-10": {
@@ -140506,8 +141253,13 @@
    "zdr_confirmed": false,
    "run_id": "46921562821-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:33:20.557Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-62_y-11": {
@@ -140614,8 +141366,13 @@
    "zdr_confirmed": false,
    "run_id": "46921562821-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:33:24.623Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-62_y-12": {
@@ -140722,8 +141479,13 @@
    "zdr_confirmed": false,
    "run_id": "46921600002-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:42:56.212Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-62_y-13": {
@@ -141269,8 +142031,13 @@
    "zdr_confirmed": false,
    "run_id": "46921632423-1",
    "attempt": 2,
-   "updated": "2026-12-02T16:49:01.661Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.897Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.897Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-62_y-2": {
@@ -141378,8 +142145,13 @@
    "zdr_confirmed": false,
    "run_id": "46150868468-1",
    "attempt": 1,
-   "updated": "2026-11-28T13:56:44.852Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-62_y-3": {
@@ -141487,8 +142259,13 @@
    "zdr_confirmed": false,
    "run_id": "46152172336-1",
    "attempt": 1,
-   "updated": "2026-11-28T14:12:10.048Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-62_y-4": {
@@ -141596,8 +142373,13 @@
    "zdr_confirmed": false,
    "run_id": "46166538894-1",
    "attempt": 1,
-   "updated": "2026-11-28T16:47:48.687Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-62_y-5": {
@@ -141704,8 +142486,13 @@
    "zdr_confirmed": false,
    "run_id": "46921488895-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:10:31.441Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-62_y-6": {
@@ -141812,8 +142599,13 @@
    "zdr_confirmed": false,
    "run_id": "46921488895-1",
    "attempt": 2,
-   "updated": "2026-12-02T16:10:37.651Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-62_y-7": {
@@ -141920,8 +142712,13 @@
    "zdr_confirmed": false,
    "run_id": "46921525902-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:21:00.160Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.897Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.897Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-62_y-8": {
@@ -142028,8 +142825,13 @@
    "zdr_confirmed": false,
    "run_id": "46921525902-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:21:05.587Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-62_y-9": {
@@ -142136,8 +142938,13 @@
    "zdr_confirmed": false,
    "run_id": "46921562821-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:33:16.215Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-62_y0": {
@@ -142200,8 +143007,13 @@
    "zdr_confirmed": false,
    "run_id": "46150868468-1",
    "attempt": 1,
-   "updated": "2026-11-28T13:56:07.120Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-62_y1": {
@@ -142294,8 +143106,13 @@
    "zdr_confirmed": false,
    "run_id": "46150868468-1",
    "attempt": 1,
-   "updated": "2026-11-28T13:56:41.766Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-62_y2": {
@@ -142529,8 +143346,13 @@
    "zdr_confirmed": false,
    "run_id": "46215949452-1",
    "attempt": 1,
-   "updated": "2026-11-29T02:36:18.596Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-62_y4": {
@@ -142734,8 +143556,13 @@
    "zdr_confirmed": false,
    "run_id": "46150868468-1",
    "attempt": 1,
-   "updated": "2026-11-28T13:56:44.408Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-63_y-10": {
@@ -142842,8 +143669,13 @@
    "zdr_confirmed": false,
    "run_id": "46921562821-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:33:24.240Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-63_y-11": {
@@ -142950,8 +143782,13 @@
    "zdr_confirmed": false,
    "run_id": "46921600002-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:42:55.678Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-63_y-12": {
@@ -143058,8 +143895,13 @@
    "zdr_confirmed": false,
    "run_id": "46921600002-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:42:59.803Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-63_y-13": {
@@ -143718,8 +144560,13 @@
    "zdr_confirmed": false,
    "run_id": "46921632423-1",
    "attempt": 2,
-   "updated": "2026-12-02T16:49:02.599Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.893Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.893Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-63_y-2": {
@@ -143812,8 +144659,13 @@
    "zdr_confirmed": false,
    "run_id": "46152172336-1",
    "attempt": 1,
-   "updated": "2026-11-28T14:12:09.577Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-63_y-3": {
@@ -143906,8 +144758,13 @@
    "zdr_confirmed": false,
    "run_id": "46152172336-1",
    "attempt": 1,
-   "updated": "2026-11-28T14:12:10.452Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-63_y-4": {
@@ -144015,8 +144872,13 @@
    "zdr_confirmed": false,
    "run_id": "46166538894-1",
    "attempt": 1,
-   "updated": "2026-11-28T16:47:49.251Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-63_y-5": {
@@ -144123,8 +144985,13 @@
    "zdr_confirmed": false,
    "run_id": "46921488895-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:10:37.145Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-63_y-6": {
@@ -144231,8 +145098,13 @@
    "zdr_confirmed": false,
    "run_id": "46921525902-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:20:59.718Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.893Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.893Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-63_y-7": {
@@ -144339,8 +145211,13 @@
    "zdr_confirmed": false,
    "run_id": "46921525902-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:21:05.160Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-63_y-8": {
@@ -144447,8 +145324,13 @@
    "zdr_confirmed": false,
    "run_id": "46921562821-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:33:15.797Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-63_y-9": {
@@ -144555,8 +145437,13 @@
    "zdr_confirmed": false,
    "run_id": "46921562821-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:33:20.159Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-63_y0": {
@@ -144564,7 +145451,7 @@
    "j": 0,
    "area": "south-strip",
    "issue": 77,
-   "status": "flagged",
+   "status": "done",
    "file": "south-strip/x-63_y0.webp",
    "prompt_version": "tile-v7-inland",
    "prompt_sha256": "cefae867fe79657943d5b5506ace91b86902b91fe4b45cbd73d73701855aaf66",
@@ -144666,8 +145553,13 @@
    "zdr_confirmed": false,
    "run_id": "46215949452-1",
    "attempt": 2,
-   "updated": "2026-11-29T02:35:55.064Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.893Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.893Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-63_y1": {
@@ -144775,8 +145667,13 @@
    "zdr_confirmed": false,
    "run_id": "46215949452-1",
    "attempt": 1,
-   "updated": "2026-11-29T02:35:55.908Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-63_y2": {
@@ -144993,8 +145890,13 @@
    "zdr_confirmed": false,
    "run_id": "46215949452-1",
    "attempt": 1,
-   "updated": "2026-11-29T02:36:19.412Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-63_y4": {
@@ -145240,8 +146142,13 @@
    "zdr_confirmed": false,
    "run_id": "46991718104-1",
    "attempt": 1,
-   "updated": "2026-12-02T23:20:42.755Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.897Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.897Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 1
   },
   "x-64_y-10": {
@@ -145333,8 +146240,13 @@
    "zdr_confirmed": false,
    "run_id": "46921600002-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:42:55.167Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-64_y-11": {
@@ -145426,8 +146338,13 @@
    "zdr_confirmed": false,
    "run_id": "46921600002-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:42:59.298Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-64_y-12": {
@@ -145519,8 +146436,13 @@
    "zdr_confirmed": false,
    "run_id": "46921600002-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:43:02.917Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-64_y-13": {
@@ -145612,8 +146534,13 @@
    "zdr_confirmed": false,
    "run_id": "46921600002-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:43:06.015Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-64_y-14": {
@@ -145921,8 +146848,13 @@
    "zdr_confirmed": false,
    "run_id": "46921632423-1",
    "attempt": 2,
-   "updated": "2026-12-02T16:49:02.107Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-64_y-17": {
@@ -146014,8 +146946,13 @@
    "zdr_confirmed": false,
    "run_id": "46921632423-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:49:02.936Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-64_y-2": {
@@ -146137,8 +147074,13 @@
    "zdr_confirmed": false,
    "run_id": "46910866170-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:51:43.810Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-64_y-3": {
@@ -146260,8 +147202,13 @@
    "zdr_confirmed": false,
    "run_id": "46991718104-1",
    "attempt": 1,
-   "updated": "2026-12-02T23:20:43.341Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 1
   },
   "x-64_y-4": {
@@ -146548,8 +147495,13 @@
    "zdr_confirmed": false,
    "run_id": "46921525902-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:21:04.751Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-64_y-7": {
@@ -146641,8 +147593,13 @@
    "zdr_confirmed": false,
    "run_id": "46921562821-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:33:15.386Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-64_y-8": {
@@ -146734,8 +147691,13 @@
    "zdr_confirmed": false,
    "run_id": "46921562821-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:33:19.768Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.897Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.897Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-64_y-9": {
@@ -146827,8 +147789,13 @@
    "zdr_confirmed": false,
    "run_id": "46921562821-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:33:23.866Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-64_y0": {
@@ -146950,8 +147917,13 @@
    "zdr_confirmed": false,
    "run_id": "46991718104-1",
    "attempt": 1,
-   "updated": "2026-12-02T23:20:42.152Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 2
   },
   "x-64_y1": {
@@ -147073,8 +148045,13 @@
    "zdr_confirmed": false,
    "run_id": "46792927441-1",
    "attempt": 1,
-   "updated": "2026-12-02T03:25:11.639Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 3
   },
   "x-64_y2": {
@@ -147167,8 +148144,13 @@
    "zdr_confirmed": false,
    "run_id": "46215949452-1",
    "attempt": 1,
-   "updated": "2026-11-29T02:36:18.978Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-64_y3": {
@@ -147261,8 +148243,13 @@
    "zdr_confirmed": false,
    "run_id": "46215949452-1",
    "attempt": 2,
-   "updated": "2026-11-29T02:36:19.892Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x-64_y4": {
@@ -147632,8 +148619,13 @@
    "zdr_confirmed": false,
    "run_id": "46792927441-1",
    "attempt": 1,
-   "updated": "2026-12-02T03:25:01.768Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 1
   },
   "x-6_y-11": {
@@ -148763,8 +149755,13 @@
    "zdr_confirmed": false,
    "run_id": "46792927441-1",
    "attempt": 1,
-   "updated": "2026-12-02T03:25:11.048Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 1
   },
   "x-6_y-2": {
@@ -149978,8 +150975,13 @@
    "zdr_confirmed": false,
    "run_id": "46706176635-1",
    "attempt": 1,
-   "updated": "2026-12-01T18:07:11.790Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 1
   },
   "x-6_y1": {
@@ -151632,8 +152634,13 @@
    "zdr_confirmed": false,
    "run_id": "46792945067-1",
    "attempt": 1,
-   "updated": "2026-12-02T03:33:02.653Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 1
   },
   "x-7_y-16": {
@@ -152136,8 +153143,14 @@
    },
    "zdr_confirmed": false,
    "run_id": "46106361923-1",
-   "updated": "2026-11-28T04:30:04.543Z",
-   "rerolls": 0
+   "updated": "2026-12-03T14:58:23.897Z",
+   "rerolls": 0,
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.897Z",
+    "qa_run": "47132366651-1"
+   }
   },
   "x-7_y-4": {
    "i": -7,
@@ -153132,8 +154145,13 @@
    "zdr_confirmed": false,
    "run_id": "46706176635-1",
    "attempt": 1,
-   "updated": "2026-12-01T18:07:12.438Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 1
   },
   "x-7_y1": {
@@ -154906,8 +155924,13 @@
    "zdr_confirmed": false,
    "run_id": "46792945067-1",
    "attempt": 1,
-   "updated": "2026-12-02T03:33:05.282Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 1
   },
   "x-8_y-17": {
@@ -155029,8 +156052,13 @@
    "zdr_confirmed": false,
    "run_id": "46792945067-1",
    "attempt": 1,
-   "updated": "2026-12-02T03:33:06.412Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 1
   },
   "x-8_y-2": {
@@ -156239,8 +157267,13 @@
    "zdr_confirmed": false,
    "run_id": "46706176635-1",
    "attempt": 1,
-   "updated": "2026-12-01T18:07:13.081Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 1
   },
   "x-8_y1": {
@@ -157813,8 +158846,13 @@
    "zdr_confirmed": false,
    "run_id": "46792962284-1",
    "attempt": 1,
-   "updated": "2026-12-02T03:40:24.014Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 1
   },
   "x-9_y-16": {
@@ -157966,8 +159004,13 @@
    "zdr_confirmed": false,
    "run_id": "46792962284-1",
    "attempt": 1,
-   "updated": "2026-12-02T03:40:25.399Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 1
   },
   "x-9_y-17": {
@@ -158089,8 +159132,13 @@
    "zdr_confirmed": false,
    "run_id": "46988076506-1",
    "attempt": 1,
-   "updated": "2026-12-02T23:04:03.253Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 2
   },
   "x-9_y-2": {
@@ -160332,8 +161380,13 @@
    "zdr_confirmed": false,
    "run_id": "46156909973-1",
    "attempt": 1,
-   "updated": "2026-11-28T15:04:22.308Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x0_y-16": {
@@ -162824,8 +163877,13 @@
    "zdr_confirmed": false,
    "run_id": "46792962284-1",
    "attempt": 1,
-   "updated": "2026-12-02T03:40:21.769Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 1
   },
   "x10_y-14": {
@@ -163145,8 +164203,13 @@
    "zdr_confirmed": false,
    "run_id": "46792962284-1",
    "attempt": 1,
-   "updated": "2026-12-02T03:40:24.721Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 1
   },
   "x10_y-16": {
@@ -166620,8 +167683,13 @@
    "zdr_confirmed": false,
    "run_id": "46792981044-1",
    "attempt": 2,
-   "updated": "2026-12-02T03:47:38.961Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 3
   },
   "x11_y-5": {
@@ -168755,8 +169823,13 @@
    "zdr_confirmed": false,
    "run_id": "46787697658-1",
    "attempt": 1,
-   "updated": "2026-12-02T01:34:36.037Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.897Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.897Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 1
   },
   "x12_y-15": {
@@ -170946,8 +172019,13 @@
    "zdr_confirmed": false,
    "run_id": "46792253087-1",
    "attempt": 1,
-   "updated": "2026-12-02T02:11:48.731Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 2
   },
   "x13_y-11": {
@@ -171114,8 +172192,13 @@
    "zdr_confirmed": false,
    "run_id": "46792999681-1",
    "attempt": 1,
-   "updated": "2026-12-02T03:55:27.951Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 1
   },
   "x13_y-12": {
@@ -171498,8 +172581,13 @@
    "zdr_confirmed": false,
    "run_id": "46817943060-1",
    "attempt": 1,
-   "updated": "2026-12-02T07:41:27.715Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x13_y-15": {
@@ -171606,8 +172694,13 @@
    "zdr_confirmed": false,
    "run_id": "46817959642-1",
    "attempt": 1,
-   "updated": "2026-12-02T07:52:08.351Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.897Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.897Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x13_y-16": {
@@ -171714,8 +172807,13 @@
    "zdr_confirmed": false,
    "run_id": "46817975849-1",
    "attempt": 1,
-   "updated": "2026-12-02T08:01:51.433Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x13_y-17": {
@@ -173969,8 +175067,13 @@
    "zdr_confirmed": false,
    "run_id": "46817943060-1",
    "attempt": 1,
-   "updated": "2026-12-02T07:41:27.064Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x14_y-14": {
@@ -176184,8 +177287,13 @@
    "zdr_confirmed": false,
    "run_id": "46792999681-1",
    "attempt": 1,
-   "updated": "2026-12-02T03:55:29.114Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 1
   },
   "x15_y-11": {
@@ -176523,8 +177631,13 @@
    "zdr_confirmed": false,
    "run_id": "46817959642-1",
    "attempt": 2,
-   "updated": "2026-12-02T07:52:06.832Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x15_y-14": {
@@ -178818,8 +179931,13 @@
    "zdr_confirmed": false,
    "run_id": "46817943060-1",
    "attempt": 1,
-   "updated": "2026-12-02T07:41:25.750Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x16_y-12": {
@@ -178926,8 +180044,13 @@
    "zdr_confirmed": false,
    "run_id": "46817959642-1",
    "attempt": 1,
-   "updated": "2026-12-02T07:52:05.975Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x16_y-13": {
@@ -179368,8 +180491,13 @@
    "zdr_confirmed": false,
    "run_id": "46818025558-1",
    "attempt": 1,
-   "updated": "2026-12-02T09:03:48.624Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x16_y-17": {
@@ -181302,8 +182430,13 @@
    "zdr_confirmed": false,
    "run_id": "46817959642-1",
    "attempt": 1,
-   "updated": "2026-12-02T07:52:05.214Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x17_y-12": {
@@ -181698,8 +182831,13 @@
    "zdr_confirmed": false,
    "run_id": "46818009292-1",
    "attempt": 1,
-   "updated": "2026-12-02T08:52:32.738Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x17_y-15": {
@@ -183947,8 +185085,13 @@
    "zdr_confirmed": false,
    "run_id": "46817975849-1",
    "attempt": 1,
-   "updated": "2026-12-02T08:01:47.512Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.893Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.893Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x18_y-12": {
@@ -184055,8 +185198,13 @@
    "zdr_confirmed": false,
    "run_id": "46817993092-1",
    "attempt": 1,
-   "updated": "2026-12-02T08:42:47.924Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x18_y-13": {
@@ -184393,8 +185541,13 @@
    "zdr_confirmed": false,
    "run_id": "46974051012-1",
    "attempt": 2,
-   "updated": "2026-12-02T21:35:27.041Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 1
   },
   "x18_y-15": {
@@ -184501,8 +185654,13 @@
    "zdr_confirmed": false,
    "run_id": "46818042438-1",
    "attempt": 2,
-   "updated": "2026-12-02T09:13:48.559Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.893Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.893Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x18_y-16": {
@@ -185765,8 +186923,13 @@
    "zdr_confirmed": false,
    "run_id": "46817943060-1",
    "attempt": 2,
-   "updated": "2026-12-02T07:41:24.395Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x18_y0": {
@@ -186617,8 +187780,13 @@
    "zdr_confirmed": false,
    "run_id": "46988041912-1",
    "attempt": 1,
-   "updated": "2026-12-02T22:54:26.855Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 1
   },
   "x19_y-12": {
@@ -186725,8 +187893,13 @@
    "zdr_confirmed": false,
    "run_id": "46818009292-1",
    "attempt": 1,
-   "updated": "2026-12-02T08:52:31.024Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x19_y-13": {
@@ -186941,8 +188114,13 @@
    "zdr_confirmed": false,
    "run_id": "46818042438-1",
    "attempt": 1,
-   "updated": "2026-12-02T09:13:47.471Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.893Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.893Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x19_y-15": {
@@ -187270,8 +188448,13 @@
    "zdr_confirmed": false,
    "run_id": "46818092309-1",
    "attempt": 1,
-   "updated": "2026-12-02T10:05:46.799Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x19_y-2": {
@@ -187597,8 +188780,13 @@
    "zdr_confirmed": false,
    "run_id": "46159461168-1",
    "attempt": 1,
-   "updated": "2026-11-28T15:32:13.032Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x19_y-5": {
@@ -190205,8 +191393,13 @@
    "zdr_confirmed": false,
    "run_id": "46154849540-1",
    "attempt": 1,
-   "updated": "2026-11-28T14:38:05.514Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x1_y-8": {
@@ -191514,8 +192707,13 @@
    "zdr_confirmed": false,
    "run_id": "46818059107-1",
    "attempt": 2,
-   "updated": "2026-12-02T09:44:03.122Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x20_y-15": {
@@ -191843,8 +193041,13 @@
    "zdr_confirmed": false,
    "run_id": "46863239930-1",
    "attempt": 1,
-   "updated": "2026-12-02T10:48:54.469Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x20_y-2": {
@@ -192279,8 +193482,13 @@
    "zdr_confirmed": false,
    "run_id": "46161663834-1",
    "attempt": 2,
-   "updated": "2026-11-28T16:00:05.544Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.893Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.893Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x20_y-6": {
@@ -192663,8 +193871,13 @@
    "zdr_confirmed": false,
    "run_id": "46817943060-1",
    "attempt": 1,
-   "updated": "2026-12-02T07:41:32.539Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.893Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.893Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x20_y-9": {
@@ -193844,8 +195057,13 @@
    "zdr_confirmed": false,
    "run_id": "46818059107-1",
    "attempt": 1,
-   "updated": "2026-12-02T09:44:01.959Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x21_y-14": {
@@ -193952,8 +195170,13 @@
    "zdr_confirmed": false,
    "run_id": "46818076144-1",
    "attempt": 1,
-   "updated": "2026-12-02T09:54:20.104Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x21_y-15": {
@@ -194953,8 +196176,13 @@
    "zdr_confirmed": false,
    "run_id": "46817943060-1",
    "attempt": 1,
-   "updated": "2026-12-02T07:41:31.933Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x21_y-8": {
@@ -196242,8 +197470,13 @@
    "zdr_confirmed": false,
    "run_id": "46818076144-1",
    "attempt": 1,
-   "updated": "2026-12-02T09:54:19.064Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x22_y-14": {
@@ -196458,8 +197691,13 @@
    "zdr_confirmed": false,
    "run_id": "46863239930-1",
    "attempt": 1,
-   "updated": "2026-12-02T10:48:52.840Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x22_y-16": {
@@ -196566,8 +197804,13 @@
    "zdr_confirmed": false,
    "run_id": "46863262421-1",
    "attempt": 1,
-   "updated": "2026-12-02T10:58:38.354Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x22_y-17": {
@@ -196674,8 +197917,13 @@
    "zdr_confirmed": false,
    "run_id": "46863284167-1",
    "attempt": 1,
-   "updated": "2026-12-02T11:09:33.289Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x22_y-2": {
@@ -197458,8 +198706,13 @@
    "zdr_confirmed": false,
    "run_id": "46817959642-1",
    "attempt": 1,
-   "updated": "2026-12-02T07:52:12.531Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x22_y-8": {
@@ -199179,8 +200432,13 @@
    "zdr_confirmed": false,
    "run_id": "46863306503-1",
    "attempt": 2,
-   "updated": "2026-12-02T11:49:39.337Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x23_y-2": {
@@ -199949,8 +201207,13 @@
    "zdr_confirmed": false,
    "run_id": "46817975849-1",
    "attempt": 1,
-   "updated": "2026-12-02T08:01:55.123Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x23_y-8": {
@@ -201605,8 +202868,13 @@
    "zdr_confirmed": false,
    "run_id": "46863330345-1",
    "attempt": 1,
-   "updated": "2026-12-02T12:00:13.589Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x24_y-2": {
@@ -202284,8 +203552,13 @@
    "zdr_confirmed": false,
    "run_id": "46817993092-1",
    "attempt": 1,
-   "updated": "2026-12-02T08:42:54.045Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x24_y-8": {
@@ -203841,8 +205114,13 @@
    "zdr_confirmed": false,
    "run_id": "46863330345-1",
    "attempt": 1,
-   "updated": "2026-12-02T12:00:12.562Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x25_y-17": {
@@ -203949,8 +205227,13 @@
    "zdr_confirmed": false,
    "run_id": "46863354718-1",
    "attempt": 1,
-   "updated": "2026-12-02T12:10:55.427Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x25_y-2": {
@@ -208366,8 +209649,13 @@
    "zdr_confirmed": false,
    "run_id": "46863354718-1",
    "attempt": 1,
-   "updated": "2026-12-02T12:10:53.355Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x27_y-16": {
@@ -212993,8 +214281,13 @@
    "zdr_confirmed": false,
    "run_id": "46863400000-1",
    "attempt": 1,
-   "updated": "2026-12-02T13:00:20.379Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.897Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.897Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x29_y-16": {
@@ -215715,8 +217008,14 @@
    },
    "zdr_confirmed": false,
    "run_id": "46115327187-1",
-   "updated": "2026-11-28T06:19:14.746Z",
-   "rerolls": 0
+   "updated": "2026-12-03T14:58:23.896Z",
+   "rerolls": 0,
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   }
   },
   "x2_y-4": {
    "i": 2,
@@ -215883,8 +217182,13 @@
    "zdr_confirmed": false,
    "run_id": "46214671422-1",
    "attempt": 1,
-   "updated": "2026-11-29T02:15:33.082Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 1
   },
   "x2_y-5": {
@@ -224186,8 +225490,13 @@
    "zdr_confirmed": false,
    "run_id": "46863400000-1",
    "attempt": 1,
-   "updated": "2026-12-02T13:00:16.994Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x33_y-12": {
@@ -226511,8 +227820,13 @@
    "zdr_confirmed": false,
    "run_id": "46863376762-1",
    "attempt": 1,
-   "updated": "2026-12-02T12:49:44.271Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x34_y-11": {
@@ -227761,8 +229075,13 @@
    "zdr_confirmed": false,
    "run_id": "46863262421-1",
    "attempt": 1,
-   "updated": "2026-12-02T10:58:40.932Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.893Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.893Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x34_y-6": {
@@ -228882,8 +230201,13 @@
    "zdr_confirmed": false,
    "run_id": "46863400000-1",
    "attempt": 1,
-   "updated": "2026-12-02T13:00:27.410Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.897Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.897Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x35_y-11": {
@@ -232870,8 +234194,13 @@
    "zdr_confirmed": false,
    "run_id": "46863400000-1",
    "attempt": 1,
-   "updated": "2026-12-02T13:00:26.596Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x36_y0": {
@@ -233554,8 +234883,13 @@
    "zdr_confirmed": false,
    "run_id": "46863446373-1",
    "attempt": 1,
-   "updated": "2026-12-02T13:22:23.834Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x37_y-11": {
@@ -234310,8 +235644,13 @@
    "zdr_confirmed": false,
    "run_id": "46897799350-1",
    "attempt": 1,
-   "updated": "2026-12-02T14:51:35.957Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x37_y-2": {
@@ -234744,8 +236083,13 @@
    "zdr_confirmed": false,
    "run_id": "46863330345-1",
    "attempt": 1,
-   "updated": "2026-12-02T12:00:15.711Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.897Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.897Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x37_y-6": {
@@ -235068,8 +236412,13 @@
    "zdr_confirmed": false,
    "run_id": "46863400000-1",
    "attempt": 1,
-   "updated": "2026-12-02T13:00:25.796Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x37_y-9": {
@@ -235176,8 +236525,13 @@
    "zdr_confirmed": false,
    "run_id": "46863423298-1",
    "attempt": 1,
-   "updated": "2026-12-02T13:10:14.935Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.897Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.897Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x37_y0": {
@@ -235868,8 +237222,13 @@
    "zdr_confirmed": false,
    "run_id": "46863469604-1",
    "attempt": 2,
-   "updated": "2026-12-02T13:33:38.328Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x38_y-11": {
@@ -235976,8 +237335,13 @@
    "zdr_confirmed": false,
    "run_id": "46863495045-1",
    "attempt": 1,
-   "updated": "2026-12-02T13:44:40.171Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x38_y-12": {
@@ -236516,8 +237880,13 @@
    "zdr_confirmed": false,
    "run_id": "46897799350-1",
    "attempt": 1,
-   "updated": "2026-12-02T14:51:35.128Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x38_y-17": {
@@ -237490,8 +238859,13 @@
    "zdr_confirmed": false,
    "run_id": "46863446373-1",
    "attempt": 1,
-   "updated": "2026-12-02T13:22:22.840Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x38_y0": {
@@ -238290,8 +239664,13 @@
    "zdr_confirmed": false,
    "run_id": "46863495045-1",
    "attempt": 1,
-   "updated": "2026-12-02T13:44:47.455Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x39_y-12": {
@@ -238727,8 +240106,13 @@
    "zdr_confirmed": false,
    "run_id": "46897799350-1",
    "attempt": 1,
-   "updated": "2026-12-02T14:51:34.269Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x39_y-16": {
@@ -238835,8 +240219,13 @@
    "zdr_confirmed": false,
    "run_id": "46897827619-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:02:29.452Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.897Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.897Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x39_y-17": {
@@ -238943,8 +240332,13 @@
    "zdr_confirmed": false,
    "run_id": "46897854983-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:17:34.353Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x39_y-2": {
@@ -239809,8 +241203,13 @@
    "zdr_confirmed": false,
    "run_id": "46863469604-1",
    "attempt": 1,
-   "updated": "2026-12-02T13:33:37.537Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x39_y0": {
@@ -241701,8 +243100,14 @@
    },
    "zdr_confirmed": false,
    "run_id": "46115327187-1",
-   "updated": "2026-11-28T06:19:16.724Z",
-   "rerolls": 0
+   "updated": "2026-12-03T14:58:23.896Z",
+   "rerolls": 0,
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   }
   },
   "x3_y-4": {
    "i": 3,
@@ -241808,8 +243213,14 @@
    },
    "zdr_confirmed": false,
    "run_id": "46115327187-1",
-   "updated": "2026-11-28T06:19:20.168Z",
-   "rerolls": 0
+   "updated": "2026-12-03T14:58:23.896Z",
+   "rerolls": 0,
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   }
   },
   "x3_y-5": {
    "i": 3,
@@ -243143,8 +244554,13 @@
    "zdr_confirmed": false,
    "run_id": "46897743357-1",
    "attempt": 1,
-   "updated": "2026-12-02T14:10:23.245Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x40_y-12": {
@@ -243311,8 +244727,13 @@
    "zdr_confirmed": false,
    "run_id": "47011608782-1",
    "attempt": 1,
-   "updated": "2026-12-03T02:45:48.197Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.897Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.897Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 3
   },
   "x40_y-13": {
@@ -243419,8 +244840,13 @@
    "zdr_confirmed": false,
    "run_id": "46897799350-1",
    "attempt": 1,
-   "updated": "2026-12-02T14:51:25.846Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x40_y-14": {
@@ -243527,8 +244953,13 @@
    "zdr_confirmed": false,
    "run_id": "46897799350-1",
    "attempt": 1,
-   "updated": "2026-12-02T14:51:33.417Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x40_y-15": {
@@ -243851,8 +245282,13 @@
    "zdr_confirmed": false,
    "run_id": "46897854983-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:17:40.457Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x40_y-2": {
@@ -244490,8 +245926,13 @@
    "zdr_confirmed": false,
    "run_id": "46863446373-1",
    "attempt": 1,
-   "updated": "2026-12-02T13:22:20.887Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x40_y-8": {
@@ -245906,8 +247347,13 @@
    "zdr_confirmed": false,
    "run_id": "46897827619-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:02:34.954Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.894Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.894Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x41_y-16": {
@@ -246097,8 +247543,13 @@
    "zdr_confirmed": false,
    "run_id": "46897854983-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:17:46.103Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x41_y-2": {
@@ -246655,8 +248106,13 @@
    "zdr_confirmed": false,
    "run_id": "46863469604-1",
    "attempt": 1,
-   "updated": "2026-12-02T13:33:36.071Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x41_y-8": {
@@ -251562,8 +253018,13 @@
    "zdr_confirmed": false,
    "run_id": "46117539119-1",
    "attempt": 1,
-   "updated": "2026-11-28T06:55:35.753Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.896Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.896Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 0
   },
   "x5_y-8": {
@@ -251824,8 +253285,13 @@
    "zdr_confirmed": false,
    "run_id": "46991750268-1",
    "attempt": 1,
-   "updated": "2026-12-02T23:24:32.607Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 2
   },
   "x5_y0": {
@@ -261521,8 +262987,13 @@
    "zdr_confirmed": false,
    "run_id": "46793070946-1",
    "attempt": 1,
-   "updated": "2026-12-02T04:45:46.648Z",
-   "review": null,
+   "updated": "2026-12-03T14:58:23.895Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:58:23.895Z",
+    "qa_run": "47132366651-1"
+   },
    "rerolls": 1
   },
   "x9_y-14": {

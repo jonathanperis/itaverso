@@ -9,5 +9,5 @@
   "inputs": [
     "base render (image)"
   ],
-  "river_teal": false
+  "river_teal": true
 }

@@ -9,7 +9,7 @@
 import { CELL_PX } from "./grid.mjs";
 import { coastPy } from "./sea.mjs";
 
-export const BEACH_MODEL = "beach-line-v2";
+export const BEACH_MODEL = "beach-line-v3";
 const FADE = 400; // px over which a stretch fades in at its ends
 // [cell column, metres seaward of the coast line, metres of drawn sea to fill landward of it]
 const STRETCHES = [
@@ -25,8 +25,8 @@ const STRETCHES = [
 // `metres` landward of it everything that is not sand becomes sand, except the stream mouths (real,
 // owner 2026-12-02), which stay as narrow channels. [from column, to column, metres, full]; `full`
 // repaints the sand too (ghost houses drawn in sand colours).
-const ZONES = [[-49.75, -48.25, 92, 1], [-48.45, -46.0, 62], [-45.7, -44.4, 16], [-37.8, -35.9, 38], [-30.9, -29.72, 46], [-29.5, -28.1, 40], [-28.6, -27.2, 26], [-31.9, -31.2, 62]].map(([a, b, m, full]) => [a * CELL_PX, b * CELL_PX, m * 4, full ?? 0]);
-const STREAMS = [-48.32, -47.76, -46.77, -28.36].map((c) => c * CELL_PX);
+const ZONES = [[-49.75, -48.25, 125, 1], [-48.45, -46.0, 62], [-45.7, -44.4, 16], [-37.8, -35.9, 38], [-30.9, -29.2, 46], [-29.4, -28.1, 40], [-28.6, -27.2, 26], [-31.9, -31.2, 62]].map(([a, b, m, full]) => [a * CELL_PX, b * CELL_PX, m * 4, full ?? 0]);
+const STREAMS = [-48.32, -47.76, -46.77, -27.87].map((c) => c * CELL_PX);
 const s01 = (v) => (v <= 0 ? 0 : v >= 1 ? 1 : v * v * (3 - 2 * v));
 const cache = new Map();
 /** { y, fill, w } at canvas X: the line's canvas Y, the fill depth in px, the strength 0..1; null off the stretches. */

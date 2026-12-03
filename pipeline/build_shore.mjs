@@ -189,7 +189,8 @@ export function beachShift(x, y) {
   const l = beachLine(x - ORIGIN[0]);
   if (!l) return 0;
   const dy = l.y + ORIGIN[1] - y;
-  return Math.abs(dy) < 260 ? dy * l.w : 0; // a point round a headland is not on this beach
+  // a point round a headland is not on this beach; tapered so neighbours never step apart
+  return dy * l.w * Math.max(0, Math.min(1, (340 - Math.abs(dy)) / 100));
 }
 
 /** Pyramid px per metre of ground from lon/lat towards ground direction (de, dn) (unit). */
@@ -284,8 +285,9 @@ export function build() {
  */
 export function onBeachLine(lines) {
   return lines.map((l) => l.map((p) => {
-    const dy = beachShift(p.x, p.y), px = Math.hypot(p.nx, p.ny) || 1;
-    return { ...p, y: p.y + dy, clamp: dy < 0 ? Math.max(0, p.clamp + dy / px) : p.clamp };
+    // the normal points landward (px per metre), so its share of dy is the sand lost or gained
+    const dy = beachShift(p.x, p.y), gain = (dy * p.ny) / (p.nx * p.nx + p.ny * p.ny || 1);
+    return { ...p, y: p.y + dy, clamp: gain > 0 ? Math.max(0, p.clamp - gain) : p.clamp };
   }));
 }
 

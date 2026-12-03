@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-03T03:44:49.493Z",
+ "updated": "2026-12-03T03:50:30.020Z",
  "seed": [
   0,
   0
@@ -8,24 +8,24 @@
  "attribution": "3D base data: Google. Image model: xAI Grok Imagine.",
  "totals": {
   "cells": 2332,
-  "done": 2256,
-  "flagged": 76,
+  "done": 2254,
+  "flagged": 78,
   "pending": 0,
-  "runs": 190,
-  "xai_calls": 3369,
-  "xai_images": 3351,
-  "xai_usd": 249.06,
-  "google_requests": 1644002,
-  "google_root_requests": 286,
-  "google_tile_requests": 1644002,
+  "runs": 191,
+  "xai_calls": 3376,
+  "xai_images": 3358,
+  "xai_usd": 249.62,
+  "google_requests": 1645283,
+  "google_root_requests": 287,
+  "google_tile_requests": 1645283,
   "google_2d_tile_requests": 19306,
-  "google_est_usd": 13.2996
+  "google_est_usd": 13.3056
  },
  "qa": {
-  "accepted": 48,
+  "accepted": 45,
   "rejected": 3,
-  "unreviewedFlagged": 73,
-  "rerolls": 534
+  "unreviewedFlagged": 75,
+  "rerolls": 538
  },
  "areas": {
   "centro": {
@@ -51,8 +51,8 @@
    "phase": 6,
    "issue": 76,
    "total": 485,
-   "done": 482,
-   "flagged": 3,
+   "done": 480,
+   "flagged": 5,
    "pending": 0
   },
   "south-strip": {
@@ -61192,118 +61192,172 @@
    "j": 2,
    "area": "inner-ring",
    "issue": 76,
-   "status": "done",
+   "status": "flagged",
    "file": "inner-ring/x-32_y2.webp",
-   "prompt_version": "tile-v3-noref",
-   "prompt_sha256": "40c71abc58ab3429a30ba4ab7fdebb49b1b42c3189831d3a88d0f8065673348f",
+   "prompt_version": "tile-v6-noref",
+   "prompt_sha256": "bbf7ba99ddafd72c20583af0c1891af7a34f3b4862405945b31106065b2f3967",
    "reference_sha256": null,
    "model": "grok-imagine-image-2.0",
-   "request_id": "91d41ab4-a0d8-9cc0-adc6-af2605c95219",
-   "cost_usd": 0.22,
-   "attempts": 3,
+   "request_id": "83ec184e-cb73-9d8d-8df0-f3a291fd33ee",
+   "cost_usd": 0.16,
+   "attempts": 2,
    "reasons": [
     "geometry",
     "framing",
     "seam"
    ],
    "checks": {
-    "geometry": 0.046,
-    "geometry_best": 0.309,
+    "geometry": 0.084,
+    "geometry_best": 0.465,
     "shift_px": [
-     8,
-     16
+     12,
+     24
     ],
-    "sea_share": 0.4416,
-    "reference_copy": 0.108
+    "sea_share": 0.4668
    },
    "seam": {
     "neighbours": [
      "x-33_y1",
      "x-32_y1",
      "x-31_y1",
-     "x-31_y2"
+     "x-33_y2",
+     "x-31_y2",
+     "x-33_y3",
+     "x-32_y3",
+     "x-31_y3"
     ],
-    "mad_before": 59.7,
-    "mad_after": 41.3,
-    "tone_mad_before": 44.7,
-    "tone_mad_after": 25.6
+    "mad_before": 41.6,
+    "mad_after": 34.1,
+    "tone_mad_before": 29.5,
+    "tone_mad_after": 22.4
    },
    "tone": [
     {
      "di": -1,
      "dj": -1,
      "gain": [
-      0.972,
-      1.042,
-      0.602
+      1.092,
+      1.037,
+      0.8
      ],
      "offset": [
-      84.2,
-      46.9,
-      76
+      15.5,
+      26.6,
+      39
      ]
     },
     {
      "di": 0,
      "dj": -1,
      "gain": [
-      0.852,
+      0.901,
       0.6,
       0.6
      ],
      "offset": [
-      83.5,
-      114.7,
-      69
+      54.9,
+      105.3,
+      59.1
      ]
     },
     {
      "di": 1,
      "dj": -1,
      "gain": [
-      0.6,
-      0.6,
-      0.6
+      0.8,
+      0.8,
+      0.8
      ],
      "offset": [
-      151.7,
-      129.9,
-      77.7
+      68.8,
+      64.8,
+      43.3
+     ]
+    },
+    {
+     "di": -1,
+     "dj": 0,
+     "gain": [
+      0.979,
+      1.002,
+      0.796
+     ],
+     "offset": [
+      2.1,
+      3.6,
+      26.5
      ]
     },
     {
      "di": 1,
      "dj": 0,
      "gain": [
-      0.922,
-      0.901,
-      0.72
+      0.864,
+      0.942,
+      0.768
      ],
      "offset": [
-      -2.1,
-      13.3,
-      38.3
+      -2.2,
+      -4,
+      17.7
+     ]
+    },
+    {
+     "di": -1,
+     "dj": 1,
+     "gain": [
+      0.807,
+      0.869,
+      1.034
+     ],
+     "offset": [
+      8.4,
+      17.1,
+      -17.3
+     ]
+    },
+    {
+     "di": 0,
+     "dj": 1,
+     "gain": [
+      0.693,
+      0.769,
+      0.958
+     ],
+     "offset": [
+      2.2,
+      25.3,
+      -15.1
+     ]
+    },
+    {
+     "di": 1,
+     "dj": 1,
+     "gain": [
+      1.25,
+      1.25,
+      1.25
+     ],
+     "offset": [
+      14.7,
+      -27,
+      -61.8
      ]
     }
    ],
    "render": {
-    "seconds": 5.8,
-    "google_requests": 112,
+    "seconds": 13.9,
+    "google_requests": 448,
     "min_geometric_error_m": 2.006368774808128,
     "max_sse": 8,
     "background_share": 0
    },
    "zdr_confirmed": false,
-   "run_id": "46133336018-1",
-   "attempt": 2,
-   "updated": "2026-11-28T21:16:48.936Z",
-   "review": {
-    "mark": "accept",
-    "note": "Reviewed by eye on 2026-11-28 (#154): coast and offshore cells get OSM water at stitch time (#140); inland cells redrawn with tile-v7-inland where they showed sea, beaches or reference copies.",
-    "ts": "2026-11-28T21:16:48.936Z",
-    "qa_run": "46190681231-1"
-   },
-   "rerolls": 0
+   "run_id": "47028783708-1",
+   "attempt": 1,
+   "updated": "2026-12-03T03:50:27.585Z",
+   "review": null,
+   "rerolls": 1
   },
   "x-32_y3": {
    "i": -32,
@@ -63520,27 +63574,24 @@
    "j": 2,
    "area": "inner-ring",
    "issue": 76,
-   "status": "flagged",
+   "status": "done",
    "file": "inner-ring/x-33_y2.webp",
    "prompt_version": "tile-v6-noref",
    "prompt_sha256": "bbf7ba99ddafd72c20583af0c1891af7a34f3b4862405945b31106065b2f3967",
    "reference_sha256": null,
    "model": "grok-imagine-image-2.0",
-   "request_id": "ba31ed24-59d7-986e-b63e-8ec787f2353c",
-   "cost_usd": 0.17,
-   "attempts": 2,
-   "reasons": [
-    "seam"
-   ],
+   "request_id": "15cb11fc-ee6c-9fbb-8cc0-956fbf0b5cf1",
+   "cost_usd": 0.08,
+   "attempts": 1,
+   "reasons": [],
    "checks": {
-    "geometry": 0.62,
-    "geometry_best": 0.801,
+    "geometry": 0.597,
+    "geometry_best": 0.848,
     "shift_px": [
-     0,
+     4,
      4
     ],
-    "sea_share": 0.4303,
-    "reference_copy": 0.067
+    "sea_share": 0.426
    },
    "seam": {
     "neighbours": [
@@ -63548,98 +63599,143 @@
      "x-33_y1",
      "x-32_y1",
      "x-34_y2",
-     "x-32_y2"
+     "x-32_y2",
+     "x-34_y3",
+     "x-33_y3",
+     "x-32_y3"
     ],
-    "mad_before": 40.3,
-    "mad_after": 39.7,
-    "tone_mad_before": 27.3,
-    "tone_mad_after": 25.4
+    "mad_before": 37.2,
+    "mad_after": 32,
+    "tone_mad_before": 23.5,
+    "tone_mad_after": 19.6
    },
    "tone": [
     {
      "di": -1,
      "dj": -1,
      "gain": [
-      1.505,
-      1.002,
-      1.564
+      1.25,
+      0.8,
+      1.102
      ],
      "offset": [
-      -192.3,
-      -14,
-      -24.2
+      -82.7,
+      28,
+      18.4
      ]
     },
     {
      "di": 0,
      "dj": -1,
      "gain": [
-      1.211,
-      1.08,
-      1.488
+      1.112,
+      0.932,
+      1.165
      ],
      "offset": [
-      -75.1,
-      -17.3,
-      -27.9
+      -46.3,
+      10.3,
+      -2.5
      ]
     },
     {
      "di": 1,
      "dj": -1,
      "gain": [
-      1.169,
-      1.154,
-      1.247
+      0.928,
+      0.891,
+      0.951
      ],
      "offset": [
-      -49.8,
-      -37.8,
-      -28.4
+      14.4,
+      18.2,
+      1.4
      ]
     },
     {
      "di": -1,
      "dj": 0,
      "gain": [
-      0.84,
-      1.095,
-      1.047
+      0.799,
+      0.78,
+      0.798
      ],
      "offset": [
-      26.8,
-      -1.9,
-      12.6
+      19.2,
+      43.4,
+      43.1
      ]
     },
     {
      "di": 1,
      "dj": 0,
      "gain": [
-      0.95,
-      1.26,
-      0.953
+      0.956,
+      1.025,
+      0.873
      ],
      "offset": [
-      3.1,
-      -45.5,
-      7.9
+      7.5,
+      0.5,
+      18.4
+     ]
+    },
+    {
+     "di": -1,
+     "dj": 1,
+     "gain": [
+      0.8,
+      0.8,
+      0.8
+     ],
+     "offset": [
+      1.8,
+      27.8,
+      34
+     ]
+    },
+    {
+     "di": 0,
+     "dj": 1,
+     "gain": [
+      0.6,
+      0.62,
+      0.711
+     ],
+     "offset": [
+      23.2,
+      60.2,
+      48.1
+     ]
+    },
+    {
+     "di": 1,
+     "dj": 1,
+     "gain": [
+      0.814,
+      1.065,
+      1.173
+     ],
+     "offset": [
+      3.9,
+      -19.4,
+      -48.5
      ]
     }
    ],
    "render": {
-    "seconds": 11.1,
-    "google_requests": 484,
+    "seconds": 6.2,
+    "google_requests": 228,
     "min_geometric_error_m": 2.006368774808128,
     "max_sse": 8,
     "background_share": 0
    },
    "zdr_confirmed": false,
-   "run_id": "46706203276-1",
-   "attempt": 2,
-   "updated": "2026-12-01T18:21:00.970Z",
+   "run_id": "47028783708-1",
+   "attempt": 1,
+   "updated": "2026-12-03T03:50:28.224Z",
    "review": null,
-   "rerolls": 2
+   "rerolls": 3
   },
   "x-33_y3": {
    "i": -33,
@@ -244418,118 +244514,170 @@
    "j": 1,
    "area": "inner-ring",
    "issue": 76,
-   "status": "done",
+   "status": "flagged",
    "file": "inner-ring/x40_y1.webp",
-   "prompt_version": "tile-v3-noref",
-   "prompt_sha256": "40c71abc58ab3429a30ba4ab7fdebb49b1b42c3189831d3a88d0f8065673348f",
+   "prompt_version": "tile-v6-noref",
+   "prompt_sha256": "bbf7ba99ddafd72c20583af0c1891af7a34f3b4862405945b31106065b2f3967",
    "reference_sha256": null,
    "model": "grok-imagine-image-2.0",
-   "request_id": "a7808ea5-5f84-91e3-a2d1-3653c27c770c",
-   "cost_usd": 0.22,
-   "attempts": 3,
+   "request_id": "d8adee22-2474-954f-a198-a9d69f37d30c",
+   "cost_usd": 0.16,
+   "attempts": 2,
    "reasons": [
-    "geometry",
-    "framing",
     "seam"
    ],
    "checks": {
-    "geometry": 0,
-    "geometry_best": 0.061,
+    "geometry": 0.187,
+    "geometry_best": 0.226,
     "shift_px": [
-     -8,
-     24
+     8,
+     4
     ],
-    "sea_share": 0.3803,
-    "reference_copy": 0.11
+    "sea_share": 0.4316
    },
    "seam": {
     "neighbours": [
      "x39_y0",
      "x40_y0",
      "x41_y0",
-     "x39_y1"
+     "x39_y1",
+     "x41_y1",
+     "x39_y2",
+     "x40_y2",
+     "x41_y2"
     ],
-    "mad_before": 57.1,
-    "mad_after": 53.1,
-    "tone_mad_before": 39.5,
-    "tone_mad_after": 34
+    "mad_before": 41.1,
+    "mad_after": 36,
+    "tone_mad_before": 26.4,
+    "tone_mad_after": 21.8
    },
    "tone": [
     {
      "di": -1,
      "dj": -1,
      "gain": [
-      1.011,
-      1.063,
-      1.191
+      1.055,
+      0.969,
+      1.096
      ],
      "offset": [
-      49.4,
-      35.9,
-      31.1
+      17.6,
+      36,
+      25.5
      ]
     },
     {
      "di": 0,
      "dj": -1,
      "gain": [
-      1,
-      1.041,
-      0.756
+      1.043,
+      1.215,
+      0.968
      ],
      "offset": [
-      24.3,
-      23.3,
-      28.6
+      30.4,
+      -12,
+      21.8
      ]
     },
     {
      "di": 1,
      "dj": -1,
      "gain": [
-      1.063,
-      1.087,
-      0.792
+      0.965,
+      1.145,
+      0.937
      ],
      "offset": [
-      -21.3,
-      1.9,
-      12.6
+      21.3,
+      -3.9,
+      15.5
      ]
     },
     {
      "di": -1,
      "dj": 0,
      "gain": [
-      1.013,
-      0.991,
-      0.899
+      0.982,
+      1.004,
+      0.965
      ],
      "offset": [
-      -1.1,
-      19.2,
-      39
+      2.3,
+      17,
+      33.6
+     ]
+    },
+    {
+     "di": 1,
+     "dj": 0,
+     "gain": [
+      0.91,
+      1.012,
+      1.022
+     ],
+     "offset": [
+      25.8,
+      10.9,
+      2.4
+     ]
+    },
+    {
+     "di": -1,
+     "dj": 1,
+     "gain": [
+      0.949,
+      0.92,
+      0.931
+     ],
+     "offset": [
+      3.4,
+      31.5,
+      29.5
+     ]
+    },
+    {
+     "di": 0,
+     "dj": 1,
+     "gain": [
+      0.841,
+      0.798,
+      0.826
+     ],
+     "offset": [
+      6.5,
+      39.4,
+      38
+     ]
+    },
+    {
+     "di": 1,
+     "dj": 1,
+     "gain": [
+      0.8,
+      0.8,
+      0.8
+     ],
+     "offset": [
+      4.5,
+      29.6,
+      36.9
      ]
     }
    ],
    "render": {
-    "seconds": 10.5,
-    "google_requests": 340,
+    "seconds": 9.7,
+    "google_requests": 396,
     "min_geometric_error_m": 2.006368774808128,
     "max_sse": 8,
     "background_share": 0
    },
    "zdr_confirmed": false,
-   "run_id": "46139071087-1",
+   "run_id": "47028783708-1",
    "attempt": 2,
-   "updated": "2026-11-28T21:16:48.937Z",
-   "review": {
-    "mark": "accept",
-    "note": "Reviewed by eye on 2026-11-28 (#154): coast and offshore cells get OSM water at stitch time (#140); inland cells redrawn with tile-v7-inland where they showed sea, beaches or reference copies.",
-    "ts": "2026-11-28T21:16:48.937Z",
-    "qa_run": "46190681231-1"
-   },
-   "rerolls": 0
+   "updated": "2026-12-03T03:50:29.210Z",
+   "review": null,
+   "rerolls": 1
   },
   "x40_y2": {
    "i": 40,
@@ -246491,103 +246639,127 @@
    "j": 1,
    "area": "inner-ring",
    "issue": 76,
-   "status": "done",
+   "status": "flagged",
    "file": "inner-ring/x41_y1.webp",
-   "prompt_version": "tile-v3-noref",
-   "prompt_sha256": "40c71abc58ab3429a30ba4ab7fdebb49b1b42c3189831d3a88d0f8065673348f",
+   "prompt_version": "tile-v6-noref",
+   "prompt_sha256": "bbf7ba99ddafd72c20583af0c1891af7a34f3b4862405945b31106065b2f3967",
    "reference_sha256": null,
    "model": "grok-imagine-image-2.0",
-   "request_id": "fb67a12b-7b67-9b09-a8b1-64dbbdb91b82",
-   "cost_usd": 0.22,
-   "attempts": 3,
+   "request_id": "069b5e91-e0e5-947e-9121-7f9d3255d679",
+   "cost_usd": 0.16,
+   "attempts": 2,
    "reasons": [
     "geometry",
     "framing",
     "seam"
    ],
    "checks": {
-    "geometry": 0.043,
+    "geometry": 0.038,
     "geometry_best": 0.07,
     "shift_px": [
-     24,
+     -20,
      20
     ],
-    "sea_share": 0.4439,
-    "reference_copy": 0.108
+    "sea_share": 0.4121
    },
    "seam": {
     "neighbours": [
      "x40_y0",
      "x41_y0",
-     "x40_y1"
+     "x40_y1",
+     "x40_y2",
+     "x41_y2"
     ],
-    "mad_before": 57,
-    "mad_after": 52.6,
-    "tone_mad_before": 35.8,
-    "tone_mad_after": 30.1
+    "mad_before": 44.7,
+    "mad_after": 41.1,
+    "tone_mad_before": 29.5,
+    "tone_mad_after": 24.9
    },
    "tone": [
     {
      "di": -1,
      "dj": -1,
      "gain": [
-      1.279,
-      0.975,
-      0.694
+      1.146,
+      1.113,
+      0.8
      ],
      "offset": [
-      -33.2,
-      9.6,
-      16.7
+      -24.1,
+      -11.8,
+      17.7
      ]
     },
     {
      "di": 0,
      "dj": -1,
      "gain": [
-      1.151,
-      0.827,
-      0.81
+      1.116,
+      0.957,
+      0.89
      ],
      "offset": [
-      -3.1,
-      58.3,
-      31.6
+      -4,
+      39.5,
+      39.3
      ]
     },
     {
      "di": -1,
      "dj": 0,
      "gain": [
-      1.027,
-      0.955,
-      1.013
+      1.015,
+      1.035,
+      0.836
      ],
      "offset": [
-      14.2,
-      22.8,
-      -6.2
+      0.8,
+      6.6,
+      28
+     ]
+    },
+    {
+     "di": -1,
+     "dj": 1,
+     "gain": [
+      0.8,
+      0.8,
+      0.8
+     ],
+     "offset": [
+      8,
+      32.3,
+      22.2
+     ]
+    },
+    {
+     "di": 0,
+     "dj": 1,
+     "gain": [
+      0.891,
+      0.949,
+      1.174
+     ],
+     "offset": [
+      9,
+      10.4,
+      -37.2
      ]
     }
    ],
    "render": {
-    "seconds": 8.3,
+    "seconds": 7.3,
     "google_requests": 208,
     "min_geometric_error_m": 2.006368774808128,
     "max_sse": 8,
     "background_share": 0
    },
    "zdr_confirmed": false,
-   "run_id": "46139071087-1",
+   "run_id": "47028783708-1",
    "attempt": 2,
-   "updated": "2026-11-28T21:16:48.937Z",
-   "review": {
-    "mark": "accept",
-    "note": "Reviewed by eye on 2026-11-28 (#154): coast and offshore cells get OSM water at stitch time (#140); inland cells redrawn with tile-v7-inland where they showed sea, beaches or reference copies.",
-    "ts": "2026-11-28T21:16:48.937Z",
-    "qa_run": "46190681231-1"
-   },
-   "rerolls": 0
+   "updated": "2026-12-03T03:50:29.971Z",
+   "review": null,
+   "rerolls": 1
   },
   "x41_y2": {
    "i": 41,

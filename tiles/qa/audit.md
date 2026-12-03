@@ -1,6 +1,6 @@
 # Land/water audit against OpenStreetMap (#138)
 
-Updated 2026-12-03T07:08:14.997Z. Stitcher stitch-v2, water from OSM (osm-water-v6). Stylized cores and OpenStreetMap only; raw renders are never shown.
+Updated 2026-12-03T08:32:07.405Z. Stitcher stitch-v2, water from OSM (osm-water-v6). Stylized cores and OpenStreetMap only; raw renders are never shown.
 
 **2332 cells scored, 48 suspect** (land offshore 0, water on land 34, dark 1, rock 13).
 
@@ -993,7 +993,7 @@ Crops: left the stitched cell, right the same with the OSM shoreline (cyan) and 
 | x-30_y-17 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x-30_y0 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x-30_y1 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
-| x-30_y2 | 0.003 | 0.0 % | 0.0 % | 0.0 % | 0.1 % | 82.0 % |
+| x-30_y2 | 0.002 | 0.0 % | 0.0 % | 0.0 % | 0.1 % | 82.0 % |
 | x-30_y3 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 100.0 % |
 | x-30_y4 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 100.0 % |
 | x-31_y-1 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |

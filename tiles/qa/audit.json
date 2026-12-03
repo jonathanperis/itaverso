@@ -1,7 +1,7 @@
 {
  "version": "audit-v1",
  "code": "7c95a75813d62ea2d6bad924ae93a4e0639c70bb9205ccfce1427af60491871d",
- "updated": "2026-12-03T07:08:14.997Z",
+ "updated": "2026-12-03T08:32:07.405Z",
  "stitch_version": "stitch-v2",
  "osm_water": "osm-water-v6",
  "bands_px": {
@@ -2550,7 +2550,7 @@
    "score": 0.0048,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "f6e8470e845d591151096ee927d132492970f8d51626d436c72170c115d13c62"
+   "core_raw_sha256": "c6024179cecca734c9d1ba80d0a998f0d9a00b3e96e52a9023064177d8b6657d"
   },
   "x-56_y3": {
    "id": "x-56_y3",
@@ -3056,7 +3056,7 @@
    "score": 0.0036,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "53f81ce7166092192cefcdd83ded5e42d1aedc321412cf531e3dd10167371f57"
+   "core_raw_sha256": "9d0c1435e20d4f226376d928349406200f7c030a224681a1af74733449b9cbd1"
   },
   "x1_y-15": {
    "id": "x1_y-15",
@@ -3652,28 +3652,6 @@
    "reasons": [],
    "core_raw_sha256": "d827afbe1731a043354b8a91dd3d9a55f3ca2b36f6a074730b907a79e9d903f4"
   },
-  "x-30_y2": {
-   "id": "x-30_y2",
-   "i": -30,
-   "j": 2,
-   "area": "inner-ring",
-   "status": "done",
-   "review": "accept",
-   "prompt_version": "tile-v3",
-   "procedural_sea": false,
-   "osm_water_composite": true,
-   "osm_water_share": 0.82,
-   "metrics": {
-    "land_offshore": 0,
-    "water_on_land": 0,
-    "dark": 0,
-    "rock": 0.0013
-   },
-   "score": 0.0026,
-   "suspect": false,
-   "reasons": [],
-   "core_raw_sha256": "2b97221d33810bfca2dbdd6c6603a47c52f79ed6b83302b60d1bae8cdec40f2a"
-  },
   "x-40_y2": {
    "id": "x-40_y2",
    "i": -40,
@@ -4070,6 +4048,28 @@
    "reasons": [],
    "core_raw_sha256": "2c14d09cf4f2c049dce11a530a61e0a3a415b938260cea33bafca374cc53f49f"
   },
+  "x-30_y2": {
+   "id": "x-30_y2",
+   "i": -30,
+   "j": 2,
+   "area": "inner-ring",
+   "status": "done",
+   "review": "accept",
+   "prompt_version": "tile-v3",
+   "procedural_sea": false,
+   "osm_water_composite": true,
+   "osm_water_share": 0.82,
+   "metrics": {
+    "land_offshore": 0,
+    "water_on_land": 0,
+    "dark": 0,
+    "rock": 0.001
+   },
+   "score": 0.002,
+   "suspect": false,
+   "reasons": [],
+   "core_raw_sha256": "e0aa6bf8625dff3fbfe2989dff072df1441ce20b41045542ab8321af24000a8c"
+  },
   "x-37_y2": {
    "id": "x-37_y2",
    "i": -37,
@@ -4134,7 +4134,7 @@
    "score": 0.002,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "051fada2733351df61c9bdc2f782c82b15f14c898dee15e8906c5384fa46438f"
+   "core_raw_sha256": "76a7972fc87eda72de74f7b243001efb9b0c4bdd8fb0c8dd2dc58d26a347014c"
   },
   "x-58_y1": {
    "id": "x-58_y1",
@@ -4596,7 +4596,7 @@
    "score": 0.0012,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "88a0dcbbe8d86719a9003d95ac3c8606b2d221a65a44a2ebdb1310430df56925"
+   "core_raw_sha256": "cd0b0cbef6c3c4cca3ef43b51a0af7e991453bd663709e2d13b6329d385a2b5b"
   },
   "x-29_y-3": {
    "id": "x-29_y-3",
@@ -5190,7 +5190,7 @@
    "score": 0.0008,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "119ee92076fd9befd6c71ae0092cbfbf0cbd6bb1329cd93ac335e436db6e484c"
+   "core_raw_sha256": "b9334111123a84060f456df274250a04070dc0743cceff323f84dea4097c7809"
   },
   "x-47_y-2": {
    "id": "x-47_y-2",
@@ -5960,7 +5960,7 @@
    "score": 0.0004,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "c3ff8aa50b1f0335041af40c49c1299ac558096b8ee237c63b485acf3d335b6f"
+   "core_raw_sha256": "868db0a49d0c69d91d613b0feb886b776c27fed99ac9b4f8fc18daa4521abfaa"
   },
   "x-52_y-1": {
    "id": "x-52_y-1",
@@ -17114,7 +17114,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "ed514459929fc40a2279e3ac85f7571fb0b2efeb49f08ddbd5240dce7d1e9fe2"
+   "core_raw_sha256": "8733d963285e8f23404a73a268e9a844aa10c5c9a9a5969a37b26bc35c3694bd"
   },
   "x-29_y3": {
    "id": "x-29_y3",
@@ -26068,7 +26068,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "c0f7b4d01bc25fccf2ae84fde6e877359eb53b93b20bfdabe496dc63bd58e960"
+   "core_raw_sha256": "c07dbb76a1b1f4a199d7a660e862ffc9967388499b2bc8e5ac0490d31fb37d1a"
   },
   "x-48_y4": {
    "id": "x-48_y4",
@@ -26486,7 +26486,7 @@
    "score": 0,
    "suspect": false,
    "reasons": [],
-   "core_raw_sha256": "b5d397f9b9fa3cbac12e9d25129f965d45bd55a92674a7f741bc1f10ae3660b5"
+   "core_raw_sha256": "491485b36ec34279755b5ce94d68a5dcbbab008e8006356c0c50b1691b017abe"
   },
   "x-49_y4": {
    "id": "x-49_y4",

@@ -1,0 +1,61 @@
+{
+ "run_id": "47021633234-1",
+ "url": "https://github.com/jonathanperis/itaverso/actions/runs/47021633234",
+ "started": "2026-12-03T03:36:20.484Z",
+ "finished": "2026-12-03T03:39:20.636Z",
+ "area": "photo-audit",
+ "kind": "photo-audit",
+ "version": "photo-audit-v2",
+ "mock": false,
+ "batch": [
+  "x-1_y-4",
+  "x-5_y2",
+  "x-6_y2",
+  "x-7_y2",
+  "x17_y1",
+  "x-14_y-6",
+  "x24_y1",
+  "x23_y-2",
+  "x17_y-13",
+  "x18_y-13",
+  "x-36_y2",
+  "x-37_y2",
+  "x40_y-12"
+ ],
+ "audited": [
+  "x-1_y-4",
+  "x-5_y2",
+  "x-6_y2",
+  "x-7_y2",
+  "x17_y1",
+  "x-14_y-6",
+  "x24_y1",
+  "x23_y-2",
+  "x17_y-13",
+  "x18_y-13",
+  "x-36_y2",
+  "x-37_y2",
+  "x40_y-12"
+ ],
+ "failed": [],
+ "stop_reason": null,
+ "xai": {
+  "calls": 0,
+  "images": 0,
+  "cost_usd": 0,
+  "cap": 0
+ },
+ "google": {
+  "requests": 4237,
+  "root_requests": 1,
+  "aborted": 0,
+  "cap": 60000,
+  "max_sse": 8,
+  "tiles_2d": 146,
+  "sessions_2d": 1,
+  "aborted_2d": 0,
+  "failed_2d": 0,
+  "cap_2d": 5000,
+  "est_usd": 0.0936
+ }
+}

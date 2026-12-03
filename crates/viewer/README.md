@@ -376,6 +376,8 @@ Without a sea level the layer is hidden and the map is exactly as before.
   get the full 40 m and the narrowest one 23 m; the edge never reaches the promenade. The clamp
   is then smoothed along the beach (a running minimum over ±75 m, then a Gaussian no wider than
   that, so it never rises above the raw value), so the edge never steps between points.
+  On the stretches with one hand-set beach line (`pipeline/beach.mjs`, #217) the points follow that
+  line, like the tiles.
 * **Edge:** `sea_level_m × 40` metres of beach landward (seaward when negative), a 1:40 slope
   typical of Itanhaém's fine-sand dissipative beaches, tuned by eye so that ±0.8 m moves the edge
   32 m (about 90 CSS px on screen at scale 1, one pyramid px per CSS px), held within ±1.2 m and never past the

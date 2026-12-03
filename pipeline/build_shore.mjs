@@ -29,6 +29,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { lonlatToPx, LAT0 } from "./grid.mjs";
+import { beachLine } from "./beach.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, "..");
@@ -183,6 +184,15 @@ function loadObstacles() {
 const hitRoad = (idx, x, y) => idx.at(x, y).some(([ax, ay, bx, by, r]) => segDist(x, y, ax, ay, bx, by) <= r);
 const hitPoly = (idx, x, y) => idx.at(x, y).some((rings) => inRing(x, y, rings[0]));
 
+/** How far (pyramid px, + seaward) the stitched beach waterline (beach.mjs) is from the OSM point. */
+export function beachShift(x, y) {
+  const l = beachLine(x - ORIGIN[0]);
+  if (!l) return 0;
+  const dy = l.y + ORIGIN[1] - y;
+  // a point round a headland is not on this beach; tapered so neighbours never step apart
+  return dy * l.w * Math.max(0, Math.min(1, (340 - Math.abs(dy)) / 100));
+}
+
 /** Pyramid px per metre of ground from lon/lat towards ground direction (de, dn) (unit). */
 function pxPerMetre(p, de, dn) {
   const a = toPyr(p.lon, p.lat);
@@ -269,6 +279,30 @@ export function build() {
   return { lines: out, stats: { beaches: ob.nb, solids: ob.ns } };
 }
 
+/**
+ * The points moved onto the stitched waterline (#217). Where it lies landward of OSM's, that much
+ * less sand is in front of the first obstacle, so the clamp shrinks with it.
+ */
+export function onBeachLine(lines) {
+  return lines.map((l) => l.map((p) => {
+    // the normal points landward (px per metre), so its share of dy is the sand lost or gained
+    const dy = beachShift(p.x, p.y), gain = (dy * p.ny) / (p.nx * p.nx + p.ny * p.ny || 1);
+    return { ...p, y: p.y + dy, clamp: gain > 0 ? Math.max(0, p.clamp - gain) : p.clamp };
+  }));
+}
+
+/** The lines of an encoded shore file. */
+export function decode(b) {
+  let o = b.indexOf(0) + 1;
+  const n = b.readUInt32LE(o), lines = []; o += 4;
+  for (let i = 0; i < n; i++) {
+    const m = b.readUInt32LE(o), l = []; o += 4;
+    for (let k = 0; k < m; k++, o += 24) { const [x, y, nx, ny, clamp, end] = [0, 1, 2, 3, 4, 5].map((q) => b.readFloatLE(o + q * 4)); l.push({ x, y, nx, ny, clamp, end }); }
+    lines.push(l);
+  }
+  return lines;
+}
+
 export function encode(lines) {
   const head = Buffer.from(
     "itaverso-shore 1\npipeline/build_shore.mjs from OSM coastline, natural=beach, roads and buildings (#61)\n" +
@@ -289,7 +323,7 @@ export function encode(lines) {
 if (import.meta.url === `file://${process.argv[1]}`) {
   if (process.argv.includes("--fetch") || !fs.existsSync(CACHE5)) await fetchCache();
   const { lines, stats } = build();
-  const bin = encode(lines);
+  const bin = encode(onBeachLine(lines));
   fs.mkdirSync(path.dirname(OUT), { recursive: true });
   fs.writeFileSync(OUT, bin);
   const pts = lines.flat();

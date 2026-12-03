@@ -45,6 +45,7 @@ import { SEA, SEA_IDS, SEA_MODEL, drawSea, drawSeaRegion } from "./sea.mjs";
 import { RIVER_IDS, RIVER_RECOLOUR, recolourRiver } from "./river.mjs";
 import { OSM_WATER_MODEL, SEA_CELL_SHARE, isWater, isSurf, classifyCore, WATER_MARGIN, cellWater, cellSeaShare, compositeWater, fitWaterTints, offsetSampler } from "./water.mjs";
 import { EVEN_TONE, evenTone, applyShifts } from "./eventone.mjs";
+import { BEACH_MODEL } from "./beach.mjs";
 import { StepCache, stitchCodeHash, sha256 } from "./stitchcache.mjs";
 
 export const STITCH_VERSION = "stitch-v2";
@@ -951,6 +952,7 @@ async function main() {
     placement: "core of cell (i, j) covers canvas px x in [896 i - 448, 896 i + 448), y in [896 j - 448, 896 j + 448)",
     attribution: "3D base data: Google. Image model: xAI Grok Imagine. Open sea and OSM water: procedural. Water mask: © OpenStreetMap contributors, ODbL.",
     osm_water: osmWater ? OSM_WATER_MODEL : null,
+    beach: osmWater ? BEACH_MODEL : null,
     even_tone: shifts.size ? EVEN_TONE : null,
     code, // hash of the stitch code, data and encoder (stitchcache.mjs); a change restitches everything
     cells: {},

@@ -287,9 +287,17 @@ console.log("sea: procedural frames seamless,", SEA_IDS.size, "open-sea cells");
   // one beach line (#217): seaward of it houses become sea, landward drawn sea becomes sand, a thin
   // drain and dry sand stay; the line is continuous and neighbouring cores agree on their edge
   {
-    const { isBeach } = await import("./water.mjs");
+    const { isBeach, isShallows } = await import("./water.mjs");
     let prevL = null;
     for (let X = -66 * 896; X < 43 * 896; X += 1) { const l = beachLine(X); if (l && prevL) assert.ok(Math.abs(l.y - prevL.y) < 6 && Math.abs(l.w - prevL.w) < 0.05, `beach line jumps at ${X}`); prevL = l; }
+    // the line never runs over land: no OSM island or headland more than 45 m seaward of it
+    for (let X = -64 * 896; X < 42 * 896; X += 64) {
+      const l = beachLine(X);
+      if (!l || l.w === 0) continue;
+      const m = seaBinary(X, Math.round(l.y) + 180, 1, 700);
+      assert.ok(m.every(Boolean), `OSM land seaward of the beach line at cell column ${(X / 896).toFixed(2)}`);
+    }
+    for (const c of [[128, 128, 128], [150, 100, 80], [120, 90, 70], [10, 10, 10], [60, 70, 45], [90, 100, 60]]) assert.equal(isShallows(...c), false, `not shallows: ${c}`);
     const drain = (X) => Math.abs(X - (-30 * 896 + 100)) < 5;
     const paint = (i, j) => mk((x, y) => {
       const X = i * 896 - 512 + x, Y = j * 896 - 512 + y, d = Y - (beachLine(X)?.y ?? 0);

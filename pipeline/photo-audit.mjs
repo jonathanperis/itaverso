@@ -386,7 +386,10 @@ async function main() {
   // crops: the worst CROP_TOP, the cells asked for by name and audited in this run (kept until the
   // next run, so redraws that pass can be reviewed by eye), plus every suspect up to CROP_MAX
   const cropIds = new Set(all.slice(0, CROP_TOP).map((r) => r.id));
-  for (const r of all) if (r.suspect && cropIds.size < CROP_MAX) cropIds.add(r.id);
+  // suspects accepted by eye need no crop any more: the room goes to those not reviewed yet
+  let accepted = new Set();
+  try { accepted = new Set(Object.entries(JSON.parse(fs.readFileSync(path.join(T, "coverage.json"), "utf8")).cells).filter(([, c]) => c.review?.mark === "accept").map(([id]) => id)); } catch { /* no tracker (tests) */ }
+  for (const r of all) if (r.suspect && !accepted.has(r.id) && cropIds.size < CROP_MAX) cropIds.add(r.id);
   for (const id of cellsInput) if (rows[id] && cells[id]) cropIds.add(id);
   for (const f of fs.readdirSync(CROPS)) if (f.endsWith(".jpg") && !cropIds.has(f.slice(0, -4))) fs.rmSync(path.join(CROPS, f));
   for (const id of cropIds) {

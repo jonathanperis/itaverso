@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-03T04:04:35.083Z",
+ "updated": "2026-12-03T14:35:37.306Z",
  "seed": [
   0,
   0
@@ -8,23 +8,23 @@
  "attribution": "3D base data: Google. Image model: xAI Grok Imagine.",
  "totals": {
   "cells": 2332,
-  "done": 2255,
-  "flagged": 77,
+  "done": 2264,
+  "flagged": 68,
   "pending": 0,
-  "runs": 192,
+  "runs": 202,
   "xai_calls": 3377,
   "xai_images": 3359,
   "xai_usd": 249.7,
-  "google_requests": 1645746,
-  "google_root_requests": 288,
-  "google_tile_requests": 1645746,
-  "google_2d_tile_requests": 19306,
-  "google_est_usd": 13.3116
+  "google_requests": 2095510,
+  "google_root_requests": 352,
+  "google_tile_requests": 2095510,
+  "google_2d_tile_requests": 28774,
+  "google_est_usd": 19.3764
  },
  "qa": {
-  "accepted": 45,
+  "accepted": 98,
   "rejected": 3,
-  "unreviewedFlagged": 74,
+  "unreviewedFlagged": 65,
   "rerolls": 539
  },
  "areas": {
@@ -69,8 +69,8 @@
    "phase": 6,
    "issue": 78,
    "total": 237,
-   "done": 232,
-   "flagged": 5,
+   "done": 233,
+   "flagged": 4,
    "pending": 0
   },
   "outer": {
@@ -78,8 +78,8 @@
    "phase": 6,
    "issue": 176,
    "total": 1347,
-   "done": 1289,
-   "flagged": 58,
+   "done": 1297,
+   "flagged": 50,
    "pending": 0
   }
  },
@@ -27563,7 +27563,7 @@
    "j": -12,
    "area": "outer",
    "issue": 176,
-   "status": "flagged",
+   "status": "done",
    "file": "outer/x-20_y-12.webp",
    "prompt_version": "tile-v10-inland-noref",
    "prompt_sha256": "f0df62e72ad9e2979a4984e58f999fd8a270d31c598e9af37d21d878a0ca78c0",
@@ -27664,8 +27664,13 @@
    "zdr_confirmed": false,
    "run_id": "46818025558-1",
    "attempt": 2,
-   "updated": "2026-12-02T09:03:43.975Z",
-   "review": null,
+   "updated": "2026-12-03T14:35:37.249Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of the audit crop: plausible drawing, no invented settlement, water or smear seen; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:35:37.249Z",
+    "qa_run": "47121076631-1"
+   },
    "rerolls": 0
   },
   "x-20_y-13": {
@@ -29779,8 +29784,13 @@
    "zdr_confirmed": false,
    "run_id": "46817993092-1",
    "attempt": 1,
-   "updated": "2026-12-02T08:42:55.927Z",
-   "review": null,
+   "updated": "2026-12-03T14:35:37.251Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of the audit crop: plausible drawing, no invented settlement, water or smear seen; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:35:37.251Z",
+    "qa_run": "47121076631-1"
+   },
    "rerolls": 0
   },
   "x-21_y-11": {
@@ -32119,8 +32129,13 @@
    "zdr_confirmed": false,
    "run_id": "46818009292-1",
    "attempt": 1,
-   "updated": "2026-12-02T08:52:40.410Z",
-   "review": null,
+   "updated": "2026-12-03T14:35:37.250Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of the audit crop: plausible drawing, no invented settlement, water or smear seen; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:35:37.250Z",
+    "qa_run": "47121076631-1"
+   },
    "rerolls": 0
   },
   "x-22_y-11": {
@@ -42261,7 +42276,7 @@
    "j": -15,
    "area": "outer",
    "issue": 176,
-   "status": "flagged",
+   "status": "done",
    "file": "outer/x-26_y-15.webp",
    "prompt_version": "tile-v10-inland-noref",
    "prompt_sha256": "f0df62e72ad9e2979a4984e58f999fd8a270d31c598e9af37d21d878a0ca78c0",
@@ -42362,8 +42377,13 @@
    "zdr_confirmed": false,
    "run_id": "46863330345-1",
    "attempt": 1,
-   "updated": "2026-12-02T12:00:11.027Z",
-   "review": null,
+   "updated": "2026-12-03T14:35:37.248Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of the audit crop: plausible drawing, no invented settlement, water or smear seen; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:35:37.248Z",
+    "qa_run": "47121076631-1"
+   },
    "rerolls": 0
   },
   "x-26_y-16": {
@@ -53830,8 +53850,13 @@
    "zdr_confirmed": false,
    "run_id": "46155735719-1",
    "attempt": 1,
-   "updated": "2026-11-28T14:51:50.504Z",
-   "review": null,
+   "updated": "2026-12-03T14:35:37.250Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of the audit crop: plausible drawing, no invented settlement, water or smear seen; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:35:37.250Z",
+    "qa_run": "47121076631-1"
+   },
    "rerolls": 0
   },
   "x-2_y0": {
@@ -54745,8 +54770,13 @@
    "zdr_confirmed": false,
    "run_id": "46863330345-1",
    "attempt": 1,
-   "updated": "2026-12-02T12:00:22.329Z",
-   "review": null,
+   "updated": "2026-12-03T14:35:37.250Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of the audit crop: plausible drawing, no invented settlement, water or smear seen; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:35:37.250Z",
+    "qa_run": "47121076631-1"
+   },
    "rerolls": 0
   },
   "x-30_y-13": {
@@ -67004,8 +67034,13 @@
    "zdr_confirmed": false,
    "run_id": "46863495045-1",
    "attempt": 1,
-   "updated": "2026-12-02T13:44:41.931Z",
-   "review": null,
+   "updated": "2026-12-03T14:35:37.250Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of the audit crop: plausible drawing, no invented settlement, water or smear seen; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:35:37.250Z",
+    "qa_run": "47121076631-1"
+   },
    "rerolls": 0
   },
   "x-35_y-15": {
@@ -71447,7 +71482,7 @@
    "j": -12,
    "area": "outer",
    "issue": 176,
-   "status": "flagged",
+   "status": "done",
    "file": "outer/x-37_y-12.webp",
    "prompt_version": "tile-v10-inland-noref",
    "prompt_sha256": "f0df62e72ad9e2979a4984e58f999fd8a270d31c598e9af37d21d878a0ca78c0",
@@ -71548,8 +71583,13 @@
    "zdr_confirmed": false,
    "run_id": "46863495045-1",
    "attempt": 1,
-   "updated": "2026-12-02T13:44:40.560Z",
-   "review": null,
+   "updated": "2026-12-03T14:35:37.247Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of the audit crop: plausible drawing, no invented settlement, water or smear seen; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:35:37.247Z",
+    "qa_run": "47121076631-1"
+   },
    "rerolls": 0
   },
   "x-37_y-13": {
@@ -78943,8 +78983,13 @@
    "zdr_confirmed": false,
    "run_id": "46988041912-1",
    "attempt": 1,
-   "updated": "2026-12-02T22:54:21.182Z",
-   "review": null,
+   "updated": "2026-12-03T14:35:37.250Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of the audit crop: plausible drawing, no invented settlement, water or smear seen; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:35:37.250Z",
+    "qa_run": "47121076631-1"
+   },
    "rerolls": 2
   },
   "x-3_y-12": {
@@ -99186,8 +99231,13 @@
    "zdr_confirmed": false,
    "run_id": "46910830073-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:40:50.559Z",
-   "review": null,
+   "updated": "2026-12-03T14:35:37.251Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of the audit crop: plausible drawing, no invented settlement, water or smear seen; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:35:37.251Z",
+    "qa_run": "47121076631-1"
+   },
    "rerolls": 0
   },
   "x-47_y-17": {
@@ -108909,8 +108959,13 @@
    "zdr_confirmed": false,
    "run_id": "46910830073-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:40:49.219Z",
-   "review": null,
+   "updated": "2026-12-03T14:35:37.250Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of the audit crop: plausible drawing, no invented settlement, water or smear seen; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:35:37.250Z",
+    "qa_run": "47121076631-1"
+   },
    "rerolls": 0
   },
   "x-50_y-14": {
@@ -111367,8 +111422,13 @@
    "zdr_confirmed": false,
    "run_id": "46910866170-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:51:36.535Z",
-   "review": null,
+   "updated": "2026-12-03T14:35:37.250Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of the audit crop: plausible drawing, no invented settlement, water or smear seen; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:35:37.250Z",
+    "qa_run": "47121076631-1"
+   },
    "rerolls": 0
   },
   "x-51_y-14": {
@@ -115943,7 +116003,7 @@
    "j": -13,
    "area": "outer",
    "issue": 176,
-   "status": "flagged",
+   "status": "done",
    "file": "outer/x-53_y-13.webp",
    "prompt_version": "tile-v10-inland-noref",
    "prompt_sha256": "f0df62e72ad9e2979a4984e58f999fd8a270d31c598e9af37d21d878a0ca78c0",
@@ -116044,8 +116104,13 @@
    "zdr_confirmed": false,
    "run_id": "46921488895-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:10:29.218Z",
-   "review": null,
+   "updated": "2026-12-03T14:35:37.249Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of the audit crop: plausible drawing, no invented settlement, water or smear seen; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:35:37.249Z",
+    "qa_run": "47121076631-1"
+   },
    "rerolls": 0
   },
   "x-53_y-14": {
@@ -118278,8 +118343,13 @@
    "zdr_confirmed": false,
    "run_id": "46910866170-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:51:40.950Z",
-   "review": null,
+   "updated": "2026-12-03T14:35:37.251Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of the audit crop: plausible drawing, no invented settlement, water or smear seen; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:35:37.251Z",
+    "qa_run": "47121076631-1"
+   },
    "rerolls": 0
   },
   "x-54_y-12": {
@@ -140661,7 +140731,7 @@
    "j": -13,
    "area": "outer",
    "issue": 176,
-   "status": "flagged",
+   "status": "done",
    "file": "outer/x-62_y-13.webp",
    "prompt_version": "tile-v10-inland-noref",
    "prompt_sha256": "f0df62e72ad9e2979a4984e58f999fd8a270d31c598e9af37d21d878a0ca78c0",
@@ -140762,8 +140832,13 @@
    "zdr_confirmed": false,
    "run_id": "46921600002-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:43:00.434Z",
-   "review": null,
+   "updated": "2026-12-03T14:35:37.249Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of the audit crop: plausible drawing, no invented settlement, water or smear seen; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:35:37.249Z",
+    "qa_run": "47121076631-1"
+   },
    "rerolls": 0
   },
   "x-62_y-14": {
@@ -175548,8 +175623,13 @@
    "zdr_confirmed": false,
    "run_id": "46119218871-1",
    "attempt": 1,
-   "updated": "2026-11-28T07:14:58.109Z",
-   "review": null,
+   "updated": "2026-12-03T14:35:37.251Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of the audit crop: plausible drawing, no invented settlement, water or smear seen; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:35:37.251Z",
+    "qa_run": "47121076631-1"
+   },
    "rerolls": 0
   },
   "x14_y2": {
@@ -176659,8 +176739,13 @@
    "zdr_confirmed": false,
    "run_id": "46817993092-1",
    "attempt": 1,
-   "updated": "2026-12-02T08:42:50.107Z",
-   "review": null,
+   "updated": "2026-12-03T14:35:37.251Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of the audit crop: plausible drawing, no invented settlement, water or smear seen; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:35:37.251Z",
+    "qa_run": "47121076631-1"
+   },
    "rerolls": 0
   },
   "x15_y-16": {
@@ -178949,8 +179034,13 @@
    "zdr_confirmed": false,
    "run_id": "46817975849-1",
    "attempt": 1,
-   "updated": "2026-12-02T08:01:49.075Z",
-   "review": null,
+   "updated": "2026-12-03T14:35:37.251Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of the audit crop: plausible drawing, no invented settlement, water or smear seen; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:35:37.251Z",
+    "qa_run": "47121076631-1"
+   },
    "rerolls": 0
   },
   "x16_y-14": {
@@ -179057,8 +179147,13 @@
    "zdr_confirmed": false,
    "run_id": "46817993092-1",
    "attempt": 1,
-   "updated": "2026-12-02T08:42:49.407Z",
-   "review": null,
+   "updated": "2026-12-03T14:35:37.252Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of the audit crop: plausible drawing, no invented settlement, water or smear seen; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:35:37.252Z",
+    "qa_run": "47121076631-1"
+   },
    "rerolls": 0
   },
   "x16_y-15": {
@@ -181315,8 +181410,13 @@
    "zdr_confirmed": false,
    "run_id": "46817975849-1",
    "attempt": 1,
-   "updated": "2026-12-02T08:01:48.300Z",
-   "review": null,
+   "updated": "2026-12-03T14:35:37.252Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of the audit crop: plausible drawing, no invented settlement, water or smear seen; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:35:37.252Z",
+    "qa_run": "47121076631-1"
+   },
    "rerolls": 0
   },
   "x17_y-13": {
@@ -181324,7 +181424,7 @@
    "j": -13,
    "area": "outer",
    "issue": 176,
-   "status": "flagged",
+   "status": "done",
    "file": "outer/x17_y-13.webp",
    "prompt_version": "tile-v11-forest-noref",
    "prompt_sha256": "224a3d378d65ccc6ce799e4f14d3ad3b4dd4d97458934a9932ce405a0eec1238",
@@ -181485,8 +181585,13 @@
    "zdr_confirmed": false,
    "run_id": "47003848998-1",
    "attempt": 1,
-   "updated": "2026-12-03T00:43:52.355Z",
-   "review": null,
+   "updated": "2026-12-03T14:35:37.248Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of the audit crop: plausible drawing, no invented settlement, water or smear seen; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:35:37.248Z",
+    "qa_run": "47121076631-1"
+   },
    "rerolls": 3
   },
   "x17_y-14": {
@@ -181761,8 +181866,13 @@
    "zdr_confirmed": false,
    "run_id": "46988041912-1",
    "attempt": 1,
-   "updated": "2026-12-02T22:54:27.630Z",
-   "review": null,
+   "updated": "2026-12-03T14:35:37.251Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of the audit crop: plausible drawing, no invented settlement, water or smear seen; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:35:37.251Z",
+    "qa_run": "47121076631-1"
+   },
    "rerolls": 1
   },
   "x17_y-16": {
@@ -182913,7 +183023,7 @@
    "j": -9,
    "area": "outer",
    "issue": 176,
-   "status": "flagged",
+   "status": "done",
    "file": "outer/x17_y-9.webp",
    "prompt_version": "tile-v10-inland-noref",
    "prompt_sha256": "f0df62e72ad9e2979a4984e58f999fd8a270d31c598e9af37d21d878a0ca78c0",
@@ -183030,8 +183140,13 @@
    "zdr_confirmed": false,
    "run_id": "46793018573-1",
    "attempt": 1,
-   "updated": "2026-12-02T04:25:16.396Z",
-   "review": null,
+   "updated": "2026-12-03T14:35:37.250Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of the audit crop: plausible drawing, no invented settlement, water or smear seen; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:35:37.250Z",
+    "qa_run": "47121076631-1"
+   },
    "rerolls": 1
   },
   "x17_y0": {
@@ -183203,8 +183318,13 @@
    "zdr_confirmed": false,
    "run_id": "46121904656-1",
    "attempt": 1,
-   "updated": "2026-11-28T07:46:08.606Z",
-   "review": null,
+   "updated": "2026-12-03T14:35:37.251Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of the audit crop: plausible drawing, no invented settlement, water or smear seen; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:35:37.251Z",
+    "qa_run": "47121076631-1"
+   },
    "rerolls": 0
   },
   "x17_y2": {
@@ -183714,8 +183834,13 @@
    "zdr_confirmed": false,
    "run_id": "46817959642-1",
    "attempt": 1,
-   "updated": "2026-12-02T07:52:04.439Z",
-   "review": null,
+   "updated": "2026-12-03T14:35:37.249Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of the audit crop: plausible drawing, no invented settlement, water or smear seen; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:35:37.249Z",
+    "qa_run": "47121076631-1"
+   },
    "rerolls": 0
   },
   "x18_y-11": {
@@ -186924,8 +187049,13 @@
    "zdr_confirmed": false,
    "run_id": "46818059107-1",
    "attempt": 1,
-   "updated": "2026-12-02T09:44:04.129Z",
-   "review": null,
+   "updated": "2026-12-03T14:35:37.250Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of the audit crop: plausible drawing, no invented settlement, water or smear seen; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:35:37.250Z",
+    "qa_run": "47121076631-1"
+   },
    "rerolls": 0
   },
   "x19_y-16": {
@@ -188293,8 +188423,13 @@
    "zdr_confirmed": false,
    "run_id": "46123415051-1",
    "attempt": 3,
-   "updated": "2026-11-28T08:04:11.147Z",
-   "review": null,
+   "updated": "2026-12-03T14:35:37.251Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of the audit crop: plausible drawing, no invented settlement, water or smear seen; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:35:37.251Z",
+    "qa_run": "47121076631-1"
+   },
    "rerolls": 0
   },
   "x19_y2": {
@@ -191487,8 +191622,13 @@
    "zdr_confirmed": false,
    "run_id": "46818076144-1",
    "attempt": 2,
-   "updated": "2026-12-02T09:54:21.273Z",
-   "review": null,
+   "updated": "2026-12-03T14:35:37.251Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of the audit crop: plausible drawing, no invented settlement, water or smear seen; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:35:37.251Z",
+    "qa_run": "47121076631-1"
+   },
    "rerolls": 0
   },
   "x20_y-16": {
@@ -192864,8 +193004,13 @@
    "zdr_confirmed": false,
    "run_id": "46124519131-1",
    "attempt": 1,
-   "updated": "2026-11-28T08:20:14.905Z",
-   "review": null,
+   "updated": "2026-12-03T14:35:37.251Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of the audit crop: plausible drawing, no invented settlement, water or smear seen; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:35:37.251Z",
+    "qa_run": "47121076631-1"
+   },
    "rerolls": 0
   },
   "x20_y2": {
@@ -193915,8 +194060,13 @@
    "zdr_confirmed": false,
    "run_id": "46818092309-1",
    "attempt": 1,
-   "updated": "2026-12-02T10:05:44.690Z",
-   "review": null,
+   "updated": "2026-12-03T14:35:37.252Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of the audit crop: plausible drawing, no invented settlement, water or smear seen; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:35:37.252Z",
+    "qa_run": "47121076631-1"
+   },
    "rerolls": 0
   },
   "x21_y-16": {
@@ -194023,8 +194173,13 @@
    "zdr_confirmed": false,
    "run_id": "46863239930-1",
    "attempt": 2,
-   "updated": "2026-12-02T10:48:53.693Z",
-   "review": null,
+   "updated": "2026-12-03T14:35:37.251Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of the audit crop: plausible drawing, no invented settlement, water or smear seen; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:35:37.251Z",
+    "qa_run": "47121076631-1"
+   },
    "rerolls": 0
   },
   "x21_y-17": {
@@ -195187,8 +195342,13 @@
    "zdr_confirmed": false,
    "run_id": "46124519131-1",
    "attempt": 1,
-   "updated": "2026-11-28T08:20:51.422Z",
-   "review": null,
+   "updated": "2026-12-03T14:35:37.251Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of the audit crop: plausible drawing, no invented settlement, water or smear seen; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:35:37.251Z",
+    "qa_run": "47121076631-1"
+   },
    "rerolls": 0
   },
   "x21_y2": {
@@ -197406,8 +197566,13 @@
    "zdr_confirmed": false,
    "run_id": "46817975849-1",
    "attempt": 1,
-   "updated": "2026-12-02T08:01:55.859Z",
-   "review": null,
+   "updated": "2026-12-03T14:35:37.250Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of the audit crop: plausible drawing, no invented settlement, water or smear seen; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:35:37.250Z",
+    "qa_run": "47121076631-1"
+   },
    "rerolls": 0
   },
   "x22_y-9": {
@@ -202512,8 +202677,13 @@
    "zdr_confirmed": false,
    "run_id": "46127719555-1",
    "attempt": 2,
-   "updated": "2026-11-28T08:59:20.394Z",
-   "review": null,
+   "updated": "2026-12-03T14:35:37.252Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of the audit crop: plausible drawing, no invented settlement, water or smear seen; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:35:37.252Z",
+    "qa_run": "47121076631-1"
+   },
    "rerolls": 0
   },
   "x24_y2": {
@@ -204827,8 +204997,13 @@
    "zdr_confirmed": false,
    "run_id": "46127719555-1",
    "attempt": 2,
-   "updated": "2026-11-28T08:59:24.418Z",
-   "review": null,
+   "updated": "2026-12-03T14:35:37.251Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of the audit crop: plausible drawing, no invented settlement, water or smear seen; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:35:37.251Z",
+    "qa_run": "47121076631-1"
+   },
    "rerolls": 0
   },
   "x25_y2": {
@@ -207135,8 +207310,13 @@
    "zdr_confirmed": false,
    "run_id": "46128979780-1",
    "attempt": 1,
-   "updated": "2026-11-28T09:19:14.218Z",
-   "review": null,
+   "updated": "2026-12-03T14:35:37.251Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of the audit crop: plausible drawing, no invented settlement, water or smear seen; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:35:37.251Z",
+    "qa_run": "47121076631-1"
+   },
    "rerolls": 0
   },
   "x26_y2": {
@@ -209441,8 +209621,13 @@
    "zdr_confirmed": false,
    "run_id": "46128979780-1",
    "attempt": 3,
-   "updated": "2026-11-28T09:20:07.234Z",
-   "review": null,
+   "updated": "2026-12-03T14:35:37.251Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of the audit crop: plausible drawing, no invented settlement, water or smear seen; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:35:37.251Z",
+    "qa_run": "47121076631-1"
+   },
    "rerolls": 0
   },
   "x27_y2": {
@@ -211250,8 +211435,13 @@
    "zdr_confirmed": false,
    "run_id": "46818042438-1",
    "attempt": 1,
-   "updated": "2026-12-02T09:13:53.291Z",
-   "review": null,
+   "updated": "2026-12-03T14:35:37.250Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of the audit crop: plausible drawing, no invented settlement, water or smear seen; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:35:37.250Z",
+    "qa_run": "47121076631-1"
+   },
    "rerolls": 0
   },
   "x28_y-7": {
@@ -211747,8 +211937,13 @@
    "zdr_confirmed": false,
    "run_id": "46128979780-1",
    "attempt": 2,
-   "updated": "2026-11-28T09:21:00.428Z",
-   "review": null,
+   "updated": "2026-12-03T14:35:37.251Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of the audit crop: plausible drawing, no invented settlement, water or smear seen; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:35:37.251Z",
+    "qa_run": "47121076631-1"
+   },
    "rerolls": 0
   },
   "x28_y2": {
@@ -215186,7 +215381,7 @@
    "j": -17,
    "area": "river-forest",
    "issue": 78,
-   "status": "flagged",
+   "status": "done",
    "file": "river-forest/x2_y-17.webp",
    "prompt_version": "tile-v10-inland-noref",
    "prompt_sha256": "f0df62e72ad9e2979a4984e58f999fd8a270d31c598e9af37d21d878a0ca78c0",
@@ -215302,8 +215497,13 @@
    "zdr_confirmed": false,
    "run_id": "46793018573-1",
    "attempt": 2,
-   "updated": "2026-12-02T04:25:10.041Z",
-   "review": null,
+   "updated": "2026-12-03T14:35:37.249Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of the audit crop: plausible drawing, no invented settlement, water or smear seen; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:35:37.249Z",
+    "qa_run": "47121076631-1"
+   },
    "rerolls": 6
   },
   "x2_y-2": {
@@ -217521,7 +217721,7 @@
    "j": -17,
    "area": "outer",
    "issue": 176,
-   "status": "flagged",
+   "status": "done",
    "file": "outer/x30_y-17.webp",
    "prompt_version": "tile-v10-inland-noref",
    "prompt_sha256": "f0df62e72ad9e2979a4984e58f999fd8a270d31c598e9af37d21d878a0ca78c0",
@@ -217622,8 +217822,13 @@
    "zdr_confirmed": false,
    "run_id": "46863469604-1",
    "attempt": 1,
-   "updated": "2026-12-02T13:33:34.789Z",
-   "review": null,
+   "updated": "2026-12-03T14:35:37.249Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of the audit crop: plausible drawing, no invented settlement, water or smear seen; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:35:37.249Z",
+    "qa_run": "47121076631-1"
+   },
    "rerolls": 0
   },
   "x30_y-2": {
@@ -218725,8 +218930,13 @@
    "zdr_confirmed": false,
    "run_id": "46131227666-1",
    "attempt": 2,
-   "updated": "2026-11-28T09:47:30.892Z",
-   "review": null,
+   "updated": "2026-12-03T14:35:37.251Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of the audit crop: plausible drawing, no invented settlement, water or smear seen; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:35:37.251Z",
+    "qa_run": "47121076631-1"
+   },
    "rerolls": 0
   },
   "x30_y2": {
@@ -221036,8 +221246,13 @@
    "zdr_confirmed": false,
    "run_id": "46131227666-1",
    "attempt": 1,
-   "updated": "2026-11-28T09:48:20.291Z",
-   "review": null,
+   "updated": "2026-12-03T14:35:37.251Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of the audit crop: plausible drawing, no invented settlement, water or smear seen; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:35:37.251Z",
+    "qa_run": "47121076631-1"
+   },
    "rerolls": 0
   },
   "x31_y2": {
@@ -225780,8 +225995,13 @@
    "zdr_confirmed": false,
    "run_id": "46133336018-1",
    "attempt": 1,
-   "updated": "2026-11-28T10:13:36.643Z",
-   "review": null,
+   "updated": "2026-12-03T14:35:37.251Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of the audit crop: plausible drawing, no invented settlement, water or smear seen; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:35:37.251Z",
+    "qa_run": "47121076631-1"
+   },
    "rerolls": 0
   },
   "x33_y2": {
@@ -228146,8 +228366,13 @@
    "zdr_confirmed": false,
    "run_id": "46134994239-1",
    "attempt": 2,
-   "updated": "2026-11-28T10:39:40.291Z",
-   "review": null,
+   "updated": "2026-12-03T14:35:37.251Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of the audit crop: plausible drawing, no invented settlement, water or smear seen; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:35:37.251Z",
+    "qa_run": "47121076631-1"
+   },
    "rerolls": 0
   },
   "x34_y2": {
@@ -238389,8 +238614,13 @@
    "zdr_confirmed": false,
    "run_id": "46897799350-1",
    "attempt": 1,
-   "updated": "2026-12-02T14:51:26.607Z",
-   "review": null,
+   "updated": "2026-12-03T14:35:37.250Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of the audit crop: plausible drawing, no invented settlement, water or smear seen; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:35:37.250Z",
+    "qa_run": "47121076631-1"
+   },
    "rerolls": 0
   },
   "x39_y-15": {
@@ -240664,8 +240894,13 @@
    "zdr_confirmed": false,
    "run_id": "46793036235-1",
    "attempt": 1,
-   "updated": "2026-12-02T04:32:51.604Z",
-   "review": null,
+   "updated": "2026-12-03T14:35:37.251Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of the audit crop: plausible drawing, no invented settlement, water or smear seen; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:35:37.251Z",
+    "qa_run": "47121076631-1"
+   },
    "rerolls": 1
   },
   "x3_y-13": {
@@ -244142,8 +244377,13 @@
    "zdr_confirmed": false,
    "run_id": "46863423298-1",
    "attempt": 1,
-   "updated": "2026-12-02T13:10:12.855Z",
-   "review": null,
+   "updated": "2026-12-03T14:35:37.252Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of the audit crop: plausible drawing, no invented settlement, water or smear seen; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:35:37.252Z",
+    "qa_run": "47121076631-1"
+   },
    "rerolls": 0
   },
   "x40_y-7": {
@@ -245568,8 +245808,13 @@
    "zdr_confirmed": false,
    "run_id": "46897827619-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:02:27.613Z",
-   "review": null,
+   "updated": "2026-12-03T14:35:37.249Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of the audit crop: plausible drawing, no invented settlement, water or smear seen; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:35:37.249Z",
+    "qa_run": "47121076631-1"
+   },
    "rerolls": 0
   },
   "x41_y-15": {
@@ -245754,8 +245999,13 @@
    "zdr_confirmed": false,
    "run_id": "46897854983-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:17:39.532Z",
-   "review": null,
+   "updated": "2026-12-03T14:35:37.251Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of the audit crop: plausible drawing, no invented settlement, water or smear seen; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:35:37.251Z",
+    "qa_run": "47121076631-1"
+   },
    "rerolls": 0
   },
   "x41_y-17": {
@@ -247625,8 +247875,13 @@
    "zdr_confirmed": false,
    "run_id": "46793036235-1",
    "attempt": 1,
-   "updated": "2026-12-02T04:32:53.717Z",
-   "review": null,
+   "updated": "2026-12-03T14:35:37.250Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of the audit crop: plausible drawing, no invented settlement, water or smear seen; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:35:37.250Z",
+    "qa_run": "47121076631-1"
+   },
    "rerolls": 1
   },
   "x4_y-13": {
@@ -250112,8 +250367,13 @@
    "zdr_confirmed": false,
    "run_id": "46793036235-1",
    "attempt": 1,
-   "updated": "2026-12-02T04:32:55.858Z",
-   "review": null,
+   "updated": "2026-12-03T14:35:37.250Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of the audit crop: plausible drawing, no invented settlement, water or smear seen; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:35:37.250Z",
+    "qa_run": "47121076631-1"
+   },
    "rerolls": 1
   },
   "x5_y-13": {
@@ -257947,8 +258207,13 @@
    "zdr_confirmed": false,
    "run_id": "46793053472-1",
    "attempt": 1,
-   "updated": "2026-12-02T04:39:55.973Z",
-   "review": null,
+   "updated": "2026-12-03T14:35:37.249Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of the audit crop: plausible drawing, no invented settlement, water or smear seen; not compared with the photo (#149)",
+    "ts": "2026-12-03T14:35:37.249Z",
+    "qa_run": "47121076631-1"
+   },
    "rerolls": 1
   },
   "x8_y-12": {

@@ -36,7 +36,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CELL_PX } from "./grid.mjs";
 import { seaBinary, riverBinary, chamfer, boxBlur } from "./osmwater.mjs";
-import { beachLine, sandColour, swellOrigin } from "./beach.mjs";
+import { beachLine, sandColour, sandZone, swellOrigin } from "./beach.mjs";
 import { waterColour, coastPy, riverPixel, seaPixel } from "./sea.mjs";
 
 export const OSM_WATER_MODEL = "osm-water-v6";
@@ -245,6 +245,7 @@ export function compositeWater(canvas, i, j, { classes, cellIdOf, seaTint = null
   for (let q = 0; q < WS * WS; q++) foreign[q] *= 1 - smooth01((sandNear[q] / (openNear[q] + 0.05) - 0.55) / 0.3) * (1 - smooth01((crowd[q] - 0.35) / 0.15));
   // drawn sea to fill with sand: where most of the 12 m around is sea, so streams and drains stay
   const gap = w.beach ? boxBlur(shallow, WS, WS, 24) : null, own = w.beach ? boxBlur(shallow, WS, WS, 2) : null;
+  const dry = w.beach ? boxBlur(sand, WS, WS, 3) : null;
   // the core
   const { rgb: core, filled: coreFilled } = canvas.read(i * C - H, j * C - H, C, C);
   const out = Uint8Array.from(core);
@@ -261,9 +262,11 @@ export function compositeWater(canvas, i, j, { classes, cellIdOf, seaTint = null
     if (bl) {
       const d = Y - bl.y, e = bl.w * (1 - w.river[q]) * (w.bridge ? 1 - w.bridge[q] : 1);
       a += ((d > 0 ? smooth01(d / 14) : 0) - a) * e * smooth01((bl.fill + 400 + d) / 200);
-      const s = d < 14 ? e * smooth01((gap[qf] - 0.4) / 0.2) * smooth01((own[qf] - 0.2) / 0.5) * smooth01((bl.fill + d) / 40) * (1 - smooth01(d / 14)) : 0;
+      let s = d < 14 ? e * smooth01((gap[qf] - 0.4) / 0.2) * smooth01((own[qf] - 0.2) / 0.5) * smooth01((bl.fill + d) / 40) * (1 - smooth01(d / 14)) : 0;
+      const z = d < 14 ? sandZone(X, Y, d) : null;
+      if (z) s = Math.max(s * (1 - z.stream), e * z.w * (1 - z.stream) * (1 - 0.9 * dry[qf] * (1 - z.full)) * (1 - smooth01(d / 14)));
       // the swash: a thin foam edge along the line
-      const fw = e * 0.7 * (1 - smooth01((Math.abs(d) - 2) / 6));
+      const fw = e * 0.7 * (z ? 1 - 0.8 * z.stream : 1) * (1 - smooth01((Math.abs(d) - 2) / 6));
       if (s > 0.002 || fw > 0.002) {
         const sc = sandColour(X, Y, -d);
         for (let c = 0; c < 3; c++) { let v = out[p + c] + (sc[c] - out[p + c]) * s; v += (244 - v) * fw; out[p + c] = v < 0 ? 0 : v > 255 ? 255 : Math.round(v); }

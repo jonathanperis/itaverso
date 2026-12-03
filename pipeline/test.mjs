@@ -328,6 +328,8 @@ console.log("sea: procedural frames seamless,", SEA_IDS.size, "open-sea cells");
     // sand zones: a sea pocket on the beach becomes sand, a stream mouth stays a channel
     {
       const { sandZone } = await import("./beach.mjs");
+      for (let d = -400; d < 0; d += 20) { let q = null; for (let X = -50 * 896; X < -27 * 896; X += 2) { const z = sandZone(X, 0, d), v = z ? z.w : 0; if (q !== null) assert.ok(Math.abs(v - q) < 0.05, `sand zone steps at ${X / 896}, d ${d}`); q = v; } }
+      for (let X = -29.3 * 896; X < -27.5 * 896; X += 8) assert.ok(sandZone(X, 0, -40).w > 0.6, `zones overlap at ${X / 896}`);
       const ci = -47, cj2 = Math.floor((beachLine(ci * 896).y - 120 + 448) / 896), cv = new Canvas();
       placeTile(cv, ci, cj2, mk(() => [40, 150, 190]), { tone: false });
       const classes = new Map([[g.cellId(ci, cj2), classifyCore(cv, ci, cj2)]]);
@@ -335,7 +337,7 @@ console.log("sea: procedural frames seamless,", SEA_IDS.size, "open-sea cells");
       const px2 = readCore(cv, ci, cj2);
       let n = 0, sandy = 0, sn = 0, wetN = 0;
       for (let y = 0; y < 896; y += 3) for (let x = 0; x < 896; x += 3) {
-        const X = ci * 896 - 448 + x, Y = cj2 * 896 - 448 + y, d = Y - beachLine(X).y, z = sandZone(X, Y), p = (y * 896 + x) * 3;
+        const X = ci * 896 - 448 + x, Y = cj2 * 896 - 448 + y, d = Y - beachLine(X).y, z = sandZone(X, Y, d), p = (y * 896 + x) * 3;
         if (d > -30 || d < -150 || !z) continue;
         if (z.stream === 0) { n++; if (isBeach(px2[p], px2[p + 1], px2[p + 2])) sandy++; }
         if (z.stream === 1) sn++;

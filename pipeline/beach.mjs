@@ -25,7 +25,7 @@ const STRETCHES = [
 // `metres` landward of it everything that is not sand becomes sand, except the stream mouths (real,
 // owner 2026-12-02), which stay as narrow channels. [from column, to column, metres, full]; `full`
 // repaints the sand too (ghost houses drawn in sand colours).
-const ZONES = [[-49.75, -48.25, 92, 1], [-48.45, -46.0, 62], [-45.7, -44.4, 16], [-37.8, -35.9, 38], [-30.9, -29.72, 46], [-29.5, -28.35, 40], [-28.35, -27.2, 26], [-31.9, -31.2, 62]].map(([a, b, m, full]) => [a * CELL_PX, b * CELL_PX, m * 4, full ?? 0]);
+const ZONES = [[-49.75, -48.25, 92, 1], [-48.45, -46.0, 62], [-45.7, -44.4, 16], [-37.8, -35.9, 38], [-30.9, -29.72, 46], [-29.5, -28.1, 40], [-28.6, -27.2, 26], [-31.9, -31.2, 62]].map(([a, b, m, full]) => [a * CELL_PX, b * CELL_PX, m * 4, full ?? 0]);
 const STREAMS = [-48.32, -47.76, -46.77, -28.36].map((c) => c * CELL_PX);
 const s01 = (v) => (v <= 0 ? 0 : v >= 1 ? 1 : v * v * (3 - 2 * v));
 const cache = new Map();
@@ -45,19 +45,20 @@ export function beachLine(X) {
   cache.set(X, r);
   return r;
 }
-/** Depth (px) and strength of the sand zone at canvas X, or null; `stream` is 1 on a stream mouth. */
-export function sandZone(X, Y) {
-  let depth = 0, w = 0, full = 0;
+/** The sand zone at (X, Y), `d` px seaward of the line (negative: landward): strength 0..1 and repaint of sand; stream 0..1. Null off the zones. */
+export function sandZone(X, Y, d) {
+  let w = 0, full = 0, any = false;
+  // each zone gives its own strength at this depth; the strongest counts, so overlaps have no step
   for (const [a, b, m, all] of ZONES) {
     if (X <= a || X >= b) continue;
-    const e = s01(Math.min(X - a, b - X) / 120);
-    full = Math.max(full, all * e);
-    if (e * m > depth * w || !w) { depth = Math.max(depth, m); w = Math.max(w, e); }
+    any = true;
+    const e = s01(Math.min(X - a, b - X) / 120) * s01((m + d) / 48);
+    w = Math.max(w, e); full = Math.max(full, all * e);
   }
-  if (!w) return null;
+  if (!any) return null;
   let stream = 0;
   for (const s of STREAMS) stream = Math.max(stream, 1 - s01((Math.abs(X - s - 14 * Math.sin(Y / 53)) - 13) / 12));
-  return { depth, w, stream, full };
+  return { w, stream, full };
 }
 const hash = (x, y) => { let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 /** Beach sand, wetter and darker towards the line (`d` px landward of it). */

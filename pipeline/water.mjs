@@ -263,10 +263,10 @@ export function compositeWater(canvas, i, j, { classes, cellIdOf, seaTint = null
       const d = Y - bl.y, e = bl.w * (1 - w.river[q]) * (w.bridge ? 1 - w.bridge[q] : 1);
       a += ((d > 0 ? smooth01(d / 14) : 0) - a) * e * smooth01((bl.fill + 400 + d) / 200);
       let s = d < 14 ? e * smooth01((gap[qf] - 0.4) / 0.2) * smooth01((own[qf] - 0.2) / 0.5) * smooth01((bl.fill + d) / 40) * (1 - smooth01(d / 14)) : 0;
-      const z = d < 14 ? sandZone(X, Y) : null;
-      if (z) s = Math.max(s * (1 - z.w * z.stream), e * z.w * (1 - z.stream) * smooth01((z.depth + d) / 48) * (1 - 0.9 * dry[qf] * (1 - z.full)) * (1 - smooth01(d / 14)));
+      const z = d < 14 ? sandZone(X, Y, d) : null;
+      if (z) s = Math.max(s * (1 - z.stream), e * z.w * (1 - z.stream) * (1 - 0.9 * dry[qf] * (1 - z.full)) * (1 - smooth01(d / 14)));
       // the swash: a thin foam edge along the line
-      const fw = e * 0.7 * (1 - smooth01((Math.abs(d) - 2) / 6));
+      const fw = e * 0.7 * (z ? 1 - 0.8 * z.stream : 1) * (1 - smooth01((Math.abs(d) - 2) / 6));
       if (s > 0.002 || fw > 0.002) {
         const sc = sandColour(X, Y, -d);
         for (let c = 0; c < 3; c++) { let v = out[p + c] + (sc[c] - out[p + c]) * s; v += (244 - v) * fw; out[p + c] = v < 0 ? 0 : v > 255 ? 255 : Math.round(v); }

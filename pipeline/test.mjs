@@ -248,25 +248,36 @@ console.log("sea: procedural frames seamless,", SEA_IDS.size, "open-sea cells");
   const before = auditCore(-57, 4, raw57, osm), after = auditCore(-57, 4, b1, osm);
   assert.ok(before.suspect && before.metrics.land_offshore > 0.3, `audit before: ${JSON.stringify(before.metrics)}`);
   assert.ok(!after.reasons.includes("land_offshore"), `audit after: ${JSON.stringify(after.metrics)}`);
-  // umbrellas on a drawn beach seaward of the OSM line stay: no sea painted over them (#149, x-6_y2)
+  // umbrellas on a drawn beach seaward of the OSM line stay (#149, x-6_y2); a house there is still
+  // replaced, also when its roof and surroundings are roof-coloured rather than sand
   {
-    const dot = (x, y) => (x % 120 - 60) ** 2 + (y % 120 - 60) ** 2 < 64;
-    const beach = mk((x, y) => dot(x, y) ? [40, 70, 160 - 100] : [230, 195, 120]);
-    const cv = new Canvas();
-    placeTile(cv, -6, 2, beach, { tone: false });
-    const raw = Uint8Array.from(readCore(cv, -6, 2));
-    const classes = new Map([[g.cellId(-6, 2), classifyCore(cv, -6, 2)]]);
-    compositeWater(cv, -6, 2, { classes, cellIdOf });
-    const done = readCore(cv, -6, 2);
     const bw = cellWater(-6, 2);
-    let n = 0, moved = 0;
-    for (let y = 60; y < 836; y++) for (let x = 60; x < 836; x++) {
-      const d = bw.dist[(y + 256) * bw.S + x + 256], p = (y * 896 + x) * 3;
-      if (d < 20 || d > 120 || bw.river[(y + 256) * bw.S + x + 256] > 0) continue;
-      n++;
-      if (Math.abs(done[p] - raw[p]) + Math.abs(done[p + 1] - raw[p + 1]) + Math.abs(done[p + 2] - raw[p + 2]) > 12) moved++;
-    }
-    assert.ok(n > 1000 && moved < n * 0.005, `objects on a drawn beach kept: ${moved} of ${n} px changed`);
+    const run2 = (paint) => {
+      const cv = new Canvas();
+      placeTile(cv, -6, 2, mk(paint), { tone: false });
+      const raw = Uint8Array.from(readCore(cv, -6, 2));
+      compositeWater(cv, -6, 2, { classes: new Map([[g.cellId(-6, 2), classifyCore(cv, -6, 2)]]), cellIdOf });
+      return [raw, readCore(cv, -6, 2)];
+    };
+    const share = ([raw, done], pick) => {
+      let n = 0, moved = 0;
+      for (let y = 60; y < 836; y++) for (let x = 60; x < 836; x++) {
+        const d = bw.dist[(y + 256) * bw.S + x + 256], p = (y * 896 + x) * 3;
+        if (d < 30 || d > 110 || bw.river[(y + 256) * bw.S + x + 256] > 0 || !pick(x + 64, y + 64)) continue;
+        n++;
+        if (Math.abs(done[p] - raw[p]) + Math.abs(done[p + 1] - raw[p + 1]) + Math.abs(done[p + 2] - raw[p + 2]) > 12) moved++;
+      }
+      return [n, moved / n];
+    };
+    const sandC = [230, 195, 120];
+    const dot = (x, y) => (x % 120 - 60) ** 2 + (y % 120 - 60) ** 2 < 64;
+    const [n1, umb] = share(run2((x, y) => dot(x, y) ? [40, 70, 60] : sandC), () => true);
+    assert.ok(n1 > 1000 && umb < 0.005, `small objects on a drawn beach kept: ${umb}`);
+    const box = (x, y) => x % 200 < 80 && y % 200 < 80, core = (x, y) => x % 200 > 8 && x % 200 < 72 && y % 200 > 8 && y % 200 < 72;
+    const [n2, house] = share(run2((x, y) => box(x, y) ? [70, 110, 60] : sandC), core);
+    assert.ok(n2 > 300 && house > 0.97, `a house-sized object on the beach is replaced: ${house}`);
+    const [n3, roofs] = share(run2((x, y) => dot(x, y) ? [40, 70, 60] : [220, 140, 90]), dot);
+    assert.ok(n3 > 100 && roofs > 0.9, `objects among roofs are replaced: ${roofs}`);
   }
   // a black blotch on land is flagged as dark
   const blot = Uint8Array.from(raw57);
@@ -349,6 +360,13 @@ console.log("sea: procedural frames seamless,", SEA_IDS.size, "open-sea cells");
     assert.ok(wild.gain[c2] <= 1 / MIN_TONE_GAIN + 0.01 && wild.gain[c2] >= MIN_TONE_GAIN - 0.01, "tone gain bounded");
     assert.ok(Math.abs(wild.gain[c2] * 40 + wild.offset[c2] - 40) <= MAX_TONE_SHIFT + 1, "tone shift bounded");
   }
+  // equal contrast gives gain 1 in both directions, and a side overlap is matched fully
+  for (const [m1, m2] of [[40, 200], [200, 40]]) {
+    const cr = toneMatch(noisy(m1, 1), [{ di: -1, dj: 1, px: noisy(m2, 1) }]).corrections[0];
+    for (let c2 = 0; c2 < 3; c2++) assert.ok(Math.abs(cr.gain[c2] - 1) < 0.05, `corner gain ${cr.gain[c2]} for equal contrast`);
+  }
+  const side = toneMatch(noisy(150, 1), [{ di: -1, dj: 0, px: noisy(100, 1) }]).corrections[0];
+  assert.ok(Math.abs(side.gain[0] * 150 + side.offset[0] - 100) < 2, "side overlap matched fully");
 }
 {
   // a contact sheet taller than a JPEG allows is cut into pages at row starts

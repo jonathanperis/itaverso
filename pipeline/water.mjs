@@ -10,6 +10,7 @@
 //  - near zone (sea only): between the coastline and the far zone the model's beach and
 //    surf are kept, and only "foreign" pixels (roofs, vegetation, rock, dark blotches,
 //    anything that is not water, surf or sand) are replaced, dilated so whole objects go.
+//    Small objects standing on drawn sand (umbrellas) are kept (#149).
 //    OSM's coastline here lies 30 to 70 m seaward of the waterline the model drew, so the
 //    model's beach stays the beach.
 //  - sea cells (#165): a cell whose core is at least SEA_CELL_SHARE OSM sea has no beach of
@@ -37,7 +38,7 @@ import { CELL_PX } from "./grid.mjs";
 import { seaBinary, riverBinary, chamfer, boxBlur } from "./osmwater.mjs";
 import { waterColour, coastPy, riverPixel, seaPixel } from "./sea.mjs";
 
-export const OSM_WATER_MODEL = "osm-water-v4";
+export const OSM_WATER_MODEL = "osm-water-v5";
 export const SEA_FAR_M = 128, SEA_FAR_F = 96; // px from OSM land: procedural water from 128 px, fully from 224 px
 export const RIVER_FAR_M = 20, RIVER_FAR_F = 24;
 export const SEA_CELL_SHARE = 0.75, SEA_CELL_F = 48;
@@ -77,6 +78,8 @@ const luma = (r, g, b) => 0.299 * r + 0.587 * g + 0.114 * b;
 export const isWater = (r, g, b) => b > r + 25 && g > r + 10 && r + g + b < 600;
 export const isSurf = (r, g, b) => r + g + b >= 540 && b >= r - 25; // white or pinkish foam, not sand
 export const isSand = (r, g, b) => r >= g && g >= b - 4 && r - b > 28 && r > 150 && luma(r, g, b) > 140;
+/** Beach sand for the "stands on sand" test: not the terracotta and tan roofs isSand also takes. */
+export const isBeach = (r, g, b) => isSand(r, g, b) && g > 0.74 * r;
 export const isDark = (r, g, b) => luma(r, g, b) < 55;
 /** Black or near-black and neutral: smears and holes, not the dark green of forest shade. */
 export function isBlack(r, g, b) {
@@ -180,7 +183,7 @@ export function classifyCore(canvas, i, j) {
     const r = rgb[Q * 3], g = rgb[Q * 3 + 1], b = rgb[Q * 3 + 2];
     let v = isForeign(r, g, b) || (L[Q] < 150 && L[Q] < mean[Q] - LINE_DROP) ? 1 : 0;
     if (isStructure(r, g, b)) v |= 2;
-    if (isSand(r, g, b)) v |= 4;
+    if (isBeach(r, g, b)) v |= 4;
     f[y * C + x] = v;
   }
   return f;
@@ -188,6 +191,8 @@ export function classifyCore(canvas, i, j) {
 
 /** Radius (px) of the neighbourhood that decides whether an object stands on sand. */
 const SAND_R = 40;
+/** Radius (px) over which an object's own size is judged: 10 m across. */
+const OBJECT_R = 20;
 /** Canvas px around a core that its water composite reads. */
 export const WATER_MARGIN = FOREIGN_GROW + FOREIGN_SOFT + SAND_R + 2;
 
@@ -211,7 +216,7 @@ export function compositeWater(canvas, i, j, { classes, cellIdOf, seaTint = null
     const cls = classes.get(cellIdOf(ci, cj));
     let v;
     if (cls) v = cls[(Y - (cj * C - H)) * C + (X - (ci * C - H))];
-    else if (filled[q]) { const r = Cv[q * 3], g = Cv[q * 3 + 1], b = Cv[q * 3 + 2]; v = (isForeign(r, g, b) ? 1 : 0) | (isStructure(r, g, b) ? 2 : 0) | (isSand(r, g, b) ? 4 : 0); }
+    else if (filled[q]) { const r = Cv[q * 3], g = Cv[q * 3 + 1], b = Cv[q * 3 + 2]; v = (isForeign(r, g, b) ? 1 : 0) | (isStructure(r, g, b) ? 2 : 0) | (isBeach(r, g, b) ? 4 : 0); }
     else v = 0;
     fRaw[q] = v & 1; sRaw[q] = (v >> 1) & 1;
     if (filled[q] && !(v & 1)) { open[q] = 1; if (v & 4) sand[q] = 1; }
@@ -222,8 +227,9 @@ export function compositeWater(canvas, i, j, { classes, cellIdOf, seaTint = null
   const foreign = boxBlur(grown, WS, WS, FOREIGN_SOFT), structure = boxBlur(sRaw, WS, WS, 1);
   // umbrellas, people and huts on a drawn beach (seaward of the OSM shoreline) stay: painting sea over
   // them, while the sand around them is kept, left teal spots on the sand (#149, x-6_y2)
-  const sandNear = boxBlur(sand, WS, WS, SAND_R), openNear = boxBlur(open, WS, WS, SAND_R);
-  for (let q = 0; q < WS * WS; q++) foreign[q] *= 1 - smooth01(((openNear[q] > 0.02 ? sandNear[q] / openNear[q] : 0) - 0.55) / 0.3);
+  // only small objects: a house or rock fills most of its own neighbourhood and is still replaced
+  const sandNear = boxBlur(sand, WS, WS, SAND_R), openNear = boxBlur(open, WS, WS, SAND_R), crowd = boxBlur(fRaw, WS, WS, OBJECT_R);
+  for (let q = 0; q < WS * WS; q++) foreign[q] *= 1 - smooth01((sandNear[q] / (openNear[q] + 0.05) - 0.55) / 0.3) * (1 - smooth01((crowd[q] - 0.35) / 0.15));
   // the core
   const { rgb: core, filled: coreFilled } = canvas.read(i * C - H, j * C - H, C, C);
   const out = Uint8Array.from(core);

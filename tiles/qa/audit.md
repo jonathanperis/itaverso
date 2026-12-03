@@ -1,6 +1,6 @@
 # Land/water audit against OpenStreetMap (#138)
 
-Updated 2026-12-03T15:07:33.438Z. Stitcher stitch-v2, water from OSM (osm-water-v6). Stylized cores and OpenStreetMap only; raw renders are never shown.
+Updated 2026-12-03T15:26:45.367Z. Stitcher stitch-v2, water from OSM (osm-water-v6). Stylized cores and OpenStreetMap only; raw renders are never shown.
 
 **2332 cells scored, 48 suspect** (land offshore 0, water on land 34, dark 1, rock 13).
 
@@ -106,7 +106,6 @@ Crops: left the stitched cell, right the same with the OSM shoreline (cyan) and 
 | 1026 | x-41_y-13 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-41_y-13.jpg) |
 | 1069 | x-43_y-15 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-43_y-15.jpg) |
 | 1071 | x-43_y-17 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-43_y-17.jpg) |
-| 1183 | x-49_y-12 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-49_y-12.jpg) |
 | 1192 | x-49_y-6 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-49_y-6.jpg) |
 | 1201 | x-5_y-10 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged (rejected) | tile-v8-inland-noref | [crop](audit/x-5_y-10.jpg) |
 | 1203 | x-5_y-12 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-5_y-12.jpg) |

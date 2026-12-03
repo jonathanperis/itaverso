@@ -1,6 +1,6 @@
 {
  "version": "stitch-v2",
- "updated": "2026-12-03T15:03:53.250Z",
+ "updated": "2026-12-03T15:22:06.861Z",
  "format": "docs/stitched-tiles.md",
  "core_px": 896,
  "metres_per_px": 0.25,
@@ -577529,7 +577529,7 @@
    "j": -12,
    "area": "outer",
    "file": "outer/x-49_y-12.webp",
-   "status": "flagged",
+   "status": "done",
    "source": "outer/x-49_y-12.webp",
    "source_sha256": "b616633faff2c2bc6cd2ae8ec78e6ccd98b2dc1975d1f899472e37ff3956d8f7",
    "model": "grok-imagine-image-2.0",

@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-03T14:58:23.937Z",
+ "updated": "2026-12-03T15:18:42.792Z",
  "seed": [
   0,
   0
@@ -8,8 +8,8 @@
  "attribution": "3D base data: Google. Image model: xAI Grok Imagine.",
  "totals": {
   "cells": 2332,
-  "done": 2268,
-  "flagged": 64,
+  "done": 2269,
+  "flagged": 63,
   "pending": 0,
   "runs": 203,
   "xai_calls": 3377,
@@ -22,9 +22,9 @@
   "google_est_usd": 19.4112
  },
  "qa": {
-  "accepted": 391,
+  "accepted": 563,
   "rejected": 3,
-  "unreviewedFlagged": 61,
+  "unreviewedFlagged": 60,
   "rerolls": 539
  },
  "areas": {
@@ -78,8 +78,8 @@
    "phase": 6,
    "issue": 176,
    "total": 1347,
-   "done": 1299,
-   "flagged": 48,
+   "done": 1300,
+   "flagged": 47,
    "pending": 0
   }
  },
@@ -731,8 +731,13 @@
    "zdr_confirmed": false,
    "run_id": "46792861873-1",
    "attempt": 1,
-   "updated": "2026-12-02T02:19:10.735Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.720Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.720Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 1
   },
   "x-10_y-13": {
@@ -1220,8 +1225,13 @@
    "zdr_confirmed": false,
    "run_id": "46792861873-1",
    "attempt": 1,
-   "updated": "2026-12-02T02:19:17.099Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.718Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.718Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 1
   },
   "x-10_y-16": {
@@ -3471,8 +3481,13 @@
    "zdr_confirmed": false,
    "run_id": "46792861873-1",
    "attempt": 1,
-   "updated": "2026-12-02T02:19:12.904Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.721Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.721Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 1
   },
   "x-11_y-13": {
@@ -3639,8 +3654,13 @@
    "zdr_confirmed": false,
    "run_id": "46792861873-1",
    "attempt": 1,
-   "updated": "2026-12-02T02:19:14.771Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.722Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.722Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 1
   },
   "x-11_y-14": {
@@ -5960,8 +5980,13 @@
    "zdr_confirmed": false,
    "run_id": "46792861873-1",
    "attempt": 2,
-   "updated": "2026-12-02T02:19:12.283Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.719Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.719Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 1
   },
   "x-12_y-12": {
@@ -6728,8 +6753,13 @@
    "zdr_confirmed": false,
    "run_id": "46817975849-1",
    "attempt": 1,
-   "updated": "2026-12-02T08:01:51.829Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.721Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.721Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-12_y-2": {
@@ -8661,8 +8691,13 @@
    "zdr_confirmed": false,
    "run_id": "46792878370-1",
    "attempt": 1,
-   "updated": "2026-12-02T02:28:01.044Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.719Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.719Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 1
   },
   "x-13_y-13": {
@@ -9221,8 +9256,13 @@
    "zdr_confirmed": false,
    "run_id": "46817993092-1",
    "attempt": 1,
-   "updated": "2026-12-02T08:42:51.159Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.720Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.720Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-13_y-2": {
@@ -11065,8 +11105,13 @@
    "zdr_confirmed": false,
    "run_id": "46792878370-1",
    "attempt": 1,
-   "updated": "2026-12-02T02:28:04.124Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.721Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.721Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 1
   },
   "x-14_y-13": {
@@ -11281,8 +11326,13 @@
    "zdr_confirmed": false,
    "run_id": "46817959642-1",
    "attempt": 1,
-   "updated": "2026-12-02T07:52:07.208Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.721Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.721Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-14_y-15": {
@@ -11389,8 +11439,13 @@
    "zdr_confirmed": false,
    "run_id": "46817975849-1",
    "attempt": 1,
-   "updated": "2026-12-02T08:01:50.251Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.719Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.719Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-14_y-16": {
@@ -11497,8 +11552,13 @@
    "zdr_confirmed": false,
    "run_id": "46817993092-1",
    "attempt": 1,
-   "updated": "2026-12-02T08:42:50.449Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.721Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.721Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-14_y-17": {
@@ -11605,8 +11665,13 @@
    "zdr_confirmed": false,
    "run_id": "46818009292-1",
    "attempt": 1,
-   "updated": "2026-12-02T08:52:34.831Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.722Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.722Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-14_y-2": {
@@ -13687,8 +13752,13 @@
    "zdr_confirmed": false,
    "run_id": "46817975849-1",
    "attempt": 1,
-   "updated": "2026-12-02T08:01:49.464Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.722Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.722Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-15_y-15": {
@@ -15769,8 +15839,13 @@
    "zdr_confirmed": false,
    "run_id": "46817959642-1",
    "attempt": 1,
-   "updated": "2026-12-02T07:52:05.608Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.721Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.721Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-16_y-13": {
@@ -18606,8 +18681,13 @@
    "zdr_confirmed": false,
    "run_id": "46818059107-1",
    "attempt": 1,
-   "updated": "2026-12-02T09:44:05.617Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.720Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.720Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-17_y-2": {
@@ -23115,8 +23195,13 @@
    "zdr_confirmed": false,
    "run_id": "46818059107-1",
    "attempt": 1,
-   "updated": "2026-12-02T09:44:03.633Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.720Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.720Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-19_y-16": {
@@ -23223,8 +23308,13 @@
    "zdr_confirmed": false,
    "run_id": "46818076144-1",
    "attempt": 1,
-   "updated": "2026-12-02T09:54:21.772Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.720Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.720Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-19_y-17": {
@@ -25089,8 +25179,13 @@
    "zdr_confirmed": false,
    "run_id": "46155735719-1",
    "attempt": 1,
-   "updated": "2026-11-28T14:52:03.473Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.721Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.721Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-1_y-13": {
@@ -26357,8 +26452,13 @@
    "zdr_confirmed": false,
    "run_id": "46154849540-1",
    "attempt": 1,
-   "updated": "2026-11-28T14:38:02.734Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.719Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.719Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-1_y-6": {
@@ -26698,8 +26798,13 @@
    "zdr_confirmed": false,
    "run_id": "46154849540-1",
    "attempt": 1,
-   "updated": "2026-11-28T14:38:07.130Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.720Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.720Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-1_y-9": {
@@ -27817,8 +27922,13 @@
    "zdr_confirmed": false,
    "run_id": "46818042438-1",
    "attempt": 1,
-   "updated": "2026-12-02T09:13:45.988Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.721Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.721Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-20_y-14": {
@@ -29032,8 +29142,13 @@
    "zdr_confirmed": false,
    "run_id": "46817943060-1",
    "attempt": 1,
-   "updated": "2026-12-02T07:41:32.241Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.722Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.722Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-20_y-9": {
@@ -30376,8 +30491,13 @@
    "zdr_confirmed": false,
    "run_id": "46818092309-1",
    "attempt": 1,
-   "updated": "2026-12-02T10:05:44.171Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.720Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.720Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-21_y-16": {
@@ -30592,8 +30712,13 @@
    "zdr_confirmed": false,
    "run_id": "46863262421-1",
    "attempt": 1,
-   "updated": "2026-12-02T10:58:38.759Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.720Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.720Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-21_y-2": {
@@ -32719,8 +32844,13 @@
    "zdr_confirmed": false,
    "run_id": "46863239930-1",
    "attempt": 1,
-   "updated": "2026-12-02T10:48:52.471Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.716Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.716Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-22_y-16": {
@@ -37372,8 +37502,13 @@
    "zdr_confirmed": false,
    "run_id": "46863239930-1",
    "attempt": 2,
-   "updated": "2026-12-02T10:48:50.927Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.717Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.717Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-24_y-14": {
@@ -37696,8 +37831,13 @@
    "zdr_confirmed": false,
    "run_id": "46863306503-1",
    "attempt": 1,
-   "updated": "2026-12-02T11:49:37.964Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.721Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.721Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-24_y-17": {
@@ -40195,8 +40335,13 @@
    "zdr_confirmed": false,
    "run_id": "46863354718-1",
    "attempt": 1,
-   "updated": "2026-12-02T12:10:54.910Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.717Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.717Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-25_y-2": {
@@ -42648,8 +42793,13 @@
    "zdr_confirmed": false,
    "run_id": "46863376762-1",
    "attempt": 1,
-   "updated": "2026-12-02T12:49:36.435Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.720Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.720Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-26_y-2": {
@@ -45148,8 +45298,13 @@
    "zdr_confirmed": false,
    "run_id": "46863400000-1",
    "attempt": 1,
-   "updated": "2026-12-02T13:00:21.702Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.720Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.720Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-27_y-2": {
@@ -47605,8 +47760,13 @@
    "zdr_confirmed": false,
    "run_id": "46863423298-1",
    "attempt": 2,
-   "updated": "2026-12-02T13:10:11.297Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.719Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.719Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-28_y-2": {
@@ -51833,8 +51993,13 @@
    "zdr_confirmed": false,
    "run_id": "46155735719-1",
    "attempt": 2,
-   "updated": "2026-11-28T14:51:56.498Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.719Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.719Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-2_y-11": {
@@ -52966,8 +53131,13 @@
    "zdr_confirmed": false,
    "run_id": "46792894293-1",
    "attempt": 1,
-   "updated": "2026-12-02T02:36:05.019Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.719Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.719Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 1
   },
   "x-2_y-2": {
@@ -57688,8 +57858,13 @@
    "zdr_confirmed": false,
    "run_id": "46988076506-1",
    "attempt": 2,
-   "updated": "2026-12-02T23:04:11.010Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.719Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.719Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 1
   },
   "x-31_y-16": {
@@ -57904,8 +58079,13 @@
    "zdr_confirmed": false,
    "run_id": "46863469604-1",
    "attempt": 1,
-   "updated": "2026-12-02T13:33:43.321Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.719Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.719Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-31_y-2": {
@@ -59685,8 +59865,13 @@
    "zdr_confirmed": false,
    "run_id": "46863400000-1",
    "attempt": 1,
-   "updated": "2026-12-02T13:00:17.419Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.721Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.721Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-32_y-13": {
@@ -62074,8 +62259,13 @@
    "zdr_confirmed": false,
    "run_id": "46863400000-1",
    "attempt": 1,
-   "updated": "2026-12-02T13:00:28.640Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.721Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.721Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-33_y-13": {
@@ -62295,8 +62485,13 @@
    "zdr_confirmed": false,
    "run_id": "46863446373-1",
    "attempt": 1,
-   "updated": "2026-12-02T13:22:27.462Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.719Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.719Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-33_y-15": {
@@ -62624,8 +62819,13 @@
    "zdr_confirmed": false,
    "run_id": "46897743357-1",
    "attempt": 2,
-   "updated": "2026-12-02T14:10:20.222Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.720Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.720Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-33_y-2": {
@@ -64467,8 +64667,13 @@
    "zdr_confirmed": false,
    "run_id": "46863423298-1",
    "attempt": 2,
-   "updated": "2026-12-02T13:10:16.682Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.719Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.719Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-34_y-13": {
@@ -64575,8 +64780,13 @@
    "zdr_confirmed": false,
    "run_id": "46863446373-1",
    "attempt": 1,
-   "updated": "2026-12-02T13:22:26.325Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.717Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.717Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-34_y-14": {
@@ -64791,8 +65001,13 @@
    "zdr_confirmed": false,
    "run_id": "46863495045-1",
    "attempt": 1,
-   "updated": "2026-12-02T13:44:42.583Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.719Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.719Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-34_y-16": {
@@ -67335,8 +67550,13 @@
    "zdr_confirmed": false,
    "run_id": "46897743357-1",
    "attempt": 1,
-   "updated": "2026-12-02T14:10:26.039Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.717Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.717Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-35_y-17": {
@@ -69627,8 +69847,13 @@
    "zdr_confirmed": false,
    "run_id": "46897743357-1",
    "attempt": 1,
-   "updated": "2026-12-02T14:10:25.406Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.721Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.721Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-36_y-16": {
@@ -72170,8 +72395,13 @@
    "zdr_confirmed": false,
    "run_id": "46897799350-1",
    "attempt": 1,
-   "updated": "2026-12-02T14:51:27.776Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.720Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.720Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-37_y-17": {
@@ -85765,8 +85995,13 @@
    "zdr_confirmed": false,
    "run_id": "46863469604-1",
    "attempt": 1,
-   "updated": "2026-12-02T13:33:35.762Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.721Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.721Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-41_y-8": {
@@ -93045,8 +93280,13 @@
    "zdr_confirmed": false,
    "run_id": "46897770500-1",
    "attempt": 1,
-   "updated": "2026-12-02T14:26:15.338Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.720Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.720Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-44_y-9": {
@@ -94188,8 +94428,13 @@
    "zdr_confirmed": false,
    "run_id": "46897854983-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:17:43.892Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.717Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.717Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-45_y-14": {
@@ -94296,8 +94541,13 @@
    "zdr_confirmed": false,
    "run_id": "46910792815-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:29:47.920Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.720Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.720Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-45_y-15": {
@@ -94404,8 +94654,13 @@
    "zdr_confirmed": false,
    "run_id": "46910792815-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:29:55.185Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.719Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.719Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-45_y-16": {
@@ -96271,8 +96526,13 @@
    "zdr_confirmed": false,
    "run_id": "46897827619-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:02:32.504Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.719Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.719Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-46_y-11": {
@@ -99185,8 +99445,13 @@
    "zdr_confirmed": false,
    "run_id": "46910830073-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:40:38.257Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.722Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.722Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-47_y-15": {
@@ -101602,8 +101867,13 @@
    "zdr_confirmed": false,
    "run_id": "46910830073-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:40:44.110Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.723Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.723Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-48_y-15": {
@@ -103649,8 +103919,13 @@
    "zdr_confirmed": false,
    "run_id": "46910792815-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:29:52.988Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.718Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.718Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-49_y-12": {
@@ -103658,7 +103933,7 @@
    "j": -12,
    "area": "outer",
    "issue": 176,
-   "status": "flagged",
+   "status": "done",
    "file": "outer/x-49_y-12.webp",
    "prompt_version": "tile-v10-inland-noref",
    "prompt_sha256": "f0df62e72ad9e2979a4984e58f999fd8a270d31c598e9af37d21d878a0ca78c0",
@@ -103759,8 +104034,13 @@
    "zdr_confirmed": false,
    "run_id": "46910792815-1",
    "attempt": 2,
-   "updated": "2026-12-02T15:30:00.543Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.718Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.718Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-49_y-13": {
@@ -103980,8 +104260,13 @@
    "zdr_confirmed": false,
    "run_id": "46910830073-1",
    "attempt": 2,
-   "updated": "2026-12-02T15:40:49.749Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.723Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.723Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-49_y-15": {
@@ -104088,8 +104373,13 @@
    "zdr_confirmed": false,
    "run_id": "46910866170-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:51:37.299Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.720Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.720Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-49_y-16": {
@@ -104196,8 +104486,13 @@
    "zdr_confirmed": false,
    "run_id": "46910866170-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:51:42.962Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.721Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.721Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-49_y-17": {
@@ -106679,8 +106974,13 @@
    "zdr_confirmed": false,
    "run_id": "46792910908-1",
    "attempt": 1,
-   "updated": "2026-12-02T02:43:20.808Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.721Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.721Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 1
   },
   "x-4_y-15": {
@@ -106847,8 +107147,13 @@
    "zdr_confirmed": false,
    "run_id": "46792910908-1",
    "attempt": 1,
-   "updated": "2026-12-02T02:43:22.601Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.723Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.723Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 1
   },
   "x-4_y-16": {
@@ -107336,8 +107641,14 @@
    },
    "zdr_confirmed": false,
    "run_id": "46106361923-1",
-   "updated": "2026-11-28T04:29:27.692Z",
-   "rerolls": 0
+   "updated": "2026-12-03T15:18:42.723Z",
+   "rerolls": 0,
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.723Z",
+    "qa_run": "47136511104-1"
+   }
   },
   "x-4_y-4": {
    "i": -4,
@@ -109415,8 +109726,13 @@
    "zdr_confirmed": false,
    "run_id": "46910866170-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:51:42.575Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.722Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.722Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-50_y-16": {
@@ -109523,8 +109839,13 @@
    "zdr_confirmed": false,
    "run_id": "46921488895-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:10:30.583Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.719Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.719Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-50_y-17": {
@@ -111283,8 +111604,13 @@
    "zdr_confirmed": false,
    "run_id": "46910792815-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:29:59.420Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.720Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.720Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-51_y-11": {
@@ -111790,8 +112116,13 @@
    "zdr_confirmed": false,
    "run_id": "46910866170-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:51:42.183Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.720Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.720Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-51_y-15": {
@@ -112124,8 +112455,13 @@
    "zdr_confirmed": false,
    "run_id": "46921525902-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:20:58.953Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.720Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.720Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-51_y-2": {
@@ -113844,8 +114180,13 @@
    "zdr_confirmed": false,
    "run_id": "46910830073-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:40:48.330Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.723Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.723Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-52_y-12": {
@@ -113952,8 +114293,13 @@
    "zdr_confirmed": false,
    "run_id": "46910866170-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:51:36.162Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.720Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.720Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-52_y-13": {
@@ -114286,8 +114632,13 @@
    "zdr_confirmed": false,
    "run_id": "46921488895-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:10:35.793Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.720Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.720Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-52_y-16": {
@@ -114394,8 +114745,13 @@
    "zdr_confirmed": false,
    "run_id": "46921525902-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:20:58.540Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.722Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.722Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-52_y-17": {
@@ -114502,8 +114858,13 @@
    "zdr_confirmed": false,
    "run_id": "46921525902-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:21:04.397Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.719Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.719Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-52_y-2": {
@@ -115262,8 +115623,13 @@
    "zdr_confirmed": false,
    "run_id": "46910792815-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:29:51.232Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.719Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.719Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-52_y-9": {
@@ -115370,8 +115736,13 @@
    "zdr_confirmed": false,
    "run_id": "46910792815-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:29:58.903Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.721Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.721Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-52_y0": {
@@ -116068,8 +116439,13 @@
    "zdr_confirmed": false,
    "run_id": "46910830073-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:40:47.896Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.722Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.722Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-53_y-11": {
@@ -116289,8 +116665,13 @@
    "zdr_confirmed": false,
    "run_id": "46910866170-1",
    "attempt": 2,
-   "updated": "2026-12-02T15:51:41.426Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.718Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.718Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-53_y-13": {
@@ -116512,8 +116893,13 @@
    "zdr_confirmed": false,
    "run_id": "46921488895-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:10:35.369Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.721Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.721Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-53_y-15": {
@@ -116620,8 +117006,13 @@
    "zdr_confirmed": false,
    "run_id": "46921525902-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:20:58.113Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.720Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.720Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-53_y-16": {
@@ -116728,8 +117119,13 @@
    "zdr_confirmed": false,
    "run_id": "46921525902-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:21:03.973Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.719Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.719Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-53_y-17": {
@@ -116836,8 +117232,13 @@
    "zdr_confirmed": false,
    "run_id": "46921562821-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:33:15.038Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.721Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.721Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-53_y-2": {
@@ -117606,8 +118007,13 @@
    "zdr_confirmed": false,
    "run_id": "46910792815-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:29:58.375Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.722Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.722Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-53_y-9": {
@@ -117774,8 +118180,13 @@
    "zdr_confirmed": false,
    "run_id": "46988076506-1",
    "attempt": 1,
-   "updated": "2026-12-02T23:04:20.932Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.722Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.722Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 1
   },
   "x-53_y0": {
@@ -118540,8 +118951,13 @@
    "zdr_confirmed": false,
    "run_id": "46910866170-1",
    "attempt": 2,
-   "updated": "2026-12-02T15:51:35.376Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.721Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.721Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-54_y-11": {
@@ -118761,8 +119177,13 @@
    "zdr_confirmed": false,
    "run_id": "46921488895-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:10:28.728Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.720Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.720Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-54_y-13": {
@@ -119155,8 +119576,13 @@
    "zdr_confirmed": false,
    "run_id": "46921525902-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:21:03.542Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.720Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.720Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-54_y-16": {
@@ -119263,8 +119689,13 @@
    "zdr_confirmed": false,
    "run_id": "46921562821-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:33:14.620Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.723Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.723Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-54_y-17": {
@@ -119371,8 +119802,13 @@
    "zdr_confirmed": false,
    "run_id": "46921562821-1",
    "attempt": 2,
-   "updated": "2026-12-02T16:33:19.414Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.723Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.723Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-54_y-2": {
@@ -120264,8 +120700,13 @@
    "zdr_confirmed": false,
    "run_id": "46910830073-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:40:47.471Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.723Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.723Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-54_y0": {
@@ -121037,8 +121478,13 @@
    "zdr_confirmed": false,
    "run_id": "46991685241-1",
    "attempt": 1,
-   "updated": "2026-12-02T23:15:37.332Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.720Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.720Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 2
   },
   "x-55_y-11": {
@@ -121431,8 +121877,13 @@
    "zdr_confirmed": false,
    "run_id": "46921525902-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:20:57.270Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.722Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.722Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-55_y-14": {
@@ -121712,8 +122163,13 @@
    "zdr_confirmed": false,
    "run_id": "46921525902-1",
    "attempt": 2,
-   "updated": "2026-12-02T16:21:08.672Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.720Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.720Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-55_y-16": {
@@ -121820,8 +122276,13 @@
    "zdr_confirmed": false,
    "run_id": "46921562821-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:33:18.929Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.722Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.722Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-55_y-17": {
@@ -121928,8 +122389,13 @@
    "zdr_confirmed": false,
    "run_id": "46921562821-1",
    "attempt": 2,
-   "updated": "2026-12-02T16:33:23.519Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.722Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.722Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-55_y-2": {
@@ -122811,8 +123277,13 @@
    "zdr_confirmed": false,
    "run_id": "46910866170-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:51:34.877Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.723Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.723Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-55_y0": {
@@ -123630,8 +124101,13 @@
    "zdr_confirmed": false,
    "run_id": "46921488895-1",
    "attempt": 2,
-   "updated": "2026-12-02T16:10:34.156Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.722Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.722Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-56_y-12": {
@@ -123738,8 +124214,13 @@
    "zdr_confirmed": false,
    "run_id": "46921525902-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:20:56.857Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.721Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.721Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-56_y-13": {
@@ -123846,8 +124327,13 @@
    "zdr_confirmed": false,
    "run_id": "46921525902-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:21:02.718Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.723Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.723Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-56_y-14": {
@@ -124067,8 +124553,13 @@
    "zdr_confirmed": false,
    "run_id": "46921562821-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:33:18.534Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.719Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.719Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-56_y-16": {
@@ -126112,8 +126603,13 @@
    "zdr_confirmed": false,
    "run_id": "46921525902-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:21:02.303Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.723Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.723Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-57_y-13": {
@@ -126220,8 +126716,13 @@
    "zdr_confirmed": false,
    "run_id": "46921525902-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:21:07.758Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.723Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.723Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-57_y-14": {
@@ -126328,8 +126829,13 @@
    "zdr_confirmed": false,
    "run_id": "46921562821-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:33:18.142Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.722Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.722Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-57_y-15": {
@@ -128730,8 +129236,13 @@
    "zdr_confirmed": false,
    "run_id": "46921562821-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:33:22.179Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.722Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.722Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-58_y-15": {
@@ -128838,8 +129349,13 @@
    "zdr_confirmed": false,
    "run_id": "46921562821-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:33:26.168Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.721Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.721Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-58_y-16": {
@@ -128946,8 +129462,13 @@
    "zdr_confirmed": false,
    "run_id": "46921600002-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:42:58.336Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.722Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.722Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-58_y-17": {
@@ -129054,8 +129575,13 @@
    "zdr_confirmed": false,
    "run_id": "46921600002-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:43:02.469Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.718Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.718Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-58_y-2": {
@@ -130686,8 +131212,13 @@
    "zdr_confirmed": false,
    "run_id": "46921525902-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:21:01.455Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.722Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.722Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-59_y-11": {
@@ -131359,8 +131890,13 @@
    "zdr_confirmed": false,
    "run_id": "46921600002-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:43:01.963Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.721Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.721Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-59_y-17": {
@@ -132138,8 +132674,13 @@
    "zdr_confirmed": false,
    "run_id": "46921488895-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:10:26.429Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.720Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.720Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-59_y-8": {
@@ -132246,8 +132787,13 @@
    "zdr_confirmed": false,
    "run_id": "46921488895-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:10:32.751Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.719Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.719Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-59_y-9": {
@@ -134073,8 +134619,13 @@
    "zdr_confirmed": false,
    "run_id": "46792910908-1",
    "attempt": 1,
-   "updated": "2026-12-02T02:43:22.003Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.721Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.721Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 1
   },
   "x-5_y-15": {
@@ -134241,8 +134792,13 @@
    "zdr_confirmed": false,
    "run_id": "46792910908-1",
    "attempt": 1,
-   "updated": "2026-12-02T02:43:23.783Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.719Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.719Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 1
   },
   "x-5_y-16": {
@@ -134989,8 +135545,13 @@
    "zdr_confirmed": false,
    "run_id": "46154849540-1",
    "attempt": 3,
-   "updated": "2026-11-28T14:38:07.958Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.721Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.721Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-5_y-6": {
@@ -137137,8 +137698,13 @@
    "zdr_confirmed": false,
    "run_id": "46921600002-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:43:08.220Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.719Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.719Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-60_y-2": {
@@ -138039,8 +138605,13 @@
    "zdr_confirmed": false,
    "run_id": "46921525902-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:21:01.027Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.722Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.722Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-60_y0": {
@@ -138962,8 +139533,13 @@
    "zdr_confirmed": false,
    "run_id": "46921562821-1",
    "attempt": 2,
-   "updated": "2026-12-02T16:33:21.036Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.723Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.723Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-61_y-12": {
@@ -139070,8 +139646,13 @@
    "zdr_confirmed": false,
    "run_id": "46921562821-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:33:25.005Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.719Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.719Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-61_y-13": {
@@ -139291,8 +139872,13 @@
    "zdr_confirmed": false,
    "run_id": "46921600002-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:43:00.948Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.721Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.721Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-61_y-15": {
@@ -141707,8 +142293,13 @@
    "zdr_confirmed": false,
    "run_id": "46921600002-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:43:03.977Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.719Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.719Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-62_y-15": {
@@ -141815,8 +142406,13 @@
    "zdr_confirmed": false,
    "run_id": "46921600002-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:43:07.178Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.723Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.723Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-62_y-16": {
@@ -141923,8 +142519,13 @@
    "zdr_confirmed": false,
    "run_id": "46921632423-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:48:59.846Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.723Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.723Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-62_y-17": {
@@ -144008,8 +144609,13 @@
    "zdr_confirmed": false,
    "run_id": "46921600002-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:43:03.442Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.722Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.722Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-63_y-14": {
@@ -144344,8 +144950,13 @@
    "zdr_confirmed": false,
    "run_id": "46991685241-1",
    "attempt": 2,
-   "updated": "2026-12-02T23:15:40.105Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.723Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.723Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 1
   },
   "x-63_y-16": {
@@ -144452,8 +145063,13 @@
    "zdr_confirmed": false,
    "run_id": "46921632423-1",
    "attempt": 1,
-   "updated": "2026-12-02T16:49:01.156Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.722Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.722Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x-63_y-17": {
@@ -149867,8 +150483,14 @@
    },
    "zdr_confirmed": false,
    "run_id": "46106361923-1",
-   "updated": "2026-11-28T04:29:29.983Z",
-   "rerolls": 0
+   "updated": "2026-12-03T15:18:42.720Z",
+   "rerolls": 0,
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.720Z",
+    "qa_run": "47136511104-1"
+   }
   },
   "x-6_y-3": {
    "i": -6,
@@ -155756,8 +156378,13 @@
    "zdr_confirmed": false,
    "run_id": "46792945067-1",
    "attempt": 1,
-   "updated": "2026-12-02T03:33:03.420Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.721Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.721Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 1
   },
   "x-8_y-16": {
@@ -161997,8 +162624,13 @@
    "zdr_confirmed": false,
    "run_id": "46154849540-1",
    "attempt": 2,
-   "updated": "2026-11-28T14:37:21.953Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.720Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.720Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x0_y-5": {
@@ -164889,8 +165521,13 @@
    "zdr_confirmed": false,
    "run_id": "46706176635-1",
    "attempt": 1,
-   "updated": "2026-12-01T18:07:15.687Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.722Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.722Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 2
   },
   "x10_y-6": {
@@ -166469,8 +167106,13 @@
    "zdr_confirmed": false,
    "run_id": "46792981044-1",
    "attempt": 1,
-   "updated": "2026-12-02T03:47:49.073Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.723Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.723Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 1
   },
   "x11_y-12": {
@@ -166805,8 +167447,13 @@
    "zdr_confirmed": false,
    "run_id": "46792981044-1",
    "attempt": 1,
-   "updated": "2026-12-02T03:47:52.124Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.721Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.721Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 1
   },
   "x11_y-14": {
@@ -167081,8 +167728,13 @@
    "zdr_confirmed": false,
    "run_id": "46792981044-1",
    "attempt": 1,
-   "updated": "2026-12-02T03:47:53.392Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.720Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.720Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 1
   },
   "x11_y-16": {
@@ -169211,8 +169863,13 @@
    "zdr_confirmed": false,
    "run_id": "46792981044-1",
    "attempt": 1,
-   "updated": "2026-12-02T03:47:48.311Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.722Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.722Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 1
   },
   "x12_y-11": {
@@ -169379,8 +170036,13 @@
    "zdr_confirmed": false,
    "run_id": "46792981044-1",
    "attempt": 1,
-   "updated": "2026-12-02T03:47:49.836Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.721Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.721Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 1
   },
   "x12_y-12": {
@@ -169936,8 +170598,13 @@
    "zdr_confirmed": false,
    "run_id": "46817943060-1",
    "attempt": 1,
-   "updated": "2026-12-02T07:41:28.355Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.723Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.723Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x12_y-16": {
@@ -175288,8 +175955,13 @@
    "zdr_confirmed": false,
    "run_id": "46817975849-1",
    "attempt": 1,
-   "updated": "2026-12-02T08:01:50.647Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.722Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.722Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x14_y-16": {
@@ -177965,8 +178637,13 @@
    "zdr_confirmed": false,
    "run_id": "46818009292-1",
    "attempt": 1,
-   "updated": "2026-12-02T08:52:34.382Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.719Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.719Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x15_y-17": {
@@ -188006,8 +188683,13 @@
    "zdr_confirmed": false,
    "run_id": "46818025558-1",
    "attempt": 1,
-   "updated": "2026-12-02T09:03:45.545Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.718Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.718Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x19_y-14": {
@@ -191131,8 +191813,14 @@
    },
    "zdr_confirmed": false,
    "run_id": "46115327187-1",
-   "updated": "2026-11-28T06:19:15.133Z",
-   "rerolls": 0
+   "updated": "2026-12-03T15:18:42.722Z",
+   "rerolls": 0,
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.722Z",
+    "qa_run": "47136511104-1"
+   }
   },
   "x1_y-5": {
    "i": 1,
@@ -192383,8 +193071,13 @@
    "zdr_confirmed": false,
    "run_id": "46818009292-1",
    "attempt": 1,
-   "updated": "2026-12-02T08:52:30.187Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.721Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.721Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x20_y-12": {
@@ -192599,8 +193292,13 @@
    "zdr_confirmed": false,
    "run_id": "46818042438-1",
    "attempt": 1,
-   "updated": "2026-12-02T09:13:46.486Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.721Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.721Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x20_y-14": {
@@ -194841,8 +195539,13 @@
    "zdr_confirmed": false,
    "run_id": "46818025558-1",
    "attempt": 1,
-   "updated": "2026-12-02T09:03:43.355Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.722Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.722Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x21_y-12": {
@@ -200216,8 +200919,13 @@
    "zdr_confirmed": false,
    "run_id": "46863262421-1",
    "attempt": 1,
-   "updated": "2026-12-02T10:58:37.523Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.721Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.721Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x23_y-16": {
@@ -200324,8 +201032,13 @@
    "zdr_confirmed": false,
    "run_id": "46863284167-1",
    "attempt": 1,
-   "updated": "2026-12-02T11:09:32.296Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.722Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.722Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x23_y-17": {
@@ -200991,8 +201704,13 @@
    "zdr_confirmed": false,
    "run_id": "46817943060-1",
    "attempt": 1,
-   "updated": "2026-12-02T07:41:30.932Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.719Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.719Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x23_y-6": {
@@ -201099,8 +201817,13 @@
    "zdr_confirmed": false,
    "run_id": "46817959642-1",
    "attempt": 1,
-   "updated": "2026-12-02T07:52:11.786Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.718Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.718Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x23_y-7": {
@@ -207552,8 +208275,13 @@
    "zdr_confirmed": false,
    "run_id": "46863376762-1",
    "attempt": 1,
-   "updated": "2026-12-02T12:49:36.965Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.722Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.722Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x26_y-2": {
@@ -218908,8 +219636,13 @@
    "zdr_confirmed": false,
    "run_id": "46863423298-1",
    "attempt": 1,
-   "updated": "2026-12-02T13:10:10.074Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.722Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.722Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x30_y-16": {
@@ -221293,8 +222026,13 @@
    "zdr_confirmed": false,
    "run_id": "46863446373-1",
    "attempt": 1,
-   "updated": "2026-12-02T13:22:16.223Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.722Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.722Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x31_y-16": {
@@ -223282,8 +224020,13 @@
    "zdr_confirmed": false,
    "run_id": "46863400000-1",
    "attempt": 1,
-   "updated": "2026-12-02T13:00:17.857Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.723Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.723Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x32_y-13": {
@@ -223390,8 +224133,13 @@
    "zdr_confirmed": false,
    "run_id": "46863423298-1",
    "attempt": 1,
-   "updated": "2026-12-02T13:10:08.708Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.723Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.723Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x32_y-14": {
@@ -223498,8 +224246,13 @@
    "zdr_confirmed": false,
    "run_id": "46863446373-1",
    "attempt": 1,
-   "updated": "2026-12-02T13:22:15.016Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.720Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.720Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x32_y-15": {
@@ -224691,8 +225444,13 @@
    "zdr_confirmed": false,
    "run_id": "46863306503-1",
    "attempt": 1,
-   "updated": "2026-12-02T11:49:44.587Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.723Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.723Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x32_y0": {
@@ -227131,8 +227889,13 @@
    "zdr_confirmed": false,
    "run_id": "46863330345-1",
    "attempt": 1,
-   "updated": "2026-12-02T12:00:19.700Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.723Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.723Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x33_y0": {
@@ -229404,8 +230167,13 @@
    "zdr_confirmed": false,
    "run_id": "46863330345-1",
    "attempt": 1,
-   "updated": "2026-12-02T12:00:18.684Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.723Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.723Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x34_y-9": {
@@ -229512,8 +230280,13 @@
    "zdr_confirmed": false,
    "run_id": "46863354718-1",
    "attempt": 1,
-   "updated": "2026-12-02T12:11:02.600Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.723Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.723Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x34_y0": {
@@ -230962,8 +231735,13 @@
    "zdr_confirmed": false,
    "run_id": "46897770500-1",
    "attempt": 2,
-   "updated": "2026-12-02T14:26:24.061Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.723Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.723Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x35_y-2": {
@@ -231396,8 +232174,13 @@
    "zdr_confirmed": false,
    "run_id": "46863284167-1",
    "attempt": 1,
-   "updated": "2026-12-02T11:09:35.400Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.719Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.719Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x35_y-6": {
@@ -231720,8 +232503,13 @@
    "zdr_confirmed": false,
    "run_id": "46863354718-1",
    "attempt": 1,
-   "updated": "2026-12-02T12:11:01.599Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.719Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.719Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x35_y-9": {
@@ -231828,8 +232616,13 @@
    "zdr_confirmed": false,
    "run_id": "46863376762-1",
    "attempt": 1,
-   "updated": "2026-12-02T12:49:43.271Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.723Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.723Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x35_y0": {
@@ -232512,8 +233305,13 @@
    "zdr_confirmed": false,
    "run_id": "46863423298-1",
    "attempt": 1,
-   "updated": "2026-12-02T13:10:15.601Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.723Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.723Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x36_y-11": {
@@ -233220,8 +234018,13 @@
    "zdr_confirmed": false,
    "run_id": "46897770500-1",
    "attempt": 1,
-   "updated": "2026-12-02T14:26:22.811Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.722Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.722Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x36_y-17": {
@@ -235536,8 +236339,13 @@
    "zdr_confirmed": false,
    "run_id": "46897799350-1",
    "attempt": 1,
-   "updated": "2026-12-02T14:51:28.171Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.723Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.723Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x37_y-17": {
@@ -236196,8 +237004,13 @@
    "zdr_confirmed": false,
    "run_id": "46863354718-1",
    "attempt": 1,
-   "updated": "2026-12-02T12:10:59.591Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.721Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.721Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x37_y-7": {
@@ -237772,8 +238585,13 @@
    "zdr_confirmed": false,
    "run_id": "46897799350-1",
    "attempt": 1,
-   "updated": "2026-12-02T14:51:27.390Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.723Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.723Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x38_y-16": {
@@ -239777,8 +240595,13 @@
    "zdr_confirmed": false,
    "run_id": "46897743357-1",
    "attempt": 1,
-   "updated": "2026-12-02T14:10:23.855Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.721Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.721Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x39_y-13": {
@@ -244446,8 +245269,13 @@
    "zdr_confirmed": false,
    "run_id": "46863495045-1",
    "attempt": 1,
-   "updated": "2026-12-02T13:44:46.780Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.719Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.719Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x40_y-11": {
@@ -245174,8 +246002,13 @@
    "zdr_confirmed": false,
    "run_id": "46897827619-1",
    "attempt": 1,
-   "updated": "2026-12-02T15:02:35.867Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.720Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.720Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x40_y-17": {
@@ -246147,8 +246980,13 @@
    "zdr_confirmed": false,
    "run_id": "46863495045-1",
    "attempt": 1,
-   "updated": "2026-12-02T13:44:38.721Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.720Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.720Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x40_y0": {
@@ -247063,8 +247901,13 @@
    "zdr_confirmed": false,
    "run_id": "46897799350-1",
    "attempt": 1,
-   "updated": "2026-12-02T14:51:24.989Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.722Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.722Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x41_y-13": {
@@ -252387,8 +253230,13 @@
    "zdr_confirmed": false,
    "run_id": "46159461168-1",
    "attempt": 1,
-   "updated": "2026-11-28T15:32:12.638Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.721Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.721Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 0
   },
   "x5_y-2": {
@@ -257603,8 +258451,13 @@
    "zdr_confirmed": false,
    "run_id": "46793053472-1",
    "attempt": 1,
-   "updated": "2026-12-02T04:40:03.153Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.717Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.717Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 1
   },
   "x7_y-17": {
@@ -257726,8 +258579,13 @@
    "zdr_confirmed": false,
    "run_id": "46793053472-1",
    "attempt": 1,
-   "updated": "2026-12-02T04:40:04.422Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.722Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.722Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 1
   },
   "x7_y-2": {
@@ -263160,8 +264018,13 @@
    "zdr_confirmed": false,
    "run_id": "46793070946-1",
    "attempt": 1,
-   "updated": "2026-12-02T04:45:47.227Z",
-   "review": null,
+   "updated": "2026-12-03T15:18:42.723Z",
+   "review": {
+    "mark": "accept",
+    "note": "by-eye review 2026-12-03 of a small audit crop: plausible drawing; not compared with the photo (#149)",
+    "ts": "2026-12-03T15:18:42.723Z",
+    "qa_run": "47136511104-1"
+   },
    "rerolls": 1
   },
   "x9_y-15": {

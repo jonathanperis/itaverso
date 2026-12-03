@@ -1,8 +1,8 @@
 # Itaverso tile coverage
 
-Updated 2026-12-03T14:58:23.937Z. Stylized tiles only; raw base renders are never stored (ADR-001).
+Updated 2026-12-03T15:18:42.792Z. Stylized tiles only; raw base renders are never stored (ADR-001).
 
-**2332 of 2332 cells drawn, 0 to go** (64 flagged for manual QA).
+**2332 of 2332 cells drawn, 0 to go** (63 flagged for manual QA).
 
 | Area | Issue | Phase | Cells | Done | Flagged | To go |
 |---|---|---|---|---|---|---|
@@ -11,7 +11,7 @@ Updated 2026-12-03T14:58:23.937Z. Stylized tiles only; raw base renders are neve
 | Cibratel, Jardim Suarão, Belas Artes (`inner-ring`) | #76 | 6 | 485 | 481 | 4 | 0 |
 | Gaivota, Loty, Jardim Coronel and the south strip (`south-strip`) | #77 | 6 | 169 | 161 | 8 | 0 |
 | River and Atlantic Forest edge (`river-forest`) | #78 | 6 | 237 | 233 | 4 | 0 |
-| Rest of the map rectangle (`outer`) | #176 | 6 | 1347 | 1299 | 48 | 0 |
+| Rest of the map rectangle (`outer`) | #176 | 6 | 1347 | 1300 | 47 | 0 |
 
 ## Spend so far (all runs, one record each in runs/)
 
@@ -40,7 +40,7 @@ Google bills Photorealistic 3D Tiles per root request (one per session) at about
 
 ## Manual QA (#38)
 
-391 accepted, 3 rejected, 61 flagged and not reviewed yet; 539 manual re-rolls so far (at most 3 per cell per phase).
+563 accepted, 3 rejected, 60 flagged and not reviewed yet; 539 manual re-rolls so far (at most 3 per cell per phase).
 Contact sheets per area, flagged and rejected cells first: `qa/README.md`.
 
 ## Stitched output and previews (stitch.mjs, #35)

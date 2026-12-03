@@ -29,4 +29,17 @@ This is the ADR-003 open question: does sending the already-drawn neighbours to 
 
 The code stays as an opt-in prompt flag (`"neighbour_context": true`): it is a few lines and is unit-tested, and `tile-v10-inland-nb` is the `prompt_version` the ledger records for these two test tiles. No production prompt uses it.
 
-**Stitch tuning:** none needed for this question. The stitch parameters (tone match fall-off, 14 px feather) stay as in ADR-003. Visible seams that remain on the live map are content mismatches between cells, such as a coastline drawn differently in two cells, as at Centro beach on #149. They are fixed by re-rolling the cell, not by the stitch.
+**Stitch tuning (corrected 2026-12-03):** an earlier version of this page said none was needed. That was wrong. Cell edges were already hidden (the step at an edge is no larger than inside a cell), but whole forest cells differed in brightness from their neighbours, a patchwork when zoomed out. The stitch now evens the mean green of neighbouring green cells (`pipeline/eventone.mjs`, #212).
+
+Step of the mean brightness between neighbouring green cells, live map at z4, cells x -38..40, y -17..-5 (1,766 pairs; the newer map also has cells redrawn or drawn for the first time, so not all of the change comes from this step):
+
+| Live map | median | p90 |
+|---|---|---|
+| before (deploy 46907098879) | 5.0 | 13.5 |
+| after (deploy 47088418723) | 3.4 | 9.2 |
+
+Before and after, stylized map only (before on top):
+
+![Forest tone before and after](even-tone-before-after.jpg)
+
+By eye the light and dark squares are mostly gone; some soft patches remain. A coast drawn differently in two cells is handled by one beach line (`pipeline/beach.mjs`, #217), other content mismatches by re-rolling the cell.

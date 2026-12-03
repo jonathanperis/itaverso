@@ -80,7 +80,7 @@ What we know:
   - The stitched seam is not visible at 100 % in a blind check.
   - Geometry scores do not get worse.
   - The model does not copy content from a neighbour into the new frame.
-- **Tested 2026-12-02 (#126): dropped.** With the neighbours' edge strips as one composite input (`tile-v10-inland-nb`), the overlap difference fell only from 33.2 to 29.8 and from 30.2 to 26.8 on two cells, far from the < 15 criterion, and tone after matching was no better. The stitcher (tone match, minimum-cost seam, feather) stays as it is. See `docs/research/seams/neighbour-conditioning.md`.
+- **Tested 2026-12-02 (#126): dropped.** With the neighbours' edge strips as one composite input (`tile-v10-inland-nb`), the overlap difference fell only from 33.2 to 29.8 and from 30.2 to 26.8 on two cells, far from the < 15 criterion, and tone after matching was no better. The stitcher keeps its tone match, minimum-cost seam and feather, and since #212 also evens the green tone between neighbouring cells. See `docs/research/seams/neighbour-conditioning.md`.
 - **A cheaper variant to try in the same test:** send the neighbours' edge strips pasted into one composite image. That is 1 extra input instead of up to 3.
 
 ### 5. Retries, QA and re-rolls (#38)

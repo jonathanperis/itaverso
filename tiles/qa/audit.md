@@ -1,6 +1,6 @@
 # Land/water audit against OpenStreetMap (#138)
 
-Updated 2026-12-03T08:32:07.405Z. Stitcher stitch-v2, water from OSM (osm-water-v6). Stylized cores and OpenStreetMap only; raw renders are never shown.
+Updated 2026-12-03T10:25:03.153Z. Stitcher stitch-v2, water from OSM (osm-water-v6). Stylized cores and OpenStreetMap only; raw renders are never shown.
 
 **2332 cells scored, 48 suspect** (land offshore 0, water on land 34, dark 1, rock 13).
 
@@ -73,10 +73,10 @@ Crops: left the stitched cell, right the same with the OSM shoreline (cyan) and 
 | 140 | x0_y-16 | outer | 0.003 | 0.0 % | 0.3 % | 0.0 % | 0.0 % | - | flagged (rejected) | tile-v8-inland-noref | [crop](audit/x0_y-16.jpg) |
 | 141 | x-32_y2 | inner-ring | 0.003 | 0.0 % | 0.0 % | 0.0 % | 0.2 % | - | flagged | tile-v6-noref | [crop](audit/x-32_y2.jpg) |
 | 153 | x-35_y2 | inner-ring | 0.003 | 0.0 % | 0.0 % | 0.0 % | 0.1 % | - | flagged | tile-v6 | [crop](audit/x-35_y2.jpg) |
-| 182 | x-49_y3 | south-strip | 0.002 | 0.0 % | 0.0 % | 0.0 % | 0.1 % | - | flagged | tile-v6-noref | [crop](audit/x-49_y3.jpg) |
-| 184 | x-58_y4 | south-strip | 0.002 | 0.0 % | 0.0 % | 0.0 % | 0.1 % | - | flagged | tile-v6-noref | [crop](audit/x-58_y4.jpg) |
+| 181 | x-49_y3 | south-strip | 0.002 | 0.0 % | 0.0 % | 0.0 % | 0.1 % | - | flagged | tile-v6-noref | [crop](audit/x-49_y3.jpg) |
+| 183 | x-58_y4 | south-strip | 0.002 | 0.0 % | 0.0 % | 0.0 % | 0.1 % | - | flagged | tile-v6-noref | [crop](audit/x-58_y4.jpg) |
 | 225 | x17_y-7 | outer | 0.001 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x17_y-7.jpg) |
-| 283 | x-26_y-13 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-26_y-13.jpg) |
+| 282 | x-26_y-13 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-26_y-13.jpg) |
 | 289 | x-5_y-8 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v10-inland-noref | [crop](audit/x-5_y-8.jpg) |
 | 292 | x-6_y-9 | outer | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged (rejected) | tile-v8-inland-noref | [crop](audit/x-6_y-9.jpg) |
 | 321 | x-59_y4 | south-strip | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | - | flagged | tile-v6-noref | [crop](audit/x-59_y4.jpg) |
@@ -1367,7 +1367,7 @@ Crops: left the stitched cell, right the same with the OSM shoreline (cyan) and 
 | x-47_y-17 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x-47_y0 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x-47_y1 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
-| x-47_y2 | 0.001 | 0.0 % | 0.1 % | 0.0 % | 0.0 % | 0.0 % |
+| x-47_y2 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
 | x-47_y3 | 0.002 | 0.0 % | 0.0 % | 0.0 % | 0.1 % | 81.8 % |
 | x-47_y4 | 0.000 | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 100.0 % |
 | x-48_y-1 | 0.021 | 0.0 % | 2.1 % | 0.0 % | 0.0 % | 1.3 % |

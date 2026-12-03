@@ -182,6 +182,20 @@
       "extra": 1,
       "approved": "2026-12-01",
       "issue": 149
+    },
+    {
+      "cell": "x18_y-13",
+      "phase": 6,
+      "extra": 1,
+      "approved": "2026-12-01",
+      "issue": 149
+    },
+    {
+      "cell": "x-1_y-4",
+      "phase": 6,
+      "extra": 1,
+      "approved": "2026-12-01",
+      "issue": 149
     }
   ]
 }

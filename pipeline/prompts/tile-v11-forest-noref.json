@@ -1,0 +1,13 @@
+{
+  "id": "tile",
+  "version": "v11-forest-noref",
+  "prompt": "tile-v11-forest-noref.txt",
+  "source": "tile-v8-inland-noref narrowed to unbroken forest, for the few forest cells where v8 and v10 both invent houses, roads and water on hazy, low-contrast renders (#149). Use only on cells with no OSM road, building or water.",
+  "model": "grok-imagine-image-2.0",
+  "endpoint": "/v1/images/edits",
+  "resolution": "1k",
+  "inputs": [
+    "base render (image)"
+  ],
+  "river_teal": true
+}

@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-07T21:37:21.530Z",
+ "updated": "2026-12-07T22:39:52.224Z",
  "seed": [
   0,
   0
@@ -11,24 +11,24 @@
   "done": 2278,
   "flagged": 54,
   "pending": 0,
-  "runs": 218,
+  "runs": 219,
   "xai_calls": 3377,
   "xai_images": 3359,
   "xai_usd": 249.7,
-  "gemini_calls": 59,
-  "gemini_images": 59,
-  "gemini_est_usd": 2.36,
-  "google_requests": 2136800,
-  "google_root_requests": 368,
-  "google_tile_requests": 2136800,
+  "gemini_calls": 60,
+  "gemini_images": 60,
+  "gemini_est_usd": 2.4,
+  "google_requests": 2137277,
+  "google_root_requests": 369,
+  "google_tile_requests": 2137277,
   "google_2d_tile_requests": 29469,
-  "google_est_usd": 19.8894
+  "google_est_usd": 19.8954
  },
  "qa": {
   "accepted": 589,
   "rejected": 2,
   "unreviewedFlagged": 52,
-  "rerolls": 595
+  "rerolls": 596
  },
  "areas": {
   "centro": {
@@ -155195,105 +155195,166 @@
    "issue": 47,
    "status": "done",
    "file": "sonhos-boca/x-7_y-4.webp",
-   "prompt_version": "tile-v3",
-   "prompt_sha256": "c6e58441105d566d2c811e92766515eff1bfc38dbba04fe30ad0801428efc8ea",
-   "reference_sha256": "643272c2364ca585116d3ef0fa056fa747c4ea77d8c97b2380f272e4bdf516b6",
-   "model": "grok-imagine-image-2.0",
-   "request_id": "ccdd6383-c212-9094-8421-582797151d5f",
-   "cost_usd": 0.24,
-   "attempts": 3,
+   "prompt_version": "tile-gemini-v1-inland-nb",
+   "prompt_sha256": "b4b5b03529cdd4cfacaffb1d19733e0533deaa661413b8d7f97ee095d4883bc1",
+   "reference_sha256": null,
+   "model": "gemini-nano-banana-2.1",
+   "request_id": "rTUXa_CZDKnYytMPk_zj6QQ",
+   "cost_usd": 0.04,
+   "attempts": 1,
    "reasons": [],
    "checks": {
-    "geometry": 0.265,
-    "geometry_best": 0.534,
+    "geometry": 0.432,
+    "geometry_best": 0.455,
     "shift_px": [
-     8,
-     8
+     4,
+     4
     ],
-    "sea_share": 0.0078,
-    "reference_copy": 0.036
+    "sea_share": 0.0008
    },
    "seam": {
     "neighbours": [
+     "x-8_y-5",
+     "x-7_y-5",
+     "x-6_y-5",
+     "x-8_y-4",
      "x-6_y-4",
      "x-8_y-3",
      "x-7_y-3",
      "x-6_y-3"
     ],
-    "mad_before": 36.2,
-    "mad_after": 35.9,
-    "tone_mad_before": 17.2,
-    "tone_mad_after": 10.8
+    "mad_before": 15.7,
+    "mad_after": 15.5,
+    "tone_mad_before": 3.8,
+    "tone_mad_after": 3.3
    },
    "tone": [
+    {
+     "di": -1,
+     "dj": -1,
+     "gain": [
+      0.999,
+      0.983,
+      0.981
+     ],
+     "offset": [
+      -3.7,
+      2.8,
+      6.4
+     ]
+    },
+    {
+     "di": 0,
+     "dj": -1,
+     "gain": [
+      0.995,
+      1,
+      0.989
+     ],
+     "offset": [
+      0.1,
+      1.2,
+      3.7
+     ]
+    },
+    {
+     "di": 1,
+     "dj": -1,
+     "gain": [
+      0.982,
+      0.991,
+      1.058
+     ],
+     "offset": [
+      -2.7,
+      -3.6,
+      -6.2
+     ]
+    },
+    {
+     "di": -1,
+     "dj": 0,
+     "gain": [
+      0.992,
+      0.981,
+      0.997
+     ],
+     "offset": [
+      2.3,
+      5.5,
+      3.7
+     ]
+    },
     {
      "di": 1,
      "dj": 0,
      "gain": [
-      1.085,
-      1.026,
-      1.191
+      1.006,
+      1.011,
+      1.002
      ],
      "offset": [
-      9.9,
-      16.2,
-      -9.8
+      -0.5,
+      0.6,
+      1.8
      ]
     },
     {
      "di": -1,
      "dj": 1,
      "gain": [
-      1.184,
-      1.369,
-      1.6
+      0.8,
+      0.925,
+      0.928
      ],
      "offset": [
-      20.5,
-      6,
-      -27.6
+      14.2,
+      18.2,
+      6
      ]
     },
     {
      "di": 0,
      "dj": 1,
      "gain": [
-      1.114,
-      1.25,
-      1.163
+      1.007,
+      1.014,
+      1.007
      ],
      "offset": [
-      12.7,
-      1.7,
-      -11.9
+      -0.5,
+      1,
+      1.4
      ]
     },
     {
      "di": 1,
      "dj": 1,
      "gain": [
-      1.178,
-      1.097,
-      1.186
+      1.016,
+      0.999,
+      1.014
      ],
      "offset": [
-      -8.2,
-      2.9,
-      -10.6
+      -0.9,
+      3.2,
+      3.1
      ]
     }
    ],
    "render": {
-    "seconds": 7.8,
-    "google_requests": 304,
+    "seconds": 9,
+    "google_requests": 476,
     "min_geometric_error_m": 2.006368774808128,
     "max_sse": 8,
     "background_share": 0
    },
    "zdr_confirmed": false,
-   "run_id": "46108509062-1",
-   "updated": "2026-11-28T04:46:09.840Z",
-   "rerolls": 0
+   "run_id": "47935848499-1",
+   "attempt": 1,
+   "updated": "2026-12-07T22:39:52.192Z",
+   "review": null,
+   "rerolls": 1
   },
   "x-7_y-5": {
    "i": -7,

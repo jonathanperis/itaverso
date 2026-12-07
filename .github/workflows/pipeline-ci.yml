@@ -118,11 +118,10 @@ jobs:
         run: |
           node generate.mjs
           test "$(jq '[.cells[] | select(.status == "done" and .prompt_version == "tile-v3-noref")] | length' "$TILES_DIR/tiles/coverage.json")" -eq 3
-      - name: Gemini Nano Banana provider with mocks (bypasses XAI_PAUSED_UNTIL)
+      - name: Gemini Nano Banana provider with mocks
         env:
           PIPELINE_MOCK: "1"
           PROMPT_VERSION: tile-gemini-v1-inland-nb
-          XAI_PAUSED_UNTIL: "2099-01-01T00:00:00Z"
           CELLS: "x0_y0 x1_y0"
           ATTEMPTS_PER_CELL: "1"
           TILES_DIR: ${{ runner.temp }}/tiles-gemini

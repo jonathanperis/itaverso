@@ -37,7 +37,7 @@ These rules apply to every coding agent working in this repository.
 - **Google Cloud cap**: the cumulative Google free-trial worst-case cap is **~US$ 325** (with a R$ 55/month budget alert; trial stops rather than auto-charging).
 - **xAI shared weekly pool**: Grok API tile generation, Cursor Bugbot PR reviews, and Grok Build all share **one** weekly included budget.
   - Before any paid xAI dispatch, check exact usage (`usedCents`, `budgetCents`, `resetsAt`) and size `max_xai_images` (~$0.08 worst case each) so total usage stays under **95%**, reserving headroom for Bugbot.
-  - At **>= 95%** from any source, stop paid generation immediately and set repo variable `XAI_PAUSED_UNTIL` to the reset ISO-8601 timestamp (`gh variable set XAI_PAUSED_UNTIL --body "<ISO>"`). Clear it only after the reset and a fresh usage check.
+  - At **>= 95%** from any source, stop paid xAI generation until the weekly reset.
   - Load skill `itaverso-pipeline` before running or changing tile workflows.
 
 ## 5. Git, Commits & Pull Requests
@@ -89,6 +89,6 @@ python3 -m unittest discover -s .agents -p "test_*.py" -v
 ```
 
 ### Antigravity Customizations (`.agents/`)
-- `.agents/hooks.json` — `SessionStart` branch/rule reminder and `PreToolUse` (`run_command`) guardrails enforcing Conventional Commits, zero `Co-authored-by`, no direct push to `main`, no staged raw renders/secrets, required `gh` assignees, and `XAI_PAUSED_UNTIL` / paid workflow gates.
+- `.agents/hooks.json` — `SessionStart` branch/rule reminder and `PreToolUse` (`run_command`) guardrails enforcing Conventional Commits, zero `Co-authored-by`, no direct push to `main`, no staged raw renders/secrets, required `gh` assignees, and paid workflow gates.
 - `.agents/skills/itaverso-github/` — GitHub issue, PR, Renovate, and Project #2 routine plus `scripts/gh_fields.py`.
 - `.agents/skills/itaverso-pipeline/` — Tile generation, seam stitching, photo audits, xAI quota checks, and ADR-001 guardrails.

@@ -138,16 +138,6 @@ for (const p of [FALLBACK, RIVER_P, RIVER_FB].filter(Boolean)) {
   if (providerOf(p) !== PROVIDER) throw new Error(`${p.version}: provider ${providerOf(p)} != primary provider ${PROVIDER}`);
 }
 let MAX_IMAGES = PROVIDER === "gemini" ? Math.floor(num("MAX_GEMINI_IMAGES", MAX_XAI_IMAGES, 40)) : MAX_XAI_IMAGES;
-// Quota pause (owner rule, 2026-11-28): the xAI subscription quota is shared by everything on
-// the account; at 95% used, xAI generation pauses until the weekly reset. Mock runs and
-// independent Gemini prompts are exempt.
-{
-  const until = Date.parse(process.env.XAI_PAUSED_UNTIL || "");
-  if (PROVIDER === "xai" && process.env.PIPELINE_MOCK !== "1" && Number.isFinite(until) && Date.now() < until) {
-    console.log(`xAI generation is paused until ${new Date(until).toISOString()} (XAI_PAUSED_UNTIL): no xAI call is made.`);
-    process.exit(0);
-  }
-}
 
 // ---------- state on the tiles branch ----------
 const cellsDef = loadCells();

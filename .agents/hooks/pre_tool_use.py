@@ -9,7 +9,6 @@ import re
 import shlex
 import subprocess
 import sys
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
@@ -249,25 +248,6 @@ def default_get_current_branch(repo_dir: str) -> str:
         return ""
 
 
-def default_get_gh_variable(name: str, cwd: str, repo_slug: str | None = None) -> str | None:
-    """Fetch a GitHub Actions repository variable via gh CLI."""
-    cmd = ["gh", "variable", "get", name]
-    if repo_slug:
-        cmd.extend(["-R", repo_slug])
-    try:
-        res = subprocess.run(
-            cmd,
-            cwd=cwd if os.path.isdir(cwd) else None,
-            capture_output=True,
-            text=True,
-            timeout=4,
-            check=False,
-        )
-        return res.stdout.strip() if res.returncode == 0 else None
-    except (OSError, subprocess.SubprocessError):
-        return None
-
-
 def _read_optional_file(path_str: str, cwd: str) -> str | None:
     if not path_str or path_str == "-":
         return None
@@ -452,18 +432,6 @@ def _check_git_push(
     return {"decision": "allow"}
 
 
-def _extract_gh_repo_flag(args: list[str]) -> str | None:
-    i = 0
-    while i < len(args):
-        tok = args[i]
-        if tok in ("-R", "--repo") and i + 1 < len(args):
-            return args[i + 1]
-        if tok.startswith("--repo="):
-            return tok.split("=", 1)[1]
-        i += 1
-    return None
-
-
 def _check_gh_pr(args: list[str], subcmd: str, cwd: str) -> dict[str, str]:
     titles: list[str] = []
     texts: list[str] = []
@@ -582,19 +550,6 @@ def _normalize_workflow_name(raw_name: str) -> str:
     return re.sub(r"\s+", "-", base)
 
 
-def _parse_iso_utc(raw: str) -> datetime | None:
-    text = raw.strip()
-    if not text:
-        return None
-    try:
-        dt = datetime.fromisoformat(text)
-    except ValueError:
-        return None
-    if dt.tzinfo is None:
-        return dt.replace(tzinfo=timezone.utc)
-    return dt.astimezone(timezone.utc)
-
-
 def _extract_workflow_field(args: list[str], field_name: str) -> str | None:
     """Return the value for `-f/-F/--field/--raw-field field_name=val` in `gh workflow run`."""
     prefix = f"{field_name}="
@@ -616,13 +571,7 @@ def _extract_workflow_field(args: list[str], field_name: str) -> str | None:
     return None
 
 
-def _check_gh_workflow_run(
-    args: list[str],
-    cwd: str,
-    get_gh_variable: Callable[[str, str, str | None], str | None],
-    now_utc: datetime,
-) -> dict[str, str]:
-    repo_slug = _extract_gh_repo_flag(args)
+def _check_gh_workflow_run(args: list[str]) -> dict[str, str]:
     workflow_arg: str | None = None
     i = 0
     while i < len(args):
@@ -655,17 +604,6 @@ def _check_gh_workflow_run(
                         "credit headroom, cumulative ~$325 Google trial cap, and ADR-001 transient render handling."
                     ),
                 }
-        paused_raw = get_gh_variable("XAI_PAUSED_UNTIL", cwd, repo_slug)
-        if paused_raw:
-            paused_dt = _parse_iso_utc(paused_raw)
-            if paused_dt and paused_dt > now_utc:
-                return {
-                    "decision": "deny",
-                    "reason": (
-                        f"xAI generation is paused until {paused_raw} (`XAI_PAUSED_UNTIL`). "
-                        "Do not dispatch paid xAI workflows before reset."
-                    ),
-                }
         return {
             "decision": "ask",
             "reason": (
@@ -692,8 +630,6 @@ def evaluate_segment(
     *,
     get_staged_files: Callable[[str], list[str]] = default_get_staged_files,
     get_current_branch: Callable[[str], str] = default_get_current_branch,
-    get_gh_variable: Callable[[str, str, str | None], str | None] = default_get_gh_variable,
-    now_utc: datetime | None = None,
 ) -> dict[str, str]:
     """Evaluate a single command segment and return a PreToolUse decision dict."""
     tokens = tokenize_segment(segment)
@@ -715,12 +651,7 @@ def evaluate_segment(
         if tokens[1] == "issue" and tokens[2] == "create":
             return _check_gh_issue_create(tokens[3:], cwd)
         if tokens[1] == "workflow" and tokens[2] == "run":
-            return _check_gh_workflow_run(
-                tokens[3:],
-                cwd,
-                get_gh_variable,
-                now_utc or datetime.now(timezone.utc),
-            )
+            return _check_gh_workflow_run(tokens[3:])
 
     return {"decision": "allow"}
 
@@ -731,8 +662,6 @@ def evaluate_command(
     *,
     get_staged_files: Callable[[str], list[str]] = default_get_staged_files,
     get_current_branch: Callable[[str], str] = default_get_current_branch,
-    get_gh_variable: Callable[[str, str, str | None], str | None] = default_get_gh_variable,
-    now_utc: datetime | None = None,
 ) -> dict[str, str]:
     """Evaluate a compound shell command line. Precedence: deny > ask > allow."""
     if not command_line.strip():
@@ -745,8 +674,6 @@ def evaluate_command(
             cwd,
             get_staged_files=get_staged_files,
             get_current_branch=get_current_branch,
-            get_gh_variable=get_gh_variable,
-            now_utc=now_utc,
         )
         decision = result.get("decision", "allow")
         if decision == "deny":

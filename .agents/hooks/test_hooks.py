@@ -7,7 +7,6 @@ import json
 import sys
 import tempfile
 import unittest
-from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 
@@ -231,57 +230,37 @@ class GhCommandHookTests(unittest.TestCase):
         self.assertEqual(allowed["decision"], "allow")
 
     def test_gh_workflow_run_gates(self) -> None:
-        now = datetime(2026, 12, 6, 21, 0, tzinfo=timezone.utc)
-
-        paused = pre_tool_use.evaluate_command(
+        xai_default = pre_tool_use.evaluate_command(
             "gh workflow run generate-tiles.yml -f max_xai_images=10",
             "/tmp",
-            get_gh_variable=lambda name, cwd, repo: "2026-12-09T03:00:00Z",
-            now_utc=now,
         )
-        self.assertEqual(paused["decision"], "deny")
-        self.assertIn("XAI_PAUSED_UNTIL", paused["reason"])
+        self.assertEqual(xai_default["decision"], "ask")
+        self.assertIn("xAI", xai_default["reason"])
 
-        unpaused = pre_tool_use.evaluate_command(
-            "gh workflow run generate-tiles.yml",
-            "/tmp",
-            get_gh_variable=lambda name, cwd, repo: "2026-12-01T00:00:00Z",
-            now_utc=now,
-        )
-        self.assertEqual(unpaused["decision"], "ask")
-
-        gemini_while_paused = pre_tool_use.evaluate_command(
+        gemini = pre_tool_use.evaluate_command(
             "gh workflow run generate-tiles.yml -f prompt_version=tile-gemini-v1-inland-nb -f max_xai_images=12",
             "/tmp",
-            get_gh_variable=lambda name, cwd, repo: "2026-12-09T03:00:00Z",
-            now_utc=now,
         )
-        self.assertEqual(gemini_while_paused["decision"], "ask")
-        self.assertIn("Gemini", gemini_while_paused["reason"])
+        self.assertEqual(gemini["decision"], "ask")
+        self.assertIn("Gemini", gemini["reason"])
 
         google = pre_tool_use.evaluate_command(
             "gh workflow run photo-audit.yml",
             "/tmp",
-            get_gh_variable=lambda name, cwd, repo: None,
-            now_utc=now,
         )
         self.assertEqual(google["decision"], "ask")
 
         free = pre_tool_use.evaluate_command(
             "gh workflow run stitch-tiles.yml",
             "/tmp",
-            get_gh_variable=lambda name, cwd, repo: "2026-12-09T03:00:00Z",
-            now_utc=now,
         )
         self.assertEqual(free["decision"], "allow")
 
     def test_compound_ask_and_deny_returns_deny(self) -> None:
-        now = datetime(2026, 12, 6, 21, 0, tzinfo=timezone.utc)
         res = pre_tool_use.evaluate_command(
             "gh workflow run photo-audit.yml && git push origin main",
             "/tmp",
             get_current_branch=lambda _: "chore/agy-setup",
-            now_utc=now,
         )
         self.assertEqual(res["decision"], "deny")
 

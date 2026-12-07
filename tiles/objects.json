@@ -3,7 +3,7 @@
  "about": "Images of the pipeline working set in the private R2 source bucket (#142, docs/source-bucket.md); key = bucket key without the tiles/ prefix",
  "bucket_prefix": "tiles/",
  "count": 5742,
- "bytes": 2129946149,
+ "bytes": 2129832575,
  "objects": {
    "base/b0_0.webp": {"size":478746,"sha256":"15bf3b20754aec6489805522c32ea8d13e03621206e82acdd162561858ff5aa9","md5":"3e04766508bb11c645eee74290b794f8"},
    "base/b0_1.webp": {"size":495230,"sha256":"740865285dff2a44b89fec54b9df45b404af83aca2efb4f6682dc1ccce50af0a","md5":"f13a5ff89293d31e2a60c83bfed0ec2f"},
@@ -2469,7 +2469,7 @@
    "qa/outer-2.jpg": {"size":3102052,"sha256":"e96a8e02000d6e2345ac73291b6b23036ddc0de009fb5bf44c615e0a7ce1db3e","md5":"8491dbb308609870fa050ffa9099d3f3"},
    "qa/outer.jpg": {"size":36040409,"sha256":"fca53f89858f06f22bcf7cdce8c0e32e1ae0e88309ddc552724d4fa219171d7a","md5":"81110c263b13219c2f65071061b8637e"},
    "qa/river-forest.jpg": {"size":6136274,"sha256":"35370cb1fd92ca6f114f305d05a1d335b856574bda2de51731a13e277d2ad711","md5":"b9cf329c23147606ca0bfc111130400b"},
-   "qa/sonhos-boca.jpg": {"size":813946,"sha256":"57e391d2bffb97a6733be891fd340424e2029f6871ca8084954ac7cb4de0190b","md5":"4ba2142ae4c72fe4107c9425dd4b7da1"},
+   "qa/sonhos-boca.jpg": {"size":700372,"sha256":"ed9abf1b15db19f5ea9c7c071e86ef36bb607b24041343487a41e710084e0865","md5":"f246426b437cf2013c1b15f798243429"},
    "qa/south-strip.jpg": {"size":2486254,"sha256":"da575ac3e81e5be254b51813768cf130dedab9ad1e162d0776413dac4ac2ad5e","md5":"47dcfea0aebde6ca91cf3b7fe6b79229"},
    "river-forest/history/x-12_y-10__tile-v3__46159461168-1__a2.webp": {"size":458954,"sha256":"5394600fee51d070af250f7c346f6eac01c0ddc2bb2812d2579c2ee84e444be6","md5":"ed2b7445ffa30d83b48bb6a51afe084c"},
    "river-forest/history/x-12_y-10__tile-v7-inland__46189566809-1__a1.webp": {"size":475328,"sha256":"da077a7e9af5085b0fb743b500caed9ae3ea22f8cd389d87f4b72fd08e26a50b","md5":"46d3815208213766faf5e8ce1a3a4eaf"},

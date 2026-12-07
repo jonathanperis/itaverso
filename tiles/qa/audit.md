@@ -1,6 +1,6 @@
 # Land/water audit against OpenStreetMap (#138)
 
-Updated 2026-12-07T21:42:40.856Z. Stitcher stitch-v2, water from OSM (osm-water-v6). Stylized cores and OpenStreetMap only; raw renders are never shown.
+Updated 2026-12-07T23:13:50.874Z. Stitcher stitch-v2, water from OSM (osm-water-v6). Stylized cores and OpenStreetMap only; raw renders are never shown.
 
 **2332 cells scored, 45 suspect** (land offshore 0, water on land 32, dark 1, rock 12).
 

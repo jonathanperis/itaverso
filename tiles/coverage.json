@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-07T22:39:52.224Z",
+ "updated": "2026-12-07T23:09:58.261Z",
  "seed": [
   0,
   0
@@ -11,21 +11,21 @@
   "done": 2278,
   "flagged": 54,
   "pending": 0,
-  "runs": 219,
+  "runs": 220,
   "xai_calls": 3377,
   "xai_images": 3359,
   "xai_usd": 249.7,
   "gemini_calls": 60,
   "gemini_images": 60,
   "gemini_est_usd": 2.4,
-  "google_requests": 2137277,
-  "google_root_requests": 369,
-  "google_tile_requests": 2137277,
-  "google_2d_tile_requests": 29469,
-  "google_est_usd": 19.8954
+  "google_requests": 2137754,
+  "google_root_requests": 370,
+  "google_tile_requests": 2137754,
+  "google_2d_tile_requests": 29481,
+  "google_est_usd": 19.9086
  },
  "qa": {
-  "accepted": 589,
+  "accepted": 590,
   "rejected": 2,
   "unreviewedFlagged": 52,
   "rerolls": 596
@@ -155352,8 +155352,13 @@
    "zdr_confirmed": false,
    "run_id": "47935848499-1",
    "attempt": 1,
-   "updated": "2026-12-07T22:39:52.192Z",
-   "review": null,
+   "updated": "2026-12-07T23:09:58.199Z",
+   "review": {
+    "mark": "accept",
+    "note": "SP-055 west seam fix (#235): x-7_y-4 redrawn with tile-gemini-v1-inland-nb, suspect=false, visually verified pixel-continuous into x-6_y-3",
+    "ts": "2026-12-07T23:09:58.199Z",
+    "qa_run": "47941249853-1"
+   },
    "rerolls": 1
   },
   "x-7_y-5": {

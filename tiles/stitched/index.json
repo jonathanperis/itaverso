@@ -1,6 +1,6 @@
 {
  "version": "stitch-v2",
- "updated": "2026-12-07T13:58:26.305Z",
+ "updated": "2026-12-07T14:38:06.151Z",
  "format": "docs/stitched-tiles.md",
  "core_px": 896,
  "metres_per_px": 0.25,
@@ -403640,7 +403640,7 @@
    "j": 1,
    "area": "inner-ring",
    "file": "inner-ring/x41_y1.webp",
-   "status": "flagged",
+   "status": "done",
    "source": "inner-ring/x41_y1.webp",
    "source_sha256": "b108e8cdc13ea8b7f1fe90e36f85f8ed54d36c9426c18e5e7f51f2e24ee866c9",
    "model": "gemini-nano-banana-2.1",

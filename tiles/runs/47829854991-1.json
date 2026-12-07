@@ -1,0 +1,51 @@
+{
+ "run_id": "47829854991-1",
+ "url": "https://github.com/jonathanperis/itaverso/actions/runs/47829854991",
+ "started": "2026-12-07T13:40:17.734Z",
+ "finished": "2026-12-07T13:42:20.377Z",
+ "area": "inner-ring",
+ "provider": "gemini",
+ "prompt_version": "tile-gemini-v1-urban-nb",
+ "batch": [
+  "x-14_y-6",
+  "x-48_y1",
+  "x-44_y-5",
+  "x-60_y1",
+  "x-62_y2",
+  "x-63_y2"
+ ],
+ "done": [
+  "x-14_y-6",
+  "x-48_y1",
+  "x-44_y-5",
+  "x-60_y1",
+  "x-62_y2",
+  "x-63_y2"
+ ],
+ "flagged": [],
+ "notRendered": [],
+ "noImage": [],
+ "stop_reason": null,
+ "xai": {
+  "calls": 0,
+  "images": 0,
+  "cost_usd": 0,
+  "cap": 0
+ },
+ "gemini": {
+  "calls": 6,
+  "images": 6,
+  "cost_usd": 0.24,
+  "cap": 12
+ },
+ "google": {
+  "requests": 2249,
+  "root_requests": 1,
+  "aborted": 0,
+  "cap": 15000,
+  "max_sse": 8,
+  "est_usd": 0.006
+ },
+ "ledger_lines": 24,
+ "zdr_confirmed": false
+}

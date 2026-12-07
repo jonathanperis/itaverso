@@ -1,0 +1,63 @@
+{
+ "run_id": "47829759081-1",
+ "url": "https://github.com/jonathanperis/itaverso/actions/runs/47829759081",
+ "started": "2026-12-07T13:25:30.060Z",
+ "finished": "2026-12-07T13:28:57.152Z",
+ "area": "outer",
+ "provider": "gemini",
+ "prompt_version": "tile-gemini-v1-forest-nb",
+ "batch": [
+  "x-7_y-7",
+  "x15_y-9",
+  "x9_y-15",
+  "x-36_y-14",
+  "x-40_y-16",
+  "x-41_y-16",
+  "x-40_y-17",
+  "x-48_y-12",
+  "x-50_y-12",
+  "x-56_y-16",
+  "x-63_y-14",
+  "x-64_y-14"
+ ],
+ "done": [
+  "x-7_y-7",
+  "x15_y-9",
+  "x9_y-15",
+  "x-36_y-14",
+  "x-40_y-16",
+  "x-41_y-16",
+  "x-40_y-17",
+  "x-48_y-12",
+  "x-50_y-12",
+  "x-56_y-16",
+  "x-63_y-14",
+  "x-64_y-14"
+ ],
+ "flagged": [],
+ "notRendered": [],
+ "noImage": [],
+ "stop_reason": null,
+ "xai": {
+  "calls": 0,
+  "images": 0,
+  "cost_usd": 0,
+  "cap": 0
+ },
+ "gemini": {
+  "calls": 12,
+  "images": 12,
+  "cost_usd": 0.48,
+  "cap": 24
+ },
+ "google": {
+  "requests": 4075,
+  "root_requests": 1,
+  "aborted": 0,
+  "cap": 15000,
+  "max_sse": 8,
+  "est_usd": 0.006
+ },
+ "ledger_lines": 48,
+ "zdr_confirmed": false
+}

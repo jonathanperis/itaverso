@@ -1,0 +1,45 @@
+{
+ "run_id": "47912718164-1",
+ "url": "https://github.com/jonathanperis/itaverso/actions/runs/47912718164",
+ "started": "2026-12-07T20:37:08.625Z",
+ "finished": "2026-12-07T20:38:11.770Z",
+ "area": "sonhos-boca",
+ "provider": "gemini",
+ "prompt_version": "tile-gemini-v1-inland-noref",
+ "batch": [
+  "x-4_y-3",
+  "x-5_y-3",
+  "x-6_y-3"
+ ],
+ "done": [
+  "x-4_y-3",
+  "x-5_y-3",
+  "x-6_y-3"
+ ],
+ "flagged": [],
+ "notRendered": [],
+ "noImage": [],
+ "stop_reason": null,
+ "xai": {
+  "calls": 0,
+  "images": 0,
+  "cost_usd": 0,
+  "cap": 0
+ },
+ "gemini": {
+  "calls": 3,
+  "images": 3,
+  "cost_usd": 0.12,
+  "cap": 4
+ },
+ "google": {
+  "requests": 905,
+  "root_requests": 1,
+  "aborted": 0,
+  "cap": 15000,
+  "max_sse": 8,
+  "est_usd": 0.006
+ },
+ "ledger_lines": 12,
+ "zdr_confirmed": false
+}

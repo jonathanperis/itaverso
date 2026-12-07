@@ -1,6 +1,6 @@
 {
  "version": "photo-audit-v2",
- "updated": "2026-12-07T20:58:09.374Z",
+ "updated": "2026-12-07T21:29:50.078Z",
  "config": "photo-audit-config-v3",
  "rule": "ADR-001 amendment (#149): Google imagery is used only inside the audit job; only these numbers are stored.",
  "thresholds": {
@@ -37,7 +37,7 @@
   "errors": 0,
   "by_reason": {
    "water_invented": 5,
-   "classes": 355,
+   "classes": 356,
    "missing": 43,
    "roads": 255,
    "orientation": 22,
@@ -1340,6 +1340,30 @@
     "failed_2d": 0,
     "cap_2d": 1500,
     "est_usd": 0.0216
+   }
+  },
+  {
+   "run_id": "47922784501-1",
+   "url": "https://github.com/jonathanperis/itaverso/actions/runs/47922784501",
+   "started": "2026-12-07T21:29:28.392Z",
+   "finished": "2026-12-07T21:29:50.046Z",
+   "mock": false,
+   "calibrate": false,
+   "audited": 1,
+   "failed": 0,
+   "stop_reason": null,
+   "google": {
+    "requests": 473,
+    "root_requests": 1,
+    "aborted": 0,
+    "cap": 15000,
+    "max_sse": 8,
+    "tiles_2d": 16,
+    "sessions_2d": 1,
+    "aborted_2d": 0,
+    "failed_2d": 0,
+    "cap_2d": 1500,
+    "est_usd": 0.0156
    }
   }
  ],
@@ -11814,91 +11838,92 @@
    "j": -3,
    "area": "sonhos-boca",
    "version": "photo-audit-v2",
-   "run_id": "47916680355-1",
-   "audited": "2026-12-07T20:58:09.258Z",
-   "core_sha256": "ac19b62993a656e15b5405922ebf6f0365f370b6f6e57412865d825ed274c8f7",
-   "prompt_version": "tile-gemini-v1-inland-noref",
+   "run_id": "47922784501-1",
+   "audited": "2026-12-07T21:29:49.949Z",
+   "core_sha256": "489acc696bdc64195427a8af424e034738d07e82792acfd22a999edc3c0a0fc7",
+   "prompt_version": "tile-gemini-v1-inland-nb",
    "procedural_sea": false,
    "status": "done",
    "render": {
-    "google_requests": 208,
+    "google_requests": 472,
     "min_geometric_error_m": 2.006368774808128,
     "background_share": 0,
     "max_sse": 8
    },
    "satellite_used": true,
    "metrics": {
-    "structure": 0.241,
-    "structure_unaligned": 0.226,
-    "orientation": 0.242,
+    "structure": 0.188,
+    "structure_unaligned": 0.188,
+    "orientation": 0.368,
     "shift_px": [
-     8,
+     0,
      0
     ],
-    "land_water": 0.99,
-    "water_invented": 0,
+    "land_water": 0.984,
+    "water_invented": 0.006,
     "water_missing": 0.01,
-    "class_agreement": 0.219,
+    "class_agreement": 0.179,
     "classes": {
      "vegetation": {
       "render": 0.022,
-      "drawing": 0.857,
-      "iou": 0.019
+      "drawing": 0.851,
+      "iou": 0.024
      },
      "built": {
       "render": 0.699,
-      "drawing": 0.085,
-      "iou": 0.121
+      "drawing": 0.039,
+      "iou": 0.054
      },
      "sand": {
       "render": 0,
-      "drawing": 0.055,
+      "drawing": 0.076,
       "iou": 0
      },
      "water": {
       "render": 0.045,
-      "drawing": 0.002,
-      "iou": 0.006
+      "drawing": 0.03,
+      "iou": 0.013
      }
     },
     "invented": 0,
     "missing": 0.037,
-    "dark": 0,
+    "dark": 0.0002,
     "render_background": 0,
     "roads": {
      "share": 0.1112,
-     "drawing": 0.663,
+     "drawing": 0.697,
      "render": 0.801
     },
     "satellite": {
      "coverage": 1,
-     "land_water": 0.987,
-     "water_invented": 0,
-     "water_missing": 0.013,
-     "vegetation": 0.014,
+     "land_water": 0.978,
+     "water_invented": 0.008,
+     "water_missing": 0.014,
+     "vegetation": 0.019,
      "vegetation_sat": 0.026,
      "water_sat": 0.045
     },
     "osm_water_share": 0,
     "settlement": {
-     "roofs": 0.0085,
+     "roofs": 0.001,
      "road": 0.111
     }
    },
-   "score": 1.968,
+   "score": 2.1195,
    "parts": {
-    "structure": 0.518,
-    "land_water": 0.01,
-    "class_agreement": 0.781,
+    "structure": 0.624,
+    "land_water": 0.016,
+    "class_agreement": 0.821,
     "invented": 0,
     "missing": 0.037,
-    "dark": 0,
-    "road": 0.138,
-    "sat_land_water": 0.013,
-    "sat_vegetation": 0.986
+    "dark": 0.0002,
+    "road": 0.104,
+    "sat_land_water": 0.022,
+    "sat_vegetation": 0.981
    },
    "reasons": [
-    "structure"
+    "structure",
+    "classes"
    ],
    "suspect": true,
    "config": "photo-audit-config-v3"

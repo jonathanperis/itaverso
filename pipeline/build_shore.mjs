@@ -28,7 +28,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { lonlatToPx, LAT0 } from "./grid.mjs";
+import { lonlatToPx, LAT0, CELL_PX } from "./grid.mjs";
 import { beachLine } from "./beach.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -193,6 +193,29 @@ export function beachShift(x, y) {
   return dy * l.w * Math.max(0, Math.min(1, (340 - Math.abs(dy)) / 100));
 }
 
+// Smooth shoreline alignment (metres along the landward normal: negative = seaward, positive = landward)
+// for the eastern coast where beachLine() is inactive (cols -1..+38), matching the baked beach edge.
+const EAST_SHORE_SHIFT_M = [
+  [-1.0, -4], [0.0, -24], [0.3, -34], [1.0, -34], [2.0, -24], [3.0, -32], [3.4, -36],
+  [4.0, -22], [5.5, -17], [7.0, -18], [8.0, -11], [9.5, -18], [10.3, -24], [11.5, -6],
+  [12.5, -2], [15.0, 0], [17.0, 8], [18.5, 4], [20.5, 10], [22.5, 4], [23.3, 0],
+  [24.5, 30], [26.5, 28], [28.5, 36], [30.0, 38], [31.5, 22], [33.0, 5],
+  [34.0, 16], [34.9, 0], [36.5, 15], [38.0, 0],
+];
+const smooth01 = (v) => (v <= 0 ? 0 : v >= 1 ? 1 : v * v * (3 - 2 * v));
+
+/** Deterministic smooth normal shift (m) along the eastern beach where beachLine() is null. */
+export function eastShoreShiftM(col) {
+  if (col <= EAST_SHORE_SHIFT_M[0][0] || col >= EAST_SHORE_SHIFT_M[EAST_SHORE_SHIFT_M.length - 1][0]) {
+    return 0;
+  }
+  let q = 0;
+  while (q + 1 < EAST_SHORE_SHIFT_M.length - 1 && col > EAST_SHORE_SHIFT_M[q + 1][0]) q++;
+  const [c0, v0] = EAST_SHORE_SHIFT_M[q], [c1, v1] = EAST_SHORE_SHIFT_M[q + 1];
+  const t = smooth01((col - c0) / (c1 - c0));
+  return v0 + (v1 - v0) * t;
+}
+
 /** Pyramid px per metre of ground from lon/lat towards ground direction (de, dn) (unit). */
 function pxPerMetre(p, de, dn) {
   const a = toPyr(p.lon, p.lat);
@@ -280,15 +303,39 @@ export function build() {
 }
 
 /**
- * The points moved onto the stitched waterline (#217). Where it lies landward of OSM's, that much
- * less sand is in front of the first obstacle, so the clamp shrinks with it.
+ * The points moved onto the stitched waterline (#217) and eastern baked beach alignment. Where the
+ * waterline moves landward of OSM's, that much less sand is in front of the first obstacle, so the
+ * clamp shrinks safely (never below 0 and smoothed monotonically so adjacent steps stay <= 2 m).
  */
 export function onBeachLine(lines) {
-  return lines.map((l) => l.map((p) => {
-    // the normal points landward (px per metre), so its share of dy is the sand lost or gained
-    const dy = beachShift(p.x, p.y), gain = (dy * p.ny) / (p.nx * p.nx + p.ny * p.ny || 1);
-    return { ...p, y: p.y + dy, clamp: gain > 0 ? Math.max(0, p.clamp - gain) : p.clamp };
-  }));
+  return lines.map((l) => {
+    const out = l.map((p) => {
+      // the normal points landward (px per metre), so its share of dy is the sand lost or gained
+      const dy = beachShift(p.x, p.y);
+      let x = p.x, y = p.y, clamp = p.clamp;
+      if (dy !== 0) {
+        const gain = (dy * p.ny) / (p.nx * p.nx + p.ny * p.ny || 1);
+        y += dy;
+        if (gain > 0) clamp = Math.max(0, clamp - gain);
+      } else {
+        const sm = eastShoreShiftM((p.x - ORIGIN[0]) / CELL_PX);
+        if (sm !== 0) {
+          x += p.nx * sm;
+          y += p.ny * sm;
+          if (sm > 0) clamp = Math.max(0, clamp - sm);
+        }
+      }
+      return {
+        ...p,
+        x: Math.max(RECT[0], Math.min(RECT[2], x)),
+        y: Math.max(RECT[1], Math.min(RECT[3], y)),
+        clamp,
+      };
+    });
+    for (let k = 1; k < out.length; k++) out[k].clamp = Math.min(out[k].clamp, out[k - 1].clamp + 2.0);
+    for (let k = out.length - 2; k >= 0; k--) out[k].clamp = Math.min(out[k].clamp, out[k + 1].clamp + 2.0);
+    return out;
+  });
 }
 
 /** The lines of an encoded shore file. */
@@ -321,17 +368,27 @@ export function encode(lines) {
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  if (process.argv.includes("--fetch") || !fs.existsSync(CACHE5)) await fetchCache();
-  const { lines, stats } = build();
-  const bin = encode(onBeachLine(lines));
+  const realignIdx = process.argv.indexOf("--realign");
+  let lines, stats = { beaches: "cached", solids: "cached" };
+  if (realignIdx !== -1) {
+    const rawPath = process.argv[realignIdx + 1];
+    if (!rawPath) throw new Error("--realign requires a shore.bin path");
+    lines = decode(fs.readFileSync(rawPath));
+  } else {
+    if (process.argv.includes("--fetch") || !fs.existsSync(CACHE5)) await fetchCache();
+    ({ lines, stats } = build());
+  }
+  const aligned = onBeachLine(lines);
+  const bin = encode(aligned);
   fs.mkdirSync(path.dirname(OUT), { recursive: true });
   fs.writeFileSync(OUT, bin);
-  const pts = lines.flat();
+  const pts = aligned.flat();
   const q = (a, f) => { const s = [...a].sort((x, y) => x - y); return s[Math.floor((s.length - 1) * f)]; };
   console.log(`${stats.beaches} beach areas, ${stats.solids} buildings/piers near the coast`);
-  console.log(`${lines.length} beaches, ${pts.length} points, ${bin.length} B -> ${path.relative(root, OUT)}`);
-  for (const l of lines) {
+  console.log(`${aligned.length} beaches, ${pts.length} points, ${bin.length} B -> ${path.relative(root, OUT)}`);
+  for (const l of aligned) {
     const len = l.length * STEP_M;
-    console.log(`  x ${l[0].x.toFixed(0)}..${l[l.length - 1].x.toFixed(0)}  ${(len / 1000).toFixed(2)} km  sand p10/p50 ${q(l.map((p) => p.sand), 0.1).toFixed(0)}/${q(l.map((p) => p.sand), 0.5).toFixed(0)} m  clamp min/p50 ${Math.min(...l.map((p) => p.clamp)).toFixed(1)}/${q(l.map((p) => p.clamp), 0.5).toFixed(1)} m`);
+    const sandPart = l[0]?.sand != null ? `  sand p10/p50 ${q(l.map((p) => p.sand), 0.1).toFixed(0)}/${q(l.map((p) => p.sand), 0.5).toFixed(0)} m` : "";
+    console.log(`  x ${l[0].x.toFixed(0)}..${l[l.length - 1].x.toFixed(0)}  ${(len / 1000).toFixed(2)} km${sandPart}  clamp min/p50 ${Math.min(...l.map((p) => p.clamp)).toFixed(1)}/${q(l.map((p) => p.clamp), 0.5).toFixed(1)} m`);
   }
 }

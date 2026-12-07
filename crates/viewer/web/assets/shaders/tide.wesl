@@ -61,7 +61,7 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     // cell, drawn sea in the next). The higher the tide, the further seaward of the OSM line it
     // reaches before fading into the drawn sea, so sand the drawing put seaward of that line is
     // under water too.
-    let sea_fade = 14.0 + 1.2 * max(still, 0.0);
+    let sea_fade = clamp(24.0 + 1.2 * max(still, 0.0), 24.0, SEA_REACH - 8.0);
     let wa = 0.8 * smoothstep(-aa, 2.5 + aa, -x) * smoothstep(-sea_fade, -0.4 * sea_fade, d);
     let ra = 0.3 * wet_side * (1.0 - smoothstep(0.0, 10.0, -x));
     let water = vec4<f32>(WATER * wa, wa);

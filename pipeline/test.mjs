@@ -500,5 +500,22 @@ console.log("sea: procedural frames seamless,", SEA_IDS.size, "open-sea cells");
   for (let q = 0.35; q < 0.75; q += 0.01) assert.ok(Math.abs(edge(q + 0.01) - edge(q)) <= 2, "smooth in the green share");
   console.log("even tone: OK");
 }
+// Tide shoreline alignment (#231): bounds, smooth clamp steps, and eastern seaward alignment
+{
+  const { decode, eastShoreShiftM } = await import("./build_shore.mjs");
+  const shoreLines = decode(fs.readFileSync("../crates/viewer/data/shore.bin"));
+  assert.ok(shoreLines.length >= 3, "shore.bin has expected beach lines");
+  for (const l of shoreLines) {
+    for (let k = 0; k < l.length; k++) {
+      const p = l[k];
+      assert.ok(p.x >= 0 && p.x <= 94976 && p.y >= 0 && p.y <= 19712, `point in rect: ${p.x},${p.y}`);
+      assert.ok(p.clamp >= 0 && p.clamp <= 40, `clamp in range: ${p.clamp}`);
+      if (k > 0) assert.ok(Math.abs(p.clamp - l[k - 1].clamp) < 2.5, `clamp step too large: ${Math.abs(p.clamp - l[k - 1].clamp)}`);
+    }
+  }
+  assert.ok(eastShoreShiftM(3) < -25, `col 3 shifts seaward (${eastShoreShiftM(3)})`);
+  assert.equal(eastShoreShiftM(-5), 0, "southwest beaches untouched by east shift");
+  console.log("shore alignment: OK");
+}
 // Photo audit (#149): synthetic cases, satellite reprojection, budget, mock end to end
 await import("./test-photo-audit.mjs");

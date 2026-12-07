@@ -1,0 +1,14 @@
+{
+  "id": "tile",
+  "version": "gemini-v1-inland-noref",
+  "prompt": "tile-gemini-v1-inland-noref.txt",
+  "source": "tile-gemini-v1-inland-nb without neighbour-border conditioning, for adjacent multi-cell re-rolls (e.g. highway seams) where 128 px border strips cause baked-in 64 px step cliffs inside the core.",
+  "provider": "gemini",
+  "model": "gemini-nano-banana-2.1",
+  "endpoint": "/v1beta/models/gemini-nano-banana-2.1:generateContent",
+  "resolution": "1k",
+  "inputs": [
+    "base render (image 1)"
+  ],
+  "river_teal": true
+}

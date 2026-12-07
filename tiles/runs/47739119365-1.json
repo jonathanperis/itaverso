@@ -1,0 +1,63 @@
+{
+ "run_id": "47739119365-1",
+ "url": "https://github.com/jonathanperis/itaverso/actions/runs/47739119365",
+ "started": "2026-12-07T03:21:13.670Z",
+ "finished": "2026-12-07T03:24:24.068Z",
+ "area": "outer",
+ "provider": "gemini",
+ "prompt_version": "tile-gemini-v1-inland-nb",
+ "batch": [
+  "x-2_y-3",
+  "x0_y-7",
+  "x-1_y-7",
+  "x-3_y-9",
+  "x0_y-12",
+  "x23_y-2",
+  "x-22_y-5",
+  "x-24_y-6",
+  "x25_y-9",
+  "x-30_y-6",
+  "x-33_y-9",
+  "x-61_y-17"
+ ],
+ "done": [
+  "x-2_y-3",
+  "x0_y-7",
+  "x-1_y-7",
+  "x-3_y-9",
+  "x0_y-12",
+  "x23_y-2",
+  "x-22_y-5",
+  "x-24_y-6",
+  "x25_y-9",
+  "x-30_y-6",
+  "x-33_y-9",
+  "x-61_y-17"
+ ],
+ "flagged": [],
+ "notRendered": [],
+ "noImage": [],
+ "stop_reason": null,
+ "xai": {
+  "calls": 0,
+  "images": 0,
+  "cost_usd": 0,
+  "cap": 0
+ },
+ "gemini": {
+  "calls": 12,
+  "images": 12,
+  "cost_usd": 0.48,
+  "cap": 24
+ },
+ "google": {
+  "requests": 4481,
+  "root_requests": 1,
+  "aborted": 0,
+  "cap": 15000,
+  "max_sse": 8,
+  "est_usd": 0.006
+ },
+ "ledger_lines": 48,
+ "zdr_confirmed": false
+}

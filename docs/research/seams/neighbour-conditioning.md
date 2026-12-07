@@ -38,8 +38,4 @@ Step of the mean brightness between neighbouring green cells, live map at z4, ce
 | before (deploy 46907098879) | 5.0 | 13.5 |
 | after (deploy 47088418723) | 3.4 | 9.2 |
 
-Before and after, stylized map only (before on top):
-
-![Forest tone before and after](even-tone-before-after.jpg)
-
 By eye the light and dark squares are mostly gone; some soft patches remain. A coast drawn differently in two cells is handled by one beach line (`pipeline/beach.mjs`, #217), other content mismatches by re-rolling the cell.

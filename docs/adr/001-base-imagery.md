@@ -2,7 +2,7 @@
 
 - **Status:** Accepted, 2026-11-27. The risk is explicitly accepted by the project owner.
 - **Issue:** #5 (epic #1)
-- **Evidence:** #2 ([3D Tiles coverage spike](../research/3d-tiles/README.md))
+- **Evidence:** #2 (3D Tiles coverage spike, archived in git history / #233)
 
 ## Context
 

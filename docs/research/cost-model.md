@@ -1,8 +1,8 @@
 # Cost model for the full city (#17)
 
 - **Issue:** #17 (epic #14)
-- **Script:** [`tools/cost-model/cost_model.py`](../../tools/cost-model/cost_model.py) (Python 3 stdlib, no network, no keys) with every input in [`params.json`](../../tools/cost-model/params.json)
-- **Inputs:** tile grid #4 ([PR #96](https://github.com/jonathanperis/itaverso/pull/96), `docs/grid.md`), style bake-off logs #15 ([PR #94](https://github.com/jonathanperis/itaverso/pull/94)), model bake-off #16 ([PR #95](https://github.com/jonathanperis/itaverso/pull/95), `docs/research/model-bakeoff.md`), Google pricing from #2 ([`3d-tiles/README.md`](3d-tiles/README.md)), ADR-001
+- **Script:** `cost_model.py` + `params.json` from the Phase 0 spike (#17, archived in git history / #233)
+- **Inputs:** tile grid #4 ([PR #96](https://github.com/jonathanperis/itaverso/pull/96), `docs/grid.md`), style bake-off logs #15 ([PR #94](https://github.com/jonathanperis/itaverso/pull/94)), model bake-off #16 ([PR #95](https://github.com/jonathanperis/itaverso/pull/95), `docs/research/model-bakeoff.md`), Google pricing from #2, ADR-001
 - **Paid calls made for this issue:** none
 
 ## Bottom line
@@ -253,6 +253,6 @@ Change inputs in `params.json`, not in this page. After a real run, update `retr
 | [Google Maps Platform pricing](https://developers.google.com/maps/billing-and-pricing/pricing) | Photorealistic 3D Tiles SKU C6E1-98B2-DBD0: 1,000 free a month, then $6.00 / $5.10 / $4.20 / $3.30 / $2.40 per 1,000 by monthly volume | read 2026-11-27; billable-event question open (#2) |
 | [xAI rate limits](https://docs.x.ai/docs/key-information/consumption-and-rate-limits), [xAI billing](https://docs.x.ai/console/billing) | image rate limits, prepaid credits | read 2026-11-27 |
 | #16 bake-off logs (PR #95) | $ per call, latency, Google requests per view | measured |
-| #2 spike (`3d-tiles/README.md`) | Google requests per 400 m view | measured |
+| #2 spike (archived in git history) | Google requests per 400 m view | measured |
 | #4 grid (PR #96) | cells per phase area and per resolution | OSM-derived, ODbL |
 | [Small SF About](https://smallsf.com/about) | funding model | read 2026-11-27 |

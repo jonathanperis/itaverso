@@ -1,6 +1,6 @@
 # Clouds / fog: GOES-East imagery via NASA GIBS
 
-Spike for #23 (epic #19). Surveyed 2026-11-28. Scripts: [`tools/live-survey/clouds/`](../../tools/live-survey/clouds/). Sample tiles: [`clouds-gibs/`](clouds-gibs/).
+Spike for #23 (epic #19). Surveyed 2026-11-28 (survey scripts archived in git history / #233). Sample tiles: [`clouds-gibs/`](clouds-gibs/).
 
 ## Summary
 

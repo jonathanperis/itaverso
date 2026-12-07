@@ -13,7 +13,7 @@ One Cargo workspace at the repo root (#27). The Rust toolchain is pinned in
 | `itaverso-proto` | [`crates/proto`](../crates/proto) | Live WebSocket protocol: FlatBuffers schema [`live.fbs`](../crates/proto/schema/live.fbs), Rust code generated at build time by planus. Builds for wasm32 and native | #50 |
 | `itaverso-server` | [`crates/server`](../crates/server) | Live server, Axum + Tokio: world state, `/ws` (snapshot + viewport deltas), `/healthz`, `/metrics`, `--demo` fake feed. Protocol in its [README](../crates/server/README.md) | #50 |
 | `itaverso-tiler` | [`crates/tiler`](../crates/tiler) | Pyramid builder: stylized frames and cores (private source bucket, #142) → 512 px WebP pyramid (incremental), and the public progress page | #36, #37 |
-| `itaverso-gen-tiles` | [`crates/gen-tiles`](../crates/gen-tiles) | Generates the POC's placeholder tile, depth and sprite assets; the viewer now only uses its sprite atlas | #9 |
+| `itaverso-gen-tiles` | [`crates/gen-tiles`](../crates/gen-tiles) | Generates the procedural sprite and aircraft atlases (`sprites.png`, `planes.png`) for the viewer | #9, #58 |
 
 Not here yet, added when their issues start: the city simulation (#64, `sim`), and the non-Rust
 pipeline steps (base render #33 is Playwright + CesiumJS, the job runner #34).

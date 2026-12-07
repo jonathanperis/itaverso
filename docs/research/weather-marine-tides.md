@@ -1,6 +1,6 @@
 # Weather, marine & tides for Itanhaém: Open-Meteo + Marinha (CHM)
 
-Spike for #22 (epic #19). Surveyed 2026-11-27/28. Scripts: [`tools/live-survey/weather/`](../../tools/live-survey/weather/).
+Spike for #22 (epic #19). Surveyed 2026-11-27/28 (survey scripts archived in git history / #233).
 
 ## Summary
 
@@ -99,7 +99,7 @@ What this shows:
 - `https://www.marinha.mil.br/chm/...`, including the tide-table pages, returned **HTTP 403** for curl (descriptive UA and default UA) and for our web fetcher, from a Brazilian IP. We did not try to get around the block, so the CHM tables, station list and reuse terms are **not verified** first-hand.
 - A web search shows the 2026 "Tábuas das Marés" (63rd edition) covers 44 ports and is sold through EMGEPRON. CHM also posts per-port predictions on its site (not verified).
 - The IO-USP free tables for Ubatuba, Santos and Cananéia 2026–2027 (Harari; Santos = Torre Grande) moved during an IO-USP site migration: the old URL redirects to the homepage, and `www3.io.usp.br` has a certificate for another host. **Not retrievable** right now.
-- **Usable public copy of the DHN Santos table:** the "Previsões Meteoceanográficas" bulletins of Praticagem de São Paulo (SP Pilots, hosted on acs.org.br) quote "Previsão DHN-CHM para o Porto de Santos" high/low water times and heights, plus a Delft3D meteorological surge. We transcribed 26 extremes from three July 2026 bulletins into [`dhn_santos_2026-07.csv`](../../tools/live-survey/weather/dhn_santos_2026-07.csv), for this research comparison only.
+- **Usable public copy of the DHN Santos table:** the "Previsões Meteoceanográficas" bulletins of Praticagem de São Paulo (SP Pilots, hosted on acs.org.br) quote "Previsão DHN-CHM para o Porto de Santos" high/low water times and heights, plus a Delft3D meteorological surge. We transcribed 26 extremes from three July 2026 bulletins into `dhn_santos_2026-07.csv` (archived in git history / #233) for this research comparison.
 - **Reuse:** no licence for CHM tide predictions was found. The published book is sold, and the SP Pilots bulletins are a third-party republication. Treat both as **not licensed for reuse in Itaverso** until the owner or the lead decides (see open questions).
 
 ### Open-Meteo sea level vs DHN table, Porto de Santos, 13–17 and 21–22 July 2026

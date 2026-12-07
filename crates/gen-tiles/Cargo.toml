@@ -1,6 +1,6 @@
 [package]
 name = "itaverso-gen-tiles"
-description = "Generates the placeholder deep-zoom pyramid, depth pyramid and sprite atlas for the viewer"
+description = "Generates the procedural sprite and aircraft atlases for the viewer"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

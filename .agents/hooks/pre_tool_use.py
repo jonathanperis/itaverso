@@ -595,6 +595,27 @@ def _parse_iso_utc(raw: str) -> datetime | None:
     return dt.astimezone(timezone.utc)
 
 
+def _extract_workflow_field(args: list[str], field_name: str) -> str | None:
+    """Return the value for `-f/-F/--field/--raw-field field_name=val` in `gh workflow run`."""
+    prefix = f"{field_name}="
+    i = 0
+    while i < len(args):
+        tok = args[i]
+        if tok == "--":
+            break
+        if tok in ("-f", "-F", "--field", "--raw-field") and i + 1 < len(args):
+            val = args[i + 1]
+            if val.startswith(prefix):
+                return val[len(prefix) :]
+            i += 2
+            continue
+        for flag in ("--field=", "--raw-field=", "-f", "-F"):
+            if tok.startswith(flag) and tok[len(flag) :].startswith(prefix):
+                return tok[len(flag) + len(prefix) :]
+        i += 1
+    return None
+
+
 def _check_gh_workflow_run(
     args: list[str],
     cwd: str,
@@ -624,6 +645,16 @@ def _check_gh_workflow_run(
 
     norm = _normalize_workflow_name(workflow_arg)
     if norm in PAID_XAI_WORKFLOWS:
+        if norm == "generate-tiles":
+            prompt_ver = _extract_workflow_field(args, "prompt_version") or ""
+            if "gemini" in prompt_ver.lower():
+                return {
+                    "decision": "ask",
+                    "reason": (
+                        "Paid Gemini + Google Map Tiles workflow dispatch: confirm Gemini monthly "
+                        "credit headroom, cumulative ~$325 Google trial cap, and ADR-001 transient render handling."
+                    ),
+                }
         paused_raw = get_gh_variable("XAI_PAUSED_UNTIL", cwd, repo_slug)
         if paused_raw:
             paused_dt = _parse_iso_utc(paused_raw)

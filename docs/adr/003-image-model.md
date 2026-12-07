@@ -206,3 +206,15 @@ The re-run needs the lead's OK to raise the bake-off's paid-run cap and request 
 3. **Google billing:** check the Cloud billing report for the #2 and bake-off days, and set a daily quota on the Map Tiles API (#17).
 4. ~~xAI billing~~: the owner confirmed on 2026-11-28 that the subscription covers API calls.
 5. **River colour** and the credit-bar crop, still open from #15.
+
+## Amendment 2026-12-06: Optional Gemini Nano Banana 2.1 provider for redraws (#227)
+
+- **Context:** After drawing all 2,332 cells with xAI `grok-imagine-image-2.0`, xAI hit its shared weekly limit (`XAI_PAUSED_UNTIL`), blocking the 52 remaining `#149` / `#217` QA/audit redraws. Meanwhile, the owner's Google AI Ultra plan includes **$100/month** in Google Cloud / Gemini API credits (`CREDIT_TYPE_MONTHLY`, separate Prepay billing account with auto-reload off).
+- **Coherence check (`x0_y0` + `x0_y1` against live Grok neighbors):**
+  - Alignment passed `checks.mjs` with `[0, 0]` px shift and `0.439–0.646` edge correlation.
+  - Standard unconditioned Nano Banana 2.1 differs noticeably in turf brightness and clean-line vector styling (`MAD32 = 22.16` raw on `x0_y0`). Adding the **64 px live Grok neighbour border strips** (`neighbour_context: true`) brought urban edge difference down to **`MAD32 = 2.01` raw / `1.09` tone-matched** on `x0_y0`, while open sand/beach seams still require tighter prompt/colour matching (`MAD32 = 14.62 → 11.60` on `x0_y1`).
+- **Decision:** Keep xAI `grok-imagine-image-2.0` as the map's primary baseline and add Google Gemini **`gemini-nano-banana-2.1`** (`POST /v1beta/models/gemini-nano-banana-2.1:generateContent`, `1K`, `1:1`) as an optional second provider gated strictly behind explicit `tile-gemini-*` prompt selection (`provider: "gemini"`).
+  - `XAI_PAUSED_UNTIL` blocks xAI dispatches without blocking `tile-gemini-*` runs.
+  - Every `tile-gemini-*` run preserves replaced Grok tiles in `<area>/history/`, leaves `deploy=false` by default until reviewed via `photo-audit.yml` and eye checks, and leaves `pipeline/stitch.mjs` unchanged so incremental stitching runs fast without altering `stitchCodeHash`.
+  - Site and progress/report attributions list both **xAI Grok Imagine** and **Google Gemini** (`3D base data: Google. Image models: xAI Grok Imagine, Google Gemini.`).
+

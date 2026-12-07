@@ -270,7 +270,7 @@ export async function sheet() {
     // a sheet that got shorter must not leave an old last page behind
     for (let n = pages.length + 1; fs.existsSync(path.join(T, "qa", `${a.key}-${n}.jpg`)); n++) fs.rmSync(path.join(T, "qa", `${a.key}-${n}.jpg`));
   }
-  md.push("Attribution: 3D base data: Google. Image model: xAI Grok Imagine. Map overlay: © OpenStreetMap contributors, ODbL.", "");
+  md.push("Attribution: 3D base data: Google. Image models: xAI Grok Imagine, Google Gemini. Map overlay: © OpenStreetMap contributors, ODbL.", "");
   // a run that changes nothing leaves README.md as it was (only its date line would differ)
   const readme = path.join(T, "qa", "README.md");
   const old = fs.existsSync(readme) ? fs.readFileSync(readme, "utf8") : null;

@@ -23,9 +23,16 @@ export async function startRenderer({ requestCap }) {
     let body = "";
     for await (const ch of req) body += ch;
     const reqBody = JSON.parse(body);
+    const isGemini = (req.url || "").includes(":generateContent");
     // MOCK_COPY_REF=1: answer like the real model on open sea, by returning the reference.
-    const src = reqBody.images ? (process.env.MOCK_COPY_REF === "1" && reqBody.images[1] ? reqBody.images[1] : reqBody.images[0]) : reqBody.image;
-    const img = src.url.split(",")[1];
+    let img;
+    if (isGemini) {
+      const imgs = (reqBody.contents?.[0]?.parts || []).map((p) => p.inlineData || p.inline_data).filter((x) => x?.data);
+      img = (process.env.MOCK_COPY_REF === "1" && imgs[1] ? imgs[1] : imgs[0]).data;
+    } else {
+      const src = reqBody.images ? (process.env.MOCK_COPY_REF === "1" && reqBody.images[1] ? reqBody.images[1] : reqBody.images[0]) : reqBody.image;
+      img = src.url.split(",")[1];
+    }
     const { data, info } = await sharp(Buffer.from(img, "base64")).removeAlpha().resize(W, W).raw().toBuffer({ resolveWithObject: true });
     const cast = [0, 1, 2].map(() => 0.85 + Math.random() * 0.3);
     for (let k = 0; k < data.length; k++) data[k] = Math.min(255, data[k] * cast[k % 3]);
@@ -35,6 +42,14 @@ export async function startRenderer({ requestCap }) {
       for (let k = 0; k < data.length; k += 3) { const p = k / 3, x = p % W, y = Math.floor(p / W), v = ((x >> 5) * 7 + (y >> 5) * 13 + Math.floor(Math.random() * 2)) % 5 * 50; data[k] = v; data[k + 1] = 255 - v; data[k + 2] = 128; }
     }
     const out = await sharp(data, { raw: { width: info.width, height: info.height, channels: 3 } }).jpeg().toBuffer();
+    if (isGemini) {
+      res.writeHead(200, { "content-type": "application/json", "x-request-id": `mock-gemini-${Date.now()}` });
+      res.end(JSON.stringify({
+        candidates: [{ finishReason: "STOP", content: { parts: [{ inlineData: { mimeType: "image/jpeg", data: out.toString("base64") } }] } }],
+        usageMetadata: { promptTokenCount: 100, candidatesTokenCount: 1120, totalTokenCount: 1220 },
+      }));
+      return;
+    }
     res.writeHead(200, { "content-type": "application/json", "x-request-id": `mock-${Date.now()}` });
     res.end(JSON.stringify({ data: [{ b64_json: out.toString("base64"), mime_type: "image/jpeg" }], usage: { cost_in_usd_ticks: 0 } }));
   });
@@ -43,6 +58,7 @@ export async function startRenderer({ requestCap }) {
   return {
     counts,
     xaiBase: `http://127.0.0.1:${server.address().port}/v1`,
+    geminiBase: `http://127.0.0.1:${server.address().port}`,
     async render(i, j, file) {
       counts.requests += 100;
       await sharp(pattern(i, j), { raw: { width: W, height: W, channels: 3 } }).jpeg({ quality: 92 }).toFile(file);

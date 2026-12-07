@@ -40,7 +40,7 @@ on:
         required: false
         default: tile-v5
       max_xai_images:
-        description: "xAI image cap for this run (max 40, every attempt counts)"
+        description: "Image cap for this run (max 40, every attempt counts; applies to xAI or Gemini)"
         required: true
         default: "40"
       prompt_version:
@@ -133,6 +133,7 @@ jobs:
       MAX_SSE: ${{ inputs.max_sse || '8' }}
       # Hard caps (also clamped in code to these maxima).
       MAX_XAI_IMAGES: ${{ inputs.max_xai_images || '40' }}
+      MAX_GEMINI_IMAGES: ${{ inputs.max_xai_images || '40' }}
       ATTEMPTS_PER_CELL: ${{ inputs.attempts_per_cell || '3' }}
       RIVER_PROMPT_VERSION: ${{ inputs.river_prompt_version }}
       MAX_GOOGLE_REQUESTS: "15000"
@@ -191,21 +192,42 @@ jobs:
           R2_SOURCE_BUCKET: ${{ vars.R2_SOURCE_BUCKET }}
         run: node pipeline/sourcesync.mjs pull --git "$TILES_GIT" --dir "$TILES_DIR" --only ${{ inputs.stitch && 'all' || 'frames' }}
 
+      - name: Detect prompt provider
+        id: provider
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const v = process.env.PROMPT_VERSION || "tile-v1";
+            const meta = JSON.parse(fs.readFileSync(`pipeline/prompts/${v}.json`, "utf8"));
+            const provider = meta.provider || (String(meta.model || "").startsWith("gemini-") ? "gemini" : "xai");
+            const riverIn = process.env.RIVER_PROMPT_VERSION || "";
+            const effectiveRiver = provider === "gemini" && riverIn === "tile-v5" ? "" : riverIn;
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, `provider=${provider}\nriver_prompt=${effectiveRiver}\n`);
+          '
+          echo "Detected provider=$(grep '^provider=' "$GITHUB_OUTPUT" | cut -d= -f2)"
+
       - name: Self-test (free)
         working-directory: pipeline
         run: node test.mjs
 
       - name: Plan (free)
         working-directory: pipeline
+        env:
+          RIVER_PROMPT_VERSION: ${{ steps.provider.outputs.river_prompt }}
         run: node generate.mjs --plan
 
       - name: Check secrets are present
         env:
           GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
           XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           test -n "$GOOGLE_MAPS_API_KEY" || { echo "GOOGLE_MAPS_API_KEY is empty"; exit 1; }
-          test -n "$XAI_API_KEY" || { echo "XAI_API_KEY is empty"; exit 1; }
+          if [ "${{ steps.provider.outputs.provider }}" = "gemini" ]; then
+            test -n "$GEMINI_API_KEY" || { echo "GEMINI_API_KEY is empty"; exit 1; }
+          else
+            test -n "$XAI_API_KEY" || { echo "XAI_API_KEY is empty"; exit 1; }
+          fi
 
       - name: Cache Playwright Chromium
         id: pw-cache
@@ -223,11 +245,15 @@ jobs:
             npx playwright install --with-deps chromium
           fi
 
-      # Quota pause (owner rule): while XAI_PAUSED_UNTIL is in the future, Generate is skipped,
-      # so nothing is rendered, stylized, stitched, pushed or redeployed.
+      # Quota pause (owner rule): while XAI_PAUSED_UNTIL is in the future, xAI Generate is skipped,
+      # so nothing is rendered, stylized, stitched, pushed or redeployed. Gemini prompts remain enabled.
       - name: xAI quota pause
         id: pause
         run: |
+          if [ "${{ steps.provider.outputs.provider }}" = "gemini" ]; then
+            echo "Gemini provider active; XAI_PAUSED_UNTIL does not pause Gemini runs."
+            exit 0
+          fi
           until="${XAI_PAUSED_UNTIL:-}"
           if [ -n "$until" ] && [ "$(date -u +%s)" -lt "$(date -u -d "$until" +%s)" ]; then
             echo "paused=true" >> "$GITHUB_OUTPUT"
@@ -242,6 +268,8 @@ jobs:
         env:
           GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
           XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          RIVER_PROMPT_VERSION: ${{ steps.provider.outputs.river_prompt }}
         run: node generate.mjs
 
       - name: Restore the stitch cache

@@ -196,6 +196,104 @@
       "extra": 1,
       "approved": "2026-12-01",
       "issue": 149
+    },
+    {
+      "cell": "x18_y-13",
+      "phase": 6,
+      "extra": 1,
+      "approved": "2026-12-01",
+      "issue": 149
+    },
+    {
+      "cell": "x23_y-2",
+      "phase": 6,
+      "extra": 1,
+      "approved": "2026-12-01",
+      "issue": 149
+    },
+    {
+      "cell": "x-30_y-6",
+      "phase": 6,
+      "extra": 1,
+      "approved": "2026-12-01",
+      "issue": 149
+    },
+    {
+      "cell": "x-22_y-5",
+      "phase": 6,
+      "extra": 1,
+      "approved": "2026-12-01",
+      "issue": 149
+    },
+    {
+      "cell": "x-24_y-6",
+      "phase": 6,
+      "extra": 1,
+      "approved": "2026-12-01",
+      "issue": 149
+    },
+    {
+      "cell": "x0_y-16",
+      "phase": 6,
+      "extra": 1,
+      "approved": "2026-12-01",
+      "issue": 149
+    },
+    {
+      "cell": "x-1_y-7",
+      "phase": 6,
+      "extra": 1,
+      "approved": "2026-12-01",
+      "issue": 149
+    },
+    {
+      "cell": "x0_y-7",
+      "phase": 6,
+      "extra": 1,
+      "approved": "2026-12-01",
+      "issue": 149
+    },
+    {
+      "cell": "x-3_y-9",
+      "phase": 6,
+      "extra": 1,
+      "approved": "2026-12-01",
+      "issue": 149
+    },
+    {
+      "cell": "x-36_y2",
+      "phase": 6,
+      "extra": 1,
+      "approved": "2026-12-01",
+      "issue": 149
+    },
+    {
+      "cell": "x17_y-13",
+      "phase": 6,
+      "extra": 1,
+      "approved": "2026-12-01",
+      "issue": 149
+    },
+    {
+      "cell": "x-1_y-4",
+      "phase": 6,
+      "extra": 1,
+      "approved": "2026-12-01",
+      "issue": 149
+    },
+    {
+      "cell": "x-7_y-7",
+      "phase": 6,
+      "extra": 1,
+      "approved": "2026-12-01",
+      "issue": 149
+    },
+    {
+      "cell": "x-33_y2",
+      "phase": 6,
+      "extra": 1,
+      "approved": "2026-12-01",
+      "issue": 217
     }
   ]
 }

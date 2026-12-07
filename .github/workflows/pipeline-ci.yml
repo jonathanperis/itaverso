@@ -118,3 +118,20 @@ jobs:
         run: |
           node generate.mjs
           test "$(jq '[.cells[] | select(.status == "done" and .prompt_version == "tile-v3-noref")] | length' "$TILES_DIR/tiles/coverage.json")" -eq 3
+      - name: Gemini Nano Banana provider with mocks (bypasses XAI_PAUSED_UNTIL)
+        env:
+          PIPELINE_MOCK: "1"
+          PROMPT_VERSION: tile-gemini-v1-inland-nb
+          XAI_PAUSED_UNTIL: "2099-01-01T00:00:00Z"
+          CELLS: "x0_y0 x1_y0"
+          ATTEMPTS_PER_CELL: "1"
+          TILES_DIR: ${{ runner.temp }}/tiles-gemini
+          WORK_DIR: ${{ runner.temp }}/work-gemini
+        run: |
+          node generate.mjs
+          node stitch.mjs
+          C="$TILES_DIR/tiles/coverage.json"
+          test "$(jq '.totals.gemini_images' "$C")" -eq 2
+          test "$(jq '.totals.xai_calls' "$C")" -eq 0
+          test "$(jq -r '.cells["x0_y0"].model' "$C")" = "gemini-nano-banana-2.1"
+          test -f "$TILES_DIR/tiles/stitched/centro/x0_y0.webp"

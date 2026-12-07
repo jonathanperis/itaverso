@@ -1,0 +1,16 @@
+{
+  "id": "tile",
+  "version": "gemini-v1-forest-nb",
+  "prompt": "tile-gemini-v1-forest-nb.txt",
+  "source": "tile-v11-forest-noref adapted for Google Gemini Nano Banana 2.1 with 64 px neighbour-border conditioning for pure-forest #149 cells.",
+  "provider": "gemini",
+  "model": "gemini-nano-banana-2.1",
+  "endpoint": "/v1beta/models/gemini-nano-banana-2.1:generateContent",
+  "resolution": "1k",
+  "inputs": [
+    "base render (image 1)",
+    "finished neighbours' overlap strips on grey (image 2)"
+  ],
+  "neighbour_context": true,
+  "river_teal": true
+}

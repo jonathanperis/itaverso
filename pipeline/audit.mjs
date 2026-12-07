@@ -189,7 +189,7 @@ async function main() {
   for (const r of rows) if (cropIds.has(r.id) && r.suspect) md.push(`### ${r.id} (${r.reasons.join(", ")})`, "", `![${r.id}](audit/${r.id}.jpg)`, "");
   md.push("## Every cell", "", "| Cell | Score | Land offshore | Water on land | Dark | Rock | OSM water |", "|---|---|---|---|---|---|---|");
   for (const r of [...rows].sort((a, b) => a.id.localeCompare(b.id, "en", { numeric: true }))) md.push(`| ${r.id} | ${r.score.toFixed(3)} | ${pct(r.metrics.land_offshore)} | ${pct(r.metrics.water_on_land)} | ${pct(r.metrics.dark)} | ${pct(r.metrics.rock)} | ${pct(r.osm_water_share)} |`);
-  md.push("", `Attribution: 3D base data: Google. Image model: xAI Grok Imagine. Water mask: ${OSM_ATTRIBUTION}.`, "");
+  md.push("", `Attribution: 3D base data: Google. Image models: xAI Grok Imagine, Google Gemini. Water mask: ${OSM_ATTRIBUTION}.`, "");
   fs.writeFileSync(path.join(QA, "audit.md"), md.join("\n"));
   console.log(`audit: ${rows.length} cells (${scored} scored, ${rows.length - scored} unchanged), ${suspect.length} suspect, ${cropIds.size} crops (${crops} drawn), ${((Date.now() - t0) / 1000).toFixed(0)} s`);
 }

@@ -80,16 +80,21 @@ export function writeCoverage({ T, state, cellsDef, order, runs }) {
     ...tot,
     runs: runs.length,
     xai_calls: sum((r) => r.xai?.calls), xai_images: sum((r) => r.xai?.images), xai_usd: round(sum((r) => r.xai?.cost_usd)),
+    gemini_calls: sum((r) => r.gemini?.calls), gemini_images: sum((r) => r.gemini?.images), gemini_est_usd: round(sum((r) => r.gemini?.cost_usd)),
     google_requests: sum((r) => r.google?.requests), google_root_requests: sum((r) => r.google?.root_requests),
     // Google bills per root request (session); tile requests are $0 (billing report, #2/#17)
     // photo audits (#149) also fetch Map Tiles API 2D satellite tiles, estimated as budget.mjs does
     google_tile_requests: sum((r) => r.google?.requests), google_2d_tile_requests: sum((r) => r.google?.tiles_2d),
     google_est_usd: round(googleSpend(runs).usd),
   };
+  const hasGemini = cells.some((c) => String(c.model || "").startsWith("gemini-"));
+  const attribution = hasGemini
+    ? "3D base data: Google. Image models: xAI Grok Imagine, Google Gemini."
+    : "3D base data: Google. Image model: xAI Grok Imagine.";
   const cov = {
     updated: new Date().toISOString(), seed: cellsDef.seed,
     grid: "docs/grid.md (#4): 1024 px frame, 896 px step, 0.25 m/px",
-    attribution: "3D base data: Google. Image model: xAI Grok Imagine.",
+    attribution,
     totals, qa, areas, cells: Object.fromEntries(Object.entries(state.cells).sort()),
   };
   fs.writeFileSync(coveragePath, JSON.stringify(cov, null, 1) + "\n");
@@ -116,6 +121,7 @@ export function writeCoverage({ T, state, cellsDef, order, runs }) {
     "", "## Spend so far (all runs, one record each in runs/)", "",
     "| Runs | xAI calls | xAI images | xAI $ (API cost field) | Google root requests | Google $ (est.) | Google tile requests ($0) |", "|---|---|---|---|---|---|---|",
     `| ${totals.runs} | ${totals.xai_calls} | ${totals.xai_images} | $${totals.xai_usd.toFixed(2)} | ${totals.google_root_requests} | $${totals.google_est_usd.toFixed(3)} | ${totals.google_tile_requests} |`,
+    ...(totals.gemini_calls > 0 ? ["", `Gemini runs: ${totals.gemini_calls} calls, ${totals.gemini_images} images (~$${totals.gemini_est_usd.toFixed(2)} est. against Google AI credits).`] : []),
     "", "Google bills Photorealistic 3D Tiles per root request (one per session) at about $0.006; the renderer's tile requests are not billed (billing report, #2, #17).", "",
     "## Phase 2 map", "", "`#` done, `!` flagged, `.` to go. Columns are i (west to east), rows are j (inland to sea).", "",
     "```", `    ${Array.from({ length: Math.max(...is) - Math.min(...is) + 1 }, (_, k) => String(Math.min(...is) + k).padStart(3)).join("")}`, ...rows, "```", "",
@@ -126,7 +132,7 @@ export function writeCoverage({ T, state, cellsDef, order, runs }) {
     "- `stitched/<area>/<cell>.webp`: seam-resolved 896 px cores, the canonical output (format: docs/stitched-tiles.md on main)",
     "- `stitched/index.json`: placement, sources, tone and seam numbers per cell",
     "- `phase2-preview.jpg`, `<area>/preview.jpg`: stitched previews at 1 m/px; `stitched/phase2-seams.jpg`: the same with seam paths in red", "",
-    "Attribution: 3D base data: Google. Image model: xAI Grok Imagine.", "",
+    `Attribution: ${attribution}`, "",
   ].join("\n");
   fs.writeFileSync(path.join(T, "COVERAGE.md"), md);
 }

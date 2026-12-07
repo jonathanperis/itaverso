@@ -23,6 +23,7 @@ Output (see crates/viewer/README.md, "Places"):
                           curated "Lugares" list (featured.json); loaded on the first search
 """
 import argparse
+import concurrent.futures
 import hashlib
 import html
 import json
@@ -42,6 +43,11 @@ CACHE = HERE / "cache"
 USED = set()  # cache files this run read or wrote; the rest are pruned at the end
 UA = "itaverso-places/1 (https://jonathanperis.dev/itaverso/; map data build)"
 OVERPASS = "https://overpass-api.de/api/interpreter"
+OVERPASS_MIRRORS = (
+    OVERPASS,
+    "https://lz4.overpass-api.de/api/interpreter",
+    "https://z.overpass-api.de/api/interpreter",
+)
 SPARQL = "https://query.wikidata.org/sparql"
 COMMONS = "https://commons.wikimedia.org/w/api.php"
 WIKIPEDIA = "https://{lang}.wikipedia.org/w/api.php"
@@ -114,9 +120,11 @@ def fetch(name, url, data=None, max_age_days=30.0, offline=False):
     if offline:
         sys.exit(f"--offline and no cached {name} response ({path.name})")
     body = urllib.parse.urlencode({"data": data}).encode() if data is not None else None
-    req = urllib.request.Request(url, data=body, headers={"User-Agent": UA, "Accept": "application/json"})
+    urls = OVERPASS_MIRRORS if url == OVERPASS else (url,)
     err = None
     for attempt in range(3):
+        target = urls[attempt % len(urls)]
+        req = urllib.request.Request(target, data=body, headers={"User-Agent": UA, "Accept": "application/json"})
         try:
             with urllib.request.urlopen(req, timeout=300) as r:
                 raw = r.read()
@@ -599,12 +607,69 @@ def build(args):
           f"{len(search['list'])} in the Lugares list, {sz / 1024:.0f} KiB")
 
 
+def _get_json_bytes(url):
+    """GET a JSON document with bounded retries, validating it parses as JSON."""
+    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/json"})
+    err = None
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                raw = r.read()
+            return raw, json.loads(raw)
+        except Exception as e:  # noqa: BLE001
+            err = e
+            if attempt < 2:
+                time.sleep(2 * (attempt + 1))
+    raise err
+
+
+def fetch_fallback_places(base_url, out, reason="live fetch failed"):
+    """Copy a previously published places bundle so deploys survive upstream API outages."""
+    base = base_url.rstrip("/")
+    index_raw, index = _get_json_bytes(f"{base}/index.json")
+    if not isinstance(index, dict) or not isinstance(index.get("regions"), list):
+        raise ValueError("invalid fallback index.json structure")
+    regions = index["regions"]
+    for k in regions:
+        if not isinstance(k, str) or not re.fullmatch(r"\d+_\d+", k):
+            raise ValueError(f"invalid fallback region key: {k!r}")
+
+    ids_raw, _ = _get_json_bytes(f"{base}/ids.json")
+    search_raw, _ = _get_json_bytes(f"{base}/search.json")
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+        region_raws = list(pool.map(lambda k: _get_json_bytes(f"{base}/c/{k}.json")[0], regions))
+
+    out = pathlib.Path(out)
+    reg_dir = out / "c"
+    reg_dir.mkdir(parents=True, exist_ok=True)
+    for old in reg_dir.glob("*.json"):
+        old.unlink()
+    for k, raw in zip(regions, region_raws):
+        (reg_dir / f"{k}.json").write_bytes(raw)
+    (out / "ids.json").write_bytes(ids_raw)
+    (out / "index.json").write_bytes(index_raw)
+    (out / "search.json").write_bytes(search_raw)
+    print(
+        f"warning: live places build failed ({reason}); reused published places from {base} "
+        f"(OSM {index.get('osm')}, {len(regions)} regions)",
+        file=sys.stderr,
+    )
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--out", required=True)
     ap.add_argument("--max-age-days", type=float, default=30.0)
     ap.add_argument("--offline", action="store_true", help="only use cached responses")
-    build(ap.parse_args())
+    ap.add_argument("--fallback-url", default=None, help="reuse published places bundle from this base URL if live build fails")
+    args = ap.parse_args()
+    try:
+        build(args)
+    except SystemExit as e:
+        if args.fallback_url and e.code not in (None, 0):
+            fetch_fallback_places(args.fallback_url, pathlib.Path(args.out), reason=str(e.code))
+        else:
+            raise
 
 
 if __name__ == "__main__":

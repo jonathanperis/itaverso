@@ -197,10 +197,10 @@ jobs:
 
       - name: Build places data (clickable buildings)
         working-directory: .
-        run: python3 -I tools/places/build_places.py --out site-data/places
+        run: python3 -I tools/places/build_places.py --out site-data/places --fallback-url https://jonathanperis.dev/itaverso/assets/places
 
       - name: Save places source data
-        if: steps.places.outputs.cache-hit != 'true'
+        if: steps.places.outputs.cache-hit != 'true' && hashFiles('tools/places/cache/*.json') != ''
         uses: actions/cache/save@v4
         with:
           path: tools/places/cache

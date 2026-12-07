@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-07T21:09:28.470Z",
+ "updated": "2026-12-07T21:37:21.530Z",
  "seed": [
   0,
   0
@@ -11,21 +11,21 @@
   "done": 2278,
   "flagged": 54,
   "pending": 0,
-  "runs": 217,
+  "runs": 218,
   "xai_calls": 3377,
   "xai_images": 3359,
   "xai_usd": 249.7,
   "gemini_calls": 59,
   "gemini_images": 59,
   "gemini_est_usd": 2.36,
-  "google_requests": 2136327,
-  "google_root_requests": 367,
-  "google_tile_requests": 2136327,
-  "google_2d_tile_requests": 29453,
-  "google_est_usd": 19.8738
+  "google_requests": 2136800,
+  "google_root_requests": 368,
+  "google_tile_requests": 2136800,
+  "google_2d_tile_requests": 29469,
+  "google_est_usd": 19.8894
  },
  "qa": {
-  "accepted": 586,
+  "accepted": 589,
   "rejected": 2,
   "unreviewedFlagged": 52,
   "rerolls": 595
@@ -108395,8 +108395,13 @@
    "zdr_confirmed": false,
    "run_id": "47912718164-1",
    "attempt": 1,
-   "updated": "2026-12-07T20:38:10.169Z",
-   "review": null,
+   "updated": "2026-12-07T21:37:21.466Z",
+   "review": {
+    "mark": "accept",
+    "note": "SP-055 seam fix (#235): x-5_y-3 and x-4_y-3 via tile-gemini-v1-inland-noref, x-6_y-3 via tile-gemini-v1-inland-nb; photo-audit aligned, visually verified continuous",
+    "ts": "2026-12-07T21:37:21.466Z",
+    "qa_run": "47924410840-1"
+   },
    "rerolls": 2
   },
   "x-4_y-4": {
@@ -136376,8 +136381,13 @@
    "zdr_confirmed": false,
    "run_id": "47912718164-1",
    "attempt": 1,
-   "updated": "2026-12-07T20:38:10.967Z",
-   "review": null,
+   "updated": "2026-12-07T21:37:21.466Z",
+   "review": {
+    "mark": "accept",
+    "note": "SP-055 seam fix (#235): x-5_y-3 and x-4_y-3 via tile-gemini-v1-inland-noref, x-6_y-3 via tile-gemini-v1-inland-nb; photo-audit aligned, visually verified continuous",
+    "ts": "2026-12-07T21:37:21.466Z",
+    "qa_run": "47924410840-1"
+   },
    "rerolls": 2
   },
   "x-5_y-4": {
@@ -151993,8 +152003,13 @@
    "zdr_confirmed": false,
    "run_id": "47918407896-1",
    "attempt": 1,
-   "updated": "2026-12-07T21:09:28.419Z",
-   "review": null,
+   "updated": "2026-12-07T21:37:21.465Z",
+   "review": {
+    "mark": "accept",
+    "note": "SP-055 seam fix (#235): x-5_y-3 and x-4_y-3 via tile-gemini-v1-inland-noref, x-6_y-3 via tile-gemini-v1-inland-nb; photo-audit aligned, visually verified continuous",
+    "ts": "2026-12-07T21:37:21.465Z",
+    "qa_run": "47924410840-1"
+   },
    "rerolls": 3
   },
   "x-6_y-4": {

@@ -1,6 +1,6 @@
 # Manual QA (#38)
 
-Updated 2026-12-07T21:17:55.605Z. Stylized tiles, stitched cores and OpenStreetMap only (ADR-003 section 5); raw renders are never shown.
+Updated 2026-12-07T21:41:32.366Z. Stylized tiles, stitched cores and OpenStreetMap only (ADR-003 section 5); raw renders are never shown.
 
 Each sheet lists the cells that need review first (rejected, flagged, or re-rolled and not reviewed yet): the stitched cell with 40 m of its neighbours (dashed square = the cell), the same with an OSM overlay (cyan coastline, blue river, orange main road, pink dashed residential areas), and the kept candidates. All other cells follow as small thumbnails.
 
@@ -19,10 +19,7 @@ Contact sheet: `qa/sonhos-boca.jpg` (a tall area continues in `qa/sonhos-boca-2.
 | Cell | Status | Reasons | Prompt | Re-rolls | Review | Candidates kept |
 |---|---|---|---|---|---|---|
 | x-5_y-1 | done | - | tile-v7-inland | 1 of 3 | not reviewed | `x-5_y-1__tile-v3__46106361923-1.webp` |
-| x-4_y-3 | done | - | tile-gemini-v1-inland-noref | 2 of 3 | not reviewed | `x-4_y-3__tile-v3__46106361923-1.webp`<br>`x-4_y-3__tile-gemini-v1-inland-nb__47888105775-1__a1.webp` |
 | x-6_y2 | done | - | tile-v6-noref | 2 of 3 | not reviewed | `x-6_y2__tile-v6__46716189116-1__a2.webp`<br>`x-6_y2__tile-v6__46716189116-1__a1.webp`<br>`x-6_y2__tile-v3-noref__46108509062-1.webp` |
-| x-5_y-3 | done | - | tile-gemini-v1-inland-noref | 2 of 3 | not reviewed | `x-5_y-3__tile-v3__46106361923-1.webp`<br>`x-5_y-3__tile-gemini-v1-inland-nb__47888105775-1__a1.webp` |
-| x-6_y-3 | done | - | tile-gemini-v1-inland-nb | 3 of 3 | not reviewed | `x-6_y-3__tile-v3__46106361923-1.webp`<br>`x-6_y-3__tile-gemini-v1-inland-noref__47912718164-1__a1.webp`<br>`x-6_y-3__tile-gemini-v1-inland-nb__47888105775-1__a1.webp` |
 
 ## Cibratel, Jardim Suarão, Belas Artes (`inner-ring`)
 

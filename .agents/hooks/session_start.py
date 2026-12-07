@@ -47,7 +47,7 @@ def build_session_message(branch: str) -> str:
         f"- {branch_note}",
         "- Commits & PRs: Conventional Commits only; never add `Co-authored-by:` or AI attribution.",
         "- GitHub routine: fill all fields (`jonathanperis`, labels, milestone, issue type, parent/blocked-by, Project #2) via `.agents/skills/itaverso-github/scripts/gh_fields.py`.",
-        "- Safety & quotas: raw Google 3D renders stay transient (ADR-001); check xAI shared pool (< 95%) and `XAI_PAUSED_UNTIL` before paid dispatches; never enable auto-renew.",
+        "- Safety & quotas: raw Google 3D renders stay transient (ADR-001); check paid API quota/budget headroom before paid dispatches; never enable auto-renew.",
     ]
     return "\n".join(lines)
 

@@ -2,7 +2,7 @@
 name: itaverso-pipeline
 description: >-
   Operate Itaverso tile generation, seam stitching, photo audits, xAI weekly
-  quota checks, XAI_PAUSED_UNTIL gates, and Google 3D Tiles cost guardrails.
+  quota checks, and Google 3D Tiles cost guardrails.
   Use this skill before dispatching or modifying any pipeline or viewer workflow.
 ---
 
@@ -11,7 +11,7 @@ description: >-
 Tile generation and photo audits spend real quota and money. Always check quotas,
 pause gates, and ADR-001 rules before dispatching any paid workflow.
 
-## 1. xAI Shared Weekly Pool & `XAI_PAUSED_UNTIL`
+## 1. xAI Shared Weekly Pool
 
 Grok API tile generation, Cursor Bugbot PR reviews, and Grok Build all draw from
 **one shared weekly included budget** on the owner's xAI account (no credit balance,
@@ -25,21 +25,12 @@ and auto top-up must **never** be enabled).
    - `weeklyIncludedUsageByProduct`
 2. **Size the batch conservatively**: `max_xai_images * ~$0.08` worst case must keep
    total weekly usage under **95%**, leaving headroom for Cursor Bugbot PR reviews.
-3. **Stop at >= 95% from any source**:
-   ```sh
-   gh variable set XAI_PAUSED_UNTIL --repo jonathanperis/itaverso --body "<resetsAt ISO-8601>"
-   ```
-   While `XAI_PAUSED_UNTIL` is in the future, `pipeline/generate.mjs` and the
-   workspace `PreToolUse` hook refuse paid **xAI** calls. Explicit `tile-gemini-*`
-   prompts (`provider: "gemini"`, e.g. `tile-gemini-v1-inland-nb`,
-   `tile-gemini-v1-forest-nb`, `tile-gemini-v1-urban-nb`, `tile-gemini-v1-coast-nb`)
-   use `GEMINI_API_KEY` instead and remain allowed while xAI is paused (subject to
-   Google AI Ultra monthly GCP credit headroom and `deploy=false` review).
-4. **Resume only after reset**: verify the reset on the usage dashboard, then clear
-   the variable:
-   ```sh
-   gh variable delete XAI_PAUSED_UNTIL --repo jonathanperis/itaverso
-   ```
+3. **Stop at >= 95% from any source**: stop paid xAI generation until the weekly
+   reset. Explicit `tile-gemini-*` prompts (`provider: "gemini"`, e.g.
+   `tile-gemini-v1-inland-nb`, `tile-gemini-v1-inland-noref`,
+   `tile-gemini-v1-forest-nb`, `tile-gemini-v1-urban-nb`,
+   `tile-gemini-v1-coast-nb`) use `GEMINI_API_KEY` instead (subject to Google AI
+   Ultra monthly GCP credit headroom and `deploy=false` review).
 
 ## 2. Google 3D Tiles & Cost Guardrails (ADR-001)
 
@@ -57,7 +48,7 @@ and auto top-up must **never** be enabled).
 
 | Workflow | Cost / APIs | Purpose & Guardrails |
 |---|---|---|
-| `.github/workflows/generate-tiles.yml` | **Paid** (Google + xAI) | Manual dispatch; honors `XAI_PAUSED_UNTIL` and hard `max_xai_images` cap |
+| `.github/workflows/generate-tiles.yml` | **Paid** (Google + xAI) | Manual dispatch; enforces hard `max_xai_images` cap |
 | `.github/workflows/photo-audit.yml` | **Paid** (Google only, $0 xAI) | Manual dispatch; per-tile audit vs. transient 3D/2D imagery |
 | `.github/workflows/stitch-tiles.yml` | **Free** | Rebuilds `tiles/stitched/`, water composites, QA sheets, and `atlas` |
 | `.github/workflows/viewer.yml` | **Free** | Builds pyramid + Bevy wasm (`<= 8 MB`), smoke-tests, deploys Pages |
@@ -68,7 +59,7 @@ and auto top-up must **never** be enabled).
 
 ## 4. Standard Redraw-to-Publish Cycle
 
-1. **Preflight**: verify `XAI_PAUSED_UNTIL`, xAI weekly percentage (< 95%), and Google remaining cap.
+1. **Preflight**: verify xAI weekly percentage (< 95% when using xAI) and Google remaining cap.
 2. **Generate**: dispatch `generate-tiles.yml` with bounded `max_xai_images`; record batch counts and spend on the tracking issue.
 3. **Stitch**: run `stitch-tiles.yml` (free) to composite water/beaches, equalize green tone, build QA sheets, and update `tiles/atlas.*`.
 4. **Audit**: run `photo-audit.yml` (Google only, no xAI) and review `tiles/qa/photo-audit.md` + stylized crops.

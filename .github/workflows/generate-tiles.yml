@@ -140,10 +140,6 @@ jobs:
       GOOGLE_TASK_BUDGET_USD: "325"
       GOOGLE_USD_PER_ROOT: "0.006"
       XAI_ZDR_CONFIRMED: ${{ vars.XAI_ZDR_CONFIRMED || 'false' }}
-      # Owner's quota rule: the xAI subscription quota is shared by everything on the account;
-      # at 95% used, generation pauses until the weekly reset. While now < this ISO time, the run
-      # makes no xAI call (repository variable; empty = not paused).
-      XAI_PAUSED_UNTIL: ${{ vars.XAI_PAUSED_UNTIL || '' }}
       TILES_DIR: ${{ github.workspace }}/tiles-out # metadata + pulled images: what the pipeline reads and writes
       TILES_GIT: ${{ github.workspace }}/tiles-git # the tiles branch checkout (metadata only)
       STITCH_CACHE: ${{ github.workspace }}/stitch-cache
@@ -245,25 +241,8 @@ jobs:
             npx playwright install --with-deps chromium
           fi
 
-      # Quota pause (owner rule): while XAI_PAUSED_UNTIL is in the future, xAI Generate is skipped,
-      # so nothing is rendered, stylized, stitched, pushed or redeployed. Gemini prompts remain enabled.
-      - name: xAI quota pause
-        id: pause
-        run: |
-          if [ "${{ steps.provider.outputs.provider }}" = "gemini" ]; then
-            echo "Gemini provider active; XAI_PAUSED_UNTIL does not pause Gemini runs."
-            exit 0
-          fi
-          until="${XAI_PAUSED_UNTIL:-}"
-          if [ -n "$until" ] && [ "$(date -u +%s)" -lt "$(date -u -d "$until" +%s)" ]; then
-            echo "paused=true" >> "$GITHUB_OUTPUT"
-            echo "::warning::xAI generation is paused until $until (XAI_PAUSED_UNTIL); nothing was generated."
-            echo "### Paused: xAI quota, until $until" >> "$GITHUB_STEP_SUMMARY"
-          fi
-
       - name: Generate (render, stylize, check, tone match; capped)
         id: gen
-        if: steps.pause.outputs.paused != 'true'
         working-directory: pipeline
         env:
           GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}

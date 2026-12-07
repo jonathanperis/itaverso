@@ -1,6 +1,6 @@
 # AIS ships: aisstream.io coverage off Itanhaém and the Santos anchorage
 
-Spike for #20 (epic #19). Scripts: [`tools/live-survey/ais/`](../../tools/live-survey/ais/).
+Spike for #20 (epic #19; survey scripts archived in git history / #233).
 
 > **Result: no data.** The local recorder ran its full window, **2026-11-28 01:15 UTC → 2026-11-29 01:18 UTC (24.1 h)**, and received **0 AIS messages**. All **277 connection attempts** were dropped by the server 0.69–0.97 s after the subscription (median 0.78 s, code 1006). No `ais.jsonl` was written, so `finalize.py` has nothing to summarize: there are no vessel counts, update rates or anchorage numbers.
 

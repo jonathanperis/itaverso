@@ -5,7 +5,7 @@
 - **Profiles:**
   - Phone: 390 × 844 at 3x, CPU slowed 4x, 150 ms latency, 12 Mbit/s.
   - Desktop: 1440 × 900 at 2x, 40 ms latency, 40 Mbit/s.
-- **Script:** the same scripted pans, flings and zooms with real touch, mouse and wheel input. Raw results are in `135-runs/`.
+- **Script:** the same scripted pans, flings and zooms with real touch, mouse and wheel input.
 
 ## Results (median of 3 runs)
 
@@ -21,17 +21,5 @@
 | Tile MB | 3.9 | 4.1 | 6.3 | 10.9 |
 
 The extra requests on desktop come from the one-tile ring and the look-ahead prefetch. Cancelled requests are tiles that left the wanted list before they arrived.
-
-## Frames
-
-- **Phone, fling while zoomed in** (300 ms apart; top row before, bottom row after): ![](135-phone-fling.jpg)
-- **Phone, first 4 s** (800 ms apart; top row before, bottom row after): ![](135-phone-startup.jpg)
-- **Desktop, fling while zoomed in** (top before, bottom after): ![](135-desktop-fling.jpg)
-- **Most zoomed-out view the script reaches:**
-  - phone: [before](135-phone-zoomed-out-base.jpg), [after](135-phone-zoomed-out-after.jpg);
-  - desktop: [before](135-desktop-zoomed-out-base.jpg), [after](135-desktop-zoomed-out-after.jpg).
-- **Recordings (phone):** [before](135-phone-base.mp4), [after](135-phone-after.mp4).
-
-## Known gap
 
 The zoom and pan limits follow the bounding box of the drawn cells. Coverage is irregular (the river spine runs north of the coastal strip), so near the box edges a portrait phone can still show paper inside it. #137 fills the whole rectangle with a base layer, and then these bounds become the rectangle.

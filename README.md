@@ -6,22 +6,20 @@ Inspired by [Small SF](https://smallsf.com/about) and [Isometric Seattle](https:
 
 ## Status
 
-🧪 **Phase 0: Feasibility & POCs.** Nothing to see yet.
-
-The whole plan lives on GitHub:
+**Phases 0–3 complete** ([https://jonathanperis.dev/itaverso/](https://jonathanperis.dev/itaverso/)): all 2,332 map cells are drawn, stitched, and photo-audited, with live weather, tides, cloud shadows, and aircraft. Phases 4–6 (city simulation, public launch, coastal/landmark expansion) live on GitHub:
 
 - **Milestones** = phases
 - **Issues labeled `epic`** = epics, with their tasks as sub-issues
-- **Issues labeled `decision`** = architecture decisions (ADRs) waiting on data
+- **Issues labeled `decision`** = architecture decisions (ADRs)
 
-## Planned stack (subject to Phase 0 results)
+## Stack
 
 | Layer | Choice |
 |---|---|
-| Viewer | Rust + Bevy → WASM, WebGPU + WebGL2 fallback ([ADR-002](docs/adr/002-viewer.md)) |
+| Viewer | Rust + Bevy → WASM, WebGPU and WebGL2 fallback ([ADR-002](docs/adr/002-viewer.md)) |
 | Live server | Rust (Axum + Tokio), binary WebSocket (FlatBuffers) |
-| Tile pipeline | Google Photorealistic 3D Tiles render ([ADR-001](docs/adr/001-base-imagery.md)) → image model (style-referenced edit) → seam stitch → Rust pyramid builder |
-| Hosting | Cloudflare R2 + CDN for tiles, small VPS / Fly.io for the server |
+| Tile pipeline | Google Photorealistic 3D Tiles render ([ADR-001](docs/adr/001-base-imagery.md)) → image model (xAI Grok Imagine / Google Gemini Nano Banana 2.1, [ADR-003](docs/adr/003-image-model.md)) → seam stitch → Rust pyramid builder |
+| Hosting | Cloudflare R2 + CDN for tiles (`tiles.jonathanperis.dev`), VPS for live server (`live.jonathanperis.dev`), GitHub Pages for the viewer |
 
 ## Build
 
@@ -35,34 +33,35 @@ crates/viewer/build.sh                                                # viewer, 
 | Path | What |
 |---|---|
 | `crates/viewer` | Bevy viewer (wasm, WebGPU + WebGL2), live at <https://jonathanperis.dev/itaverso/> |
-| `crates/shared` | tile grid and pyramid maths ([`docs/grid.md`](docs/grid.md)) |
+| `crates/shared` | tile grid and pyramid maths ([`docs/grid.md`](docs/grid.md)), sun/aircraft helpers |
 | `crates/server` | live server (Axum + Tokio, WebSocket); `--demo` fake feed ([README](crates/server/README.md)) |
 | `crates/proto` | live WebSocket protocol: FlatBuffers schema + generated code |
-| `crates/tiler` | pyramid builder placeholder |
-| `crates/gen-tiles` | placeholder assets for the viewer |
-| `tools/` | Python research scripts (grid, coverage, surveys) |
+| `crates/tiler` | WebP pyramid builder, progress page, and tile atlas exporter |
+| `crates/gen-tiles` | procedural sprite and aircraft atlas generator (`sprites.png`, `planes.png`) |
+| `tools/` | grid maths (`tools/grid`) and clickable places builder (`tools/places`) |
 
 ## Tile pipeline workflows
 
-All are manual dispatches (Actions → workflow → Run workflow) on `main`, and write only to the `tiles` branch. Details in [`docs/stitched-tiles.md`](docs/stitched-tiles.md).
+All are manual dispatches (Actions → workflow → Run workflow) on `main`, and write only to the `tiles` branch (and `R2_SOURCE_BUCKET`). Details in [`docs/stitched-tiles.md`](docs/stitched-tiles.md).
 
 | Workflow | Cost | What |
 |---|---|---|
-| `Generate tiles [paid]` (`generate-tiles.yml`) | Google 3D Tiles + xAI, capped in code | renders and stylizes the next batch of cells (or the `cells` given: re-rolls), then stitches (`stitch`, default on) |
+| `Generate tiles [paid]` (`generate-tiles.yml`) | Google 3D Tiles + xAI or Gemini, capped in code | renders and stylizes the given `cells` or next cells from the tracker, then stitches (`stitch`, default on) |
+| `Audit tiles against photos` (`photo-audit.yml`) | Google 3D/2D Tiles ($0 xAI) | scores stitched cores against transient Google 3D renders, 2D satellite, and OSM data |
 | `Stitch tiles and QA (free)` (`stitch-tiles.yml`) | free | records QA marks and picks, stitches, writes the QA sheets, the land/water audit and the tile atlas |
-| `Viewer` (`viewer.yml`) | free | builds the pyramid from the stitched cores and deploys the site; dispatched by the two above after a push |
+| `Viewer` (`viewer.yml`) | free | builds the pyramid from the stitched cores and deploys the site |
 
 **Stitching is incremental** (#125): a run restitches only the cells whose inputs changed and the neighbours the change reaches, from a step cache kept in the Actions cache, and the result is the full stitch's (see the doc for the one documented tolerance). `Stitch tiles and QA` with `full_stitch` restitches everything (about 35 min); needed only if you suspect the cache.
 
 **Dispatching several runs.** Dispatch as many as you like, in the order you want them to run. `Generate tiles`, `Stitch tiles and QA` and the photo audit (`photo-audit.yml`, every writer of the `tiles` branch) share one first-in, first-out queue: each run's first job (`queue`) waits until every earlier unfinished run of any of them has finished, so no run is ever cancelled by a newer one (they have no concurrency group, which is what used to cancel a queued run) and no two runs write the `tiles` branch at once. A waiting run shows `queue` in progress and logs which run ids it waits for. Notes:
 
 - Batches without `cells` take the next cells from the tracker when they *start*, so two queued batches never draw the same cells.
-- Waiting burns runner minutes (the repo is private), not API money; the queue job gives up after 6 hours.
+- Waiting burns runner minutes, not API money; the queue job gives up after 6 hours.
 - To drop a queued run, cancel it in the Actions UI; the runs after it move up.
 - Don't re-run an old failed run while newer ones are queued: a re-run keeps its old run id and would not wait for them. Dispatch a new run instead.
 
 ## License
 
-**All rights reserved** for now. The repository is private and has no open-source license yet. The license for the code and for the drawn tiles will be chosen before the project goes public (#31). Third-party data keeps its own license and attribution. See the ADRs and `docs/research/`.
+**All rights reserved** for the code and drawn tiles. Third-party data keeps its own license and attribution (see [`docs/adr/`](docs/adr/) and [`docs/research/`](docs/research/)).
 
 Contributing: see [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md).

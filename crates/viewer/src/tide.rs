@@ -58,7 +58,7 @@ const TIDE_Z: f32 = -80.0;
 
 /// Metres of beach (ground, across the shore) the edge moves per metre of sea level: a 1:40
 /// slope, typical of the fine-sand, dissipative beaches of the Itanhaém coast, and checked by
-/// eye on the drawing (docs/ui/tide-low.jpg, tide-high.jpg): at ±0.8 m the edge moves 32 m,
+/// eye on the drawing (#61): at ±0.8 m the edge moves 32 m,
 /// about 90 CSS px at one pyramid px per CSS px, which reads clearly at street zoom and stays
 /// inside the clamp on most beaches. The clamp (from `pipeline/build_shore.mjs`) decides where it
 /// stops on the narrow ones.

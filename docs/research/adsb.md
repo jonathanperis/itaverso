@@ -1,6 +1,6 @@
 # ADS-B planes: adsb.fi coverage over Itanhaém (SDIM) and GRU / CGH / Santos traffic
 
-Spike for #21 (epic #19). Recording started 2026-11-28 00:46 UTC (restarted 00:55 UTC to change the User-Agent; ~30 s gap) and ran until 15:38 UTC. Scripts: [`tools/live-survey/adsb/`](../../tools/live-survey/adsb/).
+Spike for #21 (epic #19). Recording started 2026-11-28 00:46 UTC (restarted 00:55 UTC to change the User-Agent; ~30 s gap) and ran until 15:38 UTC (survey scripts archived in git history / #233).
 
 > **Coverage.** The recorder was meant to run 24 h but stopped early, when the session that started it ended. It covered **2026-11-28 00:46 → 15:38 UTC (14.9 h, 21:46 Friday → 12:38 Saturday BRT)** with **1,786 polls** every 30 s and no gaps. That includes the quiet night and the Saturday-morning peak, but **not** the afternoon and early evening (13h–20h BRT), and only a weekend morning, not a weekday.
 

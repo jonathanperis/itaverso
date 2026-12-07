@@ -32,9 +32,7 @@ there is no such edge: the tiler blends the detail into the base over 48 m. Over
 covers, zoomed in past z 5, the viewer draws the deepest tile the pyramid has there (the base
 z 5 tile, upscaled) instead of paper. At the outer edge of the map rectangle the drawing fades
 over about a cell (48 to 200 CSS px on screen) onto a dark, warm "map table" with a faint cell
-grid (`src/paper.rs`, `web/assets/shaders/paper.wesl`, `feather.wesl`, `frame.wesl`). The starting view is
-moved, or zoomed in a step, until the whole screen lies on drawn cells, on any aspect ratio.
-Screenshots: [`docs/ui/`](../../docs/ui/) (`controls-*` for the compass, share action and toast of #41; `place-*` for the place panel of #42).
+grid (`src/paper.rs`, `web/assets/shaders/paper.wesl`, `feather.wesl`, `frame.wesl`). The starting view is moved, or zoomed in a step, until the whole screen lies on drawn cells, on any aspect ratio.
 
 Zoom and pan stay on the map (#135, #137): zooming out stops where the map rectangle still
 fills the screen and at most `MAX_VIEW_CELLS` cells are in view, so the map never shrinks to
@@ -93,8 +91,7 @@ when the colour changed, and by day the mesh is hidden, so it costs nothing.
 
 `?time=2026-12-24T19:30-03:00` freezes the light at that moment (`YYYY-MM-DDTHH:MM[:SS]`,
 then `Z`, `±HH:MM` or nothing for Itanhaém time, UTC−3). With `?debug=1` the stats carry
-`light` (the moment, elevation and tint) and `itaverso.lightDebug()` returns it. Screenshots
-at noon, golden hour, dusk and night are in `docs/ui/light-*.jpg`.
+`light` (the moment, elevation and tint) and `itaverso.lightDebug()` returns it.
 
 ## About sheet and support (#72)
 
@@ -107,8 +104,7 @@ logo; new tab, `rel="noopener"`) and the owner's Pix random key in a monospace, 
 helper and the same toast ("Chave Pix copiada" / "Pix key copied"); the sheet stays open, so while
 it is open the toast moves into the dialog (the top layer, outside the inert page) and back to the
 body when it closes. No Pix QR or BR Code (it needs a merchant name and city), no payment
-processing, no third-party script and no tracking: donations are voluntary support. Nothing of it
-is on the map. Screenshots: [`docs/ui/support-*`](../../docs/ui/).
+processing, no third-party script and no tracking: donations are voluntary support. Nothing of it is on the map.
 
 ## Clickable buildings (#42)
 
@@ -165,8 +161,7 @@ Convento, the Casa de Câmara e Cadeia, the Cama do Anchieta, the Gruta, the Boc
 Praia do Sonho). Typing searches, with the arrow keys walking the results (the input is an ARIA
 combobox, the results a listbox) and Enter picking one. Picking a place with a card opens its
 place panel as a tap would (zoomed in to street level, `?b=` set). Picking a street, a bairro, a
-beach or a river eases the map there and drops a pin until the next tap. Either way `?view=`
-follows. Screenshots: [`docs/ui/search-*`](../../docs/ui/).
+beach or a river eases the map there and drops a pin until the next tap. Either way `?view=` follows.
 
 * **Matching** (`web/search.js`) is local and runs per keystroke: accent and case are folded,
   and every word of the query must start a word of the entry's names (PT, EN and aliases) or of
@@ -237,7 +232,7 @@ keeps only `manifest.txt`. Local and pull-request builds have no meta tag and us
 
 `tests/stream-bench.mjs` measures it (blank-tile frames, frame times during scripted pans,
 flings and zooms, time to the first full view, requests and bytes over a throttled
-connection); results and recordings are in [`docs/perf/`](../../docs/perf/).
+connection).
 
 The chrome is HTML/CSS in `web/index.html`, not Bevy UI: it stays crisp, accessible and out of
 the wasm. Design tokens (colours from the tiles, spacing, radii) are CSS custom properties at
@@ -266,7 +261,7 @@ for the next visit). The About sheet reads the drawn percentage from
 | `src/` | the Bevy app (`tiles.rs` streaming + LRU and drawn cells, `paper.rs` undrawn paper + grid, feather and frame, `vehicles.rs` sprites + occlusion, `camera.rs` input and commands, `light.rs` day / night tint (#59), `sky.rs` rain, wind and cloud shadows (#60), `live.rs` live entity store, interpolation and `?debug=1` markers (#155), `stats.rs` overlay data) |
 | `web/` | `index.html` (chrome), `loader.js` (backend pick, splash, controls, About, share, URL state, debug overlay), `viewurl.js` (`?view=` format), `places.js` (building hit test, highlight, place panel), `search.js` (search sheet, shared lists), `live.js` (live-server WebSocket, loaded only when `?live=` or `<meta name="itaverso-live">` names a server, #155), `tiles.js` + `tile-worker.js` (tile queue and decode), `assets/shaders/` |
 | `../tiler/` (crate `itaverso-tiler`) | builds the map pyramid (`PYRAMID`) and the progress page (`PROGRESS`) that `build.sh` copies in; see `docs/dev.md` |
-| `../gen-tiles/` (crate `itaverso-gen-tiles`) | the benchmark sprite atlas (it also still makes the POC's placeholder pyramids, which the viewer no longer uses) |
+| `../gen-tiles/` (crate `itaverso-gen-tiles`) | the procedural benchmark sprite and aircraft atlases (`sprites.png`, `planes.png`) |
 | `build.sh` | builds everything into `dist/` and writes `dist/sizes.json` |
 | `tests/smoke.mjs` | headless Chromium smoke test used by CI (also the `?view=` URL state, the place panel, search, and the live client and plane sprites against `itaverso-server --demo`) |
 | `tests/sweep.mjs` | whole-map sweep, run by hand: a grid of views over the rectangle, paper share and failed tiles per view, and an overview image |
@@ -352,10 +347,6 @@ clear, calm and dry weather, both layers are hidden and the map is exactly as be
   Metal on an M1, `tests/stream-bench.mjs` with `BENCH_QUERY=...&weather=rain,wind,fog,clouds`)
   the scripted run holds 60 fps with no frame over 16.8 ms, the same as without weather.
 
-Screenshots (`?time=` noon unless noted): [clear](../../docs/ui/weather-clear.jpg),
-[cloudy](../../docs/ui/weather-cloudy.jpg), [rain and wind](../../docs/ui/weather-rain.jpg),
-[fog at 07:00](../../docs/ui/weather-fog.jpg), [rain at night](../../docs/ui/weather-night.jpg).
-
 ## Tide and waves (#61)
 
 On the beaches the water's edge follows the real sea level and a band of foam runs up and back
@@ -408,12 +399,8 @@ Without a sea level the layer is hidden and the map is exactly as before.
   idle with the foam running then 16 arrow-key pans along the shore: 60 fps, no frame over
   16.8 ms, with or without the layer (`?tide=-0.6,1.4` and `?tide=0.8,2.5`).
 
-Screenshots (`?time=` noon, `?view=52046,17260,1`, the Centro beach): [low tide −0.8 m](../../docs/ui/tide-low.jpg),
-[high tide +0.8 m](../../docs/ui/tide-high.jpg); the long beach east of the river at
-`?view=71971,16800,1`: [low](../../docs/ui/tide-low-east.jpg), [high](../../docs/ui/tide-high-east.jpg).
 On the Centro beach the drawing itself has a cell seam (drawn sea left of it, drawn sand right of
-it, seaward of the OSM line); at high tide the water covers it as one band:
-[without and with the tide](../../docs/ui/tide-seam-evidence.jpg).
+it, seaward of the OSM line); at high tide the water covers it as one band.
 
 ## Live aircraft (#58)
 
@@ -455,10 +442,6 @@ are part of the map whenever the page has a live server (`src/planes.rs`,
   60 fps (p5 54–56) with planes on screen, the same as without a live server. With `?debug=1`
   the stats carry `planes` (plane and shadow centres in CSS px, and every known aircraft's
   ground point in pyramid px) and `itaverso.planesDebug()` returns them.
-
-Screenshots (`?time=` noon and 22:00, the demo's helicopter at 150 m and untyped aircraft at
-2,000 m): [`docs/ui/planes-day.jpg`](../../docs/ui/planes-day.jpg),
-[`docs/ui/planes-night.jpg`](../../docs/ui/planes-night.jpg).
 
 `itaverso-server --demo` flies one aircraft of each group (A320, B77W, AT76, C152, AS50 and one
 with no type) at altitudes from 150 m to 11,500 m.

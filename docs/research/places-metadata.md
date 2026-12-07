@@ -17,7 +17,7 @@ The recommendation is a layered info panel:
 
 Every field keeps its own attribution. Details are in the [data model](#recommended-info-panel-data-model).
 
-Measured 2026-11-27/28. Scripts are in [`tools/live-survey/places`](../../tools/live-survey/places).
+Measured 2026-11-27/28 (survey scripts archived in git history / #233).
 
 ## OSM completeness in Itanhaém
 
@@ -182,9 +182,9 @@ These are public edits, so each needs an owner decision.
 
 | Script | What it does | Requests |
 |---|---|---|
-| [`osm_completeness.py`](../../tools/live-survey/places/osm_completeness.py) | Building tag shares and POI counts by type | 2 Overpass queries, cached |
-| [`ms_footprints_count.py`](../../tools/live-survey/places/ms_footprints_count.py) | Counts MS footprints inside the boundary | 1 CSV + 1 tile (21 MB) + 1 boundary polygon |
-| [`cnefe_summary.py`](../../tools/live-survey/places/cnefe_summary.py) | CNEFE 2022 species, names and coordinate quality | 1 zip (2.3 MB) |
-| [`wikidata_landmarks.py`](../../tools/live-survey/places/wikidata_landmarks.py) | Wikidata items in Itanhaém with heritage, images and sitelinks | 1 SPARQL query |
+| `osm_completeness.py` | Building tag shares and POI counts by type | 2 Overpass queries, cached |
+| `ms_footprints_count.py` | Counts MS footprints inside the boundary | 1 CSV + 1 tile (21 MB) + 1 boundary polygon |
+| `cnefe_summary.py` | CNEFE 2022 species, names and coordinate quality | 1 zip (2.3 MB) |
+| `wikidata_landmarks.py` | Wikidata items in Itanhaém with heritage, images and sitelinks | 1 SPARQL query |
 
 The cache goes in `tools/live-survey/*/cache/` and is git-ignored. Run with `python3 -I <script>` and add `--refresh` to refetch. The User-Agent is `itaverso-research (github.com/jonathanperis)`. No paid APIs were used.

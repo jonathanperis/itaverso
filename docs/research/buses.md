@@ -8,7 +8,7 @@
 
 So the plan is to use the ARTESP GTFS as-is for intercity buses. For municipal buses we build a small GTFS of our own from the PDF and draw the routes on the OSM road graph. Both are then simulated from the timetable; nothing is truly live. Details are in [Plan](#plan-for-66-and-63).
 
-Data checked on 2026-11-27/28. Scripts are in [`tools/live-survey/buses`](../../tools/live-survey/buses).
+Data checked on 2026-11-27/28 (survey scripts archived in git history / #233).
 
 ## What exists
 
@@ -82,7 +82,7 @@ That makes about 21 vehicles on 13 numbered lines, with 4 lines split into varia
 
 | Script | What it does | Requests |
 |---|---|---|
-| [`overpass_bus_routes.py`](../../tools/live-survey/buses/overpass_bus_routes.py) | OSM bus route relations and stops in Itanhaém | 1 Overpass query, cached |
-| [`artesp_gtfs_itanhaem.py`](../../tools/live-survey/buses/artesp_gtfs_itanhaem.py) | Finds the newest ARTESP GTFS via CKAN and summarises the routes through Itanhaém | 1 CKAN call + 1 zip download (47 MB), cached |
+| `overpass_bus_routes.py` | OSM bus route relations and stops in Itanhaém | 1 Overpass query, cached |
+| `artesp_gtfs_itanhaem.py` | Finds the newest ARTESP GTFS via CKAN and summarises the routes through Itanhaém | 1 CKAN call + 1 zip download (47 MB), cached |
 
 The cache goes in `tools/live-survey/*/cache/` and is git-ignored. Run with `python3 -I <script>` and add `--refresh` to refetch. The User-Agent is `itaverso-research (github.com/jonathanperis)`. No paid APIs were used.

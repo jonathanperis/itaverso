@@ -61,13 +61,13 @@ The swatches below were sampled from the reference tile and the round-2 tiles, t
 
 ## Prompt that made the reference tile
 
-Variant `A-storybook` in [`tools/style-bakeoff/run-round1.json`](../../../tools/style-bakeoff/run-round1.json), sent with the base render as `image`:
+Variant `A-storybook` from the Phase 0 bake-off (#15), sent with the base render as `image`:
 
 > Redraw this 45-degree aerial view of a small Brazilian beach town as a cheerful hand-drawn isometric city illustration. Keep every building, street, tree, beach and shoreline exactly where it is, with the same shape and size; do not add, remove or move anything, and keep the same framing. Style: clean dark-brown ink outlines of even medium weight, flat colour fills with gentle cel shading, crisp roof edges, readable small details (fences, pools, cars, boats, beach umbrellas). Lighting: bright sunny late morning, light from the upper left; replace the harsh dark photo shadows with short, soft, light-blue shadows. Palette: terracotta and coral clay roofs, whitewashed and pastel walls (cream, mint, butter yellow, sky blue), lush Atlantic Forest greens, warm golden sand, turquoise-to-teal sea with white foam lines, warm grey streets. No text, no labels, no logos, no frame or border.
 
 ## Prompt for every other tile
 
-Variant `R-reference` in [`tools/style-bakeoff/run.json`](../../../tools/style-bakeoff/run.json). It is sent with `images: [<base render>, <reference-tile.png>]`. It has the same style words as above, plus a fix that stops invented coastline:
+Variant `R-reference` from the Phase 0 bake-off (#15). It is sent with `images: [<base render>, <reference-tile.png>]`. It has the same style words as above, plus a fix that stops invented coastline:
 
 > &lt;IMAGE_0&gt; is a 45-degree aerial photo of part of a small Brazilian coastal town. &lt;IMAGE_1&gt; is the style reference. Redraw &lt;IMAGE_0&gt; as a cheerful hand-drawn isometric city illustration in exactly the art style, line weight, palette and lighting of &lt;IMAGE_1&gt;. Use only the layout of &lt;IMAGE_0&gt;; copy nothing from the content of &lt;IMAGE_1&gt;. Keep the exact framing and scale: every building, street, tree and shoreline stays where it is, with the same shape and size; do not zoom out, and do not add, remove or move anything. Only draw sea, sand, beach umbrellas or boats where they already appear in &lt;IMAGE_0&gt;; if &lt;IMAGE_0&gt; shows no water, draw none. Style: clean dark-brown ink outlines of even medium weight, flat colour fills with gentle cel shading, crisp roof edges, readable small details (fences, pools, cars, boats, beach umbrellas where present). Lighting: bright sunny late morning, light from the upper left; replace the harsh dark photo shadows with short, soft, light-blue shadows. Palette: terracotta and coral clay roofs, whitewashed and pastel walls (cream, mint, butter yellow, sky blue), lush Atlantic Forest greens, warm golden sand, turquoise-to-teal sea with white foam lines, warm grey streets. No text, no labels, no logos, no frame or border.
 
@@ -75,8 +75,7 @@ A prompt-only version, `A2-storybook` (the same text without the reference image
 
 ## How the reference was made, and the rules it follows
 
-- **Workflow:** [`.github/workflows/style-bakeoff.yml`](../../../.github/workflows/style-bakeoff.yml), with code in [`tools/style-bakeoff/`](../../../tools/style-bakeoff/). It runs by manual dispatch only.
-- **Renderer:** the existing renderer from #2 ([`tools/3d-tiles-coverage/render.mjs`](../../../tools/3d-tiles-coverage/render.mjs)), with a 1024 px frame.
+- **Workflow & renderer:** generated in the Phase 0 `style-bakeoff` spike (#15/#16, archived in git history / #233) with a 1024 px Cesium frame.
 - **Credit bar:** Cesium's credit bar (Google logo and "Google" data credit) is drawn on the page, 64 px below the square that is saved. That keeps the logo out of the model input. ⚠ Whether that crop is fine under Google's attribution rules for a transient, never-published internal render is **not verified**. The published tiles credit Google on the About page (ADR-001 guardrail 3).
 - **Raw renders:**
   - They exist only in the job. They were uploaded once to a separate artifact kept for 1 day, which we deleted by hand after a private side-by-side check.

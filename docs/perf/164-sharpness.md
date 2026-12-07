@@ -10,7 +10,6 @@
   - [`crates/viewer/tests/sharpness.mjs`](../../crates/viewer/tests/sharpness.mjs) (new) for the views and metrics;
   - [`stream-bench.mjs`](../../crates/viewer/tests/stream-bench.mjs) (#135) for streaming;
   - [`sweep.mjs`](../../crates/viewer/tests/sweep.mjs) for the whole map.
-- **Raw results:** in [`164-runs/`](164-runs/).
 
 ## What changed
 
@@ -59,11 +58,6 @@ The three runs of each view gave the same numbers (the render is deterministic o
 Where nothing changes, the view is z 8 magnified (`centro-close` on both profiles, the phone at home zoom) or the base layer, which exists only up to z 5 and is upscaled under z 6 views. There only the source resolution can help (below). The largest gains:
 - **Off-grid views at 1 : 1** (desktop `centro-off`, phone `river`): x3.8 and x1.9 from the pixel snap. A map left anywhere after a pan used to look like this; only views centred on an even pyramid px were crisp.
 - **Mid zooms** (`river`, `airport`, `limit`): the finer level, plus the Lanczos pyramid, compound.
-
-### Crops at 100 % (360 x 360 physical px from the screen centre; left before, right after)
-
-- Desktop, 1440 x 900 at 2x: ![](164-desktop.jpg)
-- Phone, 390 x 844 at 3x: ![](164-phone.jpg)
 
 The views, as `?view=x,y,scale` (pyramid px of the centre, world px per CSS px):
 

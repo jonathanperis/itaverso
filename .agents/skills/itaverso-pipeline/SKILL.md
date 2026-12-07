@@ -58,11 +58,7 @@ and auto top-up must **never** be enabled).
 | Workflow | Cost / APIs | Purpose & Guardrails |
 |---|---|---|
 | `.github/workflows/generate-tiles.yml` | **Paid** (Google + xAI) | Manual dispatch; honors `XAI_PAUSED_UNTIL` and hard `max_xai_images` cap |
-| `.github/workflows/style-bakeoff.yml` | **Paid** (Google + xAI) | Manual dispatch; prompt/model bake-off with hard caps |
-| `.github/workflows/xai-smoke-test.yml` | **Paid** (xAI) | Manual dispatch; single-call xAI connectivity check |
 | `.github/workflows/photo-audit.yml` | **Paid** (Google only, $0 xAI) | Manual dispatch; per-tile audit vs. transient 3D/2D imagery |
-| `.github/workflows/3d-tiles-coverage.yml` | **Paid** (Google only) | Manual dispatch; transient coverage spot-check (<= 1 day artifacts) |
-| `.github/workflows/google-tiles-smoke-test.yml` | **Paid** (Google only) | Manual dispatch; Map Tiles API smoke check |
 | `.github/workflows/stitch-tiles.yml` | **Free** | Rebuilds `tiles/stitched/`, water composites, QA sheets, and `atlas` |
 | `.github/workflows/viewer.yml` | **Free** | Builds pyramid + Bevy wasm (`<= 8 MB`), smoke-tests, deploys Pages |
 | `.github/workflows/source-resync.yml` | **Free** | Syncs images between `tiles` branch and `R2_SOURCE_BUCKET` |

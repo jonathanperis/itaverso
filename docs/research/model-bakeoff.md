@@ -9,11 +9,8 @@
 - The cheaper `grok-imagine-image` is not good enough: it looks like a filtered photo and misreads wet sand as sea.
 - GPT Image, Higgsfield and Flux + LoRA were **not run: no API key**.
 
-- **Runs:** two paid runs, [46090264340](https://github.com/jonathanperis/itaverso/actions/runs/46090264340) (round 1) and [46090761528](https://github.com/jonathanperis/itaverso/actions/runs/46090761528) (round 2).
-- **Pipeline:** [`.github/workflows/style-bakeoff.yml`](../../.github/workflows/style-bakeoff.yml) and [`tools/style-bakeoff/`](../../tools/style-bakeoff/).
-- **Logs:** the full JSON log of each run is committed: prompts, model, latency, requests and cost per call. See [`style/bakeoff/round1/bakeoff-log.json`](style/bakeoff/round1/bakeoff-log.json) and [`round2/bakeoff-log.json`](style/bakeoff/round2/bakeoff-log.json).
-- **Images:** all images on this page are **stylized output only**, downscaled to 512 px. The Google base renders were deleted in the job (ADR-001).
-  - The base renders were compared with the outputs privately, through a 1-day artifact that we deleted by hand right after. They are not shown here.
+- **Runs:** two paid runs, [46090264340](https://github.com/jonathanperis/itaverso/actions/runs/46090264340) (round 1) and [46090761528](https://github.com/jonathanperis/itaverso/actions/runs/46090761528) (round 2) from the Phase 0 `style-bakeoff` spike.
+- **Images:** the Google base renders were deleted in the job (ADR-001), and the round 1/2 bake-off sample images were later pruned from `HEAD` after selection (#233).
 
 ## Models
 
@@ -63,7 +60,7 @@
 
 ### Prompt variants
 
-The full text of every prompt is in [`run-round1.json`](../../tools/style-bakeoff/run-round1.json) and [`run.json`](../../tools/style-bakeoff/run.json). The two production prompts are also quoted in [art-direction.md](style/art-direction.md).
+The two production prompts are quoted in [art-direction.md](style/art-direction.md) (the full Phase 0 bake-off configs `run-round1.json` / `run.json` were archived in #233).
 
 | Id | Round | Idea |
 |---|---|---|
@@ -80,13 +77,7 @@ The full text of every prompt is in [`run-round1.json`](../../tools/style-bakeof
 
 ### Round 1: four styles on two areas
 
-| Variant | Centro / Matriz | Praia dos Sonhos |
-|---|---|---|
-| A-storybook | ![](style/bakeoff/round1/01-centro-matriz__A-storybook.jpg) | ![](style/bakeoff/round1/02-praia-dos-sonhos__A-storybook.jpg) |
-| B-watercolor | ![](style/bakeoff/round1/01-centro-matriz__B-watercolor.jpg) | ![](style/bakeoff/round1/02-praia-dos-sonhos__B-watercolor.jpg) |
-| C-flat-noshadow | ![](style/bakeoff/round1/01-centro-matriz__C-flat-noshadow.jpg) | ![](style/bakeoff/round1/02-praia-dos-sonhos__C-flat-noshadow.jpg) |
-| D-storybook-lite (`grok-imagine-image`) | ![](style/bakeoff/round1/01-centro-matriz__D-storybook-lite.jpg) | ![](style/bakeoff/round1/02-praia-dos-sonhos__D-storybook-lite.jpg) |
-| A-storybook at 2k (downscaled) | ![](style/bakeoff/round1/01-centro-matriz__A-storybook-2k.jpg) | — |
+- Variants tested against `01-centro-matriz` and `02-praia-dos-sonhos`: `A-storybook`, `B-watercolor`, `C-flat-noshadow`, `D-storybook-lite` (`grok-imagine-image`), and `A-storybook-2k`.
 
 **What round 1 showed**
 - **The prompt makes the model invent things.**
@@ -102,18 +93,7 @@ The full text of every prompt is in [`run-round1.json`](../../tools/style-bakeof
 
 ### Round 2: fixed prompt (A2) vs. fixed prompt + reference tile (R)
 
-| Area | A2-storybook | R-reference |
-|---|---|---|
-| Centro / Matriz | ![](style/bakeoff/round2/01-centro-matriz__A2-storybook.jpg) | ![](style/bakeoff/round2/01-centro-matriz__R-reference.jpg) |
-| Centro east (seam neighbour) | ![](style/bakeoff/round2/01b-centro-east__A2-storybook.jpg) | ![](style/bakeoff/round2/01b-centro-east__R-reference.jpg) |
-| Boca da Barra | ![](style/bakeoff/round2/03-boca-da-barra__A2-storybook.jpg) | ![](style/bakeoff/round2/03-boca-da-barra__R-reference.jpg) |
-| Cibratel | ![](style/bakeoff/round2/04-cibratel__A2-storybook.jpg) | ![](style/bakeoff/round2/04-cibratel__R-reference.jpg) |
-
-Run-to-run variation: the same request sent twice, `01b-centro-east__R-reference` and `__R-reference-repeat`.
-
-| First call | Second call |
-|---|---|
-| ![](style/bakeoff/round2/01b-centro-east__R-reference.jpg) | ![](style/bakeoff/round2/01b-centro-east__R-reference-repeat.jpg) |
+Tested across Centro / Matriz, Centro east (seam neighbour), Boca da Barra, and Cibratel, plus a repeat call (`01b-centro-east__R-reference-repeat`) to measure run-to-run variation.
 
 **What round 2 showed**
 - **The fix works.** With the fixed prompt, no tile gained coast that isn't there, and the framing and scale stayed the same as the base.
@@ -137,11 +117,7 @@ Then we compared the stylized overlaps, reporting the mean absolute difference p
 | R (Centro) vs R-repeat (Centro east) | 33.1 |
 | R vs R-repeat, same input, full frame | 22.0 |
 
-Hard cut in the middle of the overlap, with no blending:
-
-| A2-storybook | R-reference |
-|---|---|
-| ![](style/bakeoff/round2/seam-stitch-A2-storybook.jpg) | ![](style/bakeoff/round2/seam-stitch-R-reference.jpg) |
+Hard cut in the middle of the overlap, with no blending (`A2-storybook` vs `R-reference`):
 
 - **Geometry.** Roads, blocks and the praça strip are continuous across the cut.
 - **What breaks.** The differences are colour and tone (grass, roof colours), plus a few small objects drawn differently.
@@ -177,7 +153,7 @@ Read on 2026-11-27. Marked ⚠ where we could not verify.
 
 | Topic | Finding | Source |
 |---|---|---|
-| **Models** | `grok-imagine-image` and `grok-imagine-image-2.0`. Both appear in this key's model list ([`xai-smoke/models.txt`](xai-smoke/models.txt)). | [image generation guide](https://docs.x.ai/docs/guides/image-generation), [models.txt](xai-smoke/models.txt) |
+| **Models** | `grok-imagine-image` and `grok-imagine-image-2.0`. Both appeared in this key's model list (`xai-smoke/models.txt` in git history). | [image generation guide](https://docs.x.ai/docs/guides/image-generation) |
 | **Image-to-image / editing** | **Yes.** `POST /v1/images/edits` takes `image: {url}` (a public URL or a base64 data URI, JPEG/PNG/WebP) or `images: [...]` with up to 5 inputs. The prompt refers to them as `<IMAGE_0>`, `<IMAGE_1>`, and so on. There is no mask parameter. Both models accepted edits in our runs. | [REST reference](https://docs.x.ai/developers/rest-api-reference/inference/images), [multi-image editing](https://docs.x.ai/developers/model-capabilities/images/multi-image-editing) |
 | **Resolution** | `resolution`: `1k`, `1.5k` or `2k`. `aspect_ratio` has a list of ratios or `auto`, and by default follows the first input image. We got 1024² at `1k` and 2048² at `2k`. ⚠ The maximum input size is not documented. | REST reference |
 | **Seed** | None documented, so results are not reproducible. | REST reference |

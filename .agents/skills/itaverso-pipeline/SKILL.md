@@ -30,7 +30,11 @@ and auto top-up must **never** be enabled).
    gh variable set XAI_PAUSED_UNTIL --repo jonathanperis/itaverso --body "<resetsAt ISO-8601>"
    ```
    While `XAI_PAUSED_UNTIL` is in the future, `pipeline/generate.mjs` and the
-   workspace `PreToolUse` hook refuse paid xAI calls.
+   workspace `PreToolUse` hook refuse paid **xAI** calls. Explicit `tile-gemini-*`
+   prompts (`provider: "gemini"`, e.g. `tile-gemini-v1-inland-nb`,
+   `tile-gemini-v1-forest-nb`, `tile-gemini-v1-urban-nb`, `tile-gemini-v1-coast-nb`)
+   use `GEMINI_API_KEY` instead and remain allowed while xAI is paused (subject to
+   Google AI Ultra monthly GCP credit headroom and `deploy=false` review).
 4. **Resume only after reset**: verify the reset on the usage dashboard, then clear
    the variable:
    ```sh

@@ -440,7 +440,7 @@ function reportMd(out, all, cropIds) {
   for (const r of all) if (r.suspect && cropIds.has(r.id)) md.push(`### ${r.id} (${r.reasons.join(", ")})`, "", `![${r.id}](photo-audit/${r.id}.jpg)`, "");
   md.push("## Runs", "", "| Run | Audited | Failed | 3D roots | 2D tiles | Est. $ | Stop |", "|---|---|---|---|---|---|---|");
   for (const r of out.runs) md.push(`| ${r.url ? `[${r.run_id}](${r.url})` : r.run_id}${r.mock ? " (mock)" : ""} | ${r.audited} | ${r.failed} | ${r.google.root_requests} | ${r.google.tiles_2d} | ${r.google.est_usd.toFixed(3)} | ${r.stop_reason || "-"} |`);
-  md.push("", `Attribution: 3D base data: Google. Image model: xAI Grok Imagine. ${out.attribution}`, "");
+  md.push("", `Attribution: 3D base data: Google. Image models: xAI Grok Imagine, Google Gemini. ${out.attribution}`, "");
   return md.join("\n");
 }
 

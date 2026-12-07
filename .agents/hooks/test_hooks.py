@@ -250,6 +250,15 @@ class GhCommandHookTests(unittest.TestCase):
         )
         self.assertEqual(unpaused["decision"], "ask")
 
+        gemini_while_paused = pre_tool_use.evaluate_command(
+            "gh workflow run generate-tiles.yml -f prompt_version=tile-gemini-v1-inland-nb -f max_xai_images=12",
+            "/tmp",
+            get_gh_variable=lambda name, cwd, repo: "2026-12-09T03:00:00Z",
+            now_utc=now,
+        )
+        self.assertEqual(gemini_while_paused["decision"], "ask")
+        self.assertIn("Gemini", gemini_while_paused["reason"])
+
         google = pre_tool_use.evaluate_command(
             "gh workflow run photo-audit.yml",
             "/tmp",

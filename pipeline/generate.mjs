@@ -87,18 +87,11 @@ const MAX_MANUAL_REROLLS = 3; // per cell per phase (ADR-003 section 5)
 const REROLL_APPROVALS = loadRerollApprovals();
 const maxRerolls = (c) => rerollMax(REROLL_APPROVALS, c.id, c.phase, MAX_MANUAL_REROLLS);
 let XAI_BASE = process.env.XAI_BASE_URL || "https://api.x.ai/v1";
+let GEMINI_BASE = process.env.GEMINI_BASE_URL || "https://generativelanguage.googleapis.com";
 const TICKS_PER_USD = 1e10; // xAI usage.cost_in_usd_ticks
 const XAI_EST_USD = 0.08; // used only when the API does not return a cost
+const GEMINI_EST_USD = 0.04; // nominal 1K image estimate when billed to Gemini API credits
 const ZDR = process.env.XAI_ZDR_CONFIRMED === "true";
-// Quota pause (owner rule, 2026-11-28): the xAI subscription quota is shared by everything on
-// the account; at 95% used, generation pauses until the weekly reset. Mock runs are exempt.
-{
-  const until = Date.parse(process.env.XAI_PAUSED_UNTIL || "");
-  if (process.env.PIPELINE_MOCK !== "1" && Number.isFinite(until) && Date.now() < until) {
-    console.log(`xAI generation is paused until ${new Date(until).toISOString()} (XAI_PAUSED_UNTIL): no xAI call is made.`);
-    process.exit(0);
-  }
-}
 // Re-runs keep GITHUB_RUN_ID, so the attempt number is part of the id: every attempt
 // gets its own run record and none overwrites an earlier one.
 const RUN_ID = process.env.GITHUB_RUN_ID ? `${process.env.GITHUB_RUN_ID}-${process.env.GITHUB_RUN_ATTEMPT || 1}` : `local-${Date.now()}`;
@@ -109,8 +102,9 @@ const WORK_DIR = path.resolve(process.env.WORK_DIR || path.join(repo, ".work"));
 const T = path.join(TILES_DIR, "tiles");
 
 const XAI_KEY = process.env.XAI_API_KEY || "";
+const GEMINI_KEY = process.env.GEMINI_API_KEY || "";
 const GOOGLE_KEY = process.env.GOOGLE_MAPS_API_KEY || "";
-const mask = (s) => [XAI_KEY, GOOGLE_KEY].filter(Boolean).reduce((t, k) => t.split(k).join("***"), String(s));
+const mask = (s) => [XAI_KEY, GEMINI_KEY, GOOGLE_KEY].filter(Boolean).reduce((t, k) => t.split(k).join("***"), String(s));
 const log = (...a) => console.log(mask(a.join(" ")));
 const round = (v, d = 4) => +Number(v).toFixed(d);
 
@@ -138,6 +132,22 @@ const RIVER_PROMPT_VERSION = (process.env.RIVER_PROMPT_VERSION || "").trim();
 const RIVER_P = RIVER_PROMPT_VERSION ? loadPrompt(RIVER_PROMPT_VERSION) : null;
 const RIVER_FB = RIVER_P?.meta.fallback ? loadPrompt(RIVER_P.meta.fallback) : null;
 const promptMeta = PRIMARY.meta, promptSha = PRIMARY.sha, refSha = PRIMARY.refSha;
+const providerOf = (P) => P.meta.provider || (String(P.meta.model || "").startsWith("gemini-") ? "gemini" : "xai");
+const PROVIDER = providerOf(PRIMARY);
+for (const p of [FALLBACK, RIVER_P, RIVER_FB].filter(Boolean)) {
+  if (providerOf(p) !== PROVIDER) throw new Error(`${p.version}: provider ${providerOf(p)} != primary provider ${PROVIDER}`);
+}
+let MAX_IMAGES = PROVIDER === "gemini" ? Math.floor(num("MAX_GEMINI_IMAGES", MAX_XAI_IMAGES, 40)) : MAX_XAI_IMAGES;
+// Quota pause (owner rule, 2026-11-28): the xAI subscription quota is shared by everything on
+// the account; at 95% used, xAI generation pauses until the weekly reset. Mock runs and
+// independent Gemini prompts are exempt.
+{
+  const until = Date.parse(process.env.XAI_PAUSED_UNTIL || "");
+  if (PROVIDER === "xai" && process.env.PIPELINE_MOCK !== "1" && Number.isFinite(until) && Date.now() < until) {
+    console.log(`xAI generation is paused until ${new Date(until).toISOString()} (XAI_PAUSED_UNTIL): no xAI call is made.`);
+    process.exit(0);
+  }
+}
 
 // ---------- state on the tiles branch ----------
 const cellsDef = loadCells();
@@ -158,12 +168,12 @@ const pastGoogleTiles = pastSpend.tiles, pastGoogleRoots = pastSpend.roots, past
 const budgetLeft = GOOGLE_TASK_BUDGET_USD - pastGoogleEst >= GOOGLE_USD_PER_ROOT;
 let runCap = budgetLeft ? MAX_GOOGLE_REQUESTS : 0;
 if (BASE) {
-  // whole-layer caps, counted from the ledger (xAI calls) and the run records (Google)
-  const usedXai = readLedger(T).filter((r) => r.kind === "call" && r.area === "base").length;
+  // whole-layer caps, counted from the ledger (calls) and the run records (Google)
+  const usedProvider = readLedger(T).filter((r) => r.kind === "call" && r.area === "base").length;
   const usedGoogle = pastRuns.filter((r) => r.area === "base").reduce((a, r) => a + (r.google?.requests || 0), 0);
-  MAX_XAI_IMAGES = Math.max(0, Math.min(MAX_XAI_IMAGES, BASE_XAI_TOTAL - usedXai));
+  MAX_IMAGES = Math.max(0, Math.min(MAX_IMAGES, BASE_XAI_TOTAL - usedProvider));
   runCap = Math.max(0, Math.min(runCap, BASE_GOOGLE_TOTAL - usedGoogle));
-  log(`Base layer: ${usedXai} of ${BASE_XAI_TOTAL} xAI images and ${usedGoogle} of ${BASE_GOOGLE_TOTAL} Google tile requests used so far`);
+  log(`Base layer: ${usedProvider} of ${BASE_XAI_TOTAL} image calls and ${usedGoogle} of ${BASE_GOOGLE_TOTAL} Google tile requests used so far`);
 }
 
 // ---------- choose the batch ----------
@@ -183,17 +193,21 @@ if (CELLS_INPUT.length) {
   batch = order.filter((c) => keys.includes(c.area) && !["done", "flagged"].includes(state.cells[c.id]?.status)).slice(0, BATCH_SIZE);
 }
 log(`Prompt ${PROMPT_VERSION} (sha256 ${promptSha.slice(0, 12)}), reference ${refSha ? refSha.slice(0, 12) : "none"}, ` +
-  `fallback ${FALLBACK ? FALLBACK.version : "none"}, model ${promptMeta.model}, ZDR confirmed: ${ZDR}`);
+  `fallback ${FALLBACK ? FALLBACK.version : "none"}, provider ${PROVIDER}, model ${promptMeta.model}, ZDR confirmed: ${ZDR}`);
 log(`River prompt: ${RIVER_P ? `${RIVER_PROMPT_VERSION} for ${batch.filter((c) => RIVER_IDS.has(c.id)).map((c) => c.id).join(" ") || "no cell of this batch"}` : "off"}`);
 log(`Area ${AREA} -> ${keys.join(", ")}; batch (${batch.length}/${BATCH_SIZE}): ${batch.map((c) => c.id).join(" ") || "(none)"}`);
 log(`Manual re-rolls in this batch: ${batch.filter(isReroll).map((c) => `${c.id} (#${(rerollCount.get(`${c.id}|${c.phase}`) || 0) + 1} of ${maxRerolls(c)})`).join(" ") || "none"}; ${ATTEMPTS_PER_CELL} attempt(s) per cell`);
-log(`Caps: ${MAX_XAI_IMAGES} xAI images, ${runCap} Google tile requests this run (runaway guard); Google so far ` +
+log(`Caps: ${MAX_IMAGES} ${PROVIDER} images, ${runCap} Google tile requests this run (runaway guard); Google so far ` +
   `${pastGoogleRoots} root requests = $${pastGoogleEst.toFixed(3)} est. of $${GOOGLE_TASK_BUDGET_USD} (${pastGoogleTiles} tile requests, $0); SSE ${MAX_SSE}, concurrency ${CONCURRENCY}`);
 if (PLAN) process.exit(0);
 if (!batch.length) { log("Nothing to do: every cell of this area is done or flagged."); process.exit(0); }
 if (runCap < MIN_REQUESTS_PER_CELL) { log("Google task budget reached; not rendering. Needs an owner decision."); process.exit(1); }
 const MOCK = process.env.PIPELINE_MOCK === "1";
-if (!MOCK && (!XAI_KEY || !GOOGLE_KEY)) { console.error("XAI_API_KEY and GOOGLE_MAPS_API_KEY are required"); process.exit(1); }
+const PROVIDER_KEY = PROVIDER === "gemini" ? GEMINI_KEY : XAI_KEY;
+if (!MOCK && (!PROVIDER_KEY || !GOOGLE_KEY)) {
+  console.error(`${PROVIDER === "gemini" ? "GEMINI_API_KEY" : "XAI_API_KEY"} and GOOGLE_MAPS_API_KEY are required`);
+  process.exit(1);
+}
 
 // ---------- run ----------
 const RAW = path.join(WORK_DIR, "raw");
@@ -219,29 +233,22 @@ function startReroll(c) {
     previous_prompt_version: state.cells[c.id].prompt_version, previous_run_id: state.cells[c.id].run_id });
 }
 const xai = { calls: 0, images: 0, costUsd: 0 };
+const gemini = { calls: 0, images: 0, costUsd: 0 };
+const activeProviderStats = () => (PROVIDER === "gemini" ? gemini : xai);
 const renders = new Map(); // id -> render metadata (numbers only)
 const candidates = new Map(); // id -> [{ buf (stylized), checks, row }]
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function callXai(c, baseFile, attempt, P) {
-  if (xai.calls >= MAX_XAI_IMAGES) return null;
-  xai.calls++; // counted before the request, so the cap holds even with calls in flight
-  const row = {
-    ts: new Date().toISOString(), run_id: RUN_ID, cell: c.id, area: c.area, attempt, call: xai.calls,
-    prompt_id: P.meta.id, prompt_version: P.version, prompt_sha256: P.sha, reference_sha256: P.refSha,
-    model: P.meta.model, resolution: P.meta.resolution, zdr_confirmed: ZDR,
-  };
-  const base = { url: `data:image/jpeg;base64,${fs.readFileSync(baseFile).toString("base64")}` };
-  const body = { model: P.meta.model, prompt: P.text, n: 1, response_format: "b64_json", resolution: P.meta.resolution };
-  const images = [base];
-  if (P.refUrl) images.push({ url: P.refUrl });
-  // "osm_mask": true (#138): the OSM land/water map of the frame goes in as the last input
+async function buildPromptInputs(c, baseFile, P, row) {
+  const inputs = [{ mimeType: "image/jpeg", dataUrl: `data:image/jpeg;base64,${fs.readFileSync(baseFile).toString("base64")}`, buf: fs.readFileSync(baseFile) }];
+  if (P.refBuf) inputs.push({ mimeType: "image/png", dataUrl: P.refUrl, buf: P.refBuf });
+  // "osm_mask": true (#138): the OSM land/water map of the frame goes in as an input
   // (the edits endpoint takes up to 5 images). OSM data only, never derived from the render.
   if (P.meta.osm_mask && BASE) throw new Error(`${P.version}: the OSM mask is drawn for detail frames only`);
   if (P.meta.osm_mask) {
     const png = await sharp(osmMaskRegion(c.i * CELL_PX - FRAME_PX / 2, c.j * CELL_PX - FRAME_PX / 2, FRAME_PX), { raw: { width: FRAME_PX, height: FRAME_PX, channels: 3 } }).png().toBuffer();
     row.osm_mask_sha256 = crypto.createHash("sha256").update(png).digest("hex");
-    images.push({ url: `data:image/png;base64,${png.toString("base64")}` });
+    inputs.push({ mimeType: "image/png", dataUrl: `data:image/png;base64,${png.toString("base64")}`, buf: png });
   }
   // "neighbour_context": true (#126): the finished neighbours' overlap strips, on grey, go in
   // as the last input, so the model can continue colours and edges across the seams.
@@ -249,9 +256,29 @@ async function callXai(c, baseFile, attempt, P) {
     const nbs = await finishedNeighbours(c);
     row.neighbour_context = nbs.map((n) => n.id);
     const png = await sharp(neighbourContext(nbs), { raw: { width: FRAME_PX, height: FRAME_PX, channels: 3 } }).png().toBuffer();
-    images.push({ url: `data:image/png;base64,${png.toString("base64")}` });
+    inputs.push({ mimeType: "image/png", dataUrl: `data:image/png;base64,${png.toString("base64")}`, buf: png });
   }
-  if (images.length > 1) body.images = images; else body.image = base;
+  return inputs;
+}
+
+async function normalizeGenerated(raw, row) {
+  const meta = await sharp(raw).metadata();
+  row.native_size = `${meta.width}x${meta.height}`;
+  const buf = meta.width === FRAME_PX && meta.height === FRAME_PX ? raw : await sharp(raw).resize(FRAME_PX, FRAME_PX, { fit: "fill" }).png().toBuffer();
+  return { buf, nativeWidth: meta.width, nativeHeight: meta.height };
+}
+
+async function callXai(c, baseFile, attempt, P) {
+  if (xai.calls >= MAX_IMAGES) return null;
+  xai.calls++; // counted before the request, so the cap holds even with calls in flight
+  const row = {
+    ts: new Date().toISOString(), run_id: RUN_ID, cell: c.id, area: c.area, attempt, call: xai.calls,
+    provider: "xai", prompt_id: P.meta.id, prompt_version: P.version, prompt_sha256: P.sha, reference_sha256: P.refSha,
+    model: P.meta.model, resolution: P.meta.resolution, zdr_confirmed: ZDR,
+  };
+  const inputs = await buildPromptInputs(c, baseFile, P, row);
+  const body = { model: P.meta.model, prompt: P.text, n: 1, response_format: "b64_json", resolution: P.meta.resolution };
+  if (inputs.length > 1) body.images = inputs.map((im) => ({ url: im.dataUrl })); else body.image = { url: inputs[0].dataUrl };
   const t0 = Date.now();
   let json = {};
   try {
@@ -278,10 +305,65 @@ async function callXai(c, baseFile, attempt, P) {
   if (!b64) return { row, buf: null };
   xai.images++;
   const raw = Buffer.from(b64, "base64");
-  const meta = await sharp(raw).metadata();
-  row.native_size = `${meta.width}x${meta.height}`;
-  const buf = meta.width === FRAME_PX && meta.height === FRAME_PX ? raw : await sharp(raw).resize(FRAME_PX, FRAME_PX, { fit: "fill" }).png().toBuffer();
-  return { row, buf, nativeWidth: meta.width, nativeHeight: meta.height };
+  const { buf, nativeWidth, nativeHeight } = await normalizeGenerated(raw, row);
+  return { row, buf, nativeWidth, nativeHeight };
+}
+
+async function callGemini(c, baseFile, attempt, P) {
+  if (gemini.calls >= MAX_IMAGES) return null;
+  gemini.calls++;
+  const row = {
+    ts: new Date().toISOString(), run_id: RUN_ID, cell: c.id, area: c.area, attempt, call: gemini.calls,
+    provider: "gemini", prompt_id: P.meta.id, prompt_version: P.version, prompt_sha256: P.sha, reference_sha256: P.refSha,
+    model: P.meta.model, resolution: P.meta.resolution,
+  };
+  const inputs = await buildPromptInputs(c, baseFile, P, row);
+  const parts = inputs.map((im) => ({ inline_data: { mime_type: im.mimeType, data: im.buf.toString("base64") } }));
+  parts.push({ text: P.text });
+  const body = {
+    contents: [{ parts }],
+    generationConfig: {
+      responseModalities: ["TEXT", "IMAGE"],
+      imageConfig: { aspectRatio: "1:1", imageSize: String(P.meta.resolution || "1K").toUpperCase() },
+    },
+  };
+  const t0 = Date.now();
+  let json = {};
+  try {
+    const resp = await fetch(`${GEMINI_BASE}/v1beta/models/${encodeURIComponent(P.meta.model)}:generateContent`, {
+      method: "POST",
+      headers: { "x-goog-api-key": GEMINI_KEY, "Content-Type": "application/json" },
+      body: JSON.stringify(body), signal: AbortSignal.timeout(180000),
+    });
+    json = await resp.json().catch(() => ({}));
+    row.http_status = resp.status;
+    row.request_id = resp.headers.get("x-request-id") || json?.responseId || null;
+    if (!resp.ok) row.error = mask(JSON.stringify(json).slice(0, 300));
+  } catch (e) { row.error = mask(e.message).slice(0, 300); }
+  row.latency_ms = Date.now() - t0;
+  const cand = json?.candidates?.[0] || {};
+  const respParts = cand?.content?.parts || [];
+  const imgPart = respParts.find((p) => p.inlineData || p.inline_data);
+  const inline = imgPart?.inlineData || imgPart?.inline_data;
+  const b64 = inline?.data || null;
+  if (cand?.finishReason) row.finish_reason = cand.finishReason;
+  if (json?.usageMetadata) {
+    row.usage_tokens = {
+      prompt: json.usageMetadata.promptTokenCount ?? null,
+      candidates: json.usageMetadata.candidatesTokenCount ?? null,
+      thoughts: json.usageMetadata.thoughtsTokenCount ?? null,
+      total: json.usageMetadata.totalTokenCount ?? null,
+    };
+  }
+  if (b64) { row.cost_usd = GEMINI_EST_USD; row.cost_estimated = true; } else { row.cost_usd = 0; }
+  gemini.costUsd += row.cost_usd || 0;
+  ledgerAppend({ kind: "call", ...row });
+  saveRun();
+  if (!b64) return { row, buf: null };
+  gemini.images++;
+  const raw = Buffer.from(b64, "base64");
+  const { buf, nativeWidth, nativeHeight } = await normalizeGenerated(raw, row);
+  return { row, buf, nativeWidth, nativeHeight };
 }
 
 /** One candidate: call, check, log. Returns false when the image cap stops it. */
@@ -289,7 +371,7 @@ async function attempt(c, baseFile, P = PRIMARY) {
   const list = candidates.get(c.id) || [];
   candidates.set(c.id, list);
   const n = list.length + 1;
-  const r = await callXai(c, baseFile, n, P);
+  const r = providerOf(P) === "gemini" ? await callGemini(c, baseFile, n, P) : await callXai(c, baseFile, n, P);
   if (!r) return false;
   if (!r.buf) { r.row.pass = false; r.row.reasons = ["api"]; list.push({ ...r, P, checks: null }); log(`  ${c.id} attempt ${n}: FAIL api ${r.row.http_status} ${r.row.error || ""}`); return true; }
   const checks = await checkFrame(fs.readFileSync(baseFile), r.buf, PRIMARY.refBuf);
@@ -299,7 +381,7 @@ async function attempt(c, baseFile, P = PRIMARY) {
   r.row.pass = checks.reasons.length === 0;
   list.push({ ...r, P, checks });
   ledgerAppend({ kind: "checks", ts: new Date().toISOString(), run_id: RUN_ID, cell: c.id, attempt: n, call: r.row.call,
-    checks: r.row.checks, reasons: r.row.reasons, pass: r.row.pass });
+    provider: providerOf(P), checks: r.row.checks, reasons: r.row.reasons, pass: r.row.pass });
   log(`  ${c.id} attempt ${n}: ${r.row.http_status} ${r.row.latency_ms} ms $${r.row.cost_usd} geometry ${checks.geometry} shift ${checks.shiftPx} ` +
     `sea ${checks.seaShare} refcopy ${checks.referenceCopy} [${P.version}] ${r.row.pass ? "pass" : "FAIL " + checks.reasons.join(",")}`);
   return true;
@@ -319,8 +401,8 @@ let waitingFirst = 0;
 async function stylizeCell(c, baseFile) {
   waitingFirst--;
   for (let k = 0; k < ATTEMPTS_PER_CELL; k++) {
-    if (k > 0 && xai.calls + waitingFirst >= MAX_XAI_IMAGES) { log(`  ${c.id}: no retry, xAI calls reserved for other cells`); return; }
-    if (!(await attempt(c, baseFile, promptFor(c)))) { log(`  ${c.id}: xAI image cap reached`); return; }
+    if (k > 0 && activeProviderStats().calls + waitingFirst >= MAX_IMAGES) { log(`  ${c.id}: no retry, ${PROVIDER} calls reserved for other cells`); return; }
+    if (!(await attempt(c, baseFile, promptFor(c)))) { log(`  ${c.id}: ${PROVIDER} image cap reached`); return; }
     const last = candidates.get(c.id).at(-1);
     if (last.row.pass) return;
     if (last.row.http_status === 429 || !last.row.http_status || last.row.http_status >= 500) await sleep(5000);
@@ -355,7 +437,7 @@ try {
   // PIPELINE_MOCK=1 (free self-test only): synthetic renders and a local fake xAI server.
   const { startRenderer } = await import(MOCK ? "./mock.mjs" : "./render.mjs");
   renderer = await startRenderer({ key: GOOGLE_KEY, maxSse: MAX_SSE, requestCap: runCap, log });
-  if (MOCK) XAI_BASE = renderer.xaiBase;
+  if (MOCK) { XAI_BASE = renderer.xaiBase; GEMINI_BASE = renderer.geminiBase; }
   const run = pool(CONCURRENCY);
   const jobs = [];
   const deadline = Date.now() + RUN_DEADLINE_MIN * 60000;
@@ -372,7 +454,7 @@ try {
       log(`${c.id} (${c.area}, ring ${c.dist}): open sea, drawn procedurally (${SEA_MODEL})`);
       continue;
     }
-    if (xai.calls + waitingFirst >= MAX_XAI_IMAGES) { stopReason = "xAI image cap"; break; }
+    if (activeProviderStats().calls + waitingFirst >= MAX_IMAGES) { stopReason = `${PROVIDER} image cap`; break; }
     if (runCap - renderer.counts.requests < MIN_REQUESTS_PER_CELL) { stopReason = "Google request cap"; break; }
     if (Date.now() > deadline) { stopReason = "run deadline"; break; }
     const file = path.join(RAW, `${c.id}.jpg`);
@@ -436,9 +518,10 @@ try {
   const summary = [
     `### Tile run ${RUN_ID}`, "",
     `| | |`, `|---|---|`,
-    `| Area | ${AREA} |`, `| Batch | ${batch.length} cells |`,
+    `| Area | ${AREA} |`, `| Provider / model | ${PROVIDER} / ${promptMeta.model} |`, `| Batch | ${batch.length} cells |`,
     `| Done / flagged / not rendered / no image | ${outcome.done.length} / ${outcome.flagged.length} / ${outcome.notRendered.length} / ${outcome.noImage.length} |`,
-    `| xAI | ${xai.calls} calls (cap ${MAX_XAI_IMAGES}), ${xai.images} images, $${xai.costUsd.toFixed(2)} (API cost field) |`,
+    `| xAI | ${xai.calls} calls (cap ${PROVIDER === "xai" ? MAX_IMAGES : 0}), ${xai.images} images, $${xai.costUsd.toFixed(2)} (API cost field) |`,
+    `| Gemini | ${gemini.calls} calls (cap ${PROVIDER === "gemini" ? MAX_IMAGES : 0}), ${gemini.images} images, ~$${gemini.costUsd.toFixed(2)} (est.) |`,
     `| Google | ${g.root_requests} root requests, est. $${g.est_usd.toFixed(3)} (billed per root); ${g.requests} tile requests ($0, cap ${runCap}) |`,
     `| Google, task total | ${pastGoogleRoots + g.root_requests} root requests, est. $${(pastGoogleEst + g.est_usd).toFixed(3)} of $${GOOGLE_TASK_BUDGET_USD} (incl. ${pastSpend.tiles2d} 2D satellite tiles of photo audits); ${pastGoogleTiles + g.requests} tile requests |`,
     `| Stop reason | ${stopReason || "-"} |`, `| ZDR confirmed | ${ZDR} |`, "",
@@ -451,9 +534,10 @@ try {
 function saveRun(finished = null) {
   const g = renderer?.counts || { requests: 0, rootRequests: 0, aborted: 0 };
   const row = {
-    run_id: RUN_ID, url: RUN_URL, started, finished, area: AREA, prompt_version: PROMPT_VERSION,
+    run_id: RUN_ID, url: RUN_URL, started, finished, area: AREA, provider: PROVIDER, prompt_version: PROMPT_VERSION,
     batch: batch.map((c) => c.id), ...outcome, stop_reason: stopReason,
-    xai: { calls: xai.calls, images: xai.images, cost_usd: round(xai.costUsd), cap: MAX_XAI_IMAGES },
+    xai: { calls: xai.calls, images: xai.images, cost_usd: round(xai.costUsd), cap: PROVIDER === "xai" ? MAX_IMAGES : 0 },
+    gemini: { calls: gemini.calls, images: gemini.images, cost_usd: round(gemini.costUsd), cap: PROVIDER === "gemini" ? MAX_IMAGES : 0 },
     google: { requests: g.requests, root_requests: g.rootRequests, aborted: g.aborted, cap: runCap, max_sse: MAX_SSE,
       est_usd: round(g.rootRequests * GOOGLE_USD_PER_ROOT) },
     ledger_lines: ledgerLines, zdr_confirmed: ZDR,

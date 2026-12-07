@@ -1,0 +1,20 @@
+{
+  "id": "tile",
+  "version": "gemini-v1-urban-nb",
+  "prompt": "tile-gemini-v1-urban-nb.txt",
+  "source": "tile-v1 with 64 px neighbour-border conditioning validated in the Nano Banana 2.1 coherence test.",
+  "provider": "gemini",
+  "model": "gemini-nano-banana-2.1",
+  "endpoint": "/v1beta/models/gemini-nano-banana-2.1:generateContent",
+  "resolution": "1k",
+  "inputs": [
+    "base render (image 1)",
+    "style reference (image 2)",
+    "finished neighbours' overlap strips on grey (image 3)"
+  ],
+  "reference": {
+    "path": "docs/research/style/reference-tile.png",
+    "sha256": "643272c2364ca585116d3ef0fa056fa747c4ea77d8c97b2380f272e4bdf516b6"
+  },
+  "neighbour_context": true
+}

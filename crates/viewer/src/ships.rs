@@ -85,6 +85,8 @@ pub struct ShipHit {
     pub ship_type: u8,
     pub nav_status: u8,
     pub updated_ms: u64,
+    /// True for scheduled easter-egg vessels (#79) that do not come from live AIS.
+    pub simulated: bool,
 }
 
 fn json_clean(s: &str) -> String {
@@ -105,8 +107,9 @@ fn json_clean(s: &str) -> String {
 impl ShipHit {
     /// JSON for the shell's panel (`itaverso.ship`).
     pub fn json(&self) -> String {
+        let sim = if self.simulated { ",\"sim\":true" } else { "" };
         format!(
-            "{{\"name\":\"{}\",\"group\":\"{}\",\"ship_type\":{},\"nav_status\":{},\"updated_ms\":{}}}",
+            "{{\"name\":\"{}\",\"group\":\"{}\",\"ship_type\":{},\"nav_status\":{},\"updated_ms\":{}{sim}}}",
             json_clean(&self.name),
             self.group.key(),
             self.ship_type,
@@ -185,6 +188,41 @@ pub struct ShipLayer {
     water: WaterMask,
     slots: HashMap<u64, Slot>,
     phase: f32,
+    last_wake_t: f64,
+}
+
+impl ShipLayer {
+    pub(crate) fn ship_material(&self) -> &Handle<ShipMaterial> {
+        &self.material
+    }
+
+    pub(crate) fn water(&self) -> &WaterMask {
+        &self.water
+    }
+
+    /// Advances the shared wake shader phase once per frame when live or simulated boats move.
+    pub(crate) fn advance_wake(&mut self, time: &Time<Real>, materials: &mut Assets<ShipMaterial>) {
+        let now = time.elapsed_secs_f64();
+        if (now - self.last_wake_t).abs() < 1e-6 {
+            return;
+        }
+        self.last_wake_t = now;
+        if platform::reduced_motion() {
+            self.phase = 0.0;
+        } else {
+            let dt = time.delta_secs().min(0.25);
+            self.phase = (self.phase + dt * WAKE_SPEED_RAD_S).rem_euclid(std::f32::consts::TAU);
+        }
+        let next = ShipParams {
+            anim: Vec4::new(self.phase, 0.0, 0.0, 0.0),
+        };
+        if let Some(mat) = materials.get(&self.material)
+            && mat.params != next
+            && let Some(mut mat) = materials.get_mut(&self.material)
+        {
+            mat.params = next;
+        }
+    }
 }
 
 struct Slot {
@@ -218,6 +256,7 @@ pub fn setup(
         water,
         slots: HashMap::new(),
         phase: 0.0,
+        last_wake_t: -1.0,
     });
     commands.init_resource::<ShipHits>();
     commands.init_resource::<ShipStats>();
@@ -242,6 +281,22 @@ fn quad_mesh(c: Vec2, f: Vec2, r: Vec2, color: [f32; 4], cell: usize, mode: usiz
     mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, vec![color; 4]);
     mesh.insert_indices(Indices::U16(vec![0, 1, 2, 0, 2, 3]));
     mesh
+}
+
+pub(crate) fn vessel_meshes(
+    group: Group,
+    heading_deg: f32,
+    wake_tenth: u8,
+    basis: (Vec2, Vec2),
+    tint: [f32; 3],
+) -> (Mesh, Mesh) {
+    let look = Look {
+        group,
+        heading_half_deg: (heading_deg * 2.0).round() as i32,
+        wake_tenth,
+        tint: tint.map(|c| (c * 1000.0).round() as u16),
+    };
+    build(&look, heading_deg, basis, tint)
 }
 
 fn build(look: &Look, heading_deg: f32, basis: (Vec2, Vec2), tint: [f32; 3]) -> (Mesh, Mesh) {
@@ -480,27 +535,14 @@ pub fn draw(
                     ship_type,
                     nav_status,
                     updated_ms: t.entity.updated_ms,
+                    simulated: false,
                 },
             ));
         }
     }
 
     if any_wake {
-        if platform::reduced_motion() {
-            layer.phase = 0.0;
-        } else {
-            let dt = time.delta_secs().min(0.25);
-            layer.phase = (layer.phase + dt * WAKE_SPEED_RAD_S).rem_euclid(std::f32::consts::TAU);
-        }
-        let next = ShipParams {
-            anim: Vec4::new(layer.phase, 0.0, 0.0, 0.0),
-        };
-        if let Some(mat) = materials.get(&layer.material)
-            && mat.params != next
-            && let Some(mut mat) = materials.get_mut(&layer.material)
-        {
-            mat.params = next;
-        }
+        layer.advance_wake(&time, &mut materials);
     }
 
     // Topmost last, as drawn (vessels lower on screen draw in front; ties by id).
@@ -526,6 +568,7 @@ mod tests {
             ship_type: 30,
             nav_status: 7,
             updated_ms: 1_700_000_000_000,
+            simulated: false,
         };
         assert_eq!(
             h.json(),

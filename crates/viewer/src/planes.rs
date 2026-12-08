@@ -38,7 +38,7 @@ use itaverso_shared::pyramid::MATRIZ_PYRAMID_PX;
 
 use crate::camera::CamState;
 use crate::light::Daylight;
-use crate::live::{LiveStore, velocity_px};
+use crate::live::{LiveStore, ground_basis};
 
 /// Above the map, the light layer, the paper and its frame (−60 and below); under the
 /// `?debug=1` markers (30).
@@ -49,8 +49,6 @@ const BASE_CSS: f32 = 44.0;
 const SHADOW_RGB: [f32; 3] = [0.02, 0.02, 0.03];
 /// A tap this far outside a plane's sprite (CSS px) still selects it.
 const TAP_SLACK_CSS: f32 = 10.0;
-/// Canvas px per metre at the deepest level (0.25 m/px).
-const PX_PER_M: f32 = 4.0;
 
 #[derive(Asset, TypePath, AsBindGroup, Debug, Clone)]
 pub struct PlaneMaterial {
@@ -281,16 +279,6 @@ fn build(
         0.0,
     );
     (shadow, plane)
-}
-
-/// Screen directions of the ground's east and north, world px per ground metre, at canvas
-/// point `p` (y up, as Bevy draws): the map's 45° view foreshortens one of them.
-fn ground_basis(p: Vec2) -> (Vec2, Vec2) {
-    let to_world = |v: Vec2| Vec2::new(v.x, -v.y) / (PX_PER_M * 10.0);
-    (
-        to_world(velocity_px(p, 90.0, 10.0)),
-        to_world(velocity_px(p, 0.0, 10.0)),
-    )
 }
 
 /// Places every aircraft from the live store: spawns and despawns their entities, rebuilds a

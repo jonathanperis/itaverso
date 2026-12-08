@@ -13,6 +13,7 @@
 #                                    manifest.txt, pyramid.json
 #   dist/assets/sprites.png, shaders benchmark sprite atlas (crates/gen-tiles) and shader
 #   dist/assets/planes.png           live aircraft atlas (crates/gen-tiles, #58)
+#   dist/assets/ships.png            live vessel atlas (crates/gen-tiles, #57)
 #   dist/progress/                   public progress page (#37), if $PROGRESS is set
 #   dist/assets/places/              clickable buildings (#42) from tools/places, if $PLACES is set
 #                                    (otherwise an empty index, so the map just has none)
@@ -73,10 +74,10 @@ if [[ -n "$ROADS" && -f "$ROADS" ]]; then
   cp "$ROADS" "$OUT/assets/roads.bin"
 fi
 
-echo "==> benchmark and plane sprite atlases"
+echo "==> benchmark, plane, and ship sprite atlases"
 gen="$(mktemp -d)"
 cargo run --quiet --release -p itaverso-gen-tiles -- "$gen"
-cp "$gen/sprites.png" "$gen/planes.png" "$OUT/assets/"
+cp "$gen/sprites.png" "$gen/planes.png" "$gen/ships.png" "$OUT/assets/"
 rm -rf "$gen"
 cp -R web/assets/shaders "$OUT/assets/"
 cp web/index.html web/loader.js web/viewurl.js web/places.js web/search.js web/live.js web/report.js web/tiles.js web/tile-worker.js "$OUT/"

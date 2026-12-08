@@ -1,8 +1,8 @@
 //! `--demo`: a fake feed so the protocol can be tested before the real ingestors (#51–#53).
 //!
-//! A few vessels, one aircraft of each sprite group (#58) and one weather point move on fixed paths around Itanhaém. Every
-//! position is a pure function of the time since start ([`entities_at`]), so runs are
-//! reproducible. Nothing here touches the network.
+//! One vessel of each AIS sprite group (#57), one aircraft of each sprite group (#58) and one
+//! weather point move on fixed paths around Itanhaém. Every position is a pure function of the time
+//! since start ([`entities_at`]), so runs are reproducible. Nothing here touches the network.
 
 use std::{f64::consts::TAU, sync::Arc, time::Duration};
 
@@ -57,6 +57,14 @@ const FISHING: Path = |t| circle(t, -46.78233, -24.19316, 0.001, 450.0);
 const COASTER: Path = |t| shuttle(t, (-46.84612, -24.22725), (-46.73973, -24.17057), 4200.0);
 /// A vessel at anchor (canvas ≈ (−10,000, 3,700)).
 const ANCHORED: Path = |_| (-46.80347, -24.20472);
+/// A sailboat circling off the Matriz, ~2.1 m/s.
+const SAILING: Path = |t| circle(t, -46.7845, -24.1945, 0.0012, 360.0);
+/// A tug shuttling off the Matriz, ~2.3 m/s.
+const TUG: Path = |t| shuttle(t, (-46.792, -24.198), (-46.774, -24.189), 1800.0);
+/// A passenger boat shuttling off Praia dos Sonhos, ~2.0 m/s.
+const PASSENGER: Path = |t| shuttle(t, (-46.808, -24.207), (-46.788, -24.196), 2400.0);
+/// A moored utility boat off the Matriz.
+const MOORED: Path = |_| (-46.7795, -24.1915);
 /// A trainer circling Itanhaém airfield (SDIM), ~60 m/s.
 const TRAINER: Path = |t| circle(t, -46.7906, -24.1597, 0.02, 240.0);
 /// An airliner crossing the canvas west → east (x ≈ −57,000 → +36,000) in 100 s at ~230 m/s,
@@ -145,6 +153,34 @@ pub fn entities_at(t: f64, start_ms: u64) -> Vec<Entity> {
             t,
             ms,
             vessel(900_000_003, "DEMO FUNDEADO", 80, 1),
+        ),
+        moving(
+            entity_id(Kind::Vessel, 900_000_004),
+            SAILING,
+            t,
+            ms,
+            vessel(900_000_004, "DEMO VELEIRO", 36, 0),
+        ),
+        moving(
+            entity_id(Kind::Vessel, 900_000_005),
+            TUG,
+            t,
+            ms,
+            vessel(900_000_005, "DEMO REBOCADOR", 52, 0),
+        ),
+        moving(
+            entity_id(Kind::Vessel, 900_000_006),
+            PASSENGER,
+            t,
+            ms,
+            vessel(900_000_006, "DEMO ESCUNA", 60, 0),
+        ),
+        moving(
+            entity_id(Kind::Vessel, 900_000_007),
+            MOORED,
+            t,
+            ms,
+            vessel(900_000_007, "DEMO ATRACADO", 90, 5),
         ),
         Entity {
             altitude_m: Some(450.0),

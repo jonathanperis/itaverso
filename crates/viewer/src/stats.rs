@@ -2,6 +2,7 @@
 
 use std::collections::VecDeque;
 
+use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use bevy::render::renderer::RenderAdapterInfo;
 
@@ -66,6 +67,18 @@ fn pct_json(p: Option<Pct>) -> String {
     }
 }
 
+#[derive(SystemParam)]
+pub struct ExtraStats<'w> {
+    light: Option<Res<'w, Daylight>>,
+    planes: Option<Res<'w, PlaneStats>>,
+    ships: Option<Res<'w, ShipStats>>,
+    buses: Option<Res<'w, BusStats>>,
+    eggs: Option<Res<'w, EggStats>>,
+    sky: Option<Res<'w, SkyLayer>>,
+    tide: Option<Res<'w, TideLayer>>,
+    beach: Option<Res<'w, BeachStats>>,
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn collect(
     time: Res<Time<Real>>,
@@ -74,14 +87,7 @@ pub fn collect(
     tiles: Res<TileCache>,
     fleet: Option<Res<Fleet>>,
     live: Res<LiveStore>,
-    light: Option<Res<Daylight>>,
-    planes: Option<Res<PlaneStats>>,
-    ships: Option<Res<ShipStats>>,
-    buses: Option<Res<BusStats>>,
-    eggs: Option<Res<EggStats>>,
-    sky: Option<Res<SkyLayer>>,
-    tide: Option<Res<TideLayer>>,
-    beach: Option<Res<BeachStats>>,
+    extra: ExtraStats,
     adapter: Option<Res<RenderAdapterInfo>>,
     mut start: ResMut<Startup>,
     mut log: Local<FrameLog>,
@@ -192,13 +198,13 @@ pub fn collect(
         depth.y,
         params.occlusion,
         live.stats_json(now),
-        light.map_or("null".into(), |l| l.stats_json()),
-        planes.map_or("null".into(), |p| p.json()),
-        ships.map_or("null".into(), |s| s.json()),
-        buses.map_or("null".into(), |b| b.json()),
-        eggs.map_or("null".into(), |e| e.json()),
-        sky.map_or("null".into(), |s| s.stats_json()),
-        tide.map_or("null".into(), |t| t.stats_json()),
-        beach.map_or("null".into(), |b| b.json()),
+        extra.light.map_or("null".into(), |l| l.stats_json()),
+        extra.planes.map_or("null".into(), |p| p.json()),
+        extra.ships.map_or("null".into(), |s| s.json()),
+        extra.buses.map_or("null".into(), |b| b.json()),
+        extra.eggs.map_or("null".into(), |e| e.json()),
+        extra.sky.map_or("null".into(), |s| s.stats_json()),
+        extra.tide.map_or("null".into(), |t| t.stats_json()),
+        extra.beach.map_or("null".into(), |b| b.json()),
     ));
 }

@@ -67,6 +67,7 @@ pub fn stale_after_ms(kind: Kind) -> f64 {
         Kind::Vessel => 6.0 * 60_000.0,
         Kind::Aircraft => 60_000.0,
         Kind::Weather => 3.0 * 3_600_000.0,
+        Kind::Car => 90_000.0,
         Kind::Bus => 60_000.0,
     }
 }
@@ -519,7 +520,8 @@ mod tests {
     use super::*;
     use itaverso_proto::entity_id;
     use itaverso_proto::live::{
-        Delta, Entity as LEntity, Error, ServerMessage, Snapshot, Vec2 as LVec2, Vessel, Weather,
+        Car, Delta, Entity as LEntity, Error, ServerMessage, Snapshot, Vec2 as LVec2, Vessel,
+        Weather,
     };
 
     fn vessel(
@@ -818,5 +820,37 @@ mod tests {
             assert_eq!(tv.vel, Vec2::ZERO);
             assert_eq!(tv.position(2.0), tv.position(20.0));
         }
+    }
+
+    fn car(id: u64, x: f32, y: f32, heading: f32, speed: f32, style: u8, ms: u64) -> LEntity {
+        LEntity {
+            id: entity_id(Kind::Car, id),
+            pos: Some(LVec2 { x, y }),
+            heading_deg: Some(heading),
+            speed_ms: Some(speed),
+            altitude_m: None,
+            updated_ms: ms,
+            payload: Some(Payload::Car(Box::new(Car { style }))),
+        }
+    }
+
+    #[test]
+    fn car_entity_interpolates_and_expires_after_90s() {
+        assert_eq!(stale_after_ms(Kind::Car), 90_000.0);
+        let mut s = LiveStore::default();
+        let c1 = car(42, 57_000.0, 15_000.0, 90.0, 10.0, 3, T0 as u64);
+        assert_eq!(s.apply(snapshot(1, vec![c1]), 0.0, T0), Action::None);
+        let stored = &s.entities[&entity_id(Kind::Car, 42)];
+        assert!(stored.vel.length() > 0.0);
+        assert!(stored.position(1.0) != stored.position(0.0));
+        match stored.entity.payload.as_ref() {
+            Some(Payload::Car(p)) => assert_eq!(p.style, 3),
+            other => panic!("expected Car payload, got {other:?}"),
+        }
+        // Alive at 89s, purged at 91s.
+        s.prune(T0 + 89_000.0);
+        assert_eq!(s.entities.len(), 1);
+        s.prune(T0 + 91_000.0);
+        assert!(s.entities.is_empty());
     }
 }

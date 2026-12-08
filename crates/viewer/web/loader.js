@@ -37,6 +37,7 @@ const debug = debugVals.includes('1');
 const debugRoads = debugVals.includes('roads');
 let roadsBytes = null;
 let roadsStats = null;
+let carsStats = null;
 const root = document.documentElement;
 const $ = (id) => document.getElementById(id);
 const hud = $('hud');
@@ -91,6 +92,8 @@ const EN = {
   'c-ships': 'Ships',
   'c-buses-ic': 'Intercity buses',
   'c-buses-mun': 'Municipal buses',
+  'c-cars': 'Traffic',
+  'c-cars-val': 'Simulated cars',
   'c-weather': 'Weather',
   'c-clouds': 'Clouds',
   'sat-time': (hm) => `Satellite image ${hm}`,
@@ -606,6 +609,9 @@ window.itaverso = {
   beachDebug() { return debug ? state.stats?.beach ?? null : null; },
   // the tide drawn, for the About sheet (#61): {"level":m|null,"wave":m,"trend":1|-1|0}
   tide(json) { setTide(json); },
+  // ?debug=1 only: simulated cars drawn (#64)
+  cars(json) { if (debug) { try { carsStats = JSON.parse(json); } catch { carsStats = null; } } },
+  carsDebug() { return debug ? carsStats : null; },
   // ?debug=roads only: OSM road graph bytes and parsed stats (#63)
   roadsBytes() { const b = roadsBytes; roadsBytes = null; return b ?? new Uint8Array(0); },
   roads(json) { try { roadsStats = JSON.parse(json); } catch { roadsStats = null; } },

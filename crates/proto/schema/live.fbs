@@ -116,6 +116,12 @@ table CloudMask {
   low: [ubyte];
 }
 
+/// A simulated car on the road network (#64).
+table Car {
+  /// Vehicle style / colour palette index (0..255).
+  style: ubyte;
+}
+
 /// Scheduled service category for a bus (#66).
 enum BusKind : ubyte {
   Intercity = 0,
@@ -141,7 +147,7 @@ table Bus {
   scheduled: bool = true;
 }
 
-union Payload { Vessel, Aircraft, Weather, Bus }
+union Payload { Vessel, Aircraft, Weather, Car, Bus }
 
 table Entity {
   /// Stable id, unique across kinds (see itaverso_proto::entity_id).

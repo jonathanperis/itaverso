@@ -13,12 +13,14 @@
 //! - [`report`]: anonymous, cookieless client error and load-timing endpoint (`POST /report`, #73).
 //! - [`roads`]: the routable OSM road graph and A* shortest-path helper (#63) for #64 and #66.
 //! - [`buses`]: scheduled ARTESP intercity and Prefeitura municipal buses (#66).
+//! - [`cars`]: deterministic server-side car simulation (#64) on the #63 road graph.
 //!
 //! The protocol is described in the crate README.
 
 pub mod adsb;
 pub mod ais;
 pub mod buses;
+pub mod cars;
 pub mod clouds;
 pub mod coalesce;
 pub mod config;
@@ -66,6 +68,8 @@ pub struct AppState {
     pub clouds: Arc<clouds::CloudsState>,
     /// State of the scheduled bus simulation, for `/metrics` (#66).
     pub buses: Arc<buses::BusFeedState>,
+    /// Deterministic car simulation counters, for `/metrics` (#64).
+    pub cars: Arc<cars::CarMetrics>,
     shutdown: Arc<watch::Sender<bool>>,
 }
 
@@ -79,6 +83,7 @@ impl AppState {
             ais: Arc::default(),
             clouds: Arc::default(),
             buses: Arc::default(),
+            cars: Arc::default(),
             shutdown: Arc::new(watch::channel(false).0),
         }
     }
@@ -124,6 +129,7 @@ async fn metrics_handler(State(state): State<AppState>) -> Response {
                 .map_or(0, |d| d.as_millis() as u64);
             state.clouds.render(&mut text, now_ms);
             state.buses.render(&mut text);
+            state.cars.render(&mut text);
             text
         },
     )

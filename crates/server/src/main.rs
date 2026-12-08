@@ -3,8 +3,8 @@
 use std::sync::Arc;
 
 use itaverso_server::{
-    AppState, Config, DEFAULT_CHANGE_CAPACITY, adsb, ais, buses, clouds, demo, serve, weather,
-    world::World,
+    AppState, Config, DEFAULT_CHANGE_CAPACITY, adsb, ais, buses, cars, clouds, demo, serve,
+    weather, world::World,
 };
 use tracing::info;
 use tracing_subscriber::EnvFilter;
@@ -24,6 +24,9 @@ environment:
   ITAVERSO_CLOUDS           off = no cloud mask feed (default on: NASA GIBS GOES-East, every 10 min)
   ITAVERSO_BUSES            off = no scheduled bus feed (default on: ARTESP + municipal schedules)
   ITAVERSO_BUSES_TIME       fixed timestamp (ISO-8601 or Unix s) for scheduled buses (testing)
+  ITAVERSO_CARS             on|off: deterministic car simulation (#64, default on)
+  ITAVERSO_CAR_CAP          max simulated cars (default 500)
+  ITAVERSO_CAR_SEED         64-bit decimal RNG seed for simulated cars
   ITAVERSO_LOG_FORMAT       text|json: log lines for a terminal or one JSON object per line (default text)
   RUST_LOG                  log filter (default info)";
 
@@ -102,6 +105,15 @@ async fn run(cfg: Config, demo_feed: bool) -> std::io::Result<()> {
         tokio::spawn(buses::run(
             world.clone(),
             state.buses.clone(),
+            state.shutdown_rx(),
+        ));
+    }
+    if state.cfg.cars {
+        tokio::spawn(cars::run(
+            world.clone(),
+            state.cars.clone(),
+            state.cfg.car_seed,
+            state.cfg.car_cap,
             state.shutdown_rx(),
         ));
     }

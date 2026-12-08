@@ -534,22 +534,11 @@ impl RoadGraph {
         Some(pts)
     }
 
-    /// Compute graph counts and strongly connected component coverage (iterative Tarjan).
-    pub fn validate(&self) -> GraphValidation {
+    /// Compute per-node Tarjan SCC ids, total SCC count, and the largest SCC id.
+    fn tarjan_scc(&self) -> (Vec<usize>, usize, usize) {
         let n = self.nodes.len();
-        let total_length_m: f64 = self.edges.iter().map(|e| f64::from(e.length_m)).sum();
         if n == 0 || self.edges.is_empty() {
-            return GraphValidation {
-                ways: self.way_ids.len(),
-                nodes: n,
-                edges: self.edges.len(),
-                signals: self.signals.len(),
-                total_length_m,
-                scc_count: 0,
-                main_scc_nodes: 0,
-                main_scc_length_m: 0.0,
-                main_scc_length_share: 0.0,
-            };
+            return (Vec::new(), 0, 0);
         }
 
         let mut index = vec![usize::MAX; n];
@@ -615,6 +604,39 @@ impl RoadGraph {
             .enumerate()
             .max_by_key(|&(_, sz)| sz)
             .unwrap_or((0, 0));
+        let _ = main_scc_nodes;
+        (comp_id, comp_sizes.len(), main_cid)
+    }
+
+    /// Boolean mask indicating whether each node lies in the single largest SCC.
+    pub fn main_scc_mask(&self) -> Vec<bool> {
+        let (comp_id, scc_count, main_cid) = self.tarjan_scc();
+        if scc_count == 0 {
+            return vec![false; self.nodes.len()];
+        }
+        comp_id.into_iter().map(|cid| cid == main_cid).collect()
+    }
+
+    /// Compute graph counts and strongly connected component coverage (iterative Tarjan).
+    pub fn validate(&self) -> GraphValidation {
+        let n = self.nodes.len();
+        let total_length_m: f64 = self.edges.iter().map(|e| f64::from(e.length_m)).sum();
+        if n == 0 || self.edges.is_empty() {
+            return GraphValidation {
+                ways: self.way_ids.len(),
+                nodes: n,
+                edges: self.edges.len(),
+                signals: self.signals.len(),
+                total_length_m,
+                scc_count: 0,
+                main_scc_nodes: 0,
+                main_scc_length_m: 0.0,
+                main_scc_length_share: 0.0,
+            };
+        }
+
+        let (comp_id, scc_count, main_cid) = self.tarjan_scc();
+        let main_scc_nodes = comp_id.iter().filter(|&&cid| cid == main_cid).count();
         let main_scc_length_m: f64 = self
             .edges
             .iter()
@@ -633,7 +655,7 @@ impl RoadGraph {
             edges: self.edges.len(),
             signals: self.signals.len(),
             total_length_m,
-            scc_count: comp_sizes.len(),
+            scc_count,
             main_scc_nodes,
             main_scc_length_m,
             main_scc_length_share,

@@ -40,6 +40,7 @@ pub enum Kind {
     Vessel = 1,
     Aircraft = 2,
     Weather = 3,
+    Car = 4,
 }
 
 impl Kind {
@@ -49,6 +50,7 @@ impl Kind {
             1 => Some(Self::Vessel),
             2 => Some(Self::Aircraft),
             3 => Some(Self::Weather),
+            4 => Some(Self::Car),
             _ => None,
         }
     }
@@ -59,6 +61,7 @@ impl Kind {
             live::Payload::Vessel(_) => Self::Vessel,
             live::Payload::Aircraft(_) => Self::Aircraft,
             live::Payload::Weather(_) => Self::Weather,
+            live::Payload::Car(_) => Self::Car,
         }
     }
 }
@@ -161,5 +164,32 @@ mod tests {
         };
         assert_eq!(decode_client(&encode_client(&msg)).unwrap(), msg);
         assert!(decode_client(&[1, 2, 3]).is_err());
+    }
+
+    #[test]
+    fn car_entity_round_trips() {
+        let entity = Entity {
+            id: entity_id(Kind::Car, 42),
+            pos: Some(Vec2 { x: 10.0, y: -25.0 }),
+            heading_deg: Some(135.0),
+            speed_ms: Some(11.1),
+            altitude_m: None,
+            updated_ms: 1_700_000_000_000,
+            payload: Some(Payload::Car(Box::new(Car { style: 7 }))),
+        };
+        assert_eq!(Kind::of_id(entity.id), Some(Kind::Car));
+        assert_eq!(
+            Kind::of_payload(entity.payload.as_ref().unwrap()),
+            Kind::Car
+        );
+        let msg = ServerMessage {
+            body: Some(ServerBody::Delta(Box::new(Delta {
+                seq: 9,
+                upserts: Some(vec![entity]),
+                removals: None,
+            }))),
+        };
+        let bytes = encode_server(&msg);
+        assert_eq!(decode_server(&bytes).unwrap(), msg);
     }
 }

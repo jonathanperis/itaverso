@@ -295,6 +295,8 @@ mod js {
         pub fn sky(image_ms: f64);
         #[wasm_bindgen(js_namespace = itaverso, js_name = tide)]
         pub fn tide(json: &str);
+        #[wasm_bindgen(js_namespace = itaverso, js_name = cars)]
+        pub fn cars(json: &str);
         #[wasm_bindgen(js_namespace = itaverso, js_name = roadsBytes)]
         pub fn roads_bytes() -> Vec<u8>;
         #[wasm_bindgen(js_namespace = itaverso, js_name = roads)]
@@ -428,6 +430,14 @@ pub fn send_sky(image_ms: f64) {
 pub fn send_tide(json: &str) {
     #[cfg(target_arch = "wasm32")]
     js::tide(json);
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = json;
+}
+
+/// Reports simulated car counts and screen positions when `?debug=1` is active (#64).
+pub fn send_cars(json: &str) {
+    #[cfg(target_arch = "wasm32")]
+    js::cars(json);
     #[cfg(not(target_arch = "wasm32"))]
     let _ = json;
 }

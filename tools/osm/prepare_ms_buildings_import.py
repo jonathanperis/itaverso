@@ -246,6 +246,67 @@ def fetch_ms_quadkeys(quadkeys: list[str], cache_dir: pathlib.Path, *, offline: 
     return paths
 
 
+def stitch_outer_ways(
+    segments: list[list[tuple[float, float]]],
+) -> list[list[tuple[float, float]]]:
+    """Assemble closed outer polygon rings from relation member way geometries."""
+    rings: list[list[tuple[float, float]]] = []
+    open_segs: list[list[tuple[float, float]]] = []
+    for raw_seg in segments:
+        if len(raw_seg) < 2:
+            continue
+        if raw_seg[0] == raw_seg[-1]:
+            ring = raw_seg[:-1]
+            if len(ring) >= 3:
+                rings.append(ring)
+        else:
+            open_segs.append(list(raw_seg))
+
+    while open_segs:
+        chain = open_segs.pop(0)
+        progressed = True
+        while progressed and chain[0] != chain[-1]:
+            progressed = False
+            for idx, seg in enumerate(open_segs):
+                if chain[-1] == seg[0]:
+                    chain.extend(seg[1:])
+                elif chain[-1] == seg[-1]:
+                    chain.extend(reversed(seg[:-1]))
+                elif chain[0] == seg[-1]:
+                    chain = seg[:-1] + chain
+                elif chain[0] == seg[0]:
+                    chain = list(reversed(seg[1:])) + chain
+                else:
+                    continue
+                open_segs.pop(idx)
+                progressed = True
+                break
+        ring = chain[:-1] if chain[0] == chain[-1] else chain
+        if len(ring) >= 3:
+            rings.append(ring)
+    return rings
+
+
+def parse_osm_building_rings(raw: dict) -> list[list[tuple[float, float]]]:
+    """Extract outer building polygon rings from Overpass `way` and `relation` JSON elements."""
+    rings: list[list[tuple[float, float]]] = []
+    for el in raw.get("elements", []):
+        if el.get("type") == "way" and el.get("geometry"):
+            ring = [(float(pt["lon"]), float(pt["lat"])) for pt in el["geometry"]]
+            if len(ring) >= 2 and ring[0] == ring[-1]:
+                ring = ring[:-1]
+            if len(ring) >= 3:
+                rings.append(ring)
+        elif el.get("type") == "relation":
+            outer_segs = [
+                [(float(pt["lon"]), float(pt["lat"])) for pt in m["geometry"]]
+                for m in el.get("members", [])
+                if m.get("role") == "outer" and m.get("geometry")
+            ]
+            rings.extend(stitch_outer_ways(outer_segs))
+    return rings
+
+
 def fetch_osm_buildings(
     bbox: tuple[float, float, float, float],
     cache_dir: pathlib.Path,
@@ -284,19 +345,7 @@ def fetch_osm_buildings(
                 last_err = f"{ep}: {exc}"
         else:
             raise RuntimeError(f"All Overpass mirrors failed: {last_err}")
-    rings: list[list[tuple[float, float]]] = []
-    for el in raw.get("elements", []):
-        if el.get("type") == "way" and el.get("geometry"):
-            ring = [(float(pt["lon"]), float(pt["lat"])) for pt in el["geometry"]]
-            if len(ring) >= 3:
-                rings.append(ring)
-        elif el.get("type") == "relation":
-            for m in el.get("members", []):
-                if m.get("role") == "outer" and m.get("geometry"):
-                    ring = [(float(pt["lon"]), float(pt["lat"])) for pt in m["geometry"]]
-                    if len(ring) >= 3:
-                        rings.append(ring)
-    return rings
+    return parse_osm_building_rings(raw)
 
 
 def load_road_segments_lonlat(roads_path: pathlib.Path = DEFAULT_ROADS) -> list[tuple[tuple[float, float], tuple[float, float]]]:

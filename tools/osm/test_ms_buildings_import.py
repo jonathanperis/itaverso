@@ -82,6 +82,34 @@ class MsBuildingsImportTests(unittest.TestCase):
             self.assertEqual(len(ways), 2)
             self.assertEqual(ways[0].find("tag").attrib, {"k": "building", "v": "yes"})
 
+    def test_multipolygon_outer_ways_stitched_and_excluded_in_conflation(self) -> None:
+        p00 = {"lon": -46.7950, "lat": -24.1850}
+        p10 = {"lon": -46.7948, "lat": -24.1850}
+        p11 = {"lon": -46.7948, "lat": -24.1848}
+        p01 = {"lon": -46.7950, "lat": -24.1848}
+        rel = {
+            "type": "relation",
+            "id": 999001,
+            "members": [
+                # Intentionally out-of-order and two segments reversed
+                {"role": "outer", "geometry": [p00, p10]},
+                {"role": "outer", "geometry": [p11, p01]},
+                {"role": "outer", "geometry": [p01, p00]},
+                {"role": "outer", "geometry": [p11, p10]},
+                {"role": "inner", "geometry": [{"lon": -46.79495, "lat": -24.18495}, {"lon": -46.79485, "lat": -24.18495}, {"lon": -46.79485, "lat": -24.18485}, {"lon": -46.79495, "lat": -24.18495}]},
+            ],
+        }
+        osm_rings = ms.parse_osm_building_rings({"elements": [rel]})
+        self.assertEqual(len(osm_rings), 1)
+        self.assertEqual(len(osm_rings[0]), 4)
+
+        ms_features = [
+            {"type": "Feature", "geometry": {"type": "Polygon", "coordinates": [self._rect(-46.79495, -24.18495, 0.00010, 0.00010)]}},
+        ]
+        res = ms.run_conflation(ms_features, osm_rings, self.regions, self.bbox, road_segs=[])
+        self.assertEqual(res["metrics"]["excluded_overlap_osm"], 1)
+        self.assertEqual(res["metrics"]["import_candidates"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()

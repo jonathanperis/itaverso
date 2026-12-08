@@ -23,7 +23,7 @@ Verified `.zip` contents:
 python3 -I tools/buses/export_osm_ptv2.py --out /tmp/itanhaem_municipal_ptv2.osm
 ```
 
-Summary: **13 `route_master` relations**, **33 `route=bus` (`public_transport:version=2`) variants**, **15/15 unique OSM `highway=bus_stop` nodes linked**, **32/33 variants at 100.0 % graph-edge continuity** (only `14-1 volta` crosses 1 rural disconnected road component edge at `99.3 %`, which requires manual way stitching/survey in JOSM before any future upload).
+Summary: **13 `route_master` relations**, **33 `route=bus` (`public_transport:version=2`) variants**, **15/15 unique OSM `highway=bus_stop` nodes linked**, **31/33 variants at 100.0 % graph-edge continuity** (both `14-1 ida` and `14-1 volta` cross 1 rural disconnected road component edge near Fazenda Mambú at `99.3 %`, requiring manual way stitching/survey in JOSM before any future upload).
 
 | Line | Variant | OSM ways | Matched OSM stops | Edge continuity | Gaps | Routed km | PDF km |
 |---|---|---:|---:|---:|---:|---:|---:|
@@ -48,7 +48,7 @@ Summary: **13 `route_master` relations**, **33 `route=bus` (`public_transport:ve
 | 13 | volta_pm | 23 | 1 | 84/84 (100.0%) | 0 | 7.16 km | 9.05 km |
 | 13 | volta_loty | 28 | 9 | 168/168 (100.0%) | 0 | 14.12 km | 16.00 km |
 | 13 | ida_pm | 23 | 3 | 125/125 (100.0%) | 0 | 8.40 km | 5.60 km |
-| 14-1 | ida | 45 | 0 | 151/151 (100.0%) | 0 | 24.55 km | 19.60 km |
+| 14-1 | ida | 45 | 0 | 151/152 (99.3%) | 1 | 24.55 km | 19.60 km |
 | 14-1 | volta | 35 | 0 | 135/136 (99.3%) | 1 | 23.48 km | 19.75 km |
 | 14-2 | ida | 35 | 0 | 149/149 (100.0%) | 0 | 13.65 km | 12.12 km |
 | 14-2 | volta | 26 | 0 | 130/130 (100.0%) | 0 | 12.62 km | 12.26 km |

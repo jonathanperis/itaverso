@@ -8,7 +8,7 @@
 
 Este plano propõe a importação assistida e revisada por lote das pegadas de edificações do conjunto **Microsoft Global ML Building Footprints** dentro da faixa urbana mapeada de Itanhaém (SP), seguindo as [Diretrizes de Importação do OpenStreetMap](https://wiki.openstreetmap.org/wiki/Import/Guidelines).
 
-- **Problema identificado:** Em 2026-12-08, o município possuía apenas **1.393 edificações** mapeadas na área envolvente (**1.164** na faixa de cobertura), concentradas majoritariamente no Centro e trechos da orla (~2 % de cobertura real).
+- **Problema identificado:** Em 2026-12-08, o município possuía apenas **1.391 edificações** mapeadas na área envolvente (**1.162** na faixa de cobertura), concentradas majoritariamente no Centro e trechos da orla (~2 % de cobertura real).
 - **Benefício comunitário:** Completar o mapeamento básico de edificações residenciais e comerciais de Itanhaém, mantendo 100 % das edificações já existentes no OSM intactas e atribuindo apenas `building=yes` após revisão visual contra imagens aéreas.
 - **Reprodutibilidade:** Todo o recorte, conflação e geração de lotes é reproduzido offline/localmente por [`tools/osm/prepare_ms_buildings_import.py`](../../tools/osm/prepare_ms_buildings_import.py).
 
@@ -27,7 +27,7 @@ Este plano propõe a importação assistida e revisada por lote das pegadas de e
 | Polígonos Microsoft lidos no quadkey `210311123` | 211.869 |
 | Polígonos Microsoft na caixa envolvente | 74.622 |
 | Polígonos Microsoft dentro de `docs/grid/coverage.geojson` | **60.767** |
-| Edificações OSM existentes (`way["building"]` + `relation["building"]`) na caixa / faixa | 1.393 / 1.164 |
+| Edificações OSM existentes (`way["building"]` + `relation["building"]`) na caixa / faixa | 1.391 / 1.162 |
 | Excluídos por sobreposição ou interseção com edificação OSM existente | **−1.181** |
 | Excluídos por cruzar eixo viário OSM (`crates/server/data/roads.bin`) | **−297** |
 | Excluídos por área degenerada (`< 8 m²` ou `> 25.000 m²`) | 0 |
@@ -130,7 +130,7 @@ Amostra determinística gerada em `/tmp/ms-import-out/summary.json` para auditor
 >
 > Gostaria de submeter à comunidade brasileira do OpenStreetMap uma proposta de importação assistida das pegadas de edificações do conjunto **Microsoft Global ML Building Footprints** (licença ODbL 1.0, publicação 2026-02-23, quadkey `210311123`) para a faixa urbana do município de **Itanhaém (SP)**.
 >
-> Atualmente Itanhaém conta com apenas 1.164 edificações mapeadas dentro dessa área no OSM. O script de conflação (`prepare_ms_buildings_import.py`) removeu integralmente os 1.181 polígonos Microsoft que se sobrepõem às edificações OSM existentes, além de 297 polígonos que cruzam eixos viários do OSM, resultando em **59.289 candidatos** divididos em **119 lotes de até 500 feições** para revisão manual no JOSM.
+> Atualmente Itanhaém conta com apenas 1.162 edificações mapeadas dentro dessa área no OSM. O script de conflação (`prepare_ms_buildings_import.py`) removeu integralmente os 1.181 polígonos Microsoft que se sobrepõem às edificações OSM existentes, além de 297 polígonos que cruzam eixos viários do OSM, resultando em **59.289 candidatos** divididos em **119 lotes de até 500 feições** para revisão manual no JOSM.
 >
 > - **Etiquetas propostas:** apenas `building=yes` por feição.
 > - **Conta dedicada:** será utilizada conta exclusiva `<usuário>_import` após o período mínimo de discussão (≥ 2 semanas).

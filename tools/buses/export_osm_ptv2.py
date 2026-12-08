@@ -51,10 +51,9 @@ def _ordered_way_ids_and_continuity(
 
     for ei, fwd in steps:
         if ei == -1:
-            if prev_out is not None:
-                gaps += 1
-                total_links += 1
-                prev_out = None
+            gaps += 1
+            total_links += 1
+            prev_out = None
             continue
         u, v = _step_nodes(edges, ei, fwd)
         if prev_out is not None:

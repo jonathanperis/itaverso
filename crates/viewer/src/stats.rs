@@ -5,6 +5,7 @@ use std::collections::VecDeque;
 use bevy::prelude::*;
 use bevy::render::renderer::RenderAdapterInfo;
 
+use crate::buses::BusStats;
 use crate::camera::CamState;
 use crate::light::Daylight;
 use crate::live::LiveStore;
@@ -74,6 +75,7 @@ pub fn collect(
     light: Option<Res<Daylight>>,
     planes: Option<Res<PlaneStats>>,
     ships: Option<Res<ShipStats>>,
+    buses: Option<Res<BusStats>>,
     sky: Option<Res<SkyLayer>>,
     tide: Option<Res<TideLayer>>,
     adapter: Option<Res<RenderAdapterInfo>>,
@@ -163,7 +165,7 @@ pub fn collect(
     send_stats(&format!(
         "{{\"fps\":{fps_now:.1},\"all\":{},\"moving\":{},\"n\":{n},\"backend\":\"{BACKEND}\",\"adapter\":\"{adapter_name}\",\
          \"z\":{},\"scale\":{:.3},\"tiles\":{{\"cache\":{},\"wanted\":{},\"loaded\":{},\"visible\":{},\"requested\":{},\"evicted\":{},\"pending\":{},\"uploaded_mb\":{:.1}}},\"blank\":{{\"frames\":{},\"total\":{},\"after_full\":{}}},\
-         \"canvas\":[{:.0},{:.0}],\"dpr\":{:.2},\"depth\":[{},{}],\"occlusion\":{},\"uptime\":{now:.1},\"bench\":{bench},\"live\":{},\"light\":{},\"planes\":{},\"ships\":{},\"sky\":{},\"tide\":{}}}",
+         \"canvas\":[{:.0},{:.0}],\"dpr\":{:.2},\"depth\":[{},{}],\"occlusion\":{},\"uptime\":{now:.1},\"bench\":{bench},\"live\":{},\"light\":{},\"planes\":{},\"ships\":{},\"buses\":{},\"sky\":{},\"tide\":{}}}",
         pct_json(all),
         pct_json(moving),
         tiles.level,
@@ -189,6 +191,7 @@ pub fn collect(
         light.map_or("null".into(), |l| l.stats_json()),
         planes.map_or("null".into(), |p| p.json()),
         ships.map_or("null".into(), |s| s.json()),
+        buses.map_or("null".into(), |b| b.json()),
         sky.map_or("null".into(), |s| s.stats_json()),
         tide.map_or("null".into(), |t| t.stats_json()),
     ));

@@ -116,7 +116,32 @@ table CloudMask {
   low: [ubyte];
 }
 
-union Payload { Vessel, Aircraft, Weather }
+/// Scheduled service category for a bus (#66).
+enum BusKind : ubyte {
+  Intercity = 0,
+  Municipal = 1,
+}
+
+/// Bus simulated from published schedules (ARTESP GTFS / Prefeitura de Itanhaém, #66).
+/// Always scheduled, never live telemetry.
+table Bus {
+  /// Route short name / line number (e.g. "910", "05", "10-1").
+  line: string;
+  /// Route long name (e.g. "Gaivota via Pista / Centro").
+  name: string;
+  /// Trip headsign / destination (e.g. "Centro").
+  headsign: string;
+  /// Intercity (ARTESP) vs municipal (Prefeitura de Itanhaém).
+  kind: BusKind = Intercity;
+  /// Trip direction id (0 = outbound / circular, 1 = inbound).
+  direction: ubyte = 0;
+  /// Deterministic schedule delay in seconds (0 = on schedule).
+  delay_s: short = 0;
+  /// Always true for #66 (scheduled timetable position, never live).
+  scheduled: bool = true;
+}
+
+union Payload { Vessel, Aircraft, Weather, Bus }
 
 table Entity {
   /// Stable id, unique across kinds (see itaverso_proto::entity_id).

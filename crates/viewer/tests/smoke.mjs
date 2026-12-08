@@ -303,6 +303,8 @@ try {
   if (key !== PIX) problems.push(`Pix key: ${key}`);
   const aboutText = await page.textContent('#about');
   if (!/aisstream\.io/.test(aboutText ?? '')) problems.push('About sheet missing aisstream.io credit');
+  if (!/ARTESP \(CC BY\)/.test(aboutText ?? '')) problems.push('About sheet missing ARTESP (CC BY) credit');
+  if (!/Prefeitura de Itanhaém/.test(aboutText ?? '')) problems.push('About sheet missing Prefeitura de Itanhaém credit');
   const priv = (await page.textContent('#privacy-note'))?.trim();
   if (priv !== 'Estatísticas anônimas, sem cookies') problems.push(`privacy note: ${priv}`);
   await page.click('#pix-copy');
@@ -666,7 +668,15 @@ if (debug && process.env.SMOKE_LIVE !== '0') {
     bin = join(process.env.CARGO_TARGET_DIR || join(repo, 'target'), 'debug', 'itaverso-server');
   }
   const livePort = await new Promise((r) => { const s = createServer().listen(0, () => { const p = s.address().port; s.close(() => r(p)); }); });
-  const startServer = () => spawn(bin, ['--demo'], { env: { ...process.env, ITAVERSO_ADDR: `127.0.0.1:${livePort}`, RUST_LOG: 'warn' }, stdio: ['ignore', 'inherit', 'inherit'] });
+  const startServer = () => spawn(bin, ['--demo'], {
+    env: {
+      ...process.env,
+      ITAVERSO_ADDR: `127.0.0.1:${livePort}`,
+      ITAVERSO_BUSES_TIME: process.env.ITAVERSO_BUSES_TIME || '2026-12-07T07:30:00-03:00',
+      RUST_LOG: 'warn',
+    },
+    stdio: ['ignore', 'inherit', 'inherit'],
+  });
   const healthy = async (ms) => {
     const until = Date.now() + ms;
     while (Date.now() < until) {
@@ -876,6 +886,47 @@ if (debug && process.env.SMOKE_LIVE !== '0') {
       problems.push(`demo ships not all seen: ${JSON.stringify(shipsSeen)}`);
     }
     console.log('ships seen', JSON.stringify(shipsSeen));
+
+    // ---- scheduled buses (#66): intercity (ARTESP) & municipal buses at Monday 07:30 BRT,
+    // distinct kinds, tap panel opens with "horário programado"/"scheduled" and source credit (never live).
+    const buses = () => page.evaluate(() => window.itaverso.busesDebug());
+    const bNow = await buses();
+    if (!bNow || bNow.intercity < 1 || bNow.municipal < 1) {
+      problems.push(`expected active intercity and municipal buses at 07:30 BRT: ${JSON.stringify(bNow)}`);
+    } else {
+      const target = bNow.all?.find((d) => d.k === 'municipal') ?? bNow.all?.[0];
+      if (target) {
+        const bSq = new URLSearchParams(lq);
+        bSq.set('view', `${Math.round(target.at[0])},${Math.round(target.at[1])},3`);
+        await page.goto(`http://127.0.0.1:${port}/?${bSq.toString().replace(/%2C/g, ',').replace(/%3A/g, ':').replace(/%2F/g, '/')}`);
+        await page.waitForFunction(() => document.documentElement.dataset.phase === 'map', null, { timeout: 90_000 });
+        await page.waitForFunction(() => (window.itaverso.busesDebug()?.list?.length ?? 0) > 0, null, { timeout: 15_000 })
+          .catch(() => {});
+      }
+      const bVis = await buses();
+      const hitBus = bVis?.list?.[0];
+      if (!hitBus) {
+        problems.push(`no bus drawn in view: ${JSON.stringify(bVis)}`);
+      } else {
+        await page.mouse.click(hitBus.at[0], hitBus.at[1]);
+        await page.waitForFunction(() => document.getElementById('place').open, null, { timeout: 3000 })
+          .catch(() => problems.push('a tap on a scheduled bus did not open the panel'));
+        const panel = await page.evaluate(() => ({
+          t: document.getElementById('place-title').textContent,
+          k: document.getElementById('place-kind').textContent,
+          f: document.getElementById('place-facts').innerText,
+          src: document.getElementById('place-src').innerText,
+        }));
+        if (!/(horário programado|scheduled)/.test(`${panel.k}\n${panel.f}`) || /dados AIS|AIS data|adsb/i.test(`${panel.k}\n${panel.f}`)) {
+          problems.push(`bus panel must show scheduled (never live): ${JSON.stringify(panel)}`);
+        }
+        if (!/(ARTESP \(CC BY\)|Prefeitura de Itanhaém)/.test(panel.src)) {
+          problems.push(`bus panel credit missing: ${JSON.stringify(panel)}`);
+        }
+        console.log('bus panel', JSON.stringify(panel));
+        await page.keyboard.press('Escape');
+      }
+    }
 
     // ---- analytics & error reporting (#73): load timings and forced failure in /metrics, zero ?view=/?b= leakage
     const getMetrics = () => new Promise((resolve, reject) => {

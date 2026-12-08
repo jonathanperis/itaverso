@@ -3,6 +3,7 @@
 //!
 //! See `README.md` in this directory and `docs/research/viewer-poc-protocol.md`.
 
+mod buses;
 mod camera;
 mod light;
 mod live;
@@ -72,6 +73,7 @@ fn main() {
         .add_plugins(Material2dPlugin::<light::LightMaterial>::default())
         .add_plugins(Material2dPlugin::<planes::PlaneMaterial>::default())
         .add_plugins(Material2dPlugin::<ships::ShipMaterial>::default())
+        .add_plugins(Material2dPlugin::<buses::BusMaterial>::default())
         .add_plugins(Material2dPlugin::<sky::GroundMaterial>::default())
         .add_plugins(Material2dPlugin::<sky::AirMaterial>::default())
         .add_plugins(Material2dPlugin::<tide::TideMaterial>::default())
@@ -90,6 +92,7 @@ fn main() {
                 light::setup,
                 planes::setup,
                 ships::setup,
+                buses::setup,
                 sky::setup,
                 tide::setup,
                 roads_debug::setup,
@@ -110,6 +113,7 @@ fn main() {
                 paper::toggle,
                 light::update,
                 ships::draw,
+                buses::draw,
                 planes::draw,
                 sky::update,
                 tide::update,

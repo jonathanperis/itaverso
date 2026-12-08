@@ -40,6 +40,7 @@ pub enum Kind {
     Vessel = 1,
     Aircraft = 2,
     Weather = 3,
+    Bus = 4,
 }
 
 impl Kind {
@@ -49,6 +50,7 @@ impl Kind {
             1 => Some(Self::Vessel),
             2 => Some(Self::Aircraft),
             3 => Some(Self::Weather),
+            4 => Some(Self::Bus),
             _ => None,
         }
     }
@@ -59,7 +61,56 @@ impl Kind {
             live::Payload::Vessel(_) => Self::Vessel,
             live::Payload::Aircraft(_) => Self::Aircraft,
             live::Payload::Weather(_) => Self::Weather,
+            live::Payload::Bus(_) => Self::Bus,
         }
+    }
+}
+
+#[cfg(test)]
+mod bus_tests {
+    use super::*;
+    use live::{Bus, BusKind, Entity, Payload, Vec2};
+
+    #[test]
+    fn bus_roundtrip() {
+        let id = entity_id(Kind::Bus, 42);
+        assert_eq!(Kind::of_id(id), Some(Kind::Bus));
+        let e = Entity {
+            id,
+            pos: Some(Vec2 { x: 100.0, y: -50.0 }),
+            heading_deg: Some(90.0),
+            speed_ms: Some(5.5),
+            altitude_m: None,
+            updated_ms: 1_765_000_000_000,
+            payload: Some(Payload::Bus(Box::new(Bus {
+                line: Some("05".into()),
+                name: Some("Gaivota via Pista / Centro".into()),
+                headsign: Some("Centro".into()),
+                kind: BusKind::Municipal,
+                direction: 0,
+                delay_s: 15,
+                scheduled: true,
+            }))),
+        };
+        let encoded = encode_server(&ServerMessage {
+            body: Some(live::ServerBody::Delta(Box::new(live::Delta {
+                seq: 1,
+                upserts: Some(vec![e]),
+                removals: None,
+            }))),
+        });
+        let decoded = decode_server(&encoded).unwrap();
+        let Some(live::ServerBody::Delta(d)) = decoded.body else {
+            panic!("expected Delta");
+        };
+        let ent = &d.upserts.unwrap()[0];
+        assert_eq!(ent.id, id);
+        let Some(Payload::Bus(b)) = &ent.payload else {
+            panic!("expected Bus payload");
+        };
+        assert_eq!(b.line.as_deref(), Some("05"));
+        assert_eq!(b.kind, BusKind::Municipal);
+        assert!(b.scheduled);
     }
 }
 

@@ -27,9 +27,11 @@ use bevy::input::touch::Touches;
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 
+use crate::buses::BusHits;
 use crate::planes::PlaneHits;
 use crate::platform::{
-    Command, Params, reduced_motion, send_aircraft, send_ship, send_tap, send_view, take_commands,
+    Command, Params, reduced_motion, send_aircraft, send_bus, send_ship, send_tap, send_view,
+    take_commands,
 };
 use crate::ships::ShipHits;
 use crate::tiles::TileSet;
@@ -574,6 +576,7 @@ pub fn handle_input(
     set: Res<TileSet>,
     planes: Option<Res<PlaneHits>>,
     ships: Option<Res<ShipHits>>,
+    buses: Option<Res<BusHits>>,
     mut cam: ResMut<CamState>,
     mut mem: Local<InputMem>,
 ) {
@@ -628,11 +631,13 @@ pub fn handle_input(
         }
     }
     if let Some(w) = mem.taps.single(t) {
-        // live aircraft (#58) and vessels (#57) under the tap win over the map below them
+        // live aircraft (#58), vessels (#57) and scheduled buses (#66) under the tap win over the map below them
         if let Some(hit) = planes.as_ref().and_then(|p| p.at(w)) {
             send_aircraft(&hit.json());
         } else if let Some(hit) = ships.as_ref().and_then(|s| s.at(w)) {
             send_ship(&hit.json());
+        } else if let Some(hit) = buses.as_ref().and_then(|b| b.at(w)) {
+            send_bus(&hit.json());
         } else {
             send_tap(w.x, -w.y, cam.scale);
         }

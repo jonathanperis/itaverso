@@ -261,7 +261,7 @@ for the next visit). The About sheet reads the drawn percentage from
 | `src/` | the Bevy app (`tiles.rs` streaming + LRU and drawn cells, `paper.rs` undrawn paper + grid, feather and frame, `vehicles.rs` sprites + occlusion, `camera.rs` input and commands, `light.rs` day / night tint (#59), `sky.rs` rain, wind and cloud shadows (#60), `live.rs` live entity store, interpolation and `?debug=1` markers (#155), `stats.rs` overlay data) |
 | `web/` | `index.html` (chrome), `loader.js` (backend pick, splash, controls, About, share, URL state, debug overlay), `viewurl.js` (`?view=` format), `places.js` (building hit test, highlight, place panel), `search.js` (search sheet, shared lists), `live.js` (live-server WebSocket, loaded only when `?live=` or `<meta name="itaverso-live">` names a server, #155), `report.js` (cookieless error and load-timing reporting to `POST /report`, #73), `tiles.js` + `tile-worker.js` (tile queue and decode), `assets/shaders/` |
 | `../tiler/` (crate `itaverso-tiler`) | builds the map pyramid (`PYRAMID`) and the progress page (`PROGRESS`) that `build.sh` copies in; see `docs/dev.md` |
-| `../gen-tiles/` (crate `itaverso-gen-tiles`) | the procedural benchmark sprite and aircraft atlases (`sprites.png`, `planes.png`) |
+| `../gen-tiles/` (crate `itaverso-gen-tiles`) | the procedural benchmark sprite, aircraft, vessel, and bus atlases (`sprites.png`, `planes.png`, `ships.png`, `buses.png`) |
 | `build.sh` | builds everything into `dist/` and writes `dist/sizes.json` |
 | `tests/smoke.mjs` | headless Chromium smoke test used by CI (also the `?view=` URL state, the place panel, search, and the live client and plane sprites against `itaverso-server --demo`) |
 | `tests/sweep.mjs` | whole-map sweep, run by hand: a grid of views over the rectangle, paper share and failed tiles per view, and an overview image |
@@ -445,3 +445,17 @@ are part of the map whenever the page has a live server (`src/planes.rs`,
 
 `itaverso-server --demo` flies one aircraft of each group (A320, B77W, AT76, C152, AS50 and one
 with no type) at altitudes from 150 m to 11,500 m.
+
+## Scheduled buses (#66)
+
+Scheduled intercity (`ARTESP`, CC BY) and municipal (`Prefeitura de Itanhaém`) buses run on real
+routes directly from static GTFS timetables (`src/buses.rs`, `assets/shaders/buses.wesl`), with
+no live bus telemetry:
+
+* **Distinct sprites:** `buses.png` (2 × 128 px cells from `crates/gen-tiles --buses`) distinguishes
+  ARTESP intercity coaches (cell 0) from Prefeitura de Itanhaém urban buses (cell 1), aligned to the
+  road tangent on `ground_basis` and tinted with `Daylight`.
+* **Always labelled scheduled:** single-tap opens `#place` with line code, route name, destination,
+  **`"horário programado"` / `"scheduled"`**, and the matching source credit (`"Ônibus intermunicipais: ARTESP (CC BY)"` or `"Ônibus municipais: Prefeitura de Itanhaém"`).
+* **Debug stats:** with `?debug=1`, `itaverso.busesDebug()` reports `intercity`, `municipal`, drawn
+  screen coordinates (`list`), and active pyramid positions (`all`).

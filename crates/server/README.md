@@ -26,6 +26,8 @@ cargo run -p itaverso-server -- --help
 | `AISSTREAM_API_KEY` | unset | aisstream.io key. Without it the AIS feed stays off (one info log line). Never logged |
 | `ITAVERSO_WEATHER` | `on` | `off` disables the Open-Meteo weather feed (it never runs with `--demo`) |
 | `ITAVERSO_CLOUDS` | on | `off` (or `0`, `false`, `no`) disables the NASA GIBS cloud mask feed (it never runs with `--demo`, which sends a fake mask) |
+| `ITAVERSO_BUSES` | on | `off` (or `0`, `false`, `no`) disables the scheduled bus feed (`ARTESP` intercity + municipal schedules; runs under `--demo` too) |
+| `ITAVERSO_BUSES_TIME` | unset | Fixed RFC 3339 / ISO-8601 timestamp or Unix s for scheduled buses (used by smoke tests and schedule checks) |
 | `ITAVERSO_LOG_FORMAT` | `text` | `json` writes one JSON object per log line (fields flattened), for production; anything else but `text` exits with code 2 |
 | `RUST_LOG` | `info` | Log filter (`tracing-subscriber` syntax) |
 
@@ -184,6 +186,17 @@ the 10 min target:
 
 No paid plan. Which one runs is the owner's choice (#55).
 
+## Scheduled buses (`src/buses.rs`, #66)
+
+Buses are simulated deterministically from published timetables — **never** live GPS telemetry — and every entity carries `scheduled = true`:
+
+| Feed | Source | What runs |
+|---|---|---|
+| Intercity (`ARTESP`, CC BY) | `tools/buses/build_artesp_gtfs.py` → `data/buses_artesp.bin` | Five ARTESP lines serving Itanhaém (`905`, `910`, `921`, `921VP1`, `955`; 199 weekday trips) clipped to their filtered GTFS `shapes.txt` and stops |
+| Municipal (`Prefeitura de Itanhaém`) | `tools/buses/build_municipal_gtfs.py` → `data/buses_municipal.bin` | 16 line codes (13 lines + variants, ~21 vehicles) from the 01 Dec 2025 timetable routed over `roads.bin` with OSM `bus_stop` nodes and ~300 m stops |
+
+The server evaluates active trips as a pure function of wall-clock (or `ITAVERSO_BUSES_TIME`), applies a small deterministic per-trip delay (`-35..=+75 s` using SplitMix64 on trip/service date), updates `World::upsert` every 2 s, and exposes `itaverso_buses_enabled`, `itaverso_buses_active{feed="intercity"|"municipal"}`, `itaverso_buses_updates_total`, and `itaverso_buses_last_update_ms` in `/metrics`.
+
 ## Endpoints
 
 | Path | What |
@@ -229,11 +242,12 @@ An `Entity` has a stable `id` (kind in the top byte, the source id such as the M
 address in the low 56 bits: `itaverso_proto::entity_id`), `pos`, optional `heading_deg`,
 `speed_ms` and `altitude_m`, `updated_ms` (Unix ms of the source report) and a `payload`:
 `Vessel` (MMSI, name, AIS ship type and navigational status), `Aircraft` (ICAO address,
-callsign, type designator for sprite selection, on ground) or `Weather` (temperature, wind,
+callsign, type designator for sprite selection, on ground), `Weather` (temperature, wind,
 cloud cover, rain, wave height, sea level vs MSL, day/night, and the satellite `clouds` mask
 of #54: a lon/lat box, `cols` × `rows`, `cover` and `low` bytes and the image time; every field
-optional). The mask was appended to `Weather`, so no `PROTOCOL_VERSION` bump: older viewers
-ignore it.
+optional), or `Bus` (kind `Intercity` / `Municipal`, line, route name, headsign, direction,
+deterministic `delay_s`, and `scheduled = true`). The weather mask was appended to `Weather`, so no
+`PROTOCOL_VERSION` bump: older viewers ignore it.
 
 ### Session rules
 
@@ -272,6 +286,7 @@ change bumps `itaverso_proto::PROTOCOL_VERSION` (sent in every `Heartbeat`).
 | `src/session.rs` | One WebSocket: the select loop (client frames, world changes, tick, shutdown) |
 | `src/ais.rs` | AIS feed: aisstream JSON parsing, static/position merge per MMSI, expiry, reconnect backoff, feed metrics |
 | `src/adsb.rs` | ADS-B feed: readsb parsing and mapping, scheduler (interval, backoff, fallback), expiry, feed metrics |
+| `src/buses.rs` | Scheduled bus feeds: embedded `buses_artesp.bin` / `buses_municipal.bin` GTFS binaries, deterministic timetable interpolation, `/metrics` |
 | `src/demo.rs` | `--demo` paths (pure functions of time) |
 | `src/metrics.rs` | Counters and the Prometheus text |
 | `src/feed.rs` | Feed health shared by every ingestor (#55) and its `itaverso_feed_*` metrics |

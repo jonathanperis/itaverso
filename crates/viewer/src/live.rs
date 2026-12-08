@@ -67,6 +67,7 @@ pub fn stale_after_ms(kind: Kind) -> f64 {
         Kind::Vessel => 6.0 * 60_000.0,
         Kind::Aircraft => 60_000.0,
         Kind::Weather => 3.0 * 3_600_000.0,
+        Kind::Bus => 60_000.0,
     }
 }
 

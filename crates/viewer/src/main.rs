@@ -89,6 +89,7 @@ fn main() {
         .init_resource::<tiles::TileCache>()
         .init_resource::<stats::Startup>()
         .init_resource::<live::LiveStore>()
+        .add_systems(PreStartup, occlusion::setup)
         .add_systems(
             Startup,
             (
@@ -102,7 +103,6 @@ fn main() {
                 sky::setup,
                 tide::setup,
                 roads_debug::setup,
-                occlusion::setup,
                 beach_life::setup,
                 vehicles::setup_fleet,
             ),

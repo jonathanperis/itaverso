@@ -51,6 +51,8 @@ enum Path {
     Ellipse { c: Vec2, r: Vec2 },
     /// Straight line in Bevy world space, wrapping at the world edge (planes).
     Line { p: Vec2, d: Vec2 },
+    /// Fixed probe car in pyramid-pixel world space (`?probe=x,y`).
+    Probe(Vec2),
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -71,7 +73,6 @@ struct Vehicle {
 #[derive(Resource)]
 pub struct Fleet {
     vehicles: Vec<Vehicle>,
-    has_probe: bool,
     pub mesh: Handle<Mesh>,
     pub material: Handle<VehicleMaterial>,
 }
@@ -174,15 +175,11 @@ pub fn setup_fleet(
     mut materials: ResMut<Assets<VehicleMaterial>>,
 ) {
     let mut vehicles = make_fleet(params.sprites, params.seed);
-    let has_probe = params.occlusion_probe.is_some();
     if let Some([px, py]) = params.occlusion_probe {
         // Optional deterministic test car in real pyramid coords for `?probe=x,y` (#68).
         vehicles.push(Vehicle {
             kind: Kind::Car,
-            path: Path::Line {
-                p: Vec2::new(px, -py),
-                d: Vec2::X,
-            },
+            path: Path::Probe(Vec2::new(px, -py)),
             s: 0.0,
             speed: 0.0,
             tint: [0.96, 0.22, 0.16],
@@ -229,7 +226,6 @@ pub fn setup_fleet(
     ));
     commands.insert_resource(Fleet {
         vehicles,
-        has_probe,
         mesh,
         material,
     });
@@ -274,7 +270,6 @@ pub fn simulate(
         m.depth = occlusion.target.clone();
     }
     let dt = time.delta_secs();
-    let has_probe = fleet.has_probe;
     let fleet = &mut *fleet;
     if fleet.vehicles.is_empty() {
         return;
@@ -285,7 +280,7 @@ pub fn simulate(
     let n = fleet.vehicles.len();
     let mut pos: Vec<[f32; 3]> = Vec::with_capacity(n * 4);
     let mut col: Vec<[f32; 4]> = Vec::with_capacity(n * 4);
-    for (idx, v) in fleet.vehicles.iter_mut().enumerate() {
+    for v in &mut fleet.vehicles {
         v.s += v.speed * dt;
         let (corners, foot_y, occludable) = match v.path {
             Path::Loop { a, b, rev } => {
@@ -305,25 +300,24 @@ pub fn simulate(
                 (ground_quad(g, f, BOAT), 0.0, false)
             }
             Path::Line { p, d } => {
-                if has_probe && idx + 1 == n && v.kind == Kind::Car {
-                    // Pyramid-space car probe centered on `(px, -py)` inside `Fleet` local space.
-                    let local_c = p - SANDBOX_OFFSET;
-                    let half = Vec2::new(14.0, 9.0);
-                    let q = [
-                        local_c + Vec2::new(-half.x, -half.y),
-                        local_c + Vec2::new(half.x, -half.y),
-                        local_c + Vec2::new(half.x, half.y),
-                        local_c + Vec2::new(-half.x, half.y),
-                    ];
-                    (q, local_c.y, true)
-                } else {
-                    let mut q = p + d * v.s;
-                    q.x = q.x.rem_euclid(WORLD + 400.0) - 200.0;
-                    q.y = -((-q.y).rem_euclid(WORLD + 400.0) - 200.0);
-                    let f = d * PLANE;
-                    let s = Vec2::new(-d.y, d.x) * PLANE;
-                    ([q - f - s, q + f - s, q + f + s, q - f + s], 0.0, false)
-                }
+                let mut q = p + d * v.s;
+                q.x = q.x.rem_euclid(WORLD + 400.0) - 200.0;
+                q.y = -((-q.y).rem_euclid(WORLD + 400.0) - 200.0);
+                let f = d * PLANE;
+                let s = Vec2::new(-d.y, d.x) * PLANE;
+                ([q - f - s, q + f - s, q + f + s, q - f + s], 0.0, false)
+            }
+            Path::Probe(p) => {
+                // Pyramid-space car probe centered on `(px, -py)` inside `Fleet` local space.
+                let local_c = p - SANDBOX_OFFSET;
+                let half = Vec2::new(14.0, 9.0);
+                let q = [
+                    local_c + Vec2::new(-half.x, -half.y),
+                    local_c + Vec2::new(half.x, -half.y),
+                    local_c + Vec2::new(half.x, half.y),
+                    local_c + Vec2::new(-half.x, half.y),
+                ];
+                (q, local_c.y, true)
             }
         };
         let z = if v.kind == Kind::Plane { 0.2 } else { 0.0 };

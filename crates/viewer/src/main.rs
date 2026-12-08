@@ -4,6 +4,7 @@
 //! See `README.md` in this directory and `docs/research/viewer-poc-protocol.md`.
 
 mod beach_life;
+mod buses;
 mod camera;
 mod cars;
 mod easter_eggs;
@@ -24,6 +25,14 @@ mod world;
 use bevy::asset::AssetMetaCheck;
 use bevy::log::{Level, LogPlugin};
 use bevy::prelude::*;
+
+/// Sequential update stages so chained system tuples stay within Bevy's 20-system tuple limit.
+#[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum FrameStep {
+    Core,
+    Layers,
+    Telemetry,
+}
 use bevy::sprite_render::Material2dPlugin;
 use bevy::window::{PresentMode, WindowResolution};
 
@@ -75,6 +84,7 @@ fn main() {
         .add_plugins(Material2dPlugin::<light::LightMaterial>::default())
         .add_plugins(Material2dPlugin::<planes::PlaneMaterial>::default())
         .add_plugins(Material2dPlugin::<ships::ShipMaterial>::default())
+        .add_plugins(Material2dPlugin::<buses::BusMaterial>::default())
         .add_plugins(Material2dPlugin::<cars::CarMaterial>::default())
         .add_plugins(Material2dPlugin::<easter_eggs::EggMaterial>::default())
         .add_plugins(Material2dPlugin::<sky::GroundMaterial>::default())
@@ -96,6 +106,7 @@ fn main() {
                 light::setup,
                 planes::setup,
                 ships::setup,
+                buses::setup,
                 cars::setup,
                 easter_eggs::setup,
                 sky::setup,
@@ -104,6 +115,10 @@ fn main() {
                 beach_life::setup,
                 vehicles::setup_fleet,
             ),
+        )
+        .configure_sets(
+            Update,
+            (FrameStep::Core, FrameStep::Layers, FrameStep::Telemetry).chain(),
         )
         .add_systems(
             Update,
@@ -118,7 +133,15 @@ fn main() {
                 roads_debug::update.run_if(|p: Res<Params>| p.debug_roads),
                 paper::toggle,
                 light::update,
+            )
+                .chain()
+                .in_set(FrameStep::Core),
+        )
+        .add_systems(
+            Update,
+            (
                 ships::draw,
+                buses::draw,
                 cars::draw,
                 easter_eggs::draw,
                 planes::draw,
@@ -127,10 +150,11 @@ fn main() {
                 beach_life::update,
                 vehicles::resize_depth_target,
                 vehicles::simulate,
-                stats::collect,
             )
-                .chain(),
+                .chain()
+                .in_set(FrameStep::Layers),
         )
+        .add_systems(Update, stats::collect.in_set(FrameStep::Telemetry))
         .run();
 }
 

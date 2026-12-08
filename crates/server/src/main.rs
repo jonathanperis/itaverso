@@ -3,8 +3,8 @@
 use std::sync::Arc;
 
 use itaverso_server::{
-    AppState, Config, DEFAULT_CHANGE_CAPACITY, adsb, ais, cars, clouds, demo, serve, weather,
-    world::World,
+    AppState, Config, DEFAULT_CHANGE_CAPACITY, adsb, ais, buses, cars, clouds, demo, serve,
+    weather, world::World,
 };
 use tracing::info;
 use tracing_subscriber::EnvFilter;
@@ -22,6 +22,8 @@ environment:
   AISSTREAM_API_KEY         aisstream.io key; without it the AIS feed stays off
   ITAVERSO_WEATHER          on|off: the Open-Meteo weather feed (default on, ignored with --demo)
   ITAVERSO_CLOUDS           off = no cloud mask feed (default on: NASA GIBS GOES-East, every 10 min)
+  ITAVERSO_BUSES            off = no scheduled bus feed (default on: ARTESP + municipal schedules)
+  ITAVERSO_BUSES_TIME       fixed timestamp (ISO-8601 or Unix s) for scheduled buses (testing)
   ITAVERSO_CARS             on|off: deterministic car simulation (#64, default on)
   ITAVERSO_CAR_CAP          max simulated cars (default 500)
   ITAVERSO_CAR_SEED         64-bit decimal RNG seed for simulated cars
@@ -99,6 +101,13 @@ async fn run(cfg: Config, demo_feed: bool) -> std::io::Result<()> {
         weather = weather_feed,
         "itaverso-server listening (GET /healthz, /metrics, /ws; POST /report)"
     );
+    if switch_on("ITAVERSO_BUSES") {
+        tokio::spawn(buses::run(
+            world.clone(),
+            state.buses.clone(),
+            state.shutdown_rx(),
+        ));
+    }
     if state.cfg.cars {
         tokio::spawn(cars::run(
             world.clone(),

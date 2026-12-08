@@ -90,6 +90,8 @@ const EN = {
   'c-osm': '© OpenStreetMap contributors',
   'c-planes': 'Aircraft',
   'c-ships': 'Ships',
+  'c-buses-ic': 'Intercity buses',
+  'c-buses-mun': 'Municipal buses',
   'c-cars': 'Traffic',
   'c-cars-val': 'Simulated cars',
   'c-weather': 'Weather',
@@ -593,6 +595,8 @@ window.itaverso = {
   planesDebug() { return debug ? state.stats?.planes ?? null : null; },
   // ?debug=1 only: the ships drawn, with group, wake and masked count (#57)
   shipsDebug() { return debug ? state.stats?.ships ?? null : null; },
+  // ?debug=1 only: the scheduled buses drawn (#66)
+  busesDebug() { return debug ? state.stats?.buses ?? null : null; },
   // ?debug=1 only: landmarks & seasonal easter eggs state (#79)
   eggsDebug() { return debug ? state.stats?.eggs ?? null : null; },
   // ?debug=1 only: the weather drawn (rain, wind, cloud mask) and which layers are on (#60)
@@ -656,6 +660,12 @@ window.itaverso = {
     if (root.dataset.phase !== 'map') return;
     setPin(null);
     try { places.ship(JSON.parse(json)); } catch (e) { state.errors.push(`ship: ${e}`); }
+  },
+  // a single tap on a scheduled bus (#66): always labelled scheduled, never live
+  bus(json) {
+    if (root.dataset.phase !== 'map') return;
+    setPin(null);
+    try { places.bus(JSON.parse(json)); } catch (e) { state.errors.push(`bus: ${e}`); }
   },
   // a single tap on a landmark easter egg (#79, Cama de Anchieta)
   landmark(json) {

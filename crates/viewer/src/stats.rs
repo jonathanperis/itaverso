@@ -179,11 +179,12 @@ pub fn collect(
         _ => "null".into(),
     };
     send_stats(&format!(
-        "{{\"fps\":{fps_now:.1},\"all\":{},\"moving\":{},\"n\":{n},\"backend\":\"{BACKEND}\",\"adapter\":\"{adapter_name}\",\
+        "{{\"fps\":{fps_now:.1},\"all\":{},\"moving\":{},\"n\":{n},\"backend\":\"{BACKEND}\",\"tier\":\"{}\",\"adapter\":\"{adapter_name}\",\
          \"z\":{},\"scale\":{:.3},\"tiles\":{{\"cache\":{},\"wanted\":{},\"loaded\":{},\"visible\":{},\"requested\":{},\"evicted\":{},\"pending\":{},\"uploaded_mb\":{:.1}}},\"blank\":{{\"frames\":{},\"total\":{},\"after_full\":{}}},\
          \"canvas\":[{:.0},{:.0}],\"dpr\":{:.2},\"depth\":[{},{}],\"occlusion\":{occ_active},\"occlusion_debug\":{occ_dbg},\"uptime\":{now:.1},\"bench\":{bench},\"live\":{},\"light\":{},\"planes\":{},\"ships\":{},\"buses\":{},\"eggs\":{},\"sky\":{},\"tide\":{},\"beach\":{}}}",
         pct_json(all),
         pct_json(moving),
+        params.tier.as_str(),
         tiles.level,
         cam.scale,
         tiles.len(),

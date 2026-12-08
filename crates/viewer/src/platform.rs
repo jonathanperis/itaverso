@@ -27,12 +27,39 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use bevy::prelude::Resource;
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum DeviceTier {
+    #[default]
+    Standard,
+    Low,
+}
+
+impl DeviceTier {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Standard => "standard",
+            Self::Low => "low",
+        }
+    }
+
+    #[cfg_attr(not(target_arch = "wasm32"), expect(dead_code))]
+    pub fn parse(s: &str) -> Self {
+        if s.trim().eq_ignore_ascii_case("low") {
+            Self::Low
+        } else {
+            Self::Standard
+        }
+    }
+}
+
 #[derive(Resource, Clone, Debug)]
 pub struct Params {
     /// Number of moving benchmark sprites (`?n=`), 0 by default on the real map.
     pub sprites: usize,
-    /// LRU capacity in tiles (`?cache=`); 0 = automatic (64 on phones, 96 otherwise, at
-    /// 1 MiB of GPU memory per 512 px RGBA tile).
+    /// Detected or `?tier=` device tier (`standard` or `low`, #70).
+    pub tier: DeviceTier,
+    /// LRU capacity in tiles (`?cache=`); 0 = automatic (48 on low-end mobile, 64 on phones,
+    /// 96 otherwise, at 1 MiB of GPU memory per 512 px RGBA tile).
     pub cache: usize,
     /// Depth occlusion (#68): defaults on whenever a depth pyramid is present in `manifest.txt`;
     /// `?occlusion=0` turns it off explicitly.
@@ -73,6 +100,7 @@ impl Default for Params {
     fn default() -> Self {
         Self {
             sprites: 0,
+            tier: DeviceTier::Standard,
             cache: 0,
             occlusion: true,
             depth_scale: 0.5,
@@ -93,8 +121,28 @@ impl Default for Params {
 }
 
 impl Params {
-    pub fn from_query(q: &str) -> Self {
-        let mut p = Self::default();
+    pub fn effective_tile_cache(&self, viewport_min: f32) -> usize {
+        if self.cache > 0 {
+            return self.cache;
+        }
+        match self.tier {
+            DeviceTier::Low => 48,
+            DeviceTier::Standard if viewport_min < 600.0 => 64,
+            DeviceTier::Standard => 96,
+        }
+    }
+
+    pub fn from_query_with_env(
+        q: &str,
+        detected_tier: DeviceTier,
+        browser_dpr: Option<f32>,
+    ) -> Self {
+        let mut p = Self {
+            tier: detected_tier,
+            ..Self::default()
+        };
+        let mut explicit_uploads = false;
+        let mut explicit_dpr = false;
         for pair in q.trim_start_matches('?').split('&') {
             let mut it = pair.splitn(2, '=');
             let (k, v) = (it.next().unwrap_or(""), it.next().unwrap_or(""));
@@ -105,8 +153,15 @@ impl Params {
                         .map(|n: usize| n.min(200_000))
                         .unwrap_or(p.sprites)
                 }
-                // 0 = automatic (64 on phones, 96 otherwise); an explicit size keeps room above the
-                // 18 pinned coarse tiles
+                "tier" => {
+                    if v.eq_ignore_ascii_case("low") {
+                        p.tier = DeviceTier::Low;
+                    } else if v.eq_ignore_ascii_case("standard") {
+                        p.tier = DeviceTier::Standard;
+                    }
+                }
+                // 0 = automatic (48 low-end / 64 phone / 96 desktop); an explicit size keeps
+                // room above the 18 pinned coarse tiles
                 "cache" => {
                     p.cache = v
                         .parse()
@@ -114,10 +169,10 @@ impl Params {
                         .unwrap_or(p.cache)
                 }
                 "uploads" => {
-                    p.uploads = v
-                        .parse()
-                        .map(|n: usize| n.clamp(1, 32))
-                        .unwrap_or(p.uploads)
+                    if let Ok(n) = v.parse::<usize>() {
+                        p.uploads = n.clamp(1, 32);
+                        explicit_uploads = true;
+                    }
                 }
                 "depthscale" => {
                     p.depth_scale = v
@@ -134,7 +189,12 @@ impl Params {
                         p.occlusion_probe = Some([x, y]);
                     }
                 }
-                "dpr" => p.dpr = v.parse().ok().filter(|f: &f32| *f > 0.1 && *f <= 4.0),
+                "dpr" => {
+                    if let Some(d) = v.parse::<f32>().ok().filter(|f| *f > 0.1 && *f <= 4.0) {
+                        p.dpr = Some(d);
+                        explicit_dpr = true;
+                    }
+                }
                 "bench" => {
                     p.bench_secs = v.parse().map(|f: f32| f.clamp(0.0, 3600.0)).unwrap_or(30.0)
                 }
@@ -162,20 +222,36 @@ impl Params {
                 _ => {}
             }
         }
+        if !explicit_uploads {
+            p.uploads = if p.tier == DeviceTier::Low { 2 } else { 3 };
+        }
+        if !explicit_dpr && p.tier == DeviceTier::Low && browser_dpr.is_some_and(|d| d > 2.0) {
+            p.dpr = Some(2.0);
+        }
         p
     }
 
     pub fn load() -> Self {
         #[cfg(target_arch = "wasm32")]
         {
-            let q = web_sys::window()
-                .and_then(|w| w.location().search().ok())
+            let w = web_sys::window();
+            let q = w
+                .as_ref()
+                .and_then(|win| win.location().search().ok())
                 .unwrap_or_default();
-            Self::from_query(&q)
+            let detected = DeviceTier::parse(&js::device_tier());
+            let dpr = w
+                .map(|win| win.device_pixel_ratio() as f32)
+                .filter(|d| d.is_finite() && *d > 0.1);
+            Self::from_query_with_env(&q, detected, dpr)
         }
         #[cfg(not(target_arch = "wasm32"))]
         {
-            Self::from_query(&std::env::args().nth(1).unwrap_or_default())
+            Self::from_query_with_env(
+                &std::env::args().nth(1).unwrap_or_default(),
+                DeviceTier::Standard,
+                None,
+            )
         }
     }
 }
@@ -291,6 +367,8 @@ mod js {
     extern "C" {
         #[wasm_bindgen(js_namespace = itaverso, js_name = stats)]
         pub fn stats(json: &str);
+        #[wasm_bindgen(js_namespace = itaverso, js_name = deviceTier)]
+        pub fn device_tier() -> String;
         #[wasm_bindgen(js_namespace = itaverso, js_name = event)]
         pub fn event(name: &str, json: &str);
         #[wasm_bindgen(js_namespace = itaverso, js_name = manifest)]
@@ -566,4 +644,51 @@ pub fn send_event(name: &str, json: &str) {
     js::event(name, json);
     #[cfg(not(target_arch = "wasm32"))]
     bevy::log::info!("event {name}: {json}");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn low_tier_sets_conservative_defaults() {
+        let p = Params::from_query_with_env("?tier=low", DeviceTier::Standard, Some(3.0));
+        assert_eq!(p.tier, DeviceTier::Low);
+        assert_eq!(p.uploads, 2);
+        assert_eq!(p.dpr, Some(2.0));
+        assert_eq!(p.effective_tile_cache(390.0), 48);
+        assert_eq!(p.effective_tile_cache(900.0), 48);
+
+        let low_dpr = Params::from_query_with_env("?tier=low", DeviceTier::Standard, Some(1.5));
+        assert_eq!(low_dpr.dpr, None);
+    }
+
+    #[test]
+    fn standard_tier_keeps_existing_defaults() {
+        let p = Params::from_query_with_env("", DeviceTier::Standard, Some(3.0));
+        assert_eq!(p.tier, DeviceTier::Standard);
+        assert_eq!(p.uploads, 3);
+        assert_eq!(p.dpr, None);
+        assert_eq!(p.effective_tile_cache(390.0), 64);
+        assert_eq!(p.effective_tile_cache(900.0), 96);
+    }
+
+    #[test]
+    fn explicit_query_params_override_low_tier_regardless_of_order() {
+        let p = Params::from_query_with_env(
+            "?uploads=5&cache=80&dpr=3&tier=low",
+            DeviceTier::Standard,
+            Some(3.0),
+        );
+        assert_eq!(p.tier, DeviceTier::Low);
+        assert_eq!(p.uploads, 5);
+        assert_eq!(p.dpr, Some(3.0));
+        assert_eq!(p.effective_tile_cache(390.0), 80);
+
+        let override_std =
+            Params::from_query_with_env("?tier=standard", DeviceTier::Low, Some(3.0));
+        assert_eq!(override_std.tier, DeviceTier::Standard);
+        assert_eq!(override_std.uploads, 3);
+        assert_eq!(override_std.dpr, None);
+    }
 }

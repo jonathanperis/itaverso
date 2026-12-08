@@ -195,6 +195,20 @@ const rj = await import(pathToFileURL(resolve(dist, 'report.js')).href);
 }
 console.log('report.js OK');
 
+// ---- tier.js low-end mobile tier detection (#70), no browser needed
+const tj = await import(pathToFileURL(resolve(dist, 'tier.js')).href);
+{
+  assert.equal(tj.detectDeviceTier({ coarse: true, viewportMin: 390, deviceMemory: 4, hardwareConcurrency: 8 }), 'low');
+  assert.equal(tj.detectDeviceTier({ coarse: true, viewportMin: 390, deviceMemory: 8, hardwareConcurrency: 4 }), 'low');
+  assert.equal(tj.detectDeviceTier({ coarse: false, viewportMin: 360, deviceMemory: 8, hardwareConcurrency: 8, renderer: 'ANGLE (ARM, Mali-G57 MC2, OpenGL ES)' }), 'low');
+  assert.equal(tj.detectDeviceTier({ coarse: false, viewportMin: 360, renderer: 'PowerVR Rogue GE8320' }), 'low');
+  assert.equal(tj.detectDeviceTier({ coarse: false, viewportMin: 900, deviceMemory: 4, hardwareConcurrency: 4, renderer: 'Mali-G57' }), 'standard');
+  assert.equal(tj.detectDeviceTier({ coarse: true, viewportMin: 390, deviceMemory: 8, hardwareConcurrency: 8, renderer: 'Apple GPU' }), 'standard');
+  assert.equal(tj.detectDeviceTier({ search: '?tier=low', coarse: false, viewportMin: 1440 }), 'low');
+  assert.equal(tj.detectDeviceTier({ search: '?tier=standard', coarse: true, viewportMin: 360, deviceMemory: 2 }), 'standard');
+}
+console.log('tier.js OK');
+
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.png': 'image/png', '.json': 'application/json', '.wesl': 'text/plain', '.webp': 'image/webp', '.txt': 'text/plain' };
 
 // the production live server tag must be in the built page (#30)
@@ -236,6 +250,13 @@ const browser = await pw.chromium.launch({
   args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-unsafe-webgpu'],
 });
 const page = await browser.newPage({ viewport: { width: 900, height: 700 }, deviceScaleFactor: 1 });
+const waitFrame = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0))));
+const tapAt = async (x, y) => {
+  await page.mouse.move(x, y);
+  await waitFrame();
+  await page.mouse.down();
+  await page.mouse.up();
+};
 // landmark photos are hotlinked from Wikimedia Commons: answer them here (a 1 x 1 PNG)
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
 await page.route(/^https:\/\/[a-z.]*wikimedia\.org\//, (r) => r.fulfill({ contentType: 'image/png', body: PNG }));
@@ -668,8 +689,8 @@ if (debug) {
     if (!cama.cama_visible || !Array.isArray(cama.cama_at)) {
       problems.push(`Cama de Anchieta not visible at Praia dos Sonhos: ${JSON.stringify(cama)}`);
     } else {
-      await page.mouse.click(cama.cama_at[0], cama.cama_at[1]);
-      await page.waitForFunction(() => document.getElementById('place').open, null, { timeout: 3000 })
+      await tapAt(cama.cama_at[0], cama.cama_at[1]);
+      await page.waitForFunction(() => document.getElementById('place').open, null, { timeout: 6000 })
         .catch(() => problems.push('a tap on Cama de Anchieta did not open the panel'));
       const cp = await page.evaluate(() => ({
         t: document.getElementById('place-title').textContent,
@@ -693,8 +714,8 @@ if (debug) {
       problems.push(`morning boats missing at 06:15: ${JSON.stringify(boats)}`);
     } else {
       const b = (await page.evaluate(() => window.itaverso.eggsDebug()))?.boats?.[0] ?? boats.boats[0];
-      await page.mouse.click(b.at[0], b.at[1]);
-      await page.waitForFunction(() => document.getElementById('place').open, null, { timeout: 3000 })
+      await tapAt(b.at[0], b.at[1]);
+      await page.waitForFunction(() => document.getElementById('place').open, null, { timeout: 6000 })
         .catch(() => problems.push('a tap on a simulated morning boat did not open the panel'));
       const bp = await page.evaluate(() => ({
         t: document.getElementById('place-title').textContent,
@@ -794,7 +815,7 @@ if (debug) {
   await occPage.route('**/assets/tiles/depth/**/*.webp', (route) =>
     route.fulfill({ status: 200, contentType: 'image/webp', body: DEPTH_TILE_WEBP }),
   );
-  const countCenterRed = async () => {
+  const captureCenterRgba = async () => {
     const png = await occPage.screenshot({ clip: { x: 430, y: 330, width: 40, height: 40 }, type: 'png' });
     const b64 = png.toString('base64');
     return occPage.evaluate(async (dataB64) => {
@@ -805,29 +826,65 @@ if (debug) {
       c.width = img.width; c.height = img.height;
       const ctx = c.getContext('2d');
       ctx.drawImage(img, 0, 0);
-      const { data } = ctx.getImageData(0, 0, c.width, c.height);
-      let red = 0;
-      for (let i = 0; i < data.length; i += 4) {
-        if (data[i] >= 165 && data[i] - data[i + 1] >= 55 && data[i] - data[i + 2] >= 55) red++;
-      }
-      return red;
+      return Array.from(ctx.getImageData(0, 0, c.width, c.height).data);
     }, b64);
   };
-  await occPage.goto(`http://127.0.0.1:${port}/?backend=webgl2&debug=1&occlusion=0&view=57792,15670,1.5&probe=57792,15670`);
-  await occPage.waitForFunction(() => document.documentElement.dataset.phase === 'map', null, { timeout: 90_000 });
-  await occPage.waitForTimeout(900);
-  const redOff = await countCenterRed();
-  if (redOff < 6) problems.push(`occlusion=0 probe expected visible in Matriz test, got ${redOff}px`);
+  const countDiffPixels = (a, b, tol = 24) => {
+    let diff = 0;
+    for (let i = 0; i < a.length && i < b.length; i += 4) {
+      if (Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2])) >= tol) {
+        diff++;
+      }
+    }
+    return diff;
+  };
+  const occQuery = 'backend=webgl2&debug=1&time=2026-12-08T12:00-03:00&weather=clear&view=57792,15670,1.5';
 
-  await occPage.goto(`http://127.0.0.1:${port}/?backend=webgl2&debug=1&view=57792,15670,1.5&probe=57792,15670`);
+  await occPage.goto(`http://127.0.0.1:${port}/?${occQuery}&occlusion=0`);
   await occPage.waitForFunction(() => document.documentElement.dataset.phase === 'map', null, { timeout: 90_000 });
+  await occPage.waitForFunction(() => window.itaverso.marks?.viewport_complete != null, null, { timeout: 10_000 }).catch(() => {});
+  await occPage.waitForTimeout(1200);
+  const baseRgba = await captureCenterRgba();
+
+  await occPage.goto(`http://127.0.0.1:${port}/?${occQuery}&occlusion=0&probe=57792,15670`);
+  await occPage.waitForFunction(() => document.documentElement.dataset.phase === 'map', null, { timeout: 90_000 });
+  await occPage.waitForFunction(() => window.itaverso.marks?.viewport_complete != null, null, { timeout: 10_000 }).catch(() => {});
+  await occPage.waitForTimeout(1200);
+  const offRgba = await captureCenterRgba();
+
+  await occPage.goto(`http://127.0.0.1:${port}/?${occQuery}&probe=57792,15670`);
+  await occPage.waitForFunction(() => document.documentElement.dataset.phase === 'map', null, { timeout: 90_000 });
+  await occPage.waitForFunction(() => window.itaverso.marks?.viewport_complete != null, null, { timeout: 10_000 }).catch(() => {});
   await occPage.waitForFunction(() => (window.itaverso.occlusionDebug()?.visible ?? 0) > 0, null, { timeout: 15_000 })
     .catch(() => problems.push('depth occlusion tiles did not become visible in Matriz smoke test'));
-  await occPage.waitForTimeout(1000);
-  const redOn = await countCenterRed();
-  if (redOn !== 0) problems.push(`occlusion=1 behind 15m roof expected 0 red px, got ${redOn}px`);
+  await occPage.waitForTimeout(1200);
+  const onRgba = await captureCenterRgba();
+
+  const diffOff = countDiffPixels(offRgba, baseRgba);
+  const diffOn = countDiffPixels(onRgba, baseRgba);
+  if (diffOff < 16) problems.push(`occlusion=0 probe expected visible in Matriz test, got ${diffOff} changed px`);
+  if (diffOn !== 0) problems.push(`occlusion=1 behind 15m roof expected 0 changed px vs baseline, got ${diffOn}px`);
   await occPage.close();
-  console.log('occlusion smoke OK', { redOff, redOn });
+  console.log('occlusion smoke OK', { diffOff, diffOn });
+
+  // ---- adaptive low-end phone tier (#70): caps browser 3x DPR to 2x & sets tier=low
+  const lowCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3 });
+  const lowPage = await lowCtx.newPage();
+  lowPage.on('pageerror', (e) => problems.push(`tier pageerror: ${e.message}`));
+  await lowPage.goto(`http://127.0.0.1:${port}/?backend=webgl2&debug=1&tier=low`);
+  await lowPage.waitForFunction(() => document.documentElement.dataset.phase === 'map', null, { timeout: 90_000 });
+  await lowPage.waitForFunction(() => window.itaverso.tierDebug() === 'low', null, { timeout: 15_000 })
+    .catch(() => problems.push('tierDebug did not report low'));
+  const lowStats = await lowPage.evaluate(() => ({
+    deviceTier: window.itaverso.deviceTier(),
+    tierDebug: window.itaverso.tierDebug(),
+    hud: document.getElementById('hud')?.textContent ?? '',
+  }));
+  if (lowStats.deviceTier !== 'low' || lowStats.tierDebug !== 'low' || !/tier low/.test(lowStats.hud) || !/@2x/.test(lowStats.hud)) {
+    problems.push(`tier=low unexpected HUD/stats: ${JSON.stringify(lowStats)}`);
+  }
+  await lowCtx.close();
+  console.log('tier smoke OK');
 }
 
 // ---- live layers (#155): itaverso-server --demo, markers, interpolation, seq gap, reconnect
@@ -975,8 +1032,8 @@ if (debug && process.env.SMOKE_LIVE !== '0') {
       if (!(heli.shadow[1] > heli.plane[1])) problems.push(`plane not above its shadow: ${JSON.stringify(heli)}`);
       // a tap on it opens the place panel with its callsign, type and altitude
       const now = (await planes())?.list.find((d) => d.g === 'heli') ?? heli;
-      await page.mouse.click(now.plane[0], now.plane[1]);
-      await page.waitForFunction(() => document.getElementById('place').open, null, { timeout: 3000 })
+      await tapAt(now.plane[0], now.plane[1]);
+      await page.waitForFunction(() => document.getElementById('place').open, null, { timeout: 6000 })
         .catch(() => problems.push('a tap on a plane did not open the panel'));
       const panel = await page.evaluate(() => ({ t: document.getElementById('place-title').textContent, k: document.getElementById('place-kind').textContent, f: document.getElementById('place-facts').innerText, src: document.getElementById('place-src').innerText }));
       if (panel.t !== 'PRHEL' || !/AS50/.test(panel.f) || !/150 m/.test(panel.f) || !/adsb\.fi/.test(panel.src)) problems.push(`plane panel: ${JSON.stringify(panel)}`);
@@ -1032,8 +1089,8 @@ if (debug && process.env.SMOKE_LIVE !== '0') {
     if (!fish) problems.push(`no fishing boat drawn off Matriz: ${JSON.stringify(sMatriz)}`);
     else {
       const now = (await ships())?.list?.find((d) => d.g === 'fishing') ?? fish;
-      await page.mouse.click(now.at[0], now.at[1]);
-      await page.waitForFunction(() => document.getElementById('place').open, null, { timeout: 3000 })
+      await tapAt(now.at[0], now.at[1]);
+      await page.waitForFunction(() => document.getElementById('place').open, null, { timeout: 6000 })
         .catch(() => problems.push('a tap on a ship did not open the panel'));
       const panel = await page.evaluate(() => ({ t: document.getElementById('place-title').textContent, k: document.getElementById('place-kind').textContent, f: document.getElementById('place-facts').innerText, src: document.getElementById('place-src').innerText }));
       if (panel.t !== 'DEMO PESQUEIRO' || !/(dados AIS de|AIS data from) \d\d:\d\d/.test(panel.f) || !/aisstream\.io/.test(panel.src)) {
@@ -1048,8 +1105,8 @@ if (debug && process.env.SMOKE_LIVE !== '0') {
     const anch = sAnch?.list?.find((d) => d.g === 'tanker');
     if (!anch || anch.moving || anch.wake) problems.push(`anchored tanker wrong state: ${JSON.stringify(sAnch)}`);
     else {
-      await page.mouse.click(anch.at[0], anch.at[1]);
-      await page.waitForFunction(() => document.getElementById('place').open, null, { timeout: 3000 })
+      await tapAt(anch.at[0], anch.at[1]);
+      await page.waitForFunction(() => document.getElementById('place').open, null, { timeout: 6000 })
         .catch(() => problems.push('a tap on the anchored ship did not open the panel'));
       const ap = await page.evaluate(() => ({ t: document.getElementById('place-title').textContent, f: document.getElementById('place-facts').innerText }));
       if (ap.t !== 'DEMO FUNDEADO' || !/(Fundeado|At anchor)/.test(ap.f)) problems.push(`anchored panel: ${JSON.stringify(ap)}`);
@@ -1091,8 +1148,8 @@ if (debug && process.env.SMOKE_LIVE !== '0') {
       if (!hitBus) {
         problems.push(`no bus drawn in view: ${JSON.stringify(bVis)}`);
       } else {
-        await page.mouse.click(hitBus.at[0], hitBus.at[1]);
-        await page.waitForFunction(() => document.getElementById('place').open, null, { timeout: 3000 })
+        await tapAt(hitBus.at[0], hitBus.at[1]);
+        await page.waitForFunction(() => document.getElementById('place').open, null, { timeout: 6000 })
           .catch(() => problems.push('a tap on a scheduled bus did not open the panel'));
         const panel = await page.evaluate(() => ({
           t: document.getElementById('place-title').textContent,

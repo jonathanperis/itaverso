@@ -250,6 +250,12 @@ class GhCommandHookTests(unittest.TestCase):
         )
         self.assertEqual(google["decision"], "ask")
 
+        depth = pre_tool_use.evaluate_command(
+            "gh workflow run render-depth.yml -f area=centro",
+            "/tmp",
+        )
+        self.assertEqual(depth["decision"], "ask")
+
         free = pre_tool_use.evaluate_command(
             "gh workflow run stitch-tiles.yml",
             "/tmp",

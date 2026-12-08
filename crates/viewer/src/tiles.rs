@@ -659,12 +659,7 @@ pub fn stream_tiles(
     cache.visible = show.len();
 
     // 5. LRU eviction above the memory cap (never what is in use this frame, never coarse)
-    let auto = if cam.viewport.min_element() < 600.0 {
-        64
-    } else {
-        96
-    };
-    let cap = if params.cache > 0 { params.cache } else { auto };
+    let cap = params.effective_tile_cache(cam.viewport.min_element());
     if cache.entries.len() > cap {
         let mut lru: Vec<(u64, TileKey)> = cache
             .entries

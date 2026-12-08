@@ -5,6 +5,7 @@ use std::collections::VecDeque;
 use bevy::prelude::*;
 use bevy::render::renderer::RenderAdapterInfo;
 
+use crate::beach_life::BeachStats;
 use crate::camera::CamState;
 use crate::easter_eggs::EggStats;
 use crate::light::Daylight;
@@ -78,6 +79,7 @@ pub fn collect(
     eggs: Option<Res<EggStats>>,
     sky: Option<Res<SkyLayer>>,
     tide: Option<Res<TideLayer>>,
+    beach: Option<Res<BeachStats>>,
     adapter: Option<Res<RenderAdapterInfo>>,
     mut start: ResMut<Startup>,
     mut log: Local<FrameLog>,
@@ -165,7 +167,7 @@ pub fn collect(
     send_stats(&format!(
         "{{\"fps\":{fps_now:.1},\"all\":{},\"moving\":{},\"n\":{n},\"backend\":\"{BACKEND}\",\"adapter\":\"{adapter_name}\",\
          \"z\":{},\"scale\":{:.3},\"tiles\":{{\"cache\":{},\"wanted\":{},\"loaded\":{},\"visible\":{},\"requested\":{},\"evicted\":{},\"pending\":{},\"uploaded_mb\":{:.1}}},\"blank\":{{\"frames\":{},\"total\":{},\"after_full\":{}}},\
-         \"canvas\":[{:.0},{:.0}],\"dpr\":{:.2},\"depth\":[{},{}],\"occlusion\":{},\"uptime\":{now:.1},\"bench\":{bench},\"live\":{},\"light\":{},\"planes\":{},\"ships\":{},\"eggs\":{},\"sky\":{},\"tide\":{}}}",
+         \"canvas\":[{:.0},{:.0}],\"dpr\":{:.2},\"depth\":[{},{}],\"occlusion\":{},\"uptime\":{now:.1},\"bench\":{bench},\"live\":{},\"light\":{},\"planes\":{},\"ships\":{},\"eggs\":{},\"sky\":{},\"tide\":{},\"beach\":{}}}",
         pct_json(all),
         pct_json(moving),
         tiles.level,
@@ -194,5 +196,6 @@ pub fn collect(
         eggs.map_or("null".into(), |e| e.json()),
         sky.map_or("null".into(), |s| s.stats_json()),
         tide.map_or("null".into(), |t| t.stats_json()),
+        beach.map_or("null".into(), |b| b.json()),
     ));
 }

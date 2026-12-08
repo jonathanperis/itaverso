@@ -553,5 +553,30 @@ console.log("sea: procedural frames seamless,", SEA_IDS.size, "open-sea cells");
   }
   console.log("water mask: OK");
 }
+// Beach areas (#67): OSM natural=beach projection, clipping, simplification, and beach_areas.bin
+{
+  const { decode: decodeBeaches, encode: encodeBeaches, clipRect, simplifyClosed, joinWays, ringArea } = await import("./build_beaches.mjs");
+  const rawBeaches = fs.readFileSync("../crates/viewer/data/beach_areas.bin");
+  assert.ok(rawBeaches.length < 30_000, `beach_areas.bin compact (${rawBeaches.length} B)`);
+  const beaches = decodeBeaches(rawBeaches);
+  assert.ok(beaches.length >= 6, `expected beaches, got ${beaches.length}`);
+  assert.ok(beaches.some((b) => b.name === "Praia do Sonho"), "Praia do Sonho present");
+  assert.ok(beaches.some((b) => b.name === "Praia Cibratel"), "Praia Cibratel present");
+  assert.ok(beaches.some((b) => b.bbox[0] <= 57792 && b.bbox[2] >= 57792), "Centro beach covers Matriz longitude");
+  for (const b of beaches) {
+    assert.ok(b.outer.length >= 3 && b.area > 0, `${b.name}: invalid geometry`);
+    assert.ok(b.bbox[0] >= 0 && b.bbox[2] <= 94976 && b.bbox[1] >= 0 && b.bbox[3] <= 19712, `bbox in rect: ${b.bbox}`);
+    for (const [x, y] of b.outer) assert.ok(x >= -0.01 && x <= 94976.01 && y >= -0.01 && y <= 19712.01, `vertex in rect: ${x},${y}`);
+  }
+  assert.deepEqual(encodeBeaches(beaches), rawBeaches, "beach_areas.bin round-trips identically");
+  const joined = joinWays([[[0, 0], [10, 0]], [[10, 10], [10, 0]], [[10, 10], [0, 10], [0, 0]]]);
+  assert.equal(joined.length, 1);
+  assert.equal(joined[0].length, 5);
+  const clipped = clipRect([[-10, 2], [20, 2], [20, 8], [-10, 8]], [0, 0, 10, 10]);
+  assert.equal(ringArea(clipped), 60);
+  const simp = simplifyClosed([[0, 0], [5, 0.1], [10, 0], [10, 10], [0, 10]], 1.0);
+  assert.equal(simp.length, 4);
+  console.log("beach areas: OK");
+}
 // Photo audit (#149): synthetic cases, satellite reprojection, budget, mock end to end
 await import("./test-photo-audit.mjs");

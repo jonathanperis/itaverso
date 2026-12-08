@@ -3,6 +3,7 @@
 //!
 //! See `README.md` in this directory and `docs/research/viewer-poc-protocol.md`.
 
+mod beach_life;
 mod camera;
 mod easter_eggs;
 mod light;
@@ -78,6 +79,7 @@ fn main() {
         .add_plugins(Material2dPlugin::<sky::AirMaterial>::default())
         .add_plugins(Material2dPlugin::<tide::TideMaterial>::default())
         .add_plugins(Material2dPlugin::<roads_debug::RoadsDebugMaterial>::default())
+        .add_plugins(Material2dPlugin::<beach_life::BeachMaterial>::default())
         .insert_resource(params)
         .insert_resource(cam)
         .insert_resource(tile_set)
@@ -96,6 +98,7 @@ fn main() {
                 sky::setup,
                 tide::setup,
                 roads_debug::setup,
+                beach_life::setup,
                 vehicles::setup_fleet,
             ),
         )
@@ -117,6 +120,7 @@ fn main() {
                 planes::draw,
                 sky::update,
                 tide::update,
+                beach_life::update,
                 vehicles::resize_depth_target,
                 vehicles::simulate,
                 stats::collect,

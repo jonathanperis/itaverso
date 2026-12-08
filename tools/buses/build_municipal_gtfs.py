@@ -239,13 +239,13 @@ def expand_street_aliases(street_names: list[str], alias_table: dict[str, list[s
     return out
 
 
-def route_pattern_shape(
+def route_pattern_steps(
     road_idx: RoadIndex,
     pattern: dict,
     terminals: dict,
     alias_table: dict[str, list[str]],
-) -> tuple[list[tuple[float, float, float]], list[str], list[str], dict[str, float]]:
-    """Route a pattern's ordered anchor waypoints along its street list in `roads.bin`."""
+) -> tuple[list[tuple[int, bool]], list[tuple[float, float, float]], list[str], list[str], dict[str, float]]:
+    """Route a pattern's ordered anchor waypoints and return `(steps, shape_pts, allowed_names, off_streets, checkpoint_dist)`."""
     allowed_names = expand_street_aliases(pattern["streets"], alias_table)
     allowed_norm = {norm_street(s) for s in allowed_names}
 
@@ -263,6 +263,7 @@ def route_pattern_shape(
         node = road_idx.nearest_node(px, py, hint_set or allowed_norm)
         anchor_nodes.append((node, tname))
 
+    all_steps: list[tuple[int, bool]] = []
     full_pts_px: list[tuple[float, float]] = []
     off_streets: list[str] = []
     hop_cum_px_idx: dict[str, int] = {}
@@ -284,6 +285,7 @@ def route_pattern_shape(
             if nm not in off_streets:
                 off_streets.append(nm)
         for ei, fwd in steps:
+            all_steps.append((ei, fwd))
             if ei == -1:
                 # Rural disconnected jump edge between component boundaries
                 continue
@@ -316,6 +318,19 @@ def route_pattern_shape(
     for k, pt_i in hop_cum_px_idx.items():
         checkpoint_dist[k] = shape_pts[min(pt_i, len(shape_pts) - 1)][2]
 
+    return all_steps, shape_pts, allowed_names, off_streets, checkpoint_dist
+
+
+def route_pattern_shape(
+    road_idx: RoadIndex,
+    pattern: dict,
+    terminals: dict,
+    alias_table: dict[str, list[str]],
+) -> tuple[list[tuple[float, float, float]], list[str], list[str], dict[str, float]]:
+    """Route a pattern's ordered anchor waypoints along its street list in `roads.bin`."""
+    _, shape_pts, allowed_names, off_streets, checkpoint_dist = route_pattern_steps(
+        road_idx, pattern, terminals, alias_table
+    )
     return shape_pts, allowed_names, off_streets, checkpoint_dist
 
 

@@ -808,7 +808,7 @@ if (debug) {
   await occPage.route('**/assets/tiles/depth/**/*.webp', (route) =>
     route.fulfill({ status: 200, contentType: 'image/webp', body: DEPTH_TILE_WEBP }),
   );
-  const countCenterRed = async () => {
+  const captureCenterRgba = async () => {
     const png = await occPage.screenshot({ clip: { x: 430, y: 330, width: 40, height: 40 }, type: 'png' });
     const b64 = png.toString('base64');
     return occPage.evaluate(async (dataB64) => {
@@ -819,29 +819,46 @@ if (debug) {
       c.width = img.width; c.height = img.height;
       const ctx = c.getContext('2d');
       ctx.drawImage(img, 0, 0);
-      const { data } = ctx.getImageData(0, 0, c.width, c.height);
-      let red = 0;
-      for (let i = 0; i < data.length; i += 4) {
-        if (data[i] >= 165 && data[i] - data[i + 1] >= 55 && data[i] - data[i + 2] >= 55) red++;
-      }
-      return red;
+      return Array.from(ctx.getImageData(0, 0, c.width, c.height).data);
     }, b64);
   };
-  await occPage.goto(`http://127.0.0.1:${port}/?backend=webgl2&debug=1&occlusion=0&view=57792,15670,1.5&probe=57792,15670`);
-  await occPage.waitForFunction(() => document.documentElement.dataset.phase === 'map', null, { timeout: 90_000 });
-  await occPage.waitForTimeout(900);
-  const redOff = await countCenterRed();
-  if (redOff < 6) problems.push(`occlusion=0 probe expected visible in Matriz test, got ${redOff}px`);
+  const countDiffPixels = (a, b, tol = 24) => {
+    let diff = 0;
+    for (let i = 0; i < a.length && i < b.length; i += 4) {
+      if (Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2])) >= tol) {
+        diff++;
+      }
+    }
+    return diff;
+  };
+  const occQuery = 'backend=webgl2&debug=1&time=2026-12-08T12:00-03:00&weather=clear&view=57792,15670,1.5';
 
-  await occPage.goto(`http://127.0.0.1:${port}/?backend=webgl2&debug=1&view=57792,15670,1.5&probe=57792,15670`);
+  await occPage.goto(`http://127.0.0.1:${port}/?${occQuery}&occlusion=0`);
   await occPage.waitForFunction(() => document.documentElement.dataset.phase === 'map', null, { timeout: 90_000 });
+  await occPage.waitForFunction(() => window.itaverso.marks?.viewport_complete != null, null, { timeout: 10_000 }).catch(() => {});
+  await occPage.waitForTimeout(1200);
+  const baseRgba = await captureCenterRgba();
+
+  await occPage.goto(`http://127.0.0.1:${port}/?${occQuery}&occlusion=0&probe=57792,15670`);
+  await occPage.waitForFunction(() => document.documentElement.dataset.phase === 'map', null, { timeout: 90_000 });
+  await occPage.waitForFunction(() => window.itaverso.marks?.viewport_complete != null, null, { timeout: 10_000 }).catch(() => {});
+  await occPage.waitForTimeout(1200);
+  const offRgba = await captureCenterRgba();
+
+  await occPage.goto(`http://127.0.0.1:${port}/?${occQuery}&probe=57792,15670`);
+  await occPage.waitForFunction(() => document.documentElement.dataset.phase === 'map', null, { timeout: 90_000 });
+  await occPage.waitForFunction(() => window.itaverso.marks?.viewport_complete != null, null, { timeout: 10_000 }).catch(() => {});
   await occPage.waitForFunction(() => (window.itaverso.occlusionDebug()?.visible ?? 0) > 0, null, { timeout: 15_000 })
     .catch(() => problems.push('depth occlusion tiles did not become visible in Matriz smoke test'));
-  await occPage.waitForTimeout(1000);
-  const redOn = await countCenterRed();
-  if (redOn !== 0) problems.push(`occlusion=1 behind 15m roof expected 0 red px, got ${redOn}px`);
+  await occPage.waitForTimeout(1200);
+  const onRgba = await captureCenterRgba();
+
+  const diffOff = countDiffPixels(offRgba, baseRgba);
+  const diffOn = countDiffPixels(onRgba, baseRgba);
+  if (diffOff < 16) problems.push(`occlusion=0 probe expected visible in Matriz test, got ${diffOff} changed px`);
+  if (diffOn !== 0) problems.push(`occlusion=1 behind 15m roof expected 0 changed px vs baseline, got ${diffOn}px`);
   await occPage.close();
-  console.log('occlusion smoke OK', { redOff, redOn });
+  console.log('occlusion smoke OK', { diffOff, diffOn });
 
   // ---- adaptive low-end phone tier (#70): caps browser 3x DPR to 2x & sets tier=low
   const lowCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3 });

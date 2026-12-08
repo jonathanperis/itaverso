@@ -94,7 +94,7 @@ async fn run(cfg: Config, demo_feed: bool) -> std::io::Result<()> {
         origins = ?state.cfg.allowed_origins,
         demo = demo_feed,
         weather = weather_feed,
-        "itaverso-server listening (GET /healthz, /metrics, /ws)"
+        "itaverso-server listening (GET /healthz, /metrics, /ws; POST /report)"
     );
     if demo_feed {
         tokio::spawn(demo::run(world, state.shutdown_rx()));

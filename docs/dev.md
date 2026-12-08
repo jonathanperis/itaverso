@@ -40,7 +40,8 @@ cargo clippy -p itaverso-viewer --target wasm32-unknown-unknown --no-default-fea
 ## Live server
 
 `itaverso-server` listens on `127.0.0.1:8080` (`ITAVERSO_ADDR` to change) and serves
-`GET /healthz`, `GET /metrics` (Prometheus text) and `GET /ws` (the binary FlatBuffers protocol).
+`GET /healthz`, `GET /metrics` (Prometheus text), `POST /report` (anonymous client errors and
+load timings, #73) and `GET /ws` (the binary FlatBuffers protocol).
 Without real ingestors (#51–#53) the world is empty, so run it with `--demo` for a deterministic
 fake feed: three ships off the beach, a trainer circling SDIM, an airliner crossing the map every
 150 s and one weather/tide point. It never calls an external service.
@@ -172,3 +173,27 @@ the image.
 
 **DNS.** `live.jonathanperis.dev` is an A record to the VPS, DNS-only (not proxied), like the
 other records on the host.
+
+## Analytics & error monitoring (#73)
+
+- **Visits (Cloudflare Web Analytics, `PUBLIC_CF_ANALYTICS_TOKEN` / `PUBLIC_GA_ID`):** injected
+  only into deployed GitHub Pages builds (`dist/index.html` and `dist/progress/index.html`) after
+  the smoke test, never on PR or local builds. When `PUBLIC_CF_ANALYTICS_TOKEN` is set, only the
+  cookieless Cloudflare Web Analytics beacon (`https://static.cloudflareinsights.com/beacon.min.js`
+  with `"spa":false`, zero cookies, zero `localStorage` IDs, no query strings) is injected. While
+  `PUBLIC_CF_ANALYTICS_TOKEN` is unset, `viewer.yml` falls back to `PUBLIC_GA_ID` (GA4) if set, or
+  skips injection when neither secret is configured.
+- **Errors & load timing (`POST /report` → `/metrics`):** when a live server URL is configured
+  (`?live=` or `<meta name="itaverso-live">`), `crates/viewer/web/report.js` sends anonymous
+  counts (`backend_init_failure`, `wasm_panic`, `webgl_context_loss`, `tile_fetch_failure` as
+  `itaverso_client_errors_total`) and load milestone timings (`first_tile`, `viewport_complete`
+  as `itaverso_client_load_seconds_{bucket,sum,count}`) to `POST /report` on `itaverso-server`,
+  tagged only by coarse browser family (`chrome`, `edge`, `firefox`, `safari`, `other`),
+  backend (`webgpu`, `webgl2`, `none`, `unknown`), and app version (`0.1.0`).
+- **Disclosure & zero-cookie guarantee:** the About sheet displays
+  `"Estatísticas anônimas, sem cookies"` (`"Anonymous stats, no cookies"` in English). Neither the
+  viewer code nor `POST /report` reads or sets any cookies or `localStorage` identifiers (only
+  `itaverso.lang` is stored for the PT/EN language preference). No IP addresses or raw User-Agent
+  strings are stored in metrics, and no page URLs, `?view=`, `?b=`, or `?list=` query parameters
+  or tile keys (`z/x/y`) are sent. `POST /report` strictly rejects query strings and unknown JSON
+  fields with `400 Bad Request`.

@@ -28,6 +28,7 @@
 import { formatView, getParam, withParam } from './viewurl.js';
 import { initPlaces, validId } from './places.js';
 import { initSearch, parseList } from './search.js';
+import { coarseBrowser, createReporter, reportUrl } from './report.js';
 
 const q = new URLSearchParams(location.search);
 const forced = q.get('backend');
@@ -38,6 +39,11 @@ const hud = $('hud');
 const bar = $('bar');
 const resultEl = $('result');
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const LIVE_META = document.querySelector('meta[name="itaverso-live"]')?.content;
+const reporter = createReporter({
+  url: reportUrl(location.search, LIVE_META),
+  browser: coarseBrowser(navigator.userAgent),
+});
 
 const state = {
   backend: null,
@@ -115,6 +121,7 @@ const EN = {
   'search-ph': 'Places, streets, neighbourhoods',
   results: 'Results',
   'list-text': 'Places in Itanhaém on Itaverso',
+  privacy: 'Anonymous stats, no cookies',
 };
 const LANG_KEY = 'itaverso.lang';
 const langParam = new URLSearchParams(location.search).get('lang');
@@ -203,6 +210,7 @@ function reveal() {
 function fail(why) {
   state.errors.push(String(why));
   if (root.dataset.phase === 'map') return;
+  reporter.error('backend_init_failure', state.backend || 'none');
   setPhase('failed');
   render();
 }
@@ -403,8 +411,9 @@ function startTiles() {
   const base = new URL('./assets/tiles/', location.href).href;
   const host = TILE_HOST;
   const onTile = (t) => readyTiles.push(t);
+  const onTileError = () => reporter.error('tile_fetch_failure', state.backend);
   const onMain = () => import('./tiles.js')
-    .then(({ createTileLoader }) => createTileLoader({ base, host, concurrency: TILE_CONCURRENCY, onTile }));
+    .then(({ createTileLoader }) => createTileLoader({ base, host, concurrency: TILE_CONCURRENCY, onTile, onError: onTileError }));
   return new Promise((resolve) => {
     let w;
     try { w = new Worker('./tile-worker.js', { type: 'module' }); } catch { resolve(onMain()); return; }
@@ -414,6 +423,7 @@ function startTiles() {
     w.onmessage = (e) => {
       const m = e.data;
       if (m.type === 'tile') readyTiles.push(m);
+      else if (m.type === 'tile_error') onTileError();
       else if (m.type === 'ready') {
         clearTimeout(timer);
         resolve({
@@ -437,10 +447,10 @@ startTiles().then((l) => {
 // ---------------------------------------------------------------- live layers (#155)
 // `?live=` (local runs) or the deploy's <meta name="itaverso-live">. Neither: nothing happens.
 let live = null;
-const LIVE_HINT = q.get('live') ?? document.querySelector('meta[name="itaverso-live"]')?.content;
+const LIVE_HINT = q.get('live') ?? LIVE_META;
 if (LIVE_HINT) {
   import('./live.js').then(({ liveUrl, createLiveSocket }) => {
-    const url = liveUrl(location.search, document.querySelector('meta[name="itaverso-live"]')?.content);
+    const url = liveUrl(location.search, LIVE_META);
     if (url) live = createLiveSocket({ url });
   }).catch((e) => state.errors.push(`live: ${e}`));
 }
@@ -527,7 +537,7 @@ function setTide(json) {
 }
 
 // ---------------------------------------------------------------- wasm bridge
-let first = { tile: false };
+let first = { tile: false, complete: false };
 const setReducedMotion = () => state.mod?.set_reduced_motion?.(reduceMotion.matches);
 reduceMotion.addEventListener?.('change', setReducedMotion);
 window.itaverso = {
@@ -593,10 +603,16 @@ window.itaverso = {
     if (name === 'first_tile' && !first.tile) {
       first.tile = true;
       progress(0.96);
+      reporter.timing('first_tile', state.backend, state.marks.first_tile);
       // fade once the view is complete, or soon after the first tile at the latest
       revealTimer = setTimeout(reveal, 1200);
     }
-    if (name === 'viewport_complete') { clearTimeout(revealTimer); reveal(); }
+    if (name === 'viewport_complete' && !first.complete) {
+      first.complete = true;
+      clearTimeout(revealTimer);
+      reveal();
+      reporter.timing('viewport_complete', state.backend, state.marks.viewport_complete);
+    }
     if (name === 'bench_done') {
       try { showBench(JSON.parse(json)); } catch (e) { state.errors.push(String(e)); }
     }
@@ -634,13 +650,18 @@ window.itaverso = {
   },
 };
 
+const panicPattern = /\bpanicked at\b|RuntimeError:\s*unreachable/i;
 function onError(msg) {
   state.errors.push(String(msg));
   render();
-  if (state.marks.first_frame) return;
+  if (state.marks.first_frame) {
+    if (panicPattern.test(String(msg))) reporter.error('wasm_panic', state.backend);
+    return;
+  }
   // Some WebGPU implementations expose an adapter Bevy can't use (missing limits / features).
   // If the auto-picked WebGPU build dies before its first frame, retry once with WebGL2.
   if (!forced && state.backend === 'webgpu') {
+    reporter.error('backend_init_failure', 'webgpu');
     location.replace(linkFor({ backend: 'webgl2', fallback: 'webgpu-failed' }));
     return;
   }
@@ -653,10 +674,21 @@ window.addEventListener('unhandledrejection', (e) => {
   if (!controlFlow(m)) onError(m);
 });
 const origError = console.error.bind(console);
-console.error = (...args) => { state.errors.push(args.map(String).join(' ')); origError(...args); };
+console.error = (...args) => {
+  const text = args.map(String).join(' ');
+  state.errors.push(text);
+  if (state.marks.first_frame && /\bpanicked at\b/i.test(text)) {
+    reporter.error('wasm_panic', state.backend);
+  }
+  origError(...args);
+};
 
 const canvas = $('bevy');
-canvas.addEventListener('webglcontextlost', () => { state.contextLost++; render(); });
+canvas.addEventListener('webglcontextlost', () => {
+  state.contextLost++;
+  reporter.error('webgl_context_loss', state.backend || 'webgl2');
+  render();
+});
 // WebGPU reports device loss on the GPUDevice, which wgpu owns: wrap requestDevice so the
 // overlay sees it too (M6 in the protocol).
 if (window.GPUAdapter?.prototype?.requestDevice) {
@@ -667,6 +699,7 @@ if (window.GPUAdapter?.prototype?.requestDevice) {
       if (info.reason === 'destroyed') return;
       state.contextLost++;
       state.errors.push(`GPU device lost: ${info.message}`);
+      reporter.error('webgl_context_loss', state.backend || 'webgpu');
       render();
     });
     device.addEventListener('uncapturederror', (e) => { state.errors.push(`GPU error: ${e.error?.message}`); render(); });
@@ -948,6 +981,11 @@ function hasWebGL2() {
   try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; }
 }
 
+async function hasWebGPU() {
+  if (!('gpu' in navigator)) return false;
+  try { return !!(await navigator.gpu.requestAdapter()); } catch { return false; }
+}
+
 async function pickBackend() {
   if (forced === 'webgpu' || forced === 'webgl2') return [forced, 'forced by ?backend'];
   if (q.get('fallback')) return ['webgl2', `fallback: ${q.get('fallback')}`];
@@ -993,6 +1031,10 @@ async function main() {
   [state.backend, state.reason] = await pickBackend();
   if (state.backend === 'webgl2' && !hasWebGL2()) {
     fail('no WebGL2 context');
+    return;
+  }
+  if (forced === 'webgpu' && !(await hasWebGPU())) {
+    fail('no WebGPU adapter');
     return;
   }
   progress(0.1);

@@ -284,10 +284,36 @@ async fn healthz_and_metrics() {
         health.starts_with("HTTP/1.1 200") && health.ends_with("ok"),
         "{health}"
     );
+    let post_report = |body: &str| {
+        let addr = srv.addr;
+        let body = body.to_owned();
+        async move {
+            use tokio::io::{AsyncReadExt, AsyncWriteExt};
+            let mut s = TcpStream::connect(addr).await.unwrap();
+            let req = format!(
+                "POST /report HTTP/1.1\r\nHost: x\r\nContent-Type: text/plain\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            s.write_all(req.as_bytes()).await.unwrap();
+            let mut out = String::new();
+            s.read_to_string(&mut out).await.unwrap();
+            out
+        }
+    };
+    let r = post_report(
+        r#"{"kind":"first_tile","browser":"chrome","backend":"webgpu","version":"0.1.0","ms":420}"#,
+    )
+    .await;
+    assert!(r.starts_with("HTTP/1.1 204"), "{r}");
+    assert!(!r.to_ascii_lowercase().contains("set-cookie:"), "{r}");
+
     let metrics = get("/metrics").await;
     assert!(metrics.contains("itaverso_ws_connections 1\n"), "{metrics}");
     assert!(metrics.contains("itaverso_ws_sent_messages_total{type=\"snapshot\"} 1\n"));
     assert!(metrics.contains("itaverso_world_entities{kind=\"aircraft\"} 0\n"));
+    assert!(metrics.contains(
+        "itaverso_client_load_seconds_count{mark=\"first_tile\",browser=\"chrome\",backend=\"webgpu\",version=\"0.1.0\"} 1\n"
+    ), "{metrics}");
 
     shutdown(srv, &mut ws).await;
 }

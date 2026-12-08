@@ -116,20 +116,19 @@ table CloudMask {
   low: [ubyte];
 }
 
-/// A simulated car on the road network (#64).
+/// Retired car traffic payload slot (#64; kept for FlatBuffers union wire compatibility).
 table Car {
   /// Vehicle style / colour palette index (0..255).
   style: ubyte;
 }
 
-/// Scheduled service category for a bus (#66).
+/// Retired bus service category slot (#66; kept for wire compatibility).
 enum BusKind : ubyte {
   Intercity = 0,
   Municipal = 1,
 }
 
-/// Bus simulated from published schedules (ARTESP GTFS / Prefeitura de Itanhaém, #66).
-/// Always scheduled, never live telemetry.
+/// Retired scheduled bus payload slot (#66; kept for FlatBuffers union wire compatibility).
 table Bus {
   /// Route short name / line number (e.g. "910", "05", "10-1").
   line: string;

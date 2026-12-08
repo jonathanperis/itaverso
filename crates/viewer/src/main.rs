@@ -4,9 +4,7 @@
 //! See `README.md` in this directory and `docs/research/viewer-poc-protocol.md`.
 
 mod beach_life;
-mod buses;
 mod camera;
-mod cars;
 mod easter_eggs;
 mod light;
 mod live;
@@ -14,7 +12,6 @@ mod occlusion;
 mod paper;
 mod planes;
 mod platform;
-mod roads_debug;
 mod ships;
 mod sky;
 mod stats;
@@ -85,13 +82,10 @@ fn main() {
         .add_plugins(Material2dPlugin::<light::LightMaterial>::default())
         .add_plugins(Material2dPlugin::<planes::PlaneMaterial>::default())
         .add_plugins(Material2dPlugin::<ships::ShipMaterial>::default())
-        .add_plugins(Material2dPlugin::<buses::BusMaterial>::default())
-        .add_plugins(Material2dPlugin::<cars::CarMaterial>::default())
         .add_plugins(Material2dPlugin::<easter_eggs::EggMaterial>::default())
         .add_plugins(Material2dPlugin::<sky::GroundMaterial>::default())
         .add_plugins(Material2dPlugin::<sky::AirMaterial>::default())
         .add_plugins(Material2dPlugin::<tide::TideMaterial>::default())
-        .add_plugins(Material2dPlugin::<roads_debug::RoadsDebugMaterial>::default())
         .add_plugins(Material2dPlugin::<beach_life::BeachMaterial>::default())
         .insert_resource(params)
         .insert_resource(cam)
@@ -108,12 +102,9 @@ fn main() {
                 light::setup,
                 planes::setup,
                 ships::setup,
-                buses::setup,
-                cars::setup,
                 easter_eggs::setup,
                 sky::setup,
                 tide::setup,
-                roads_debug::setup,
                 beach_life::setup,
                 vehicles::setup_fleet,
             ),
@@ -139,11 +130,7 @@ fn main() {
         )
         .add_systems(
             Update,
-            (
-                roads_debug::update.run_if(|p: Res<Params>| p.debug_roads),
-                paper::toggle,
-                light::update,
-            )
+            (paper::toggle, light::update)
                 .chain()
                 .in_set(FrameStep::Core),
         )
@@ -151,8 +138,6 @@ fn main() {
             Update,
             (
                 ships::draw,
-                buses::draw,
-                cars::draw,
                 easter_eggs::draw,
                 planes::draw,
                 sky::update,

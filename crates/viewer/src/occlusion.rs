@@ -7,8 +7,8 @@
 //!   so packed 12-bit surface heights `(R, G)` and 8-bit stripped ground heights `(B)` reach
 //!   sprite shaders unchanged through `TextureFormat::Rgba8UnormSrgb`.
 //! * Shared [`OcclusionState`] exposes `target` and `sprite_above_ground_m(world_y, foot_y)`
-//!   for all ground-anchored moving layers (`vehicles.rs`, plus `#64`/`#66`/`#67`). Planes (`#58`)
-//!   and ships (`#57`) pass `-1.0` and are never occluded.
+//!   for all ground-anchored layers (`vehicles.rs` benchmark probes and `#67` beach life).
+//!   Planes (`#58`) and ships (`#57`) pass `-1.0` and are never occluded.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -79,7 +79,7 @@ impl DepthSet {
     }
 }
 
-/// Shared occlusion state consumed by ground sprite layers (`vehicles`, `cars`, `buses`, `beach`).
+/// Shared occlusion state consumed by ground sprite layers (`vehicles`, `beach`).
 #[derive(Resource)]
 pub struct OcclusionState {
     pub active: bool,
@@ -489,11 +489,6 @@ mod tests {
             (
                 "vehicles.wesl",
                 include_str!("../web/assets/shaders/vehicles.wesl"),
-            ),
-            ("cars.wesl", include_str!("../web/assets/shaders/cars.wesl")),
-            (
-                "buses.wesl",
-                include_str!("../web/assets/shaders/buses.wesl"),
             ),
             (
                 "beach.wesl",

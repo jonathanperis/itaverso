@@ -16,11 +16,9 @@ from __future__ import annotations
 import argparse
 import csv
 import gzip
-import io
 import json
 import math
 import pathlib
-import sys
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -28,7 +26,6 @@ import xml.etree.ElementTree as ET
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 DEFAULT_COVERAGE = ROOT / "docs" / "grid" / "coverage.geojson"
-DEFAULT_ROADS = ROOT / "crates" / "server" / "data" / "roads.bin"
 DEFAULT_CACHE = HERE / "cache"
 
 DATASET_LINKS_CSV = "https://minedbuildings.z5.web.core.windows.net/global-buildings/dataset-links.csv"
@@ -307,6 +304,39 @@ def parse_osm_building_rings(raw: dict) -> list[list[tuple[float, float]]]:
     return rings
 
 
+def _fetch_overpass_cached(
+    cache_file: pathlib.Path,
+    query: str,
+    *,
+    offline: bool = False,
+) -> dict | None:
+    if cache_file.exists():
+        try:
+            cand = json.loads(cache_file.read_text(encoding="utf-8"))
+            if isinstance(cand, dict) and "elements" in cand:
+                return cand
+        except json.JSONDecodeError:
+            cache_file.unlink(missing_ok=True)
+    if offline:
+        return None
+    payload = ("data=" + urllib.parse.quote(query)).encode("utf-8")
+    last_err = None
+    for ep in OVERPASS_MIRRORS:
+        try:
+            body = _fetch_bytes(ep, post_data=payload, timeout=90)
+            cand = json.loads(body.decode("utf-8"))
+            if not isinstance(cand, dict) or "elements" not in cand:
+                raise ValueError(f"Unexpected Overpass payload from {ep}")
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            tmp = cache_file.with_suffix(".json.tmp")
+            tmp.write_bytes(body)
+            tmp.replace(cache_file)
+            return cand
+        except Exception as exc:  # noqa: BLE001
+            last_err = f"{ep}: {exc}"
+    raise RuntimeError(f"All Overpass mirrors failed: {last_err}")
+
+
 def fetch_osm_buildings(
     bbox: tuple[float, float, float, float],
     cache_dir: pathlib.Path,
@@ -315,58 +345,42 @@ def fetch_osm_buildings(
 ) -> list[list[tuple[float, float]]]:
     s, w, n, e = bbox
     cache_file = cache_dir / "overpass_buildings.json"
-    raw = None
-    if cache_file.exists():
-        try:
-            cand = json.loads(cache_file.read_text(encoding="utf-8"))
-            if isinstance(cand, dict) and "elements" in cand:
-                raw = cand
-        except json.JSONDecodeError:
-            cache_file.unlink(missing_ok=True)
+    query = f'[out:json][timeout:60];(way["building"]({s:.6f},{w:.6f},{n:.6f},{e:.6f});relation["building"]({s:.6f},{w:.6f},{n:.6f},{e:.6f}););out geom;'
+    raw = _fetch_overpass_cached(cache_file, query, offline=offline)
     if raw is None:
-        if offline:
-            raise FileNotFoundError(f"Missing valid cached {cache_file} in --offline mode")
-        query = f'[out:json][timeout:60];(way["building"]({s:.6f},{w:.6f},{n:.6f},{e:.6f});relation["building"]({s:.6f},{w:.6f},{n:.6f},{e:.6f}););out geom;'
-        payload = ("data=" + urllib.parse.quote(query)).encode("utf-8")
-        last_err = None
-        for ep in OVERPASS_MIRRORS:
-            try:
-                body = _fetch_bytes(ep, post_data=payload, timeout=90)
-                cand = json.loads(body.decode("utf-8"))
-                if not isinstance(cand, dict) or "elements" not in cand:
-                    raise ValueError(f"Unexpected Overpass payload from {ep}")
-                cache_file.parent.mkdir(parents=True, exist_ok=True)
-                tmp = cache_file.with_suffix(".json.tmp")
-                tmp.write_bytes(body)
-                tmp.replace(cache_file)
-                raw = cand
-                break
-            except Exception as exc:  # noqa: BLE001
-                last_err = f"{ep}: {exc}"
-        else:
-            raise RuntimeError(f"All Overpass mirrors failed: {last_err}")
+        raise FileNotFoundError(f"Missing valid cached {cache_file} in --offline mode")
     return parse_osm_building_rings(raw)
 
 
-def load_road_segments_lonlat(roads_path: pathlib.Path = DEFAULT_ROADS) -> list[tuple[tuple[float, float], tuple[float, float]]]:
-    if not roads_path.exists():
-        return []
-    sys.path.insert(0, str(HERE.parent / "roads"))
-    sys.path.insert(0, str(HERE.parent / "grid"))
-    import build_roads as br  # noqa: E402
-    import itaverso_grid as grid  # noqa: E402
-
-    graph = br.decode_binary(roads_path.read_bytes())
-    nodes = graph["nodes"]
+def parse_osm_road_segments(raw: dict) -> list[tuple[tuple[float, float], tuple[float, float]]]:
+    """Extract adjacent lon/lat road segments from Overpass `way["highway"]` JSON elements."""
     segs: list[tuple[tuple[float, float], tuple[float, float]]] = []
-    for e in graph["edges"]:
-        pts_px = [(nodes[e["from"]]["x"], nodes[e["from"]]["y"])]
-        pts_px.extend(e["mid_pts"])
-        pts_px.append((nodes[e["to"]]["x"], nodes[e["to"]]["y"]))
-        pts_ll = [tuple(float(v) for v in grid.px_to_lonlat(x, y)) for x, y in pts_px]
-        for i in range(len(pts_ll) - 1):
-            segs.append((pts_ll[i], pts_ll[i + 1]))
+    for el in raw.get("elements", []):
+        if el.get("type") != "way" or not el.get("geometry"):
+            continue
+        pts = [(float(pt["lon"]), float(pt["lat"])) for pt in el["geometry"]]
+        for i in range(len(pts) - 1):
+            segs.append((pts[i], pts[i + 1]))
     return segs
+
+
+def fetch_osm_road_segments(
+    bbox: tuple[float, float, float, float],
+    cache_dir: pathlib.Path,
+    *,
+    offline: bool = False,
+) -> list[tuple[tuple[float, float], tuple[float, float]]]:
+    s, w, n, e = bbox
+    cache_file = cache_dir / "overpass_roads.json"
+    query = (
+        f'[out:json][timeout:60];'
+        f'way["highway"~"^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street|service)$"]'
+        f'({s:.6f},{w:.6f},{n:.6f},{e:.6f});out geom;'
+    )
+    raw = _fetch_overpass_cached(cache_file, query, offline=offline)
+    if raw is None:
+        return []
+    return parse_osm_road_segments(raw)
 
 
 def _buckets_for_bbox(bb: tuple[float, float, float, float]) -> list[tuple[int, int]]:
@@ -654,7 +668,6 @@ def iter_ms_features_from_gz(paths: list[pathlib.Path], bbox: tuple[float, float
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--coverage", default=str(DEFAULT_COVERAGE))
-    ap.add_argument("--roads", default=str(DEFAULT_ROADS))
     ap.add_argument("--cache", default=str(DEFAULT_CACHE))
     ap.add_argument("--out", default="/tmp/ms-import-out")
     ap.add_argument("--offline", action="store_true")
@@ -665,7 +678,7 @@ def main() -> int:
     cache_dir = pathlib.Path(args.cache)
     gz_paths = fetch_ms_quadkeys(qks, cache_dir, offline=args.offline)
     osm_rings = fetch_osm_buildings(bbox, cache_dir, offline=args.offline)
-    road_segs = load_road_segments_lonlat(pathlib.Path(args.roads))
+    road_segs = fetch_osm_road_segments(bbox, cache_dir, offline=args.offline)
     scanned, ms_feats = iter_ms_features_from_gz(gz_paths, bbox)
 
     result = run_conflation(ms_feats, osm_rings, regions, bbox, road_segs=road_segs)

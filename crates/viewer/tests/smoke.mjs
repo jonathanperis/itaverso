@@ -326,9 +326,9 @@ try {
   if (key !== PIX) problems.push(`Pix key: ${key}`);
   const aboutText = await page.textContent('#about');
   if (!/aisstream\.io/.test(aboutText ?? '')) problems.push('About sheet missing aisstream.io credit');
-  if (!/ARTESP \(CC BY\)/.test(aboutText ?? '')) problems.push('About sheet missing ARTESP (CC BY) credit');
-  if (!/Prefeitura de Itanhaém/.test(aboutText ?? '')) problems.push('About sheet missing Prefeitura de Itanhaém credit');
-  if (!/Carros simulados/.test(aboutText ?? '')) problems.push('About sheet missing Carros simulados credit');
+  if (/(ARTESP|Prefeitura de Itanhaém|Carros simulados)/.test(aboutText ?? '')) {
+    problems.push(`About sheet still mentions retired road traffic credits: ${aboutText}`);
+  }
   const priv = (await page.textContent('#privacy-note'))?.trim();
   if (priv !== 'Estatísticas anônimas, sem cookies') problems.push(`privacy note: ${priv}`);
   await page.click('#pix-copy');
@@ -428,7 +428,9 @@ if (!debug) {
     const privEn = (await page.textContent('#privacy-note'))?.trim();
     if (privEn !== 'Anonymous stats, no cookies') problems.push(`EN privacy note: ${privEn}`);
     const aboutEn = await page.textContent('#about');
-    if (!/Simulated cars/.test(aboutEn ?? '')) problems.push('EN About sheet missing Simulated cars credit');
+    if (/Simulated cars|Intercity buses|Municipal buses/.test(aboutEn ?? '')) {
+      problems.push(`EN About sheet still mentions retired road traffic credits: ${aboutEn}`);
+    }
     console.log('?b= link', en);
   } catch (e) {
     problems.push(`place panel: ${e.message}`);
@@ -902,7 +904,6 @@ if (debug && process.env.SMOKE_LIVE !== '0') {
     env: {
       ...process.env,
       ITAVERSO_ADDR: `127.0.0.1:${livePort}`,
-      ITAVERSO_BUSES_TIME: process.env.ITAVERSO_BUSES_TIME || '2026-12-07T07:30:00-03:00',
       RUST_LOG: 'warn',
     },
     stdio: ['ignore', 'inherit', 'inherit'],
@@ -1117,74 +1118,6 @@ if (debug && process.env.SMOKE_LIVE !== '0') {
     }
     console.log('ships seen', JSON.stringify(shipsSeen));
 
-    // ---- scheduled buses (#66): intercity (ARTESP) & municipal buses at Monday 07:30 BRT,
-    // distinct kinds, tap panel opens with "horário programado"/"scheduled" and source credit (never live).
-    const buses = () => page.evaluate(() => window.itaverso.busesDebug());
-    const bSq0 = new URLSearchParams(lq);
-    bSq0.set('view', '56800,15200,8');
-    await page.goto(`http://127.0.0.1:${port}/?${bSq0.toString().replace(/%2C/g, ',').replace(/%3A/g, ':').replace(/%2F/g, '/')}`);
-    await page.waitForFunction(() => document.documentElement.dataset.phase === 'map', null, { timeout: 90_000 });
-    await page.waitForFunction(() => {
-      const b = window.itaverso.busesDebug();
-      return b && b.intercity > 0 && b.municipal > 0 && (b.list?.length ?? 0) > 0;
-    }, null, { timeout: 15_000 }).catch(() => {});
-    const bNow = await buses();
-    if (!bNow || bNow.intercity < 1 || bNow.municipal < 1) {
-      problems.push(`expected active intercity and municipal buses at 07:30 BRT: ${JSON.stringify(bNow)}`);
-    } else {
-      const target = bNow.all?.find((d) => d.k === 'municipal') ?? bNow.all?.[0];
-      if (target) {
-        const bSq = new URLSearchParams(lq);
-        bSq.set('view', `${Math.round(target.at[0])},${Math.round(target.at[1])},3`);
-        await page.goto(`http://127.0.0.1:${port}/?${bSq.toString().replace(/%2C/g, ',').replace(/%3A/g, ':').replace(/%2F/g, '/')}`);
-        await page.waitForFunction(() => document.documentElement.dataset.phase === 'map', null, { timeout: 90_000 });
-        await page.waitForFunction(() => (window.itaverso.busesDebug()?.list?.length ?? 0) > 0, null, { timeout: 15_000 })
-          .catch(() => {});
-        await page.waitForTimeout(1000);
-      }
-      const bv = page.viewportSize();
-      const bVis = await buses();
-      const hitBus = bVis?.list?.find((d) => d.at[0] > 20 && d.at[0] < bv.width - 20 && d.at[1] > 20 && d.at[1] < bv.height - 20) ?? bVis?.list?.[0];
-      if (!hitBus) {
-        problems.push(`no bus drawn in view: ${JSON.stringify(bVis)}`);
-      } else {
-        await tapAt(hitBus.at[0], hitBus.at[1]);
-        await page.waitForFunction(() => document.getElementById('place').open, null, { timeout: 6000 })
-          .catch(() => problems.push('a tap on a scheduled bus did not open the panel'));
-        const panel = await page.evaluate(() => ({
-          t: document.getElementById('place-title').textContent,
-          k: document.getElementById('place-kind').textContent,
-          f: document.getElementById('place-facts').innerText,
-          src: document.getElementById('place-src').innerText,
-        }));
-        if (!/(horário programado|scheduled)/.test(`${panel.k}\n${panel.f}`) || /dados AIS|AIS data|adsb/i.test(`${panel.k}\n${panel.f}`)) {
-          problems.push(`bus panel must show scheduled (never live): ${JSON.stringify(panel)}`);
-        }
-        if (!/(ARTESP \(CC BY\)|Prefeitura de Itanhaém)/.test(panel.src)) {
-          problems.push(`bus panel credit missing: ${JSON.stringify(panel)}`);
-        }
-        console.log('bus panel', JSON.stringify(panel), 'buses seen', JSON.stringify({ ic: bNow.intercity, mun: bNow.municipal }));
-        await page.keyboard.press('Escape');
-        await page.screenshot({ path: shot.replace(/(\.png)?$/, '-buses.png') });
-      }
-    }
-
-    // ---- simulated cars (#64): deterministic road traffic drawn in Centro
-    const cq = new URLSearchParams(lq);
-    cq.set('view', '57350,15750,3');
-    await page.goto(`http://127.0.0.1:${port}/?${cq.toString().replace(/%2C/g, ',').replace(/%3A/g, ':').replace(/%2F/g, '/')}`);
-    await page.waitForFunction(() => document.documentElement.dataset.phase === 'map', null, { timeout: 90_000 });
-    await page.waitForFunction(() => window.itaverso.marks.viewport_complete, null, { timeout: 30_000 }).catch(() => {});
-    await page.waitForFunction(() => (window.itaverso.carsDebug()?.drawn ?? 0) > 0, null, { timeout: 15_000 })
-      .catch(() => problems.push('no simulated cars drawn in Centro view'));
-    await page.waitForTimeout(1200);
-    const carsDbg = await page.evaluate(() => window.itaverso.carsDebug());
-    if (!carsDbg || carsDbg.total <= 0 || carsDbg.drawn <= 0) {
-      problems.push(`unexpected carsDebug output: ${JSON.stringify(carsDbg)}`);
-    }
-    console.log('cars seen', JSON.stringify({ total: carsDbg?.total, drawn: carsDbg?.drawn }));
-    await page.screenshot({ path: shot.replace(/(\.png)?$/, '-cars.png') });
-
     // ---- analytics & error reporting (#73): load timings and forced failure in /metrics, zero ?view=/?b= leakage
     const getMetrics = () => new Promise((resolve, reject) => {
       httpGet(`http://127.0.0.1:${livePort}/metrics`, (res) => {
@@ -1199,8 +1132,8 @@ if (debug && process.env.SMOKE_LIVE !== '0') {
         problems.push(`${mark} timing not recorded in /metrics`);
       }
     }
-    if (!/itaverso_world_entities\{kind="car"\} [1-9]/.test(metricsText) || !/itaverso_cars_active [1-9]/.test(metricsText)) {
-      problems.push('car metrics not active in /metrics');
+    if (/itaverso_cars_|itaverso_buses_|kind="(car|bus)"/.test(metricsText)) {
+      problems.push(`retired car/bus metrics still present in /metrics: ${metricsText}`);
     }
     if (!reportRequests.length) problems.push('no POST /report timing requests sent during live run');
     for (const req of reportRequests) {

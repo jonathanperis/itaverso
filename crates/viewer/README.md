@@ -3,10 +3,7 @@
 The production viewer (#40) starts from the Bevy POC of epic #6, moved here from
 `poc/bevy-viewer` in #27. Since #36 it shows the real map: the WebP pyramid built by
 `crates/tiler` from the stylized tiles (512 px, z 0 to 8, see `docs/grid.md`), starting at the
-Igreja Matriz. The benchmark sprites are
-off by default (`?n=1000` turns them on); they still drive on the POC's fake road grid, now
-placed around the Matriz, and depth occlusion is off because the real map has no depth pyramid
-yet. The public progress page (#37) is served at `progress/`.
+Igreja Matriz. The benchmark fleet is off by default (`?n=1000` turns it on for `?bench=` stress tests), and hybrid depth occlusion (#68) hides ground-level beach sprites behind buildings and terrain. The public progress page (#37) is served at `progress/`.
 
 Rust + Bevy 0.20.1 compiled to wasm32: a deep-zoom tile pyramid (#9) with N moving
 sprites hidden behind buildings by a per-tile depth texture (#10), one build for WebGPU
@@ -258,11 +255,11 @@ for the next visit). The About sheet reads the drawn percentage from
 
 | Path | What |
 |---|---|
-| `src/` | the Bevy app (`tiles.rs` streaming + LRU and drawn cells, `paper.rs` undrawn paper + grid, feather and frame, `vehicles.rs` sprites + occlusion, `camera.rs` input and commands, `light.rs` day / night tint (#59), `sky.rs` rain, wind and cloud shadows (#60), `tide.rs` tide and foam (#61), `beach_life.rs` seasonal beach scatter and walkers (#67), `live.rs` live entity store, interpolation and `?debug=1` markers (#155), `stats.rs` overlay data) |
+| `src/` | the Bevy app (`tiles.rs` streaming + LRU and drawn cells, `paper.rs` undrawn paper + grid, feather and frame, `vehicles.rs` benchmark fleet, `occlusion.rs` hybrid depth occlusion (#68), `camera.rs` input and commands, `light.rs` day / night tint (#59), `sky.rs` rain, wind and cloud shadows (#60), `tide.rs` tide and foam (#61), `planes.rs` aircraft (#58), `ships.rs` vessels (#57), `beach_life.rs` seasonal beach scatter and walkers (#67), `easter_eggs.rs` landmarks & seasonal moments (#79), `live.rs` live entity store, interpolation and `?debug=1` markers (#155), `stats.rs` overlay data) |
 | `data/` | compact static OSM assets embedded at build time (`shore.bin` from `pipeline/build_shore.mjs`, `beach_areas.bin` from `pipeline/build_beaches.mjs`) |
 | `web/` | `index.html` (chrome), `loader.js` (backend pick, splash, controls, About, share, URL state, debug overlay), `tier.js` (adaptive low-end mobile tier detection, #70), `viewurl.js` (`?view=` format), `places.js` (building hit test, highlight, place panel), `search.js` (search sheet, shared lists), `live.js` (live-server WebSocket, loaded only when `?live=` or `<meta name="itaverso-live">` names a server, #155), `report.js` (cookieless error and load-timing reporting to `POST /report`, #73), `tiles.js` + `tile-worker.js` (tile queue and decode), `assets/shaders/` |
-| `../tiler/` (crate `itaverso-tiler`) | builds the map pyramid (`PYRAMID`) and the progress page (`PROGRESS`) that `build.sh` copies in; see `docs/dev.md` |
-| `../gen-tiles/` (crate `itaverso-gen-tiles`) | the procedural benchmark, aircraft, vessel, bus, easter-egg, and beach-life sprite atlases (`sprites.png`, `planes.png`, `ships.png`, `buses.png`, `easter_eggs.png`, `beach.png`) |
+| `../tiler/` (crate `itaverso-tiler`) | builds the map pyramid (`PYRAMID`), depth pyramid (`DEPTH`), and progress page (`PROGRESS`) that `build.sh` copies in; see `docs/dev.md` |
+| `../gen-tiles/` (crate `itaverso-gen-tiles`) | the procedural benchmark, aircraft, vessel, easter-egg, and beach-life sprite atlases (`sprites.png`, `planes.png`, `ships.png`, `easter_eggs.png`, `beach.png`) |
 | `build.sh` | builds everything into `dist/` and writes `dist/sizes.json` |
 | `tests/smoke.mjs` | headless Chromium smoke test used by CI (also the `?view=` URL state, the place panel, search, and the live client and plane sprites against `itaverso-server --demo`) |
 | `tests/sweep.mjs` | whole-map sweep, run by hand: a grid of views over the rectangle, paper share and failed tiles per view, and an overview image |
@@ -446,20 +443,6 @@ are part of the map whenever the page has a live server (`src/planes.rs`,
 `itaverso-server --demo` flies one aircraft of each group (A320, B77W, AT76, C152, AS50 and one
 with no type) at altitudes from 150 m to 11,500 m.
 
-## Scheduled buses (#66)
-
-Scheduled intercity (`ARTESP`, CC BY) and municipal (`Prefeitura de Itanhaém`) buses run on real
-routes directly from static GTFS timetables (`src/buses.rs`, `assets/shaders/buses.wesl`), with
-no live bus telemetry:
-
-* **Distinct sprites:** `buses.png` (2 × 128 px cells from `crates/gen-tiles --buses`) distinguishes
-  ARTESP intercity coaches (cell 0) from Prefeitura de Itanhaém urban buses (cell 1), aligned to the
-  road tangent on `ground_basis` and tinted with `Daylight`.
-* **Always labelled scheduled:** single-tap opens `#place` with line code, route name, destination,
-  **`"horário programado"` / `"scheduled"`**, and the matching source credit (`"Ônibus intermunicipais: ARTESP (CC BY)"` or `"Ônibus municipais: Prefeitura de Itanhaém"`).
-* **Debug stats:** with `?debug=1`, `itaverso.busesDebug()` reports `intercity`, `municipal`, drawn
-  screen coordinates (`list`), and active pyramid positions (`all`).
-
 ## Landmarks and seasonal easter eggs (#79)
 
 Four local moments appear only at their place or local time (`America/Sao_Paulo`, UTC−3) and can
@@ -510,9 +493,7 @@ People, umbrellas, beach kiosks, and shoreline walkers are simulated directly in
 
 ## Depth occlusion (#68)
 
-Ground-moving objects (simulated cars, vehicles, and beach life) pass cleanly behind buildings while
-staying visible in front of them; aircraft (`src/planes.rs`) and vessels (`src/ships.rs`) are never
-occluded:
+Ground-anchored objects (beach life `#67` and `?n=` / `?probe=` benchmark sprites) pass cleanly behind buildings while staying visible in front of them; aircraft (`src/planes.rs`) and vessels (`src/ships.rs`) are never occluded:
 
 * **Source (ADR-001 amended 2026-12-08) & hybrid building prisms:** Google Photorealistic 3D Tiles
   derived elevation rasters (`pipeline/depth.mjs`, manual workflow `render-depth.yml`, checked
@@ -541,7 +522,7 @@ occluded:
   (and `?occlusion != 0`); builds without depth make zero `depth/` requests and skip the off-screen
   pass. Active views render sparse depth tiles across `[3, 5, 6, 7, 8]` into an off-screen
   `DepthCam` (`Rgba8UnormSrgb`, `ImageSampler::nearest()`, `RenderLayers::layer(1)` at
-  `?depthscale=`, default `0.5`). Shaders (`vehicles.wesl`, `cars.wesl`, `beach.wesl`) discard
+  `?depthscale=`, default `0.5`). Shaders (`vehicles.wesl`, `beach.wesl`) discard
   sprite fragments where `surface_m > ground_m + above_ground_m`. With `?debug=1`, `?probe=x,y`
   places a ground probe sprite and `itaverso.occlusionDebug()` exposes uploaded depth bytes, cache
   count, and visible depth level.

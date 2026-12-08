@@ -40,7 +40,9 @@ pub enum Kind {
     Vessel = 1,
     Aircraft = 2,
     Weather = 3,
+    /// Retired wire slot kept for FlatBuffers union compatibility.
     Car = 4,
+    /// Retired wire slot kept for FlatBuffers union compatibility.
     Bus = 5,
 }
 

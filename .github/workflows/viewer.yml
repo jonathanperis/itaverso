@@ -40,6 +40,7 @@ on:
       - crates/server/**
       - pipeline/cells.json
       - tools/places/**
+      - tools/roads/**
       - tools/grid/itaverso_grid.py
       - tools/grid/params.json
       - Cargo.toml
@@ -56,6 +57,7 @@ on:
       - crates/server/**
       - pipeline/cells.json
       - tools/places/**
+      - tools/roads/**
       - tools/grid/itaverso_grid.py
       - tools/grid/params.json
       - Cargo.toml
@@ -206,11 +208,37 @@ jobs:
           path: tools/places/cache
           key: ${{ steps.places.outputs.cache-primary-key }}
 
+      - name: Restore road graph source data (Overpass response)
+        id: roads
+        uses: actions/cache/restore@v4
+        with:
+          path: tools/roads/cache
+          key: roads-src-v1-${{ env.PLACES_MONTH }}-${{ hashFiles('tools/roads/*.py') }}
+          restore-keys: roads-src-v1-
+
+      - name: Build road graph debug data (?debug=roads)
+        working-directory: .
+        run: |
+          python3 -I tools/roads/build_roads.py \
+            --out site-data/roads.bin \
+            --fallback-url https://jonathanperis.dev/itaverso/assets/roads.bin || {
+            echo "warning: live roads build failed; using committed crates/server/data/roads.bin" >&2
+            cp crates/server/data/roads.bin site-data/roads.bin
+          }
+
+      - name: Save road graph source data
+        if: steps.roads.outputs.cache-hit != 'true' && hashFiles('tools/roads/cache/*.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: tools/roads/cache
+          key: roads-src-v1-${{ env.PLACES_MONTH }}-${{ hashFiles('tools/roads/*.py') }}
+
       - name: Build site (both backends + map pyramid + progress page + places)
         env:
           PYRAMID: ${{ github.workspace }}/site-data/tiles
           PROGRESS: ${{ github.workspace }}/site-data/progress
           PLACES: ${{ github.workspace }}/site-data/places
+          ROADS: ${{ github.workspace }}/site-data/roads.bin
         run: ./build.sh | tee build.log
 
       - name: Bundle sizes

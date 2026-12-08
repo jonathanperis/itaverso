@@ -54,6 +54,8 @@ pub struct Params {
     pub view: Option<[f32; 3]>,
     /// `?debug=1`: the stats HUD in the shell, and here the live-entity markers (#155).
     pub debug: bool,
+    /// `?debug=roads`: draw the OSM road graph and signals over the map (#63).
+    pub debug_roads: bool,
     /// `?time=2026-12-24T19:30-03:00`: light the map for that moment instead of now (#59), Unix
     /// seconds. Without an offset the time is Itanhaém's (UTC−3).
     pub time: Option<f64>,
@@ -79,6 +81,7 @@ impl Default for Params {
             seed: 7,
             view: None,
             debug: false,
+            debug_roads: false,
             time: None,
             weather: None,
             tide: None,
@@ -125,7 +128,15 @@ impl Params {
                 }
                 "lodbias" => p.lod_bias = v.parse().ok().map(|f: f32| f.clamp(-2.0, 2.0)),
                 "seed" => p.seed = v.parse().unwrap_or(p.seed),
-                "debug" => p.debug = v == "1",
+                "debug" => {
+                    for part in v.split(',') {
+                        match part.trim() {
+                            "1" => p.debug = true,
+                            "roads" => p.debug_roads = true,
+                            _ => {}
+                        }
+                    }
+                }
                 "time" => p.time = itaverso_shared::daylight::parse_time(v),
                 // a short list of known words: anything else is dropped by the parser
                 "weather" => p.weather = Some(v.chars().take(64).collect()),
@@ -284,6 +295,10 @@ mod js {
         pub fn sky(image_ms: f64);
         #[wasm_bindgen(js_namespace = itaverso, js_name = tide)]
         pub fn tide(json: &str);
+        #[wasm_bindgen(js_namespace = itaverso, js_name = roadsBytes)]
+        pub fn roads_bytes() -> Vec<u8>;
+        #[wasm_bindgen(js_namespace = itaverso, js_name = roads)]
+        pub fn roads(json: &str);
         #[wasm_bindgen(js_namespace = itaverso, js_name = labelSize)]
         pub fn label_size() -> Vec<u32>;
         #[wasm_bindgen(js_namespace = itaverso, js_name = labelPixels)]
@@ -413,6 +428,25 @@ pub fn send_sky(image_ms: f64) {
 pub fn send_tide(json: &str) {
     #[cfg(target_arch = "wasm32")]
     js::tide(json);
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = json;
+}
+
+/// Binary `roads.bin` bytes fetched by `web/loader.js` when `?debug=roads` is active (#63).
+pub fn roads_bytes() -> Option<Vec<u8>> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let b = js::roads_bytes();
+        (!b.is_empty()).then_some(b)
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    None
+}
+
+/// Reports parsed road-graph stats for `?debug=roads` (`itaverso.roadsDebug()`).
+pub fn send_roads(json: &str) {
+    #[cfg(target_arch = "wasm32")]
+    js::roads(json);
     #[cfg(not(target_arch = "wasm32"))]
     let _ = json;
 }

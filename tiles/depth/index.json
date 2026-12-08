@@ -1,0 +1,315 @@
+{
+ "encoding": "rgba8-lossless-z12-g8",
+ "tile_px": 1024,
+ "core_px": 896,
+ "z_min_m": -32,
+ "z_step_m": 0.25,
+ "base_origin_canvas_px": [
+  -57792,
+  -15680
+ ],
+ "cells": {
+  "x-1_y-1": {
+   "i": -1,
+   "j": -1,
+   "area": "centro",
+   "file": "depth/centro/x-1_y-1.webp",
+   "google_requests": 124,
+   "background_share": 0,
+   "run_id": "depth-48066188669-1",
+   "updated": "2026-12-08T13:20:53.476Z"
+  },
+  "x-1_y-2": {
+   "i": -1,
+   "j": -2,
+   "area": "centro",
+   "file": "depth/centro/x-1_y-2.webp",
+   "google_requests": 136,
+   "background_share": 0,
+   "run_id": "depth-48066188669-1",
+   "updated": "2026-12-08T13:22:05.697Z"
+  },
+  "x-1_y0": {
+   "i": -1,
+   "j": 0,
+   "area": "centro",
+   "file": "depth/centro/x-1_y0.webp",
+   "google_requests": 212,
+   "background_share": 0,
+   "run_id": "depth-48066188669-1",
+   "updated": "2026-12-08T13:20:10.890Z"
+  },
+  "x-1_y1": {
+   "i": -1,
+   "j": 1,
+   "area": "centro",
+   "file": "depth/centro/x-1_y1.webp",
+   "google_requests": 104,
+   "background_share": 0,
+   "run_id": "depth-48066188669-1",
+   "updated": "2026-12-08T13:20:59.350Z"
+  },
+  "x-2_y-1": {
+   "i": -2,
+   "j": -1,
+   "area": "centro",
+   "file": "depth/centro/x-2_y-1.webp",
+   "google_requests": 112,
+   "background_share": 0,
+   "run_id": "depth-48066188669-1",
+   "updated": "2026-12-08T13:21:40.171Z"
+  },
+  "x-2_y-2": {
+   "i": -2,
+   "j": -2,
+   "area": "centro",
+   "file": "depth/centro/x-2_y-2.webp",
+   "google_requests": 132,
+   "background_share": 0,
+   "run_id": "depth-48066188669-1",
+   "updated": "2026-12-08T13:22:51.500Z"
+  },
+  "x-2_y0": {
+   "i": -2,
+   "j": 0,
+   "area": "centro",
+   "file": "depth/centro/x-2_y0.webp",
+   "google_requests": 212,
+   "background_share": 0,
+   "run_id": "depth-48066188669-1",
+   "updated": "2026-12-08T13:20:40.111Z"
+  },
+  "x-2_y1": {
+   "i": -2,
+   "j": 1,
+   "area": "centro",
+   "file": "depth/centro/x-2_y1.webp",
+   "google_requests": 134,
+   "background_share": 0,
+   "run_id": "depth-48066188669-1",
+   "updated": "2026-12-08T13:21:46.855Z"
+  },
+  "x-3_y-1": {
+   "i": -3,
+   "j": -1,
+   "area": "centro",
+   "file": "depth/centro/x-3_y-1.webp",
+   "google_requests": 128,
+   "background_share": 0,
+   "run_id": "depth-48066188669-1",
+   "updated": "2026-12-08T13:22:33.131Z"
+  },
+  "x-3_y0": {
+   "i": -3,
+   "j": 0,
+   "area": "centro",
+   "file": "depth/centro/x-3_y0.webp",
+   "google_requests": 204,
+   "background_share": 0,
+   "run_id": "depth-48066188669-1",
+   "updated": "2026-12-08T13:21:26.490Z"
+  },
+  "x-4_y0": {
+   "i": -4,
+   "j": 0,
+   "area": "centro",
+   "file": "depth/centro/x-4_y0.webp",
+   "google_requests": 204,
+   "background_share": 0,
+   "run_id": "depth-48066188669-1",
+   "updated": "2026-12-08T13:22:19.911Z"
+  },
+  "x0_y-1": {
+   "i": 0,
+   "j": -1,
+   "area": "centro",
+   "file": "depth/centro/x0_y-1.webp",
+   "google_requests": 224,
+   "background_share": 0,
+   "run_id": "depth-48066188669-1",
+   "updated": "2026-12-08T13:20:25.450Z"
+  },
+  "x0_y-2": {
+   "i": 0,
+   "j": -2,
+   "area": "centro",
+   "file": "depth/centro/x0_y-2.webp",
+   "google_requests": 200,
+   "background_share": 0,
+   "run_id": "depth-48066188669-1",
+   "updated": "2026-12-08T13:21:19.155Z"
+  },
+  "x0_y0": {
+   "i": 0,
+   "j": 0,
+   "area": "centro",
+   "file": "depth/centro/x0_y0.webp",
+   "google_requests": 451,
+   "background_share": 0,
+   "run_id": "depth-48066188669-1",
+   "updated": "2026-12-08T13:20:03.194Z"
+  },
+  "x0_y1": {
+   "i": 0,
+   "j": 1,
+   "area": "centro",
+   "file": "depth/centro/x0_y1.webp",
+   "google_requests": 220,
+   "background_share": 0,
+   "run_id": "depth-48066188669-1",
+   "updated": "2026-12-08T13:20:32.791Z"
+  },
+  "x1_y-1": {
+   "i": 1,
+   "j": -1,
+   "area": "centro",
+   "file": "depth/centro/x1_y-1.webp",
+   "google_requests": 136,
+   "background_share": 0,
+   "run_id": "depth-48066188669-1",
+   "updated": "2026-12-08T13:21:05.668Z"
+  },
+  "x1_y-2": {
+   "i": 1,
+   "j": -2,
+   "area": "centro",
+   "file": "depth/centro/x1_y-2.webp",
+   "google_requests": 124,
+   "background_share": 0,
+   "run_id": "depth-48066188669-1",
+   "updated": "2026-12-08T13:22:11.827Z"
+  },
+  "x1_y0": {
+   "i": 1,
+   "j": 0,
+   "area": "centro",
+   "file": "depth/centro/x1_y0.webp",
+   "google_requests": 200,
+   "background_share": 0,
+   "run_id": "depth-48066188669-1",
+   "updated": "2026-12-08T13:20:18.019Z"
+  },
+  "x1_y1": {
+   "i": 1,
+   "j": 1,
+   "area": "centro",
+   "file": "depth/centro/x1_y1.webp",
+   "google_requests": 136,
+   "background_share": 0,
+   "run_id": "depth-48066188669-1",
+   "updated": "2026-12-08T13:21:11.969Z"
+  },
+  "x2_y-1": {
+   "i": 2,
+   "j": -1,
+   "area": "centro",
+   "file": "depth/centro/x2_y-1.webp",
+   "google_requests": 128,
+   "background_share": 0,
+   "run_id": "depth-48066188669-1",
+   "updated": "2026-12-08T13:21:53.011Z"
+  },
+  "x2_y-2": {
+   "i": 2,
+   "j": -2,
+   "area": "centro",
+   "file": "depth/centro/x2_y-2.webp",
+   "google_requests": 120,
+   "background_share": 0,
+   "run_id": "depth-48066188669-1",
+   "updated": "2026-12-08T13:22:57.573Z"
+  },
+  "x2_y0": {
+   "i": 2,
+   "j": 0,
+   "area": "centro",
+   "file": "depth/centro/x2_y0.webp",
+   "google_requests": 180,
+   "background_share": 0,
+   "run_id": "depth-48066188669-1",
+   "updated": "2026-12-08T13:20:47.187Z"
+  },
+  "x2_y1": {
+   "i": 2,
+   "j": 1,
+   "area": "centro",
+   "file": "depth/centro/x2_y1.webp",
+   "google_requests": 132,
+   "background_share": 0,
+   "run_id": "depth-48066188669-1",
+   "updated": "2026-12-08T13:21:59.302Z"
+  },
+  "x3_y-1": {
+   "i": 3,
+   "j": -1,
+   "area": "centro",
+   "file": "depth/centro/x3_y-1.webp",
+   "google_requests": 116,
+   "background_share": 0,
+   "run_id": "depth-48066188669-1",
+   "updated": "2026-12-08T13:22:39.153Z"
+  },
+  "x3_y-2": {
+   "i": 3,
+   "j": -2,
+   "area": "centro",
+   "file": "depth/centro/x3_y-2.webp",
+   "google_requests": 144,
+   "background_share": 0,
+   "run_id": "depth-48066188669-1",
+   "updated": "2026-12-08T13:23:16.710Z"
+  },
+  "x3_y0": {
+   "i": 3,
+   "j": 0,
+   "area": "centro",
+   "file": "depth/centro/x3_y0.webp",
+   "google_requests": 208,
+   "background_share": 0,
+   "run_id": "depth-48066188669-1",
+   "updated": "2026-12-08T13:21:34.113Z"
+  },
+  "x3_y1": {
+   "i": 3,
+   "j": 1,
+   "area": "centro",
+   "file": "depth/centro/x3_y1.webp",
+   "google_requests": 128,
+   "background_share": 0,
+   "run_id": "depth-48066188669-1",
+   "updated": "2026-12-08T13:22:45.353Z"
+  },
+  "x4_y-1": {
+   "i": 4,
+   "j": -1,
+   "area": "centro",
+   "file": "depth/centro/x4_y-1.webp",
+   "google_requests": 128,
+   "background_share": 0,
+   "run_id": "depth-48066188669-1",
+   "updated": "2026-12-08T13:23:03.903Z"
+  },
+  "x4_y0": {
+   "i": 4,
+   "j": 0,
+   "area": "centro",
+   "file": "depth/centro/x4_y0.webp",
+   "google_requests": 208,
+   "background_share": 0,
+   "run_id": "depth-48066188669-1",
+   "updated": "2026-12-08T13:22:27.285Z"
+  },
+  "x4_y1": {
+   "i": 4,
+   "j": 1,
+   "area": "centro",
+   "file": "depth/centro/x4_y1.webp",
+   "google_requests": 128,
+   "background_share": 0,
+   "run_id": "depth-48066188669-1",
+   "updated": "2026-12-08T13:23:10.241Z"
+  }
+ },
+ "base": {},
+ "updated": "2026-12-08T13:23:16.852Z"
+}

@@ -602,6 +602,8 @@ window.itaverso = {
   sky(imageMs) { setSatTime(imageMs); },
   // ?debug=1 only: the tide drawn (level, waves, edge, trend) and whether the layer is on (#61)
   tideDebug() { return debug ? state.stats?.tide ?? null : null; },
+  // ?debug=1 only: the beach life simulation counts (kiosks, umbrellas, people, walkers, #67)
+  beachDebug() { return debug ? state.stats?.beach ?? null : null; },
   // the tide drawn, for the About sheet (#61): {"level":m|null,"wave":m,"trend":1|-1|0}
   tide(json) { setTide(json); },
   // ?debug=roads only: OSM road graph bytes and parsed stats (#63)

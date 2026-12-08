@@ -712,6 +712,36 @@ if (debug) {
   }
 }
 
+// ---- beach life (#67): crowded on a sunny Jan Saturday, almost nobody on a rainy June Tuesday, empty at night
+if (debug) {
+  const SONHOS = '51900,17080,1.2';
+  const beachAt = async (time, extra, wantDate) => {
+    await page.goto(`http://127.0.0.1:${port}/?view=${SONHOS}&time=${time}${extra}&${query.replace(/^\?/, '')}`);
+    await page.waitForFunction(() => document.documentElement.dataset.phase === 'map', null, { timeout: 90_000 });
+    await page.waitForFunction(() => window.itaverso.marks.viewport_complete, null, { timeout: 30_000 }).catch(() => {});
+    await page.waitForFunction((d) => window.itaverso.beachDebug()?.date === d, wantDate, { timeout: 10_000 });
+    await page.waitForTimeout(800);
+    return page.evaluate(() => window.itaverso.beachDebug());
+  };
+  try {
+    const jan = await beachAt('2027-01-16T12:00-03:00', '', '2027-01-16');
+    if (!(jan.sonhos >= 100 && jan.umbrellas >= 100 && jan.kiosks >= 10 && jan.total <= 1000)) {
+      problems.push(`Jan sunny Saturday beach life: ${JSON.stringify(jan)}`);
+    }
+    await page.screenshot({ path: shot.replace(/(\.png)?$/, '-beach-jan.png') });
+    const june = await beachAt('2027-06-15T12:00-03:00', '&weather=rain,wind,clouds', '2027-06-15');
+    if (!(june.umbrellas === 0 && june.kiosks === 0 && june.sonhos <= 5 && june.total <= 25)) {
+      problems.push(`June rainy Tuesday beach life: ${JSON.stringify(june)}`);
+    }
+    await page.screenshot({ path: shot.replace(/(\.png)?$/, '-beach-june.png') });
+    const night = await beachAt('2027-01-16T22:00-03:00', '', '2027-01-16');
+    if (night.total !== 0) problems.push(`night beach life not empty: ${JSON.stringify(night)}`);
+    console.log('beach life', JSON.stringify({ jan, june, night }));
+  } catch (e) {
+    problems.push(`beach life: ${e.message}`);
+  }
+}
+
 const checkPrivacyStorage = async () => {
   const cookies = await page.context().cookies();
   if (cookies.length) problems.push(`unexpected cookies: ${JSON.stringify(cookies)}`);

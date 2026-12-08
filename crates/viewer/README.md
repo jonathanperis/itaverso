@@ -258,10 +258,11 @@ for the next visit). The About sheet reads the drawn percentage from
 
 | Path | What |
 |---|---|
-| `src/` | the Bevy app (`tiles.rs` streaming + LRU and drawn cells, `paper.rs` undrawn paper + grid, feather and frame, `vehicles.rs` sprites + occlusion, `camera.rs` input and commands, `light.rs` day / night tint (#59), `sky.rs` rain, wind and cloud shadows (#60), `live.rs` live entity store, interpolation and `?debug=1` markers (#155), `stats.rs` overlay data) |
+| `src/` | the Bevy app (`tiles.rs` streaming + LRU and drawn cells, `paper.rs` undrawn paper + grid, feather and frame, `vehicles.rs` sprites + occlusion, `camera.rs` input and commands, `light.rs` day / night tint (#59), `sky.rs` rain, wind and cloud shadows (#60), `tide.rs` tide and foam (#61), `beach_life.rs` seasonal beach scatter and walkers (#67), `live.rs` live entity store, interpolation and `?debug=1` markers (#155), `stats.rs` overlay data) |
+| `data/` | compact static OSM assets embedded at build time (`shore.bin` from `pipeline/build_shore.mjs`, `beach_areas.bin` from `pipeline/build_beaches.mjs`) |
 | `web/` | `index.html` (chrome), `loader.js` (backend pick, splash, controls, About, share, URL state, debug overlay), `viewurl.js` (`?view=` format), `places.js` (building hit test, highlight, place panel), `search.js` (search sheet, shared lists), `live.js` (live-server WebSocket, loaded only when `?live=` or `<meta name="itaverso-live">` names a server, #155), `report.js` (cookieless error and load-timing reporting to `POST /report`, #73), `tiles.js` + `tile-worker.js` (tile queue and decode), `assets/shaders/` |
 | `../tiler/` (crate `itaverso-tiler`) | builds the map pyramid (`PYRAMID`) and the progress page (`PROGRESS`) that `build.sh` copies in; see `docs/dev.md` |
-| `../gen-tiles/` (crate `itaverso-gen-tiles`) | the procedural benchmark sprite, aircraft, vessel, and bus atlases (`sprites.png`, `planes.png`, `ships.png`, `buses.png`) |
+| `../gen-tiles/` (crate `itaverso-gen-tiles`) | the procedural benchmark, aircraft, vessel, bus, easter-egg, and beach-life sprite atlases (`sprites.png`, `planes.png`, `ships.png`, `buses.png`, `easter_eggs.png`, `beach.png`) |
 | `build.sh` | builds everything into `dist/` and writes `dist/sizes.json` |
 | `tests/smoke.mjs` | headless Chromium smoke test used by CI (also the `?view=` URL state, the place panel, search, and the live client and plane sprites against `itaverso-server --demo`) |
 | `tests/sweep.mjs` | whole-map sweep, run by hand: a grid of views over the rectangle, paper share and failed tiles per view, and an overview image |
@@ -481,3 +482,28 @@ all be previewed with `?time=` (#59, `src/easter_eggs.rs`, `assets/easter_eggs.p
 * **Réveillon fireworks (31 Dec 23:57 – 1 Jan 00:10 BRT):** bursts rise over Praia do Centro,
   Praia dos Pescadores, and Praia dos Sonhos in the night sky (`prefers-reduced-motion` shows a
   static bloom with no animation). Preview: `?view=57500,16600,4&time=2027-01-01T00:02-03:00`.
+
+## Beach life (#67)
+
+People, umbrellas, beach kiosks, and shoreline walkers are simulated directly in the viewer
+(`src/beach_life.rs`, `assets/shaders/beach.wesl`) with zero server bandwidth:
+
+* **Areas** (`data/beach_areas.bin`, ~12 KB, embedded in the wasm): OSM `natural=beach` polygons
+  clipped to the map rectangle and simplified to 0.5 m tolerance by
+  `node pipeline/build_beaches.mjs` from `tools/grid/cache/overpass5.json`, plus `data/shore.bin`
+  for waterline positions and dry-sand checks. Only drawn cells (`TileSet::cell_drawn`) receive
+  sprites.
+* **Daily deterministic scatter:** seeded from the local Itanhaém calendar date (BRT, UTC−3), so
+  every viewer sees the same umbrellas, kiosks, and beachgoer spots on the same day. Total active
+  sprites are capped at 1,000 across two `Mesh2d` draw calls under the sky-ground (`z -75`) and
+  day/night (`z -70`) layers, so cloud shadows and sunlight/dusk tints apply automatically.
+* **Time, season, weather & tide:** scaled by solar elevation and hour of day (empty at night,
+  peak around midday), `itaverso_shared::season` (`crowd_factor` and `SeasonTier`), and weather
+  from `SkyLayer` / `LiveStore` (clean sunny midday defaults when offline; rain, wind, and heavy
+  clouds suppress umbrellas and reduce people). Kiosks open primarily in high season and on
+  weekends; shoreline walkers stroll along the live `TideLayer` waterline when available.
+* **Atlas:** `beach.png` (8 × 64 px cells: 3 umbrella palettes, kiosk, towel/sunbather,
+  beachgoer, and 2 walker strides) generated procedurally in `crates/gen-tiles`.
+* **Testing:** preview any date/weather with `?time=2027-01-16T12:00-03:00` vs
+  `?time=2027-06-15T12:00-03:00&weather=rain,wind,clouds`. With `?debug=1` the stats carry `beach`
+  and `itaverso.beachDebug()` returns the active counts.

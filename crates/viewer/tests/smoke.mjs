@@ -645,6 +645,72 @@ if (debug) {
   } finally {
     await page.emulateMedia({ reducedMotion: null });
   }
+
+  // ---- landmarks & easter eggs (#79): time- and place-gated moments + Cama de Anchieta legend
+  const eggAt = async (view, time, waitMs = 900) => {
+    await page.goto(`http://127.0.0.1:${port}/?view=${view}&time=${encodeURIComponent(time)}&${query.replace(/^\?/, '')}`);
+    await page.waitForFunction(() => document.documentElement.dataset.phase === 'map', null, { timeout: 90_000 });
+    await page.waitForFunction(() => window.itaverso.eggsDebug(), null, { timeout: 10_000 });
+    await page.waitForTimeout(waitMs);
+    return page.evaluate(() => window.itaverso.eggsDebug());
+  };
+  try {
+    const plain = await eggAt('57792,15680,2', '2026-05-12T14:00-03:00');
+    if (plain.sant_ana || plain.sant_ana_crowd || plain.morning_boats || plain.reveillon || plain.boats?.length || plain.fireworks) {
+      problems.push(`easter eggs shown outside their time window: ${JSON.stringify(plain)}`);
+    }
+
+    const cama = await eggAt('49751,17593,3', '2026-05-12T14:00-03:00');
+    if (!cama.cama_visible || !Array.isArray(cama.cama_at)) {
+      problems.push(`Cama de Anchieta not visible at Praia dos Sonhos: ${JSON.stringify(cama)}`);
+    } else {
+      await page.mouse.click(cama.cama_at[0], cama.cama_at[1]);
+      await page.waitForFunction(() => document.getElementById('place').open, null, { timeout: 3000 })
+        .catch(() => problems.push('a tap on Cama de Anchieta did not open the panel'));
+      const cp = await page.evaluate(() => ({
+        t: document.getElementById('place-title').textContent,
+        sum: document.getElementById('place-summary').textContent,
+        wiki: document.getElementById('place-wiki').getAttribute('href'),
+        src: document.getElementById('place-src').innerText,
+      }));
+      if (cp.t !== 'Cama de Anchieta' || !/José de Anchieta/.test(cp.sum ?? '') || !/wikipedia\.org/.test(cp.wiki ?? '') || !/Wikidata/.test(cp.src ?? '')) {
+        problems.push(`Cama de Anchieta panel: ${JSON.stringify(cp)}`);
+      }
+      await page.keyboard.press('Escape');
+    }
+
+    const santAna = await eggAt('57720,15620,1.5', '2026-07-26T16:00-03:00');
+    if (!santAna.sant_ana || !santAna.sant_ana_crowd || santAna.reveillon) {
+      problems.push(`Festa de Sant'Ana missing on feast day: ${JSON.stringify(santAna)}`);
+    }
+
+    const boats = await eggAt('56100,16800,3', '2026-12-24T06:15-03:00');
+    if (!boats.morning_boats || !boats.boats?.length) {
+      problems.push(`morning boats missing at 06:15: ${JSON.stringify(boats)}`);
+    } else {
+      const b = (await page.evaluate(() => window.itaverso.eggsDebug()))?.boats?.[0] ?? boats.boats[0];
+      await page.mouse.click(b.at[0], b.at[1]);
+      await page.waitForFunction(() => document.getElementById('place').open, null, { timeout: 3000 })
+        .catch(() => problems.push('a tap on a simulated morning boat did not open the panel'));
+      const bp = await page.evaluate(() => ({
+        t: document.getElementById('place-title').textContent,
+        f: document.getElementById('place-facts').innerText,
+        src: document.getElementById('place-src').innerText,
+      }));
+      if (!/(simulado|Simulated)/i.test(bp.f ?? '') || /aisstream\.io/.test(bp.src ?? '')) {
+        problems.push(`simulated boat panel wrong attribution: ${JSON.stringify(bp)}`);
+      }
+      await page.keyboard.press('Escape');
+    }
+
+    const rev = await eggAt('57500,16600,4', '2027-01-01T00:02-03:00');
+    if (!rev.reveillon || !(rev.fireworks > 0)) {
+      problems.push(`Réveillon fireworks missing at 00:02: ${JSON.stringify(rev)}`);
+    }
+    console.log('easter eggs OK', JSON.stringify({ santAna: santAna.sant_ana, boats: boats.boats.length, fireworks: rev.fireworks }));
+  } catch (e) {
+    problems.push(`easter_eggs: ${e.message}`);
+  }
 }
 
 const checkPrivacyStorage = async () => {
@@ -885,8 +951,10 @@ if (debug && process.env.SMOKE_LIVE !== '0') {
     cq.set('view', '57350,15750,3');
     await page.goto(`http://127.0.0.1:${port}/?${cq.toString().replace(/%2C/g, ',').replace(/%3A/g, ':').replace(/%2F/g, '/')}`);
     await page.waitForFunction(() => document.documentElement.dataset.phase === 'map', null, { timeout: 90_000 });
+    await page.waitForFunction(() => window.itaverso.marks.viewport_complete, null, { timeout: 30_000 }).catch(() => {});
     await page.waitForFunction(() => (window.itaverso.carsDebug()?.drawn ?? 0) > 0, null, { timeout: 15_000 })
       .catch(() => problems.push('no simulated cars drawn in Centro view'));
+    await page.waitForTimeout(1200);
     const carsDbg = await page.evaluate(() => window.itaverso.carsDebug());
     if (!carsDbg || carsDbg.total <= 0 || carsDbg.drawn <= 0) {
       problems.push(`unexpected carsDebug output: ${JSON.stringify(carsDbg)}`);

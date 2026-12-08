@@ -214,10 +214,12 @@ const WORDS = {
       narrow: 'Jato de corredor único', wide: 'Jato de fuselagem larga', turboprop: 'Turboélice',
       light: 'Avião leve', heli: 'Helicóptero', unknown: 'Aeronave',
     },
-    // live vessels (#57)
+    // live vessels (#57) & simulated boats (#79)
     ship: 'Embarcação', 'ship-type': 'Tipo', 'ship-data': 'Fonte',
     'ship-ais': (hm) => `dados AIS de ${hm}`,
     'ship-credit': 'Navios: aisstream.io',
+    'ship-sim': 'Barco simulado · retorno matinal pela Barra',
+    'ship-sim-credit': 'Itaverso · simulação local',
     'ship-status': 'Situação', 'ship-anchored': 'Fundeado', 'ship-moored': 'Atracado',
     ships: {
       fishing: 'Barco pesqueiro', sailing: 'Veleiro / lazer', tug: 'Rebocador / serviço',
@@ -238,6 +240,8 @@ const WORDS = {
     ship: 'Vessel', 'ship-type': 'Type', 'ship-data': 'Data',
     'ship-ais': (hm) => `AIS data from ${hm}`,
     'ship-credit': 'Ships: aisstream.io',
+    'ship-sim': 'Simulated vessel · early-morning return via Boca da Barra',
+    'ship-sim-credit': 'Itaverso · local simulation',
     'ship-status': 'Status', 'ship-anchored': 'At anchor', 'ship-moored': 'Moored',
     ships: {
       fishing: 'Fishing vessel', sailing: 'Sailing / pleasure', tug: 'Tug / service',
@@ -259,8 +263,35 @@ export function placeName(f, en) {
 // ---------------------------------------------------------------- runtime
 
 /**
+ * Cama de Anchieta legend (#79; sourced from Wikipedia / Wikidata Q317126 while #98 adds upstream
+ * Wikidata links to OSM node 4371192397).
+ */
+const CAMA_ANCHIETA = {
+  id: 'n4371192397',
+  t: 'tourism=attraction',
+  s: 'Praia dos Sonhos',
+  n: 'Cama de Anchieta',
+  p: [49751, 17593],
+  lm: {
+    q: 'Q317126',
+    n: { pt: 'Cama de Anchieta', en: 'Cama de Anchieta' },
+    wp: {
+      pt: {
+        url: 'https://pt.wikipedia.org/wiki/Jos%C3%A9_de_Anchieta',
+        x: 'Formação rochosa natural no costão da Praia dos Sonhos. Segundo a tradição local, era o refúgio onde o padre jesuíta José de Anchieta descansava, meditava e escrevia seus versos durante suas missões pelo litoral no século XVI.',
+      },
+      en: {
+        url: 'https://en.wikipedia.org/wiki/Joseph_of_Anchieta',
+        x: 'Natural rock ledge on the Praia dos Sonhos headland. According to local tradition, Jesuit priest José de Anchieta rested, meditated, and composed verses here during his 16th-century coastal missions.',
+      },
+    },
+  },
+};
+const withLandmarkDefaults = (f) => (f?.id === CAMA_ANCHIETA.id && !f.lm ? { ...CAMA_ANCHIETA, ...f, lm: CAMA_ANCHIETA.lm } : f);
+
+/**
  * opts: { base, en, isDrawn(x, y), goTo(x, y, scale), onSelect(id | null), share(), focusMap(), panel, wrap }
- * Returns { view(x, y, scale), tap(x, y, scale), aircraft(info), ship(info), open(id, { center, region }), close(), selected() }.
+ * Returns { view(x, y, scale), tap(x, y, scale), aircraft(info), ship(info), landmark(info), open(id, { center, region }), close(), selected() }.
  */
 export function initPlaces(opts) {
   const w = WORDS[opts.en ? 'en' : 'pt'];
@@ -470,6 +501,7 @@ export function initPlaces(opts) {
   }
 
   function select(f, { center = false } = {}) {
+    f = withLandmarkDefaults(f);
     sel = f;
     $('#place-share').hidden = false;
     drawHighlight(f);
@@ -546,7 +578,9 @@ export function initPlaces(opts) {
     const rows = [[w['ship-type'], group]];
     if (info.nav_status === 1) rows.push([w['ship-status'], w['ship-anchored']]);
     else if (info.nav_status === 5) rows.push([w['ship-status'], w['ship-moored']]);
-    if (typeof info.updated_ms === 'number' && info.updated_ms > 0) {
+    if (info.sim) {
+      rows.push([w['ship-data'], w['ship-sim']]);
+    } else if (typeof info.updated_ms === 'number' && info.updated_ms > 0) {
       rows.push([w['ship-data'], w['ship-ais'](aisFmt.format(new Date(info.updated_ms)))]);
     }
     $('#place-facts').replaceChildren(...rows.map(([k, v]) => {
@@ -554,10 +588,31 @@ export function initPlaces(opts) {
       li.append(el('span', {}, k), el('span', {}, v));
       return li;
     }));
-    $('#place-src').replaceChildren(ext('https://aisstream.io/', w['ship-credit']));
+    if (info.sim) {
+      $('#place-src').textContent = w['ship-sim-credit'];
+    } else {
+      $('#place-src').replaceChildren(ext('https://aisstream.io/', w['ship-credit']));
+    }
     $('#place-share').hidden = true;
     if (!panel.open) panel.show();
     panel.querySelector('.scroll').scrollTop = 0;
+  }
+  // a landmark easter egg (#79, Cama de Anchieta): uses the #42 place-panel pattern and highlight
+  function showLandmark(info) {
+    gen++;
+    const f = prepare({
+      ...CAMA_ANCHIETA,
+      ...(Array.isArray(info?.p) ? { p: info.p } : {}),
+    });
+    sel = f;
+    drawHighlight(f);
+    fill(f);
+    const hasRegion = byId.has(f.id);
+    $('#place-share').hidden = !hasRegion;
+    opts.onSelect(hasRegion ? f.id : null);
+    if (!panel.open) panel.show();
+    panel.querySelector('.scroll').scrollTop = 0;
+    requestAnimationFrame(() => reveal(f, false));
   }
 
   $('#place-close').addEventListener('click', () => { close(); opts.focusMap?.(); });
@@ -597,13 +652,14 @@ export function initPlaces(opts) {
         if (ids[id]) await region(ids[id]);
       }
       if (g !== gen) return null; // superseded: not "not found", so the caller keeps the URL
-      const f = byId.get(id);
+      const f = byId.get(id) ?? (id === CAMA_ANCHIETA.id ? CAMA_ANCHIETA : null);
       if (!f) return false;
       select(prepare(f), { center });
       return true;
     },
     aircraft: showAircraft,
     ship: showShip,
+    landmark: showLandmark,
     close,
     selected: () => sel?.id ?? null,
   };

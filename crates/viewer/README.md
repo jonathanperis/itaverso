@@ -283,8 +283,7 @@ context, so plain-HTTP LAN addresses get the WebGL2 build; use the Pages URL to 
 
 ## URL parameters
 
-`?debug=1` stats HUD and benchmark links · `?n=1000` sprites (default 0) · `?backend=webgpu|webgl2` · `?bench=30` (scripted pan/zoom,
-seconds) · `?cache=0` (LRU cap in tiles, 0 = 64 on phones / 96) · `?uploads=3` (texture uploads per frame) · `?dpr=2` · `?depthscale=0.5` · `?lodbias=0.45` (level bias; default 0 until the first full view, then 0.45, or 0.2 at 3x and above) · `?seed=7` · `?view=57792,15680,2` (start at pyramid px X,Y and zoom; that one is the Matriz; kept up to date while you move the map) · `?b=w444654386` (open that building's panel; kept while it is open) · `?list=w444654386,n4371192397` (open the search sheet on a shared list) · `?weather=rain,wind,fog,clouds` (test sky, #60; `clear` for none) · `?tide=-0.6` or `?tide=-0.6,1.4` (fixed sea level and wave height in m, #61) · `?lang=en`
+`?debug=1` stats HUD and benchmark links · `?n=1000` sprites (default 0) · `?backend=webgpu|webgl2` · `?bench=30` (scripted pan/zoom, seconds) · `?cache=0` (LRU cap in tiles, 0 = 64 on phones / 96) · `?uploads=3` (texture uploads per frame) · `?dpr=2` · `?depthscale=0.5` · `?lodbias=0.45` (level bias; default 0 until the first full view, then 0.45, or 0.2 at 3x and above) · `?seed=7` · `?view=57792,15680,2` (start at pyramid px X,Y and zoom; that one is the Matriz; kept up to date while you move the map) · `?b=w444654386` (open that building's panel; kept while it is open) · `?list=w444654386,n4371192397` (open the search sheet on a shared list) · `?time=2026-07-26T16:00-03:00` (local Itanhaém clock override for daylight and seasonal easter eggs, #59, #79) · `?weather=rain,wind,fog,clouds` (test sky, #60; `clear` for none) · `?tide=-0.6` or `?tide=-0.6,1.4` (fixed sea level and wave height in m, #61) · `?lang=en`
 
 ## Live layers (#155)
 
@@ -445,3 +444,26 @@ are part of the map whenever the page has a live server (`src/planes.rs`,
 
 `itaverso-server --demo` flies one aircraft of each group (A320, B77W, AT76, C152, AS50 and one
 with no type) at altitudes from 150 m to 11,500 m.
+
+## Landmarks and seasonal easter eggs (#79)
+
+Four local moments appear only at their place or local time (`America/Sao_Paulo`, UTC−3) and can
+all be previewed with `?time=` (#59, `src/easter_eggs.rs`, `assets/easter_eggs.png`,
+`assets/shaders/easter_eggs.wesl`):
+
+* **Cama de Anchieta (Praia dos Sonhos headland):** a small rock-plaque landmark sits on the rock
+  at `?view=49751,17593,2` (`n4371192397`, hidden past scale 8). Tapping it opens the `#42` place
+  panel with the PT/EN legend of Padre José de Anchieta resting and writing there, credited to
+  OpenStreetMap, Wikidata (`Q317126`), and Wikipedia (CC BY-SA 4.0) while `#98` completes the
+  upstream tags.
+* **Festa de Sant'Ana (26 July and its weekend, `#65` calendar):** colourful *bandeirinhas*
+  garlands (with warm dusk/night paper lanterns) hang across Praça Narciso de Andrade around the
+  Igreja Matriz, with a small crowd from 08:00 to 21:59 BRT. Preview:
+  `?view=57720,15620,1.5&time=2026-07-26T16:00-03:00` (or dusk `2026-07-26T18:30-03:00`).
+* **Fishing boats returning (05:00–07:59 BRT):** three simulated artisanal boats (`ships.png`
+  fishing sprites with wakes, kept strictly on OSM water via `data/water.bin`) return from the sea
+  through Boca da Barra into Rio Itanhaém. Tapping one opens the ship panel clearly labelled as a
+  local simulation (never AIS). Preview: `?view=56100,16800,3&time=2026-12-24T06:15-03:00`.
+* **Réveillon fireworks (31 Dec 23:57 – 1 Jan 00:10 BRT):** bursts rise over Praia do Centro,
+  Praia dos Pescadores, and Praia dos Sonhos in the night sky (`prefers-reduced-motion` shows a
+  static bloom with no animation). Preview: `?view=57500,16600,4&time=2027-01-01T00:02-03:00`.

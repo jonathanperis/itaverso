@@ -10,6 +10,7 @@ mod live;
 mod paper;
 mod planes;
 mod platform;
+mod roads_debug;
 mod ships;
 mod sky;
 mod stats;
@@ -76,6 +77,7 @@ fn main() {
         .add_plugins(Material2dPlugin::<sky::GroundMaterial>::default())
         .add_plugins(Material2dPlugin::<sky::AirMaterial>::default())
         .add_plugins(Material2dPlugin::<tide::TideMaterial>::default())
+        .add_plugins(Material2dPlugin::<roads_debug::RoadsDebugMaterial>::default())
         .insert_resource(params)
         .insert_resource(cam)
         .insert_resource(tile_set)
@@ -93,6 +95,7 @@ fn main() {
                 easter_eggs::setup,
                 sky::setup,
                 tide::setup,
+                roads_debug::setup,
                 vehicles::setup_fleet,
             ),
         )
@@ -106,6 +109,7 @@ fn main() {
                 camera::report_view,
                 tiles::stream_tiles,
                 live::pump,
+                roads_debug::update.run_if(|p: Res<Params>| p.debug_roads),
                 paper::toggle,
                 light::update,
                 ships::draw,

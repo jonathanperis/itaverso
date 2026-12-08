@@ -82,3 +82,14 @@ This is not legal advice. Revisit the decision if Google gets in touch, or if th
 - **Attribution stays as it is:** "3D base data: Google" on the About page. The audit adds no public content derived from Google imagery.
 
 This is the same accepted risk as above (§3.2.3(c), no caching, no image analysis): analysing the imagery is machine interpretation of Google content. The guardrails keep the use as small and invisible as the generation's.
+
+## Amendment (2026-12-08): Derived depth maps for occlusion (#68)
+
+**Decision.** The project owner confirmed Option 2 (2026-11-28, reconfirmed 2026-12-08): storing and publishing **derived depth/height rasters** rendered from Google Photorealistic 3D Tiles is permitted solely for moving-object occlusion in the viewer (#68).
+
+**Guardrails.** These extend the ones above.
+
+- **No RGB or colour imagery stored.** Zero RGB/colour imagery is committed, stored, cached, or exposed. Any raw colour render produced during a job stays strictly transient inside the job (`$RUNNER_TEMP`) and is deleted in an always-run step.
+- **Storage & serving.** Derived source depth rasters live in the private source bucket (`R2_SOURCE_BUCKET`, `pipeline/sourcesync.mjs`) with metadata tracked on the `tiles` branch; quantized depth pyramid tiles built by `crates/tiler` are served content-addressed alongside colour tiles from public R2 (`tiles.jonathanperis.dev`).
+- **Caps & dispatch.** Depth generation runs by manual `workflow_dispatch` only with hard request caps, cumulative `GOOGLE_TASK_BUDGET_USD` ($325, `pipeline/budget.mjs`) accounting across generation, audit, and depth runs, and $0 xAI calls.
+- **Attribution & risk.** Honest attribution (`"3D base data: Google"` on the About page) stays unchanged. This carries the same accepted risk under §3.2.3(c) (no caching of Google imagery, no raw colour content exposed).

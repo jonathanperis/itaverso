@@ -32,7 +32,11 @@ import { coarseBrowser, createReporter, reportUrl } from './report.js';
 
 const q = new URLSearchParams(location.search);
 const forced = q.get('backend');
-const debug = q.get('debug') === '1';
+const debugVals = q.getAll('debug').flatMap((v) => v.split(','));
+const debug = debugVals.includes('1');
+const debugRoads = debugVals.includes('roads');
+let roadsBytes = null;
+let roadsStats = null;
 const root = document.documentElement;
 const $ = (id) => document.getElementById(id);
 const hud = $('hud');
@@ -596,6 +600,10 @@ window.itaverso = {
   tideDebug() { return debug ? state.stats?.tide ?? null : null; },
   // the tide drawn, for the About sheet (#61): {"level":m|null,"wave":m,"trend":1|-1|0}
   tide(json) { setTide(json); },
+  // ?debug=roads only: OSM road graph bytes and parsed stats (#63)
+  roadsBytes() { const b = roadsBytes; roadsBytes = null; return b ?? new Uint8Array(0); },
+  roads(json) { try { roadsStats = JSON.parse(json); } catch { roadsStats = null; } },
+  roadsDebug() { return debug || debugRoads ? roadsStats : null; },
   marks: state.marks,
   stats(json) {
     if (!debug) return;
@@ -1045,6 +1053,12 @@ async function main() {
   const sizes = fetch('./sizes.json').then((r) => (r.ok ? r.json() : null)).catch(() => null);
   const manifest = fetch('./assets/tiles/manifest.txt')
     .then((r) => (r.ok ? r.text() : Promise.reject(new Error(`manifest.txt: HTTP ${r.status}`))));
+  if (debugRoads) {
+    fetch('./assets/roads.bin')
+      .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`roads.bin: HTTP ${r.status}`))))
+      .then((buf) => { roadsBytes = new Uint8Array(buf); })
+      .catch((e) => state.errors.push(`roads: ${e}`));
+  }
   [state.backend, state.reason] = await pickBackend();
   if (state.backend === 'webgl2' && !hasWebGL2()) {
     fail('no WebGL2 context');

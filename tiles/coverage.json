@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-08T11:44:23.264Z",
+ "updated": "2026-12-08T12:40:55.799Z",
  "seed": [
   0,
   0
@@ -11,24 +11,24 @@
   "done": 2278,
   "flagged": 54,
   "pending": 0,
-  "runs": 221,
+  "runs": 222,
   "xai_calls": 3377,
   "xai_images": 3359,
   "xai_usd": 249.7,
-  "gemini_calls": 61,
-  "gemini_images": 61,
-  "gemini_est_usd": 2.44,
-  "google_requests": 2138199,
-  "google_root_requests": 371,
-  "google_tile_requests": 2138199,
+  "gemini_calls": 62,
+  "gemini_images": 62,
+  "gemini_est_usd": 2.48,
+  "google_requests": 2138652,
+  "google_root_requests": 372,
+  "google_tile_requests": 2138652,
   "google_2d_tile_requests": 29481,
-  "google_est_usd": 19.9146
+  "google_est_usd": 19.9206
  },
  "qa": {
-  "accepted": 590,
+  "accepted": 589,
   "rejected": 2,
   "unreviewedFlagged": 52,
-  "rerolls": 597
+  "rerolls": 598
  },
  "areas": {
   "centro": {
@@ -136174,110 +136174,166 @@
    "issue": 47,
    "status": "done",
    "file": "sonhos-boca/x-5_y-2.webp",
-   "prompt_version": "tile-v3",
-   "prompt_sha256": "c6e58441105d566d2c811e92766515eff1bfc38dbba04fe30ad0801428efc8ea",
-   "reference_sha256": "643272c2364ca585116d3ef0fa056fa747c4ea77d8c97b2380f272e4bdf516b6",
-   "model": "grok-imagine-image-2.0",
-   "request_id": "a989ac72-dd81-9026-b135-abf74eba46bb",
-   "cost_usd": 0.08,
+   "prompt_version": "tile-gemini-v1-inland-nb",
+   "prompt_sha256": "b4b5b03529cdd4cfacaffb1d19733e0533deaa661413b8d7f97ee095d4883bc1",
+   "reference_sha256": null,
+   "model": "gemini-nano-banana-2.1",
+   "request_id": "yvoXa5mfCL7VjdoPhZii4A8",
+   "cost_usd": 0.04,
    "attempts": 1,
    "reasons": [],
    "checks": {
-    "geometry": 0.345,
-    "geometry_best": 0.515,
+    "geometry": 0.505,
+    "geometry_best": 0.505,
     "shift_px": [
      0,
-     -4
+     0
     ],
-    "sea_share": 0.0449,
-    "reference_copy": 0.015
+    "sea_share": 0.0174
    },
    "seam": {
     "neighbours": [
+     "x-6_y-3",
+     "x-5_y-3",
+     "x-4_y-3",
+     "x-6_y-2",
      "x-4_y-2",
      "x-6_y-1",
      "x-5_y-1",
      "x-4_y-1"
     ],
-    "mad_before": 32,
-    "mad_after": 31.6,
-    "tone_mad_before": 16.6,
-    "tone_mad_after": 11.5
+    "mad_before": 14.9,
+    "mad_after": 15.3,
+    "tone_mad_before": 6.3,
+    "tone_mad_after": 6.7
    },
    "tone": [
+    {
+     "di": -1,
+     "dj": -1,
+     "gain": [
+      0.872,
+      0.8,
+      0.8
+     ],
+     "offset": [
+      2,
+      36.3,
+      6.9
+     ]
+    },
+    {
+     "di": 0,
+     "dj": -1,
+     "gain": [
+      0.914,
+      0.999,
+      0.912
+     ],
+     "offset": [
+      4.1,
+      1.6,
+      2
+     ]
+    },
+    {
+     "di": 1,
+     "dj": -1,
+     "gain": [
+      1.003,
+      0.8,
+      0.911
+     ],
+     "offset": [
+      -9.5,
+      19.2,
+      4.4
+     ]
+    },
+    {
+     "di": -1,
+     "dj": 0,
+     "gain": [
+      1.025,
+      1.037,
+      1.079
+     ],
+     "offset": [
+      -0.9,
+      -0.4,
+      -5.1
+     ]
+    },
     {
      "di": 1,
      "dj": 0,
      "gain": [
-      0.767,
-      1.319,
-      1.458
+      1.048,
+      1.06,
+      1.126
      ],
      "offset": [
-      7.3,
-      -64,
-      -42.6
+      -0.8,
+      -1.7,
+      -4.4
      ]
     },
     {
      "di": -1,
      "dj": 1,
      "gain": [
-      1.6,
-      1.324,
-      1.6
+      1.25,
+      1.098,
+      1.25
      ],
      "offset": [
-      12,
-      -45.5,
-      -21.8
+      3.3,
+      -8.8,
+      4.3
      ]
     },
     {
      "di": 0,
      "dj": 1,
      "gain": [
-      0.979,
-      0.944,
-      1.003
+      1.102,
+      1.03,
+      1.324
      ],
      "offset": [
-      14.2,
-      -2.8,
-      -16.6
+      2.5,
+      6.2,
+      -11.6
      ]
     },
     {
      "di": 1,
      "dj": 1,
      "gain": [
-      1.064,
-      1.06,
-      1.6
+      1.118,
+      1.069,
+      1.25
      ],
      "offset": [
-      -12.1,
-      -13.6,
-      -45
+      -10.6,
+      1.2,
+      6.7
      ]
     }
    ],
    "render": {
-    "seconds": 7.9,
-    "google_requests": 120,
+    "seconds": 13.7,
+    "google_requests": 452,
     "min_geometric_error_m": 2.006368774808128,
-    "max_sse": 8
+    "max_sse": 8,
+    "background_share": 0
    },
    "zdr_confirmed": false,
-   "run_id": "46106361923-1",
-   "updated": "2026-12-03T14:58:23.894Z",
-   "rerolls": 0,
-   "review": {
-    "mark": "accept",
-    "note": "by-eye review 2026-12-03 of a small audit crop: colour or road flag only, plausible drawing; not compared with the photo (#149)",
-    "ts": "2026-12-03T14:58:23.894Z",
-    "qa_run": "47132366651-1"
-   }
+   "run_id": "48061335011-1",
+   "attempt": 1,
+   "updated": "2026-12-08T12:40:55.749Z",
+   "review": null,
+   "rerolls": 1
   },
   "x-5_y-3": {
    "i": -5,

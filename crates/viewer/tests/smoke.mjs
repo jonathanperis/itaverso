@@ -17,7 +17,13 @@
 // `itaverso-server --demo` on a free port, then checks that demo entities arrive within 2 s of
 // the first frame, that a marker moves between server reports (interpolated, not stepping),
 // that a dropped Delta (a `seq` gap) brings a fresh Snapshot, and that killing and restarting
-// the server reconnects without a reload. It saves a second screenshot with the markers
+// the server reconnects without a reload.
+// Analytics & error reporting (#73): `report.js` strips URLs/query strings, no analytics script
+// or `/report` call fires on local builds without a live server, zero cookies / non-lang
+// localStorage keys exist, the About sheet discloses `"Estatísticas anônimas, sem cookies"`,
+// and on a `?debug=1` live run `first_tile`, `viewport_complete`, and a forced backend failure
+// show up in `/metrics` with no `?view=` / `?b=` leakage.
+// It saves a second screenshot with the markers
 // (`<screenshot>-live.png`). Then the plane sprites (#58): each drawn plane's group matches its
 // type designator, plane and shadow are both on screen with the plane above, a click on a plane
 // opens the panel with its callsign, type and altitude, and day / night screenshots
@@ -155,6 +161,40 @@ const lj = await import(pathToFileURL(resolve(dist, 'live.js')).href);
 }
 console.log('live.js OK');
 
+// ---- report.js privacy & payload rules (#73), no browser needed
+const rj = await import(pathToFileURL(resolve(dist, 'report.js')).href);
+{
+  assert.equal(rj.reportUrl('', undefined), null);
+  assert.equal(rj.reportUrl('', ''), null);
+  assert.equal(rj.reportUrl('?live=off', 'wss://live.example/ws'), null);
+  assert.equal(rj.reportUrl('?view=57792,15680,2&b=w444654386', 'wss://live.jonathanperis.dev/ws'), 'https://live.jonathanperis.dev/report');
+  assert.equal(rj.reportUrl('?live=ws://127.0.0.1:8080/ws&view=1,2,3', 'wss://live.example/ws'), 'http://127.0.0.1:8080/report');
+  assert.equal(rj.coarseBrowser('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/130.0.0.0 Safari/537.36'), 'chrome');
+  assert.equal(rj.coarseBrowser('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 HeadlessChrome/133.0.0.0 Safari/537.36'), 'chrome');
+  assert.equal(rj.coarseBrowser('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/130.0.0.0 Safari/537.36 Edg/130.0.0.0'), 'edge');
+  assert.equal(rj.coarseBrowser('Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:132.0) Gecko/20100101 Firefox/132.0'), 'firefox');
+  assert.equal(rj.coarseBrowser('Mozilla/5.0 (Macintosh; Intel Mac OS X 14_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15'), 'safari');
+  assert.equal(rj.coarseBrowser('curl/8.7.1'), 'other');
+  assert.deepEqual(
+    rj.buildReportPayload({ kind: 'backend_init_failure', browser: 'chrome', backend: 'webgpu' }),
+    { kind: 'backend_init_failure', browser: 'chrome', backend: 'webgpu', version: rj.APP_VERSION },
+  );
+  assert.deepEqual(
+    rj.buildReportPayload({ kind: 'first_tile', browser: 'firefox', backend: 'webgl2', ms: 412.6 }),
+    { kind: 'first_tile', browser: 'firefox', backend: 'webgl2', version: rj.APP_VERSION, ms: 413 },
+  );
+  assert.equal(rj.buildReportPayload({ kind: 'first_tile', browser: 'chrome', backend: 'webgpu' }), null);
+  assert.equal(rj.buildReportPayload({ kind: 'unknown', browser: 'chrome', backend: 'webgpu' }), null);
+  const sent = [];
+  const rep = rj.createReporter({ url: 'https://live.example/report', browser: 'chrome', send: (u, p) => sent.push([u, p]) });
+  assert.equal(rep.error('backend_init_failure', 'webgpu'), true);
+  assert.equal(rep.error('backend_init_failure', 'webgpu'), false);
+  assert.equal(rep.timing('first_tile', 'webgpu', 500), true);
+  assert.equal(rep.timing('first_tile', 'webgpu', 600), false);
+  assert.equal(sent.length, 2);
+}
+console.log('report.js OK');
+
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.png': 'image/png', '.json': 'application/json', '.wesl': 'text/plain', '.webp': 'image/webp', '.txt': 'text/plain' };
 
 // the production live server tag must be in the built page (#30)
@@ -162,6 +202,14 @@ const LIVE_META = /<meta name="itaverso-live" content="wss:\/\/live\.jonathanper
 if (!LIVE_META.test(await readFile(join(dist, 'index.html'), 'utf8'))) {
   console.error('FAILED: dist/index.html has no <meta name="itaverso-live" content="wss://live.jonathanperis.dev/ws">');
   process.exit(1);
+}
+for (const htmlFile of [join(dist, 'index.html'), join(dist, 'progress', 'index.html')]) {
+  if (!existsSync(htmlFile)) continue;
+  const html = await readFile(htmlFile, 'utf8');
+  if (/cloudflareinsights\.com|googletagmanager\.com|gtag\/js/.test(html)) {
+    console.error(`FAILED: analytics beacon injected into non-deploy build ${htmlFile}`);
+    process.exit(1);
+  }
 }
 console.log('live meta tag OK');
 
@@ -204,8 +252,18 @@ page.on('response', (r) => { if (r.status() >= 400) notFound.push(`${r.status()}
 // live layers (#155): without ?live= (and no meta tag) no socket opens and live.js is not loaded
 let liveExpected = false;
 let liveRestarting = false;
+const reportRequests = [];
 page.on('websocket', (ws) => { if (!liveExpected) problems.push(`WebSocket opened without a live server: ${ws.url()}`); });
-page.on('request', (r) => { if (!liveExpected && /\/live\.js(\?|$)/.test(r.url())) problems.push('live.js loaded without a live server'); });
+page.on('request', (r) => {
+  if (/cloudflareinsights\.com|googletagmanager\.com/.test(r.url())) {
+    problems.push(`analytics script requested in smoke test: ${r.url()}`);
+  }
+  if (r.method() === 'POST' && /\/report(\?|$)/.test(r.url())) {
+    if (!liveExpected) problems.push(`report sent without a live server: ${r.url()}`);
+    else reportRequests.push({ url: r.url(), body: r.postData() ?? '' });
+  }
+  if (!liveExpected && /\/live\.js(\?|$)/.test(r.url())) problems.push('live.js loaded without a live server');
+});
 
 const url = `http://127.0.0.1:${port}/${query}`;
 console.log('opening', url);
@@ -243,6 +301,8 @@ try {
   if (bmc.href !== 'https://buymeacoffee.com/jonathanperis' || bmc.target !== '_blank' || !/\bnoopener\b/.test(bmc.rel)) problems.push(`Buy Me a Coffee link: ${JSON.stringify(bmc)}`);
   const key = (await page.textContent('#pix-key'))?.trim();
   if (key !== PIX) problems.push(`Pix key: ${key}`);
+  const priv = (await page.textContent('#privacy-note'))?.trim();
+  if (priv !== 'Estatísticas anônimas, sem cookies') problems.push(`privacy note: ${priv}`);
   await page.click('#pix-copy');
   await page.waitForFunction(() => document.querySelector('#about #toast.on')?.textContent === 'Chave Pix copiada', null, { timeout: 3000 })
     .catch(async () => problems.push(`Pix toast: ${await page.evaluate(() => `${document.getElementById('toast').parentNode.id || 'body'}: ${document.getElementById('toast').textContent}`)}`));
@@ -337,6 +397,8 @@ if (!debug) {
     await page.waitForSelector('#place[open]', { timeout: 90_000 });
     const en = await page.textContent('#place-title');
     if (en !== 'Parish Church of Santana') problems.push(`?b= place panel name: ${en}`);
+    const privEn = (await page.textContent('#privacy-note'))?.trim();
+    if (privEn !== 'Anonymous stats, no cookies') problems.push(`EN privacy note: ${privEn}`);
     console.log('?b= link', en);
   } catch (e) {
     problems.push(`place panel: ${e.message}`);
@@ -741,6 +803,57 @@ if (debug && process.env.SMOKE_LIVE !== '0') {
     await visit(HELI, '2026-12-24T22:00-03:00');
     await page.screenshot({ path: shot.replace(/(\.png)?$/, '-planes-night.png') });
     console.log('planes seen', JSON.stringify(seen));
+
+    // ---- analytics & error reporting (#73): load timings and forced failure in /metrics, zero ?view=/?b= leakage
+    const getMetrics = () => new Promise((resolve, reject) => {
+      httpGet(`http://127.0.0.1:${livePort}/metrics`, (res) => {
+        let text = '';
+        res.on('data', (d) => { text += d; });
+        res.on('end', () => resolve(text));
+      }).on('error', reject);
+    });
+    const metricsText = await getMetrics();
+    for (const mark of ['first_tile', 'viewport_complete']) {
+      if (!new RegExp(`itaverso_client_load_seconds_count\\{mark="${mark}",browser="chrome",backend="webgl2",version="0\\.1\\.0"\\} [1-9]`).test(metricsText)) {
+        problems.push(`${mark} timing not recorded in /metrics`);
+      }
+    }
+    if (!reportRequests.length) problems.push('no POST /report timing requests sent during live run');
+    for (const req of reportRequests) {
+      if (req.url.includes('?') || /(view=|57900|19000|57291|55594|w444654386|\bb=)/.test(req.body)) {
+        problems.push(`timing report leaked URL/query params: ${JSON.stringify(req)}`);
+      }
+    }
+
+    const failPage = await browser.newPage({ viewport: { width: 400, height: 300 }, deviceScaleFactor: 1 });
+    const failReports = [];
+    failPage.on('request', (r) => {
+      if (r.method() === 'POST' && /\/report(\?|$)/.test(r.url())) failReports.push({ url: r.url(), body: r.postData() ?? '' });
+    });
+    await failPage.addInitScript(() => {
+      HTMLCanvasElement.prototype.getContext = () => null;
+    });
+    await failPage.goto(`http://127.0.0.1:${port}/?backend=webgl2&live=ws://127.0.0.1:${livePort}/ws&view=57900,19000,2&b=w444654386`);
+    await failPage.waitForFunction(() => document.documentElement.dataset.phase === 'failed', null, { timeout: 15_000 });
+    const failUntil = Date.now() + 5000;
+    let errMetrics = '';
+    while (Date.now() < failUntil) {
+      errMetrics = await getMetrics();
+      if (/itaverso_client_errors_total\{kind="backend_init_failure",browser="chrome",backend="webgl2",version="0\.1\.0"\} [1-9]/.test(errMetrics)) break;
+      await failPage.waitForTimeout(100);
+    }
+    if (!/itaverso_client_errors_total\{kind="backend_init_failure",browser="chrome",backend="webgl2",version="0\.1\.0"\} [1-9]/.test(errMetrics)) {
+      problems.push(`backend_init_failure not recorded in /metrics: ${errMetrics}`);
+    }
+    if (!failReports.length) problems.push('backend_init_failure sent no POST /report');
+    for (const req of failReports) {
+      if (req.url.includes('?') || /(view=|57900|19000|w444654386|\bb=)/.test(req.body)) {
+        problems.push(`failure report leaked URL/query params: ${JSON.stringify(req)}`);
+      }
+    }
+    if ((await failPage.context().cookies()).length) problems.push('cookies set during failed load');
+    await failPage.close();
+    console.log('report metrics OK');
   } catch (e) {
     problems.push(`live: ${e.message} ${JSON.stringify(await liveStats().catch(() => null))}`);
   } finally {
@@ -748,6 +861,14 @@ if (debug && process.env.SMOKE_LIVE !== '0') {
     await stopServer(srv);
   }
 }
+const cookies = await page.context().cookies();
+if (cookies.length) problems.push(`unexpected cookies: ${JSON.stringify(cookies)}`);
+const storageKeys = await page.evaluate(() => {
+  try { return Object.keys(localStorage); } catch { return []; }
+}).catch(() => []);
+const extraKeys = storageKeys.filter((k) => k !== 'itaverso.lang');
+if (extraKeys.length) problems.push(`unexpected localStorage keys: ${JSON.stringify(extraKeys)}`);
+
 await browser.close();
 server.close();
 

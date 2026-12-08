@@ -6,6 +6,7 @@
 #   dist/places.js                   building hit test, highlight and info panel (#42)
 #   dist/search.js                   search sheet and shared lists (#43)
 #   dist/live.js                     live layers WebSocket (#155), loaded only with a server
+#   dist/report.js                   cookieless error & load-timing reporter (#73)
 #   dist/webgpu/viewer{.js,_bg.wasm} Bevy built with the `webgpu` feature
 #   dist/webgl2/viewer{.js,_bg.wasm} Bevy built with the `webgl2` feature
 #   dist/assets/tiles/               the map pyramid built by crates/tiler (#36): z/x/y.webp,
@@ -72,7 +73,7 @@ cargo run --quiet --release -p itaverso-gen-tiles -- "$gen"
 cp "$gen/sprites.png" "$gen/planes.png" "$OUT/assets/"
 rm -rf "$gen"
 cp -R web/assets/shaders "$OUT/assets/"
-cp web/index.html web/loader.js web/viewurl.js web/places.js web/search.js web/live.js web/tiles.js web/tile-worker.js "$OUT/"
+cp web/index.html web/loader.js web/viewurl.js web/places.js web/search.js web/live.js web/report.js web/tiles.js web/tile-worker.js "$OUT/"
 # Site metadata: favicons, app icons, web manifest and the social preview image (og-image.jpg,
 # made from stylized tiles only).
 cp -R web/meta/. "$OUT/"

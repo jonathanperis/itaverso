@@ -189,7 +189,8 @@ No paid plan. Which one runs is the owner's choice (#55).
 | Path | What |
 |---|---|
 | `GET /healthz` | `200 ok` |
-| `GET /metrics` | Prometheus text: open / total sessions, refused origins, resyncs, bad client frames, messages and bytes sent per type, entities per kind, AIS and ADS-B feed state and upstream feed health |
+| `GET /metrics` | Prometheus text: open / total sessions, refused origins, resyncs, bad client frames, messages and bytes sent per type, entities per kind, AIS and ADS-B feed state, upstream feed health, and anonymous client errors / load timings (`itaverso_client_*`) |
+| `POST /report` | Cookieless, zero-PII client error and load-timing beacon (`backend_init_failure`, `wasm_panic`, `webgl_context_loss`, `tile_fetch_failure`, `first_tile`, `viewport_complete`), tagged only with coarse browser family, backend, and app version. Rejects query strings and unknown fields (`400`) and foreign origins (`403`) |
 | `GET /ws` | WebSocket upgrade. A browser `Origin` not in the allow list gets `403`. A missing `Origin` (CLI tools) is accepted |
 
 ## Protocol

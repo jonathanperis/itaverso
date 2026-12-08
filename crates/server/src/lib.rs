@@ -10,6 +10,7 @@
 //! - [`weather`]: the Open-Meteo weather / sea state / tide ingestor (#53); [`feed`] tracks the
 //!   health of every upstream feed.
 //! - [`clouds`]: the GOES-East cloud / fog mask from NASA GIBS (#54), carried by the weather entity.
+//! - [`report`]: anonymous, cookieless client error and load-timing endpoint (`POST /report`, #73).
 //!
 //! The protocol is described in the crate README.
 
@@ -21,6 +22,7 @@ pub mod config;
 pub mod demo;
 pub mod feed;
 pub mod metrics;
+pub mod report;
 pub mod session;
 pub mod viewport;
 pub mod weather;
@@ -30,10 +32,10 @@ use std::{future::Future, sync::Arc, time::Duration};
 
 use axum::{
     Router,
-    extract::{State, WebSocketUpgrade},
+    extract::{DefaultBodyLimit, State, WebSocketUpgrade},
     http::{HeaderMap, HeaderValue, Method, StatusCode, header},
     response::{IntoResponse, Response},
-    routing::get,
+    routing::{get, post},
 };
 use tokio::{net::TcpListener, sync::watch};
 use tower_http::cors::{AllowOrigin, CorsLayer};
@@ -83,13 +85,18 @@ impl AppState {
 pub fn app(state: AppState) -> Router {
     let cfg = state.cfg.clone();
     let cors = CorsLayer::new()
-        .allow_methods([Method::GET])
+        .allow_methods([Method::GET, Method::POST])
+        .allow_headers([header::CONTENT_TYPE])
         .allow_origin(AllowOrigin::predicate(move |origin, _| {
             origin.to_str().is_ok_and(|o| cfg.origin_allowed(o))
         }));
     Router::new()
         .route("/healthz", get(|| async { "ok" }))
         .route("/metrics", get(metrics_handler))
+        .route(
+            "/report",
+            post(report::handler).layer(DefaultBodyLimit::max(report::MAX_REPORT_BYTES)),
+        )
         .route("/ws", get(ws_handler))
         .layer(cors)
         .with_state(state)

@@ -83,8 +83,6 @@ pub struct Params {
     pub view: Option<[f32; 3]>,
     /// `?debug=1`: the stats HUD in the shell, and here the live-entity markers (#155).
     pub debug: bool,
-    /// `?debug=roads`: draw the OSM road graph and signals over the map (#63).
-    pub debug_roads: bool,
     /// `?time=2026-12-24T19:30-03:00`: light the map for that moment instead of now (#59), Unix
     /// seconds. Without an offset the time is Itanhaém's (UTC−3).
     pub time: Option<f64>,
@@ -112,7 +110,6 @@ impl Default for Params {
             seed: 7,
             view: None,
             debug: false,
-            debug_roads: false,
             time: None,
             weather: None,
             tide: None,
@@ -211,10 +208,8 @@ impl Params {
                 "seed" => p.seed = v.parse().unwrap_or(p.seed),
                 "debug" => {
                     for part in v.split(',') {
-                        match part.trim() {
-                            "1" => p.debug = true,
-                            "roads" => p.debug_roads = true,
-                            _ => {}
+                        if part.trim() == "1" {
+                            p.debug = true;
                         }
                     }
                 }
@@ -388,8 +383,6 @@ mod js {
         pub fn tap(x: f32, y: f32, scale: f32);
         #[wasm_bindgen(js_namespace = itaverso, js_name = aircraft)]
         pub fn aircraft(json: &str);
-        #[wasm_bindgen(js_namespace = itaverso, js_name = bus)]
-        pub fn bus(json: &str);
         #[wasm_bindgen(js_namespace = itaverso, js_name = ship)]
         pub fn ship(json: &str);
         #[wasm_bindgen(js_namespace = itaverso, js_name = landmark)]
@@ -398,12 +391,6 @@ mod js {
         pub fn sky(image_ms: f64);
         #[wasm_bindgen(js_namespace = itaverso, js_name = tide)]
         pub fn tide(json: &str);
-        #[wasm_bindgen(js_namespace = itaverso, js_name = cars)]
-        pub fn cars(json: &str);
-        #[wasm_bindgen(js_namespace = itaverso, js_name = roadsBytes)]
-        pub fn roads_bytes() -> Vec<u8>;
-        #[wasm_bindgen(js_namespace = itaverso, js_name = roads)]
-        pub fn roads(json: &str);
         #[wasm_bindgen(js_namespace = itaverso, js_name = labelSize)]
         pub fn label_size() -> Vec<u32>;
         #[wasm_bindgen(js_namespace = itaverso, js_name = labelPixels)]
@@ -555,15 +542,6 @@ pub fn send_ship(json: &str) {
     let _ = json;
 }
 
-/// A single tap on a scheduled bus (#66): line, route name, destination, feed kind and
-/// `"scheduled":true` ([`crate::buses::BusHit::json`]), for the shell's place panel.
-pub fn send_bus(json: &str) {
-    #[cfg(target_arch = "wasm32")]
-    js::bus(json);
-    #[cfg(not(target_arch = "wasm32"))]
-    let _ = json;
-}
-
 /// A single tap on a landmark easter egg (#79, Cama de Anchieta), for the shell's place panel.
 pub fn send_landmark(json: &str) {
     #[cfg(target_arch = "wasm32")]
@@ -587,33 +565,6 @@ pub fn send_sky(image_ms: f64) {
 pub fn send_tide(json: &str) {
     #[cfg(target_arch = "wasm32")]
     js::tide(json);
-    #[cfg(not(target_arch = "wasm32"))]
-    let _ = json;
-}
-
-/// Reports simulated car counts and screen positions when `?debug=1` is active (#64).
-pub fn send_cars(json: &str) {
-    #[cfg(target_arch = "wasm32")]
-    js::cars(json);
-    #[cfg(not(target_arch = "wasm32"))]
-    let _ = json;
-}
-
-/// Binary `roads.bin` bytes fetched by `web/loader.js` when `?debug=roads` is active (#63).
-pub fn roads_bytes() -> Option<Vec<u8>> {
-    #[cfg(target_arch = "wasm32")]
-    {
-        let b = js::roads_bytes();
-        (!b.is_empty()).then_some(b)
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    None
-}
-
-/// Reports parsed road-graph stats for `?debug=roads` (`itaverso.roadsDebug()`).
-pub fn send_roads(json: &str) {
-    #[cfg(target_arch = "wasm32")]
-    js::roads(json);
     #[cfg(not(target_arch = "wasm32"))]
     let _ = json;
 }

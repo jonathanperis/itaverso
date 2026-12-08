@@ -1,16 +1,15 @@
 # Itaverso
 
-An illustrated, live, isometric map of **Itanhaém, SP, Brazil**, drawn one tile at a time and brought to life with real ships, planes, weather, tides, and a simulated city.
+An illustrated, live, isometric map of **Itanhaém, SP, Brazil**, drawn one tile at a time and brought to life with real ships, planes, weather, satellite clouds, tides, and seasonal beach scenes.
 
 Inspired by [Small SF](https://smallsf.com/about) and [Isometric Seattle](https://isometricseattle.fun).
 
 ## Status
 
-**Phases 0–3 complete** ([https://jonathanperis.dev/itaverso/](https://jonathanperis.dev/itaverso/)): all 2,332 map cells are drawn, stitched, and photo-audited, with live weather, tides, cloud shadows, and aircraft. Phases 4–6 (city simulation, public launch, coastal/landmark expansion) live on GitHub:
+**Complete & live at <https://jonathanperis.dev/itaverso/>:** all 2,332 map cells are drawn, stitched, and photo-audited, with hybrid depth occlusion, live aircraft, ships (AIS), weather, satellite cloud shadows, tides, seasonal beach life, and local easter eggs. History, ADRs, and research live in [`docs/`](docs/):
 
-- **Milestones** = phases
-- **Issues labeled `epic`** = epics, with their tasks as sub-issues
-- **Issues labeled `decision`** = architecture decisions (ADRs)
+- **Milestones & issues** on GitHub track history and any future work
+- **ADRs** live in [`docs/adr/`](docs/adr/) (`decision` issues on GitHub)
 
 ## Stack
 
@@ -37,8 +36,8 @@ crates/viewer/build.sh                                                # viewer, 
 | `crates/server` | live server (Axum + Tokio, WebSocket); `--demo` fake feed ([README](crates/server/README.md)) |
 | `crates/proto` | live WebSocket protocol: FlatBuffers schema + generated code |
 | `crates/tiler` | WebP pyramid builder, progress page, and tile atlas exporter |
-| `crates/gen-tiles` | procedural sprite and aircraft atlas generator (`sprites.png`, `planes.png`) |
-| `tools/` | grid maths (`tools/grid`) and clickable places builder (`tools/places`) |
+| `crates/gen-tiles` | procedural sprite, aircraft, vessel, easter-egg, and beach-life atlas generator |
+| `tools/` | grid maths ([`tools/grid`](tools/grid)), clickable places builder ([`tools/places`](tools/places)), and OSM building import helper ([`tools/osm`](tools/osm)) |
 
 ## Tile pipeline workflows
 

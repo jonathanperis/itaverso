@@ -6,7 +6,6 @@
 //! * `sprites.png`            256x64 RGBA atlas: car, boat, plane, spare.
 //! * `planes.png`             768x128 RGBA atlas of the live aircraft groups (#58).
 //! * `ships.png`              896x128 RGBA atlas of the live vessel groups (#57).
-//! * `buses.png`              256x128 RGBA atlas of scheduled intercity/municipal buses (#66).
 //! * `easter_eggs.png`        512x128 RGBA atlas of landmarks & Festa de Sant'Ana (#79).
 //! * `beach.png`              512x64 RGBA atlas of beach kiosks, umbrellas, sunbathers, walkers (#67).
 
@@ -34,15 +33,6 @@ fn main() {
             );
             write_ship_atlas(&p);
         }
-        Some("--buses") => {
-            // only the bus atlas, e.g. `gen-tiles --buses out/buses.png`
-            let p = PathBuf::from(
-                std::env::args()
-                    .nth(2)
-                    .unwrap_or_else(|| "buses.png".into()),
-            );
-            write_bus_atlas(&p);
-        }
         Some("--easter-eggs") => {
             // only the easter-eggs atlas, e.g. `gen-tiles --easter-eggs out/easter_eggs.png`
             let p = PathBuf::from(
@@ -66,7 +56,6 @@ fn main() {
             write_atlas(&out.join("sprites.png"));
             write_plane_atlas(&out.join("planes.png"));
             write_ship_atlas(&out.join("ships.png"));
-            write_bus_atlas(&out.join("buses.png"));
             write_easter_egg_atlas(&out.join("easter_eggs.png"));
             write_beach_atlas(&out.join("beach.png"));
         }
@@ -653,118 +642,6 @@ fn write_ship_atlas(path: &Path) {
 
 // ---------------------------------------------------------------- bus atlas (#66)
 
-fn bus_shapes() -> [Shape; 2] {
-    const COACH_STRIPE: [u8; 4] = [38, 74, 118, 255];
-    const COACH_GOLD: [u8; 4] = [212, 162, 72, 255];
-    const CITY_TEAL: [u8; 4] = [34, 122, 116, 255];
-    const CITY_HEADER: [u8; 4] = [226, 174, 62, 255];
-    const ROOF_AC: [u8; 4] = [216, 212, 204, 255];
-    const LAMP: [u8; 4] = [248, 232, 152, 255];
-    const TAIL_LAMP: [u8; 4] = [196, 58, 48, 255];
-
-    fn in_rbox_inset(x: f32, y: f32, hw: f32, hh: f32, r: f32) -> Option<f32> {
-        let ir = r.min(hw).min(hh);
-        let qx = x.abs() - (hw - ir);
-        let qy = y.abs() - (hh - ir);
-        let d = qx.max(0.0).hypot(qy.max(0.0)) + qx.max(qy).min(0.0) - ir;
-        (d <= 0.0).then_some(-d)
-    }
-
-    [
-        // 0. Intercity highway coach (ARTESP): longer roof, twin AC pods, navy & gold livery
-        |x, y| {
-            let inset = in_rbox_inset(x, y, 48.0, 17.5, 6.5)?;
-            if inset < 2.6 {
-                return Some(LINE);
-            }
-            // Front headlights (+x) and rear taillights (-x)
-            if x > 43.0 && y.abs() > 7.5 && y.abs() < 13.5 {
-                return Some(LAMP);
-            }
-            if x < -44.0 && y.abs() > 7.5 && y.abs() < 13.5 {
-                return Some(TAIL_LAMP);
-            }
-            // Panoramic front windshield and rear glass
-            if (34.0..=42.5).contains(&x) && y.abs() < 13.5 {
-                return Some(GLASS);
-            }
-            if (-43.0..=-38.5).contains(&x) && y.abs() < 12.0 {
-                return Some(GLASS);
-            }
-            // Side passenger glass strip
-            if (-34.0..=32.0).contains(&x) && y.abs() > 12.5 {
-                return Some(GLASS);
-            }
-            // Roof AC pods
-            if in_rbox_inset(x - 10.0, y, 8.5, 7.5, 2.5).is_some()
-                || in_rbox_inset(x + 16.0, y, 8.5, 7.5, 2.5).is_some()
-            {
-                return Some(ROOF_AC);
-            }
-            // Distinct intercity navy stripe + gold center pin
-            if (-37.0..=32.0).contains(&x) && y.abs() < 4.5 {
-                return Some(if y.abs() < 1.3 {
-                    COACH_GOLD
-                } else {
-                    COACH_STRIPE
-                });
-            }
-            if x > 26.0 && y.abs() < 12.0 {
-                return Some(COACH_GOLD);
-            }
-            Some(BODY)
-        },
-        // 1. Municipal city bus (Prefeitura): compact body, teal coastal stripe, amber headsign
-        |x, y| {
-            let inset = in_rbox_inset(x, y, 39.0, 16.5, 5.5)?;
-            if inset < 2.6 {
-                return Some(LINE);
-            }
-            if x > 34.5 && y.abs() > 7.0 && y.abs() < 12.5 {
-                return Some(LAMP);
-            }
-            if x < -35.5 && y.abs() > 7.0 && y.abs() < 12.5 {
-                return Some(TAIL_LAMP);
-            }
-            // Front destination LED sign + curved windshield
-            if (30.5..=34.0).contains(&x) && y.abs() < 9.5 {
-                return Some(CITY_HEADER);
-            }
-            if (24.5..=30.5).contains(&x) && y.abs() < 12.5 {
-                return Some(GLASS);
-            }
-            if (-34.5..=-31.0).contains(&x) && y.abs() < 11.0 {
-                return Some(GLASS);
-            }
-            // Side window ribbon
-            if (-28.0..=22.0).contains(&x) && y.abs() > 11.5 {
-                return Some(GLASS);
-            }
-            // Single roof ventilation/AC pod
-            if in_rbox_inset(x + 3.0, y, 9.0, 7.0, 2.5).is_some() {
-                return Some(ROOF_AC);
-            }
-            // Distinct municipal coastal teal livery band + warm terracotta accent
-            if (-30.0..=22.0).contains(&x) && y.abs() < 5.0 {
-                return Some(if y.abs() < 1.4 { ACCENT } else { CITY_TEAL });
-            }
-            Some(WING)
-        },
-    ]
-}
-
-fn write_bus_atlas(path: &Path) {
-    let shapes = bus_shapes();
-    let img = render_atlas(&shapes);
-    write_png(
-        path,
-        (shapes.len() * CELL_PX) as u32,
-        CELL_PX as u32,
-        png::ColorType::Rgba,
-        &img,
-    );
-}
-
 // ---------------------------------------------------------------- easter-egg & landmark atlas (#79)
 
 const ROCK_DARK: [u8; 4] = [166, 156, 140, 255];
@@ -1102,27 +979,6 @@ mod tests {
                 "cell {cell} opaque pixels: {opaque}"
             );
         }
-    }
-
-    #[test]
-    fn bus_atlas_renders_two_distinct_non_empty_cells() {
-        let shapes = bus_shapes();
-        let img = render_atlas(&shapes);
-        assert_eq!(img.len(), 4 * 2 * CELL_PX * CELL_PX);
-        let mut counts = [0usize; 2];
-        for cell in 0..2 {
-            for py in 0..CELL_PX {
-                for px in 0..CELL_PX {
-                    let a = img[(py * 2 * CELL_PX + cell * CELL_PX + px) * 4 + 3];
-                    if a > 128 {
-                        counts[cell] += 1;
-                    }
-                }
-            }
-            assert!(counts[cell] > 1800 && counts[cell] < CELL_PX * CELL_PX);
-        }
-        // Intercity coach silhouette has more pixels than compact city bus
-        assert!(counts[0] > counts[1], "counts: {counts:?}");
     }
 
     #[test]

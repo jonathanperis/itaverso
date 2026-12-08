@@ -29,7 +29,7 @@ Este plano propõe a importação assistida e revisada por lote das pegadas de e
 | Polígonos Microsoft dentro de `docs/grid/coverage.geojson` | **60.767** |
 | Edificações OSM existentes (`way["building"]` + `relation["building"]`) na caixa / faixa | 1.391 / 1.162 |
 | Excluídos por sobreposição ou interseção com edificação OSM existente | **−1.181** |
-| Excluídos por cruzar eixo viário OSM (`crates/server/data/roads.bin`) | **−297** |
+| Excluídos por cruzar eixo viário OSM (`way["highway"]`) | **−297** |
 | Excluídos por área degenerada (`< 8 m²` ou `> 25.000 m²`) | 0 |
 | **Candidatos limpos para revisão e importação** | **59.289** |
 | Lotes gerados para revisão manual (`<= 500` feições/lote, `upload="never"`) | **119 lotes** |

@@ -1,8 +1,7 @@
 //! Seasonal, holiday, weekend and Centro Sant'Ana crowd multipliers (#65).
 //!
-//! Server simulations (#64 cars) and the viewer (#67 beach life) share [`crowd_factor`] and
-//! [`crowd_factor_at`] so every client sees the same seasonal surge, and [`crate::daylight::parse_time`]
-//! (`?time=`) previews any calendar date.
+//! Viewer seasonal simulations (#67 beach life and #79 easter eggs) use [`crowd_factor`] and
+//! [`crowd_factor_at`], and [`crate::daylight::parse_time`] (`?time=`) previews any calendar date.
 //!
 //! All timestamps are Unix seconds (UTC), resolved to Itanhaém local calendar dates in Brasília
 //! time (UTC−3, [`crate::daylight::BRT_OFFSET_S`], no daylight saving since 2019). Factors are

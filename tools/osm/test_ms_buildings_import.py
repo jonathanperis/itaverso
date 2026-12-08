@@ -110,6 +110,30 @@ class MsBuildingsImportTests(unittest.TestCase):
         self.assertEqual(res["metrics"]["excluded_overlap_osm"], 1)
         self.assertEqual(res["metrics"]["import_candidates"], 0)
 
+    def test_parse_osm_road_segments_splits_way_geometries(self) -> None:
+        raw = {
+            "elements": [
+                {
+                    "type": "way",
+                    "id": 123,
+                    "geometry": [
+                        {"lon": -46.8002, "lat": -24.1900},
+                        {"lon": -46.7998, "lat": -24.1900},
+                        {"lon": -46.7995, "lat": -24.1898},
+                    ],
+                },
+                {"type": "node", "id": 1, "lon": -46.8, "lat": -24.19},
+            ]
+        }
+        segs = ms.parse_osm_road_segments(raw)
+        self.assertEqual(
+            segs,
+            [
+                ((-46.8002, -24.19), (-46.7998, -24.19)),
+                ((-46.7998, -24.19), (-46.7995, -24.1898)),
+            ],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

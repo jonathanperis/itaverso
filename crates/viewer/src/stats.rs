@@ -7,7 +7,6 @@ use bevy::prelude::*;
 use bevy::render::renderer::RenderAdapterInfo;
 
 use crate::beach_life::BeachStats;
-use crate::buses::BusStats;
 use crate::camera::CamState;
 use crate::easter_eggs::EggStats;
 use crate::light::Daylight;
@@ -73,7 +72,6 @@ pub struct ExtraStats<'w> {
     light: Option<Res<'w, Daylight>>,
     planes: Option<Res<'w, PlaneStats>>,
     ships: Option<Res<'w, ShipStats>>,
-    buses: Option<Res<'w, BusStats>>,
     eggs: Option<Res<'w, EggStats>>,
     occlusion: Option<Res<'w, OcclusionState>>,
     sky: Option<Res<'w, SkyLayer>>,
@@ -181,7 +179,7 @@ pub fn collect(
     send_stats(&format!(
         "{{\"fps\":{fps_now:.1},\"all\":{},\"moving\":{},\"n\":{n},\"backend\":\"{BACKEND}\",\"tier\":\"{}\",\"adapter\":\"{adapter_name}\",\
          \"z\":{},\"scale\":{:.3},\"tiles\":{{\"cache\":{},\"wanted\":{},\"loaded\":{},\"visible\":{},\"requested\":{},\"evicted\":{},\"pending\":{},\"uploaded_mb\":{:.1}}},\"blank\":{{\"frames\":{},\"total\":{},\"after_full\":{}}},\
-         \"canvas\":[{:.0},{:.0}],\"dpr\":{:.2},\"depth\":[{},{}],\"occlusion\":{occ_active},\"occlusion_debug\":{occ_dbg},\"uptime\":{now:.1},\"bench\":{bench},\"live\":{},\"light\":{},\"planes\":{},\"ships\":{},\"buses\":{},\"eggs\":{},\"sky\":{},\"tide\":{},\"beach\":{}}}",
+         \"canvas\":[{:.0},{:.0}],\"dpr\":{:.2},\"depth\":[{},{}],\"occlusion\":{occ_active},\"occlusion_debug\":{occ_dbg},\"uptime\":{now:.1},\"bench\":{bench},\"live\":{},\"light\":{},\"planes\":{},\"ships\":{},\"eggs\":{},\"sky\":{},\"tide\":{},\"beach\":{}}}",
         pct_json(all),
         pct_json(moving),
         params.tier.as_str(),
@@ -207,7 +205,6 @@ pub fn collect(
         extra.light.map_or("null".into(), |l| l.stats_json()),
         extra.planes.map_or("null".into(), |p| p.json()),
         extra.ships.map_or("null".into(), |s| s.json()),
-        extra.buses.map_or("null".into(), |b| b.json()),
         extra.eggs.map_or("null".into(), |e| e.json()),
         extra.sky.map_or("null".into(), |s| s.stats_json()),
         extra.tide.map_or("null".into(), |t| t.stats_json()),

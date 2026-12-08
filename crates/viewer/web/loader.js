@@ -34,12 +34,7 @@ import { detectBrowserTier } from './tier.js';
 const q = new URLSearchParams(location.search);
 const forced = q.get('backend');
 const deviceTier = detectBrowserTier();
-const debugVals = q.getAll('debug').flatMap((v) => v.split(','));
-const debug = debugVals.includes('1');
-const debugRoads = debugVals.includes('roads');
-let roadsBytes = null;
-let roadsStats = null;
-let carsStats = null;
+const debug = q.getAll('debug').flatMap((v) => v.split(',')).includes('1');
 const root = document.documentElement;
 const $ = (id) => document.getElementById(id);
 const hud = $('hud');
@@ -92,10 +87,6 @@ const EN = {
   'c-osm': '© OpenStreetMap contributors',
   'c-planes': 'Aircraft',
   'c-ships': 'Ships',
-  'c-buses-ic': 'Intercity buses',
-  'c-buses-mun': 'Municipal buses',
-  'c-cars': 'Traffic',
-  'c-cars-val': 'Simulated cars',
   'c-weather': 'Weather',
   'c-clouds': 'Clouds',
   'sat-time': (hm) => `Satellite image ${hm}`,
@@ -635,8 +626,6 @@ window.itaverso = {
   planesDebug() { return debug ? state.stats?.planes ?? null : null; },
   // ?debug=1 only: the ships drawn, with group, wake and masked count (#57)
   shipsDebug() { return debug ? state.stats?.ships ?? null : null; },
-  // ?debug=1 only: the scheduled buses drawn (#66)
-  busesDebug() { return debug ? state.stats?.buses ?? null : null; },
   // ?debug=1 only: landmarks & seasonal easter eggs state (#79)
   eggsDebug() { return debug ? state.stats?.eggs ?? null : null; },
   // ?debug=1 only: the weather drawn (rain, wind, cloud mask) and which layers are on (#60)
@@ -649,13 +638,6 @@ window.itaverso = {
   beachDebug() { return debug ? state.stats?.beach ?? null : null; },
   // the tide drawn, for the About sheet (#61): {"level":m|null,"wave":m,"trend":1|-1|0}
   tide(json) { setTide(json); },
-  // ?debug=1 only: simulated cars drawn (#64)
-  cars(json) { if (debug) { try { carsStats = JSON.parse(json); } catch { carsStats = null; } } },
-  carsDebug() { return debug ? carsStats : null; },
-  // ?debug=roads only: OSM road graph bytes and parsed stats (#63)
-  roadsBytes() { const b = roadsBytes; roadsBytes = null; return b ?? new Uint8Array(0); },
-  roads(json) { try { roadsStats = JSON.parse(json); } catch { roadsStats = null; } },
-  roadsDebug() { return debug || debugRoads ? roadsStats : null; },
   marks: state.marks,
   stats(json) {
     if (!debug) return;
@@ -700,12 +682,6 @@ window.itaverso = {
     if (root.dataset.phase !== 'map') return;
     setPin(null);
     try { places.ship(JSON.parse(json)); } catch (e) { state.errors.push(`ship: ${e}`); }
-  },
-  // a single tap on a scheduled bus (#66): always labelled scheduled, never live
-  bus(json) {
-    if (root.dataset.phase !== 'map') return;
-    setPin(null);
-    try { places.bus(JSON.parse(json)); } catch (e) { state.errors.push(`bus: ${e}`); }
   },
   // a single tap on a landmark easter egg (#79, Cama de Anchieta)
   landmark(json) {
@@ -1111,12 +1087,6 @@ async function main() {
   const sizes = fetch('./sizes.json').then((r) => (r.ok ? r.json() : null)).catch(() => null);
   const manifest = fetch('./assets/tiles/manifest.txt')
     .then((r) => (r.ok ? r.text() : Promise.reject(new Error(`manifest.txt: HTTP ${r.status}`))));
-  if (debugRoads) {
-    fetch('./assets/roads.bin')
-      .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`roads.bin: HTTP ${r.status}`))))
-      .then((buf) => { roadsBytes = new Uint8Array(buf); })
-      .catch((e) => state.errors.push(`roads: ${e}`));
-  }
   [state.backend, state.reason] = await pickBackend();
   if (state.backend === 'webgl2' && !hasWebGL2()) {
     fail('no WebGL2 context');

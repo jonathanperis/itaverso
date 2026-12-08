@@ -13,10 +13,7 @@ One Cargo workspace at the repo root (#27). The Rust toolchain is pinned in
 | `itaverso-proto` | [`crates/proto`](../crates/proto) | Live WebSocket protocol: FlatBuffers schema [`live.fbs`](../crates/proto/schema/live.fbs), Rust code generated at build time by planus. Builds for wasm32 and native | #50 |
 | `itaverso-server` | [`crates/server`](../crates/server) | Live server, Axum + Tokio: world state, `/ws` (snapshot + viewport deltas), `/healthz`, `/metrics`, `--demo` fake feed. Protocol in its [README](../crates/server/README.md) | #50 |
 | `itaverso-tiler` | [`crates/tiler`](../crates/tiler) | Pyramid builder: stylized frames and cores (private source bucket, #142) → 512 px WebP pyramid (incremental), and the public progress page | #36, #37 |
-| `itaverso-gen-tiles` | [`crates/gen-tiles`](../crates/gen-tiles) | Generates the procedural sprite and aircraft atlases (`sprites.png`, `planes.png`) for the viewer | #9, #58 |
-
-Not here yet, added when their issues start: the city simulation (#64, `sim`), and the non-Rust
-pipeline steps (base render #33 is Playwright + CesiumJS, the job runner #34).
+| `itaverso-gen-tiles` | [`crates/gen-tiles`](../crates/gen-tiles) | Generates the procedural sprite, aircraft, vessel, easter-egg, and beach-life atlases for the viewer | #9, #57, #58, #67, #79 |
 
 ## Everyday commands
 
@@ -95,7 +92,9 @@ values so its hashes match):
 |---|---|---|
 | `--quality` | 85 (was 70) | libwebp lossy quality, method 5 |
 | `--filter` | `lanczos3` (was a 2 x 2 box) | how each level is halved from the one below: `lanczos3`, `catmull-rom` or `box`. A parent is filtered from a 1024 px mosaic of its four children over its base layer, so the filter reads across their shared edges |
-| `--sharpen` | 0.2 | unsharp-mask amount (3 x 3 binomial blur) on the downsampled levels, z 7 and up; 0 turns it off | The viewer reads `manifest.txt` so it never requests an empty tile, and clears to the
+| `--sharpen` | 0.2 | unsharp-mask amount (3 x 3 binomial blur) on the downsampled levels, z 7 and up; 0 turns it off |
+
+The viewer reads `manifest.txt` so it never requests an empty tile, and clears to the
 same background colour (232, 228, 220).
 
 `build.sh` builds both backends with the `wasm-release` profile (size-optimised, fat LTO, defined

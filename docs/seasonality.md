@@ -1,6 +1,6 @@
 # Seasonality and holiday crowd factor (#65)
 
-`itaverso_shared::season` ([`crates/shared/src/season.rs`](../crates/shared/src/season.rs)) defines a shared calendar multiplier so the server car simulation (#64) and the viewer beach life simulation (#67) agree on seasonal and holiday surges across Itanhaém. Any date can be previewed in the viewer with the `?time=` override from #59 (`itaverso_shared::daylight::parse_time`).
+`itaverso_shared::season` ([`crates/shared/src/season.rs`](../crates/shared/src/season.rs)) defines a shared calendar multiplier so the viewer beach life simulation (#67) and seasonal easter eggs (#79) reflect seasonal and holiday surges across Itanhaém. Any date can be previewed in the viewer with the `?time=` override from #59 (`itaverso_shared::daylight::parse_time`).
 
 > **Scope note:** All multipliers below are **relative dimensionless simulation weights** normalized to `1.0` on an ordinary off-season weekday. They are **not** census estimates or guessed population figures.
 

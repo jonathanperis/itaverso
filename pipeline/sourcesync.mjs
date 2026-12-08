@@ -52,6 +52,7 @@ export const SETS = {
   frames: new RegExp(`^(${A}/${CELL}|base/${BASE})\\.webp$`),
   history: new RegExp(`^${A}/history/[A-Za-z0-9_.-]+\\.webp$`),
   stitched: new RegExp(`^stitched/(${A}/${CELL}|base/${BASE})\\.webp$`),
+  depth: new RegExp(`^depth/(${A}/${CELL}|base/${BASE})\\.webp$`),
   previews: new RegExp(`^(${A}/preview|phase2-preview|stitched/phase2-seams)\\.jpg$`),
   sheets: new RegExp(`^qa/${A}\\.jpg$`),
 };

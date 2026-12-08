@@ -21,11 +21,11 @@ export function tileHashes(manifestText) {
   return m;
 }
 
-export function createTileLoader({ base, host = '', concurrency = 6, onTile, onError }) {
+export function createTileLoader({ base, host = '', pathPrefix = 't', concurrency = 6, onTile, onError }) {
   let hashes = null; // from manifest.txt, needed only with a host
   const urlFor = (key) => {
     const h = host && hashes?.get(key);
-    return h ? `${host}/t/${key}-${h}.webp` : `${base}${key}.webp`;
+    return h ? `${host}/${pathPrefix}/${key}-${h}.webp` : `${base}${key}.webp`;
   };
   let want = []; // keys "z/x/y", most urgent first
   let wantSet = new Set();

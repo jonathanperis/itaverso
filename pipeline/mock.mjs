@@ -2,7 +2,9 @@
 // a "renderer" that draws a synthetic pattern in canvas coordinates (so overlapping
 // frames agree, like real renders) and a local fake of POST /v1/images/edits that
 // returns the base with a random colour cast (like the model's run-to-run tone drift).
+import fs from "node:fs";
 import http from "node:http";
+import path from "node:path";
 import sharp from "sharp";
 import { CELL_PX, FRAME_PX } from "./grid.mjs";
 
@@ -65,5 +67,44 @@ export async function startRenderer({ requestCap }) {
       return { seconds: 0, googleRequests: 100, minGeometricErrorM: 2, incomplete: counts.requests > requestCap, overCap: false, timedOut: false };
     },
     async close() { if (!closed) { closed = true; server.close(); } },
+  };
+}
+
+/**
+ * Free synthetic depth renderer (#68, PIPELINE_MOCK=1): emits lossless WebP frames matching the
+ * canvas geometry of `pattern(i, j)` (streets at 2 m ground, building blocks 7-15 m tall, open
+ * background = 0). No Google calls, zero RGB colour imagery.
+ */
+export async function startDepthRenderer({ requestCap }) {
+  const counts = { requests: 0, rootRequests: 1, aborted: 0 };
+  return {
+    counts,
+    async render(i, j, file, cam = null) {
+      counts.requests += 80;
+      const isBase = cam && cam.frustumWidthM > 512;
+      const step = isBase ? 8 : 1;
+      const ox = isBase ? -57792 + i * 7168 - 512 : i * CELL_PX - W / 2;
+      const oy = isBase ? -15680 + j * 7168 - 512 : j * CELL_PX - W / 2;
+      const buf = Buffer.alloc(W * W * 4);
+      for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
+        const X = ox + x * step, Y = oy + y * step, k = (y * W + x) * 4;
+        const road = ((X % 300) + 300) % 300 < 14 || ((Y % 260) + 260) % 260 < 14;
+        const onBlock = !road && (((X % 300) + 300) % 300 >= 40 && ((X % 300) + 300) % 300 < 180)
+          && (((Y % 260) + 260) % 260 >= 36 && ((Y % 260) + 260) % 260 < 150);
+        const zUp = onBlock ? 10.5 : 2.0;
+        const q = Math.max(1, Math.min(4095, Math.round((zUp + 32.0) / 0.25) + 1));
+        buf[k] = q >> 8;
+        buf[k + 1] = q & 0xff;
+        buf[k + 2] = 255;
+        buf[k + 3] = 255;
+      }
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      await sharp(buf, { raw: { width: W, height: W, channels: 4 } }).webp({ lossless: true, effort: 4 }).toFile(file);
+      return {
+        seconds: 0, googleRequests: 80, backgroundShare: 0,
+        minGeometricErrorM: 2, incomplete: counts.requests > requestCap, overCap: false, timedOut: false,
+      };
+    },
+    async close() {},
   };
 }

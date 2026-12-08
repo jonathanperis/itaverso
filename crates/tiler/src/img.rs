@@ -245,6 +245,12 @@ pub fn encode_webp(img: &Rgb, quality: f32) -> Result<Vec<u8>, String> {
     Ok(mem.to_vec())
 }
 
+/// Lossless WebP (VP8L) with exact RGB round-trip for depth tiles (#68).
+pub fn encode_webp_lossless(img: &Rgb) -> Result<Vec<u8>, String> {
+    let enc = webp::Encoder::from_rgb(&img.data, img.size, img.size);
+    Ok(enc.encode_lossless().to_vec())
+}
+
 /// Decodes a square WebP to RGB (alpha, if any, is dropped). Pure Rust (image-webp).
 pub fn decode_webp(bytes: &[u8]) -> Result<Rgb, String> {
     let mut dec = image_webp::WebPDecoder::new(std::io::Cursor::new(bytes))
@@ -363,5 +369,18 @@ mod tests {
             .map(|(a, b)| a.abs_diff(*b))
             .max();
         assert!(d.unwrap() <= 4, "lossy error {d:?}");
+    }
+
+    #[test]
+    fn webp_lossless_is_exact() {
+        let mut img = Rgb::filled(32, [0, 0, 0]);
+        for (i, ch) in img.data.as_chunks_mut::<3>().0.iter_mut().enumerate() {
+            ch[0] = ((i >> 8) & 0x0f) as u8;
+            ch[1] = (i & 0xff) as u8;
+            ch[2] = if i % 7 == 0 { 0 } else { 34 };
+        }
+        let bytes = encode_webp_lossless(&img).unwrap();
+        let back = decode_webp(&bytes).unwrap();
+        assert_eq!(back, img);
     }
 }

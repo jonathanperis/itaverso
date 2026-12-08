@@ -1,0 +1,481 @@
+//! Depth-tile streaming and off-screen `DepthCam` occlusion target (#68).
+//!
+//! * Streams `256 × 256` lossless WebP depth tiles from `depth/manifest.txt` when present; when
+//!   absent (or when `?occlusion=0`), keeps `OcclusionState::active == false` and renders zero
+//!   off-screen passes so live builds stay unaffected.
+//! * Uses `ImageSampler::nearest()`, `Alpha = 1.0`, and `Msaa::Off` on `RenderLayers::layer(1)`
+//!   so packed 12-bit surface heights `(R, G)` and 8-bit stripped ground heights `(B)` reach
+//!   sprite shaders unchanged through `TextureFormat::Rgba8UnormSrgb`.
+//! * Shared [`OcclusionState`] exposes `target` and `sprite_above_ground_m(world_y, foot_y)`
+//!   for all ground-anchored moving layers (`vehicles.rs`, plus `#64`/`#66`/`#67`). Planes (`#58`)
+//!   and ships (`#57`) pass `-1.0` and are never occluded.
+
+use std::collections::{BTreeSet, HashMap, HashSet};
+
+use bevy::asset::RenderAssetUsages;
+use bevy::camera::visibility::RenderLayers;
+use bevy::camera::{ClearColorConfig, RenderTarget};
+use bevy::image::ImageSampler;
+use bevy::prelude::*;
+use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+use bevy::window::PrimaryWindow;
+use itaverso_shared::depth::sprite_above_ground_m;
+
+use crate::camera::{CamState, DepthCam};
+use crate::platform::{Params, depth_manifest, depth_take, depth_want};
+use crate::tiles::{TileCache, TileKey};
+use crate::world::{MAX_Z, TILE};
+
+/// Coarsest depth level kept pinned in GPU cache across pans/zooms.
+const PINNED_DEPTH_Z: u32 = 3;
+/// Maximum cached `256 × 256` depth tiles (`48 × 256 KiB = 12 MiB` max GPU memory).
+const DEPTH_CACHE_CAP: usize = 48;
+
+/// Available depth tiles parsed from `depth/manifest.txt`.
+#[derive(Resource, Debug, Default)]
+pub struct DepthSet {
+    have: HashSet<TileKey>,
+    levels: Vec<u32>,
+}
+
+impl DepthSet {
+    pub fn parse(text: &str) -> Self {
+        let mut have = HashSet::new();
+        let mut levels = BTreeSet::new();
+        for line in text.lines() {
+            if line.trim_start().starts_with('#') {
+                continue;
+            }
+            let mut it = line.split_whitespace().map(|v| v.parse::<u32>());
+            let (Some(Ok(z)), Some(Ok(x)), Some(Ok(y))) = (it.next(), it.next(), it.next()) else {
+                continue;
+            };
+            if z > MAX_Z {
+                continue;
+            }
+            have.insert(TileKey { z, x, y });
+            levels.insert(z);
+        }
+        Self {
+            have,
+            levels: levels.into_iter().collect(),
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.have.is_empty()
+    }
+
+    pub fn has(&self, key: TileKey) -> bool {
+        self.have.contains(&key)
+    }
+
+    /// Deepest available depth level `<= color_z`, falling back to the coarsest level available.
+    pub fn target_level(&self, color_z: u32) -> Option<u32> {
+        self.levels
+            .iter()
+            .copied()
+            .rev()
+            .find(|&z| z <= color_z)
+            .or_else(|| self.levels.first().copied())
+    }
+}
+
+/// Shared occlusion state consumed by ground sprite layers (`vehicles`, `cars`, `buses`, `beach`).
+#[derive(Resource)]
+pub struct OcclusionState {
+    pub active: bool,
+    pub target: Handle<Image>,
+    blank: Handle<Image>,
+    pub size: UVec2,
+    pub level: u32,
+    pub tiles_cached: usize,
+    pub tiles_visible: usize,
+    pub requested_total: u64,
+    pub uploaded_bytes: u64,
+}
+
+impl OcclusionState {
+    /// Returns the height budget above `h_ground` (metres) for fragment occlusion (`< 0` = skip).
+    #[inline]
+    pub fn sprite_above_ground_m(&self, world_y: f32, foot_y: f32) -> f32 {
+        if self.active {
+            sprite_above_ground_m(world_y, foot_y)
+        } else {
+            -1.0
+        }
+    }
+
+    pub fn stats_json(&self) -> String {
+        format!(
+            "{{\"active\":{},\"level\":{},\"tiles\":{},\"visible\":{},\"requested\":{},\"uploaded_bytes\":{},\"target\":[{},{}]}}",
+            self.active,
+            self.level,
+            self.tiles_cached,
+            self.tiles_visible,
+            self.requested_total,
+            self.uploaded_bytes,
+            self.size.x,
+            self.size.y,
+        )
+    }
+}
+
+#[derive(Component)]
+pub struct DepthTileSprite;
+
+struct DepthEntry {
+    _image: Handle<Image>,
+    entity: Entity,
+    last_used: u64,
+    pinned: bool,
+}
+
+#[derive(Resource, Default)]
+pub struct DepthCache {
+    entries: HashMap<TileKey, DepthEntry>,
+    sent: Vec<u32>,
+    frame: u64,
+}
+
+fn tile_world_size(key: TileKey) -> f32 {
+    (TILE << (MAX_Z - key.z)) as f32
+}
+
+fn tile_rect(key: TileKey) -> Rect {
+    let s = tile_world_size(key);
+    Rect::new(
+        key.x as f32 * s,
+        -(key.y as f32 + 1.0) * s,
+        (key.x as f32 + 1.0) * s,
+        -(key.y as f32) * s,
+    )
+}
+
+fn tile_parent(key: TileKey) -> Option<TileKey> {
+    (key.z > 0).then(|| TileKey {
+        z: key.z - 1,
+        x: key.x / 2,
+        y: key.y / 2,
+    })
+}
+
+/// Resolves visible depth tiles covering `rect` at up to `dz`, walking up across sparse depth levels.
+fn cover_sparse(set: &DepthSet, dz: u32, rect: Rect, center: Vec2) -> Vec<TileKey> {
+    if set.is_empty() {
+        return Vec::new();
+    }
+    let s = (TILE << (MAX_Z - dz)) as f32;
+    let (cols, rows) = itaverso_shared::pyramid::level_tiles(dz as u8);
+    let x0 = (rect.min.x / s).floor().max(0.0) as u32;
+    let x1 = ((rect.max.x / s).ceil().max(0.0) as u32).min(cols);
+    let y0 = (-rect.max.y / s).floor().max(0.0) as u32;
+    let y1 = ((-rect.min.y / s).ceil().max(0.0) as u32).min(rows);
+
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+    for y in y0..y1 {
+        for x in x0..x1 {
+            let mut cur = Some(TileKey { z: dz, x, y });
+            while let Some(k) = cur {
+                if set.has(k) {
+                    if seen.insert(k) {
+                        out.push(k);
+                    }
+                    break;
+                }
+                cur = tile_parent(k);
+            }
+        }
+    }
+    out.sort_by(|a, b| {
+        tile_rect(*a)
+            .center()
+            .distance_squared(center)
+            .total_cmp(&tile_rect(*b).center().distance_squared(center))
+    });
+    out
+}
+
+fn tiles_at_level(set: &DepthSet, z: u32) -> Vec<TileKey> {
+    let mut out: Vec<TileKey> = set.have.iter().copied().filter(|k| k.z == z).collect();
+    out.sort_by_key(|k| (k.y, k.x));
+    out
+}
+
+pub fn setup(mut commands: Commands, params: Res<Params>, mut images: ResMut<Assets<Image>>) {
+    let set = DepthSet::parse(&depth_manifest());
+    let blank = images.add(Image::new_target_texture(
+        1,
+        1,
+        TextureFormat::Rgba8UnormSrgb,
+        None,
+    ));
+    let active = params.occlusion && !set.is_empty();
+    commands.insert_resource(set);
+    commands.init_resource::<DepthCache>();
+    commands.insert_resource(OcclusionState {
+        active,
+        target: blank.clone(),
+        blank,
+        size: UVec2::ZERO,
+        level: 0,
+        tiles_cached: 0,
+        tiles_visible: 0,
+        requested_total: 0,
+        uploaded_bytes: 0,
+    });
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn update(
+    mut commands: Commands,
+    params: Res<Params>,
+    cam: Res<CamState>,
+    color_cache: Res<TileCache>,
+    set: Res<DepthSet>,
+    windows: Query<&Window, With<PrimaryWindow>>,
+    mut state: ResMut<OcclusionState>,
+    mut cache: ResMut<DepthCache>,
+    mut images: ResMut<Assets<Image>>,
+    mut cams: Query<(Entity, &mut RenderTarget), With<DepthCam>>,
+    mut sprites: Query<(&mut Visibility, &mut Transform), With<DepthTileSprite>>,
+) {
+    let should_run = params.occlusion && !set.is_empty();
+    state.active = should_run;
+    if !should_run {
+        if state.target != state.blank {
+            state.target = state.blank.clone();
+        }
+        state.size = UVec2::ZERO;
+        state.tiles_visible = 0;
+        if let Ok((e, _)) = cams.single() {
+            commands.entity(e).despawn();
+        }
+        for (mut vis, _) in &mut sprites {
+            if *vis != Visibility::Hidden {
+                *vis = Visibility::Hidden;
+            }
+        }
+        return;
+    }
+
+    // 1. Keep off-screen depth render target aligned with the viewport at `params.depth_scale`.
+    if let Ok(win) = windows.single()
+        && win.physical_width() > 0
+    {
+        let size = UVec2::new(
+            ((win.physical_width() as f32 * params.depth_scale).round() as u32).max(1),
+            ((win.physical_height() as f32 * params.depth_scale).round() as u32).max(1),
+        );
+        if size != state.size {
+            let image = images.add(Image::new_target_texture(
+                size.x,
+                size.y,
+                TextureFormat::Rgba8UnormSrgb,
+                None,
+            ));
+            state.size = size;
+            state.target = image.clone();
+            if let Ok((_, mut rt)) = cams.single_mut() {
+                *rt = RenderTarget::Image(image.into());
+            } else {
+                commands.spawn((
+                    Camera2d,
+                    Camera {
+                        order: -1,
+                        clear_color: ClearColorConfig::Custom(Color::NONE),
+                        ..default()
+                    },
+                    RenderTarget::Image(image.into()),
+                    bevy::render::view::Msaa::Off,
+                    bevy::render::view::Tonemapping::None,
+                    bevy::render::view::DebandDither::Disabled,
+                    RenderLayers::layer(1),
+                    DepthCam,
+                ));
+            }
+        }
+    }
+
+    cache.frame += 1;
+    let frame = cache.frame;
+
+    // 2. Upload newly decoded depth tiles with nearest filtering so packed bytes stay exact.
+    for _ in 0..params.uploads.max(4) {
+        let Some(([z, x, y], w, h, px)) = depth_take() else {
+            break;
+        };
+        let key = TileKey { z, x, y };
+        if z > MAX_Z || cache.entries.contains_key(&key) {
+            continue;
+        }
+        state.uploaded_bytes += px.len() as u64;
+        state.requested_total += 1;
+        let mut img = Image::new(
+            Extent3d {
+                width: w,
+                height: h,
+                depth_or_array_layers: 1,
+            },
+            TextureDimension::D2,
+            px,
+            TextureFormat::Rgba8UnormSrgb,
+            RenderAssetUsages::RENDER_WORLD,
+        );
+        img.sampler = ImageSampler::nearest();
+        let handle = images.add(img);
+        let s = tile_world_size(key);
+        let entity = commands
+            .spawn((
+                DepthTileSprite,
+                Sprite {
+                    image: handle.clone(),
+                    custom_size: Some(Vec2::splat(s * 1.0002)),
+                    color: Color::WHITE,
+                    ..default()
+                },
+                Transform::from_translation(tile_rect(key).center().extend(-100.0)),
+                Visibility::Hidden,
+                RenderLayers::layer(1),
+            ))
+            .id();
+        cache.entries.insert(
+            key,
+            DepthEntry {
+                _image: handle,
+                entity,
+                last_used: frame,
+                pinned: z <= PINNED_DEPTH_Z,
+            },
+        );
+    }
+
+    // 3. Determine wanted & visible depth tiles from the colour pyramid level.
+    let dz = set
+        .target_level(color_cache.level)
+        .unwrap_or(color_cache.level);
+    state.level = dz;
+    let view = cam.view_rect();
+    let visible = cover_sparse(&set, dz, view, cam.center);
+    let pad = (TILE << (MAX_Z - dz)) as f32;
+    let mut order = visible.clone();
+    if let Some(&coarsest) = set.levels.first()
+        && coarsest <= PINNED_DEPTH_Z
+    {
+        order.extend(tiles_at_level(&set, coarsest));
+    }
+    order.extend(cover_sparse(&set, dz, view.inflate(pad), cam.center));
+
+    let mut seen = HashSet::new();
+    let mut want = Vec::new();
+    for k in order {
+        if !seen.insert(k) {
+            continue;
+        }
+        if let Some(e) = cache.entries.get_mut(&k) {
+            e.last_used = frame;
+        } else {
+            want.extend([k.z, k.x, k.y]);
+        }
+    }
+    if want != cache.sent {
+        depth_want(&want);
+        cache.sent = want;
+    }
+
+    // 4. Show loaded tiles cleanly with coarse fallbacks underneath (no fade, no blending).
+    let mut show: HashMap<TileKey, f32> = HashMap::new();
+    for k in &visible {
+        if cache.entries.contains_key(k) {
+            show.insert(*k, -100.0);
+            continue;
+        }
+        let mut cur = tile_parent(*k);
+        while let Some(p) = cur {
+            if cache.entries.contains_key(&p) {
+                show.insert(p, -102.0 - k.z.saturating_sub(p.z) as f32);
+                break;
+            }
+            cur = tile_parent(p);
+        }
+    }
+
+    for (key, e) in cache.entries.iter_mut() {
+        let Ok((mut vis, mut tf)) = sprites.get_mut(e.entity) else {
+            continue;
+        };
+        if let Some(&z_ord) = show.get(key) {
+            e.last_used = frame;
+            if *vis != Visibility::Inherited {
+                *vis = Visibility::Inherited;
+            }
+            if tf.translation.z != z_ord {
+                tf.translation.z = z_ord;
+            }
+        } else if *vis != Visibility::Hidden {
+            *vis = Visibility::Hidden;
+        }
+    }
+    state.tiles_visible = show.len();
+
+    // 5. LRU eviction above cap (pinned coarse overview stays cached).
+    if cache.entries.len() > DEPTH_CACHE_CAP {
+        let mut lru: Vec<(u64, TileKey)> = cache
+            .entries
+            .iter()
+            .filter(|(_, e)| e.last_used != frame && !e.pinned)
+            .map(|(k, e)| (e.last_used, *k))
+            .collect();
+        lru.sort_unstable_by_key(|x| x.0);
+        let excess = cache.entries.len() - DEPTH_CACHE_CAP;
+        for (_, k) in lru.into_iter().take(excess) {
+            if let Some(e) = cache.entries.remove(&k) {
+                commands.entity(e.entity).despawn();
+            }
+        }
+    }
+    state.tiles_cached = cache.entries.len();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sparse_depth_set_selects_expected_levels_and_falls_back_across_gaps() {
+        let set = DepthSet::parse(
+            "# depth-tile-px 256\n\
+             3 1 0 deadbeef\n\
+             5 7 1 cafe0001\n\
+             8 112 30 baddcafe\n",
+        );
+        assert!(!set.is_empty());
+        assert_eq!(set.target_level(8), Some(8));
+        assert_eq!(set.target_level(7), Some(5));
+        assert_eq!(set.target_level(4), Some(3));
+        assert_eq!(set.target_level(1), Some(3));
+
+        // Tile (8, 112, 30) hits exact z=8; neighbour (8, 113, 30) walks 8->7->6->5 to (5, 14, 3).
+        let rect = tile_rect(TileKey {
+            z: 8,
+            x: 112,
+            y: 30,
+        });
+        let cov = cover_sparse(&set, 8, rect, rect.center());
+        assert_eq!(
+            cov,
+            vec![TileKey {
+                z: 8,
+                x: 112,
+                y: 30
+            }]
+        );
+
+        let base_rect = tile_rect(TileKey { z: 8, x: 56, y: 8 });
+        let cov_base = cover_sparse(&set, 8, base_rect, base_rect.center());
+        assert_eq!(cov_base, vec![TileKey { z: 5, x: 7, y: 1 }]);
+
+        assert!(DepthSet::parse("# empty manifest\n").is_empty());
+    }
+}

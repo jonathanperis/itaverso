@@ -9,6 +9,7 @@ on:
       - pipeline/**
       - tools/grid/**
       - .github/workflows/generate-tiles.yml
+      - .github/workflows/render-depth.yml
       - .github/workflows/stitch-tiles.yml
       - .github/workflows/photo-audit.yml
       - .github/workflows/source-resync.yml
@@ -76,6 +77,15 @@ jobs:
           test "$(jq '.base.cells | length' "$TILES_DIR/tiles/stitched/index.json")" -eq 3
           test "$(ls "$TILES_DIR"/tiles/stitched/base/b*.webp | wc -l)" -eq 3
           grep -q "OpenStreetMap" "$TILES_DIR/tiles/qa/audit.md"
+          # depth pass (#68): mock depth render + budget tracking + base depth
+          BATCH_SIZE=3 node depth.mjs --plan
+          BATCH_SIZE=3 node depth.mjs
+          AREA=base BATCH_SIZE=2 node depth.mjs
+          test "$(jq '.cells | length' "$TILES_DIR/tiles/depth/index.json")" -eq 3
+          test "$(jq '.base | length' "$TILES_DIR/tiles/depth/index.json")" -eq 2
+          test "$(ls "$TILES_DIR"/tiles/depth/centro/*.webp | wc -l)" -eq 3
+          test "$(ls "$TILES_DIR"/tiles/depth/base/b*.webp | wc -l)" -eq 2
+          test ! -d "$WORK_DIR/depth-raw"
       - name: Manual re-rolls (max 3 per cell per phase), candidates kept, QA marks and pick
         env:
           PIPELINE_MOCK: "1"

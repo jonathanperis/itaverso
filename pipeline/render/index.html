@@ -20,26 +20,82 @@
 // Base render for the tile pipeline (#33). The camera comes from pipeline/grid.mjs
 // (docs/grid.md): a fixed orientation for every cell, only the position moves.
 const C = Cesium;
-window.setup = async (key, maxSSE, background) => {
+window.setup = async (key, maxSSE, background, opts = {}) => {
+  const depthMode = !!opts?.depth;
   C.GoogleMaps.defaultApiKey = key;
   const viewer = new C.Viewer("c", {
     globe: false, skyBox: false, skyAtmosphere: false, baseLayer: false,
     baseLayerPicker: false, geocoder: false, homeButton: false, sceneModePicker: false,
     navigationHelpButton: false, animation: false, timeline: false, fullscreenButton: false,
     infoBox: false, selectionIndicator: false,
-    contextOptions: { webgl: { preserveDrawingBuffer: true } },
+    contextOptions: { webgl: { preserveDrawingBuffer: true, antialias: !depthMode } },
   });
   // Where Google has no mesh (open sea a few hundred metres offshore) the frame shows the
   // background. A flat grey there made the model invent land or copy the reference (#46);
-  // a deep-sea colour reads as open water.
-  viewer.scene.backgroundColor = C.Color.fromCssColorString(background);
+  // a deep-sea colour reads as open water. Depth mode uses black (B = 0 = invalid mask).
+  viewer.scene.backgroundColor = depthMode
+    ? new C.Color(0.0, 0.0, 0.0, 1.0)
+    : C.Color.fromCssColorString(background);
   viewer.scene.fog.enabled = false;
+  viewer.scene.highDynamicRange = false;
+  if (depthMode) {
+    viewer.scene.msaaSamples = 1;
+    viewer.scene.postProcessStages.fxaa.enabled = false;
+  }
   viewer.scene.screenSpaceCameraController.enableInputs = false;
   viewer.resolutionScale = 1.0;
+  const depthShader = depthMode ? new C.CustomShader({
+    mode: C.CustomShaderMode.REPLACE_MATERIAL,
+    lightingModel: C.LightingModel.UNLIT,
+    uniforms: {
+      u_camUpM: { type: C.UniformType.FLOAT, value: 0.0 },
+    },
+    fragmentShaderText: `
+      void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
+        vec3 pEC = fsInput.attributes.positionEC;
+        // Exact ENU elevation z_up from Eye Coordinates on the fixed -45 deg tilt camera (#68):
+        // u = cam_enu_z + pEC.y * cos(45 deg) + pEC.z * sin(45 deg)
+        float zUp = u_camUpM + (pEC.y + pEC.z) * 0.7071067811865475;
+        float q = clamp(floor((zUp - (-32.0)) / 0.25 + 0.5) + 1.0, 1.0, 4095.0);
+        float rByte = floor(q / 256.0);
+        float gByte = q - 256.0 * rByte;
+        vec3 enc = vec3(rByte / 255.0, gByte / 255.0, 1.0);
+        // Compensate Cesium LightingStageFS czm_linearToSrgb (pow(x, 1/2.2)) so exact bytes hit the framebuffer.
+        material.diffuse = pow(clamp(enc, vec3(0.0), vec3(1.0)), vec3(2.2));
+      }
+    `,
+  }) : undefined;
   const tileset = await C.createGooglePhotorealistic3DTileset(
     { onlyUsingWithGoogleGeocoder: true },
-    { maximumScreenSpaceError: maxSSE, showCreditsOnScreen: true }
+    { maximumScreenSpaceError: maxSSE, showCreditsOnScreen: true, ...(depthShader ? { customShader: depthShader } : {}) }
   );
+  window.depthShader = depthShader || null;
+  window.setDepthCamUp = (upM) => { if (window.depthShader) window.depthShader.setUniform("u_camUpM", upM); };
+  window.readDepthPixels = (framePx) => {
+    const gl = viewer.scene.canvas.getContext("webgl2") || viewer.scene.canvas.getContext("webgl");
+    const bottomY = Math.max(0, gl.drawingBufferHeight - framePx);
+    const glBuf = new Uint8Array(framePx * framePx * 4);
+    gl.readPixels(0, bottomY, framePx, framePx, gl.RGBA, gl.UNSIGNED_BYTE, glBuf);
+    const out = new Uint8Array(framePx * framePx * 4);
+    let bin = "";
+    for (let y = 0; y < framePx; y++) {
+      const srcRow = (framePx - 1 - y) * framePx * 4;
+      const dstRow = y * framePx * 4;
+      for (let x = 0; x < framePx; x++) {
+        const s = srcRow + x * 4, d = dstRow + x * 4;
+        if (glBuf[s + 2] >= 128) {
+          out[d] = glBuf[s];
+          out[d + 1] = glBuf[s + 1];
+          out[d + 2] = 255;
+        }
+        out[d + 3] = 255;
+      }
+    }
+    for (let i = 0; i < out.length; i += 0x8000) {
+      bin += String.fromCharCode(...out.subarray(i, i + 0x8000));
+    }
+    return btoa(bin);
+  };
   viewer.scene.primitives.add(tileset);
   window.viewer = viewer; window.tileset = tileset;
   window.stats = { loaded: 0, failed: 0, minGeomErr: Infinity };

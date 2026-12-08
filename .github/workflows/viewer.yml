@@ -133,6 +133,7 @@ jobs:
             /tiles/coverage.json
             /tiles/objects.json
             /tiles/stitched/index.json
+            /tiles/depth/index.json
           sparse-checkout-cone-mode: false
 
       # Until the first "Source bucket re-sync" commits tiles/objects.json, the images are read
@@ -143,7 +144,7 @@ jobs:
         run: |
           if [ -f tiles-src/tiles/objects.json ]; then
             echo "mode=bucket" >> "$GITHUB_OUTPUT"
-            echo "hash=$(node pipeline/sourcesync.mjs key --dir tiles-src --only frames,stitched)" >> "$GITHUB_OUTPUT"
+            echo "hash=$(node pipeline/sourcesync.mjs key --dir tiles-src --only frames,stitched,depth)" >> "$GITHUB_OUTPUT"
           else
             echo "::warning::no tiles/objects.json on the tiles branch yet (run Source bucket re-sync); reading the images from the branch"
             git -C tiles-src sparse-checkout set --no-cone /tiles/coverage.json '/tiles/*/x*_y*.webp' /tiles/stitched/index.json \
@@ -157,7 +158,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: site-data
-          key: pyramid-v1-${{ steps.src.outputs.hash }}-${{ hashFiles('tiles-src/tiles/coverage.json', 'tiles-src/tiles/stitched/index.json', 'crates/tiler/**', 'crates/shared/src/**', 'pipeline/cells.json', 'Cargo.lock') }}
+          key: pyramid-v1-${{ steps.src.outputs.hash }}-${{ hashFiles('tiles-src/tiles/coverage.json', 'tiles-src/tiles/stitched/index.json', 'tiles-src/tiles/depth/index.json', 'crates/tiler/**', 'crates/shared/src/**', 'pipeline/cells.json', 'Cargo.lock') }}
           restore-keys: pyramid-v1-
 
       # incremental like every pull (#142), though on a fresh runner that means all of them
@@ -169,13 +170,20 @@ jobs:
           R2_SOURCE_ACCESS_KEY_ID: ${{ secrets.R2_SOURCE_ACCESS_KEY_ID }}
           R2_SOURCE_SECRET_ACCESS_KEY: ${{ secrets.R2_SOURCE_SECRET_ACCESS_KEY }}
           R2_SOURCE_BUCKET: ${{ vars.R2_SOURCE_BUCKET }}
-        run: node pipeline/sourcesync.mjs pull --dir tiles-src --only frames,stitched
+        run: |
+          node pipeline/sourcesync.mjs pull --dir tiles-src --only frames,stitched
+          if [ -f tiles-src/tiles/depth/index.json ]; then
+            node pipeline/sourcesync.mjs pull --dir tiles-src --only depth
+          fi
 
       - name: Build map pyramid and progress page (changed tiles only)
         if: steps.pyramid.outputs.cache-hit != 'true'
         working-directory: .
         run: |
           cargo run --release --quiet -p itaverso-tiler -- build --tiles tiles-src/tiles --out site-data/tiles
+          if [ -f tiles-src/tiles/depth/index.json ]; then
+            cargo run --release --quiet -p itaverso-tiler -- depth --tiles tiles-src/tiles --out site-data/tiles/depth
+          fi
           cargo run --release --quiet -p itaverso-tiler -- progress --cells pipeline/cells.json \
             --coverage tiles-src/tiles/coverage.json --out site-data/progress
 

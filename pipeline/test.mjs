@@ -553,5 +553,28 @@ console.log("sea: procedural frames seamless,", SEA_IDS.size, "open-sea cells");
   }
   console.log("water mask: OK");
 }
+// Depth pass (#68): orthographic depth comparison D_surface < D_sprite <=> z_surface > z_sprite + pixel encoding
+{
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const tilt = (45 * Math.PI) / 180;
+  const heading = (330 * Math.PI) / 180;
+  const dirEnu = [Math.sin(heading) * Math.cos(tilt), Math.cos(heading) * Math.cos(tilt), -Math.sin(tilt)];
+  for (const [X, Y] of [[0, 0], [-348.27, -331.72], [-2010.37, -478.24]]) {
+    const camPos = g.cameraAtPx(X / g.MPP, -Y / g.MPP, g.FRAME_PX * g.MPP, 3000).position;
+    const camEnu = g.ecefToEnu(camPos);
+    const pointEnu = (u) => {
+      const d = (Y * Math.cos(tilt) - u) / Math.sin(tilt);
+      return [0, 1, 2].map((k) => X * g.RIGHT[k] + Y * g.UP[k] + d * dirEnu[k]);
+    };
+    const roof = pointEnu(15.0), car = pointEnu(3.0);
+    const depthOf = (p) => dot([p[0] - camEnu[0], p[1] - camEnu[1], p[2] - camEnu[2]], dirEnu);
+    assert.ok(Math.abs(roof[2] - 15.0) < 1e-6 && Math.abs(car[2] - 3.0) < 1e-6);
+    assert.ok(depthOf(roof) < depthOf(car), "surface roof is closer along DIR iff z_surface > z_sprite");
+    const q = Math.max(1, Math.min(4095, Math.round((roof[2] + 32.0) / 0.25) + 1));
+    const decoded = -32.0 + ((((q >> 8) << 8) | (q & 0xff)) - 1) * 0.25;
+    assert.ok(Math.abs(decoded - 15.0) <= 0.125);
+  }
+  console.log("depth math: OK");
+}
 // Photo audit (#149): synthetic cases, satellite reprojection, budget, mock end to end
 await import("./test-photo-audit.mjs");

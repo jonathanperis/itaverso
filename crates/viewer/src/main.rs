@@ -7,6 +7,7 @@ mod camera;
 mod easter_eggs;
 mod light;
 mod live;
+mod occlusion;
 mod paper;
 mod planes;
 mod platform;
@@ -96,6 +97,7 @@ fn main() {
                 sky::setup,
                 tide::setup,
                 roads_debug::setup,
+                occlusion::setup,
                 vehicles::setup_fleet,
             ),
         )
@@ -108,6 +110,7 @@ fn main() {
                 camera::sync_cameras,
                 camera::report_view,
                 tiles::stream_tiles,
+                occlusion::update,
                 live::pump,
                 roads_debug::update.run_if(|p: Res<Params>| p.debug_roads),
                 paper::toggle,
@@ -117,7 +120,6 @@ fn main() {
                 planes::draw,
                 sky::update,
                 tide::update,
-                vehicles::resize_depth_target,
                 vehicles::simulate,
                 stats::collect,
             )

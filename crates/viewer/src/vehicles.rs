@@ -14,16 +14,14 @@
 
 use bevy::asset::RenderAssetUsages;
 use bevy::camera::visibility::{NoFrustumCulling, RenderLayers};
-use bevy::camera::{ClearColorConfig, RenderTarget};
 use bevy::mesh::Mesh2d;
 use bevy::mesh::{Indices, PrimitiveTopology, VertexAttributeValues};
 use bevy::prelude::*;
-use bevy::render::render_resource::{AsBindGroup, TextureFormat};
+use bevy::render::render_resource::AsBindGroup;
 use bevy::shader::ShaderRef;
 use bevy::sprite_render::{AlphaMode2d, Material2d, MeshMaterial2d};
-use bevy::window::PrimaryWindow;
 
-use crate::camera::DepthCam;
+use crate::occlusion::OcclusionState;
 use crate::platform::Params;
 use crate::world::*;
 
@@ -73,18 +71,14 @@ struct Vehicle {
 #[derive(Resource)]
 pub struct Fleet {
     vehicles: Vec<Vehicle>,
+    has_probe: bool,
     pub mesh: Handle<Mesh>,
     pub material: Handle<VehicleMaterial>,
-    pub depth_target: Option<Handle<Image>>,
-    depth_size: UVec2,
 }
 
 impl Fleet {
     pub fn len(&self) -> usize {
         self.vehicles.len()
-    }
-    pub fn depth_size(&self) -> UVec2 {
-        self.depth_size
     }
 }
 
@@ -174,12 +168,26 @@ fn make_fleet(n: usize, seed: u64) -> Vec<Vehicle> {
 pub fn setup_fleet(
     mut commands: Commands,
     params: Res<Params>,
+    occlusion: Res<OcclusionState>,
     assets: Res<AssetServer>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<VehicleMaterial>>,
-    mut images: ResMut<Assets<Image>>,
 ) {
-    let vehicles = make_fleet(params.sprites, params.seed);
+    let mut vehicles = make_fleet(params.sprites, params.seed);
+    let has_probe = params.occlusion_probe.is_some();
+    if let Some([px, py]) = params.occlusion_probe {
+        // Optional deterministic test car in real pyramid coords for `?probe=x,y` (#68).
+        vehicles.push(Vehicle {
+            kind: Kind::Car,
+            path: Path::Line {
+                p: Vec2::new(px, -py),
+                d: Vec2::X,
+            },
+            s: 0.0,
+            speed: 0.0,
+            tint: [0.96, 0.22, 0.16],
+        });
+    }
     let n = vehicles.len();
     let mut mesh = Mesh::new(
         PrimitiveTopology::TriangleList,
@@ -207,16 +215,9 @@ pub fn setup_fleet(
     mesh.insert_indices(Indices::U32(indices));
     let mesh = meshes.add(mesh);
 
-    // Placeholder 1x1 "no occluder" depth target until the real one is sized to the canvas.
-    let blank = images.add(Image::new_target_texture(
-        1,
-        1,
-        TextureFormat::Rgba8UnormSrgb,
-        None,
-    ));
     let material = materials.add(VehicleMaterial {
         atlas: assets.load("sprites.png"),
-        depth: blank,
+        depth: occlusion.target.clone(),
     });
     commands.spawn((
         Mesh2d(mesh.clone()),
@@ -228,63 +229,10 @@ pub fn setup_fleet(
     ));
     commands.insert_resource(Fleet {
         vehicles,
+        has_probe,
         mesh,
         material,
-        depth_target: None,
-        depth_size: UVec2::ZERO,
     });
-}
-
-/// Keeps the depth render target the same aspect as the canvas, at `depthscale` resolution.
-pub fn resize_depth_target(
-    params: Res<Params>,
-    windows: Query<&Window, With<PrimaryWindow>>,
-    mut fleet: ResMut<Fleet>,
-    mut images: ResMut<Assets<Image>>,
-    mut materials: ResMut<Assets<VehicleMaterial>>,
-    mut cams: Query<&mut RenderTarget, With<DepthCam>>,
-    mut commands: Commands,
-) {
-    if !params.occlusion {
-        return;
-    }
-    let Ok(win) = windows.single() else { return };
-    let size = UVec2::new(
-        ((win.physical_width() as f32 * params.depth_scale).round() as u32).max(1),
-        ((win.physical_height() as f32 * params.depth_scale).round() as u32).max(1),
-    );
-    if size == fleet.depth_size || win.physical_width() == 0 {
-        return;
-    }
-    let image = images.add(Image::new_target_texture(
-        size.x,
-        size.y,
-        TextureFormat::Rgba8UnormSrgb,
-        None,
-    ));
-    fleet.depth_size = size;
-    fleet.depth_target = Some(image.clone());
-    if let Some(mut m) = materials.get_mut(&fleet.material) {
-        m.depth = image.clone();
-    }
-    if let Ok(mut target) = cams.single_mut() {
-        *target = RenderTarget::Image(image.into());
-    } else {
-        commands.spawn((
-            Camera2d,
-            Camera {
-                order: -1,
-                clear_color: ClearColorConfig::Custom(Color::NONE),
-                ..default()
-            },
-            RenderTarget::Image(image.into()),
-            bevy::render::view::Msaa::Off,
-            bevy::render::view::Tonemapping::None,
-            bevy::render::view::DebandDither::Disabled,
-            RenderLayers::layer(1),
-            DepthCam,
-        ));
-    }
 }
 
 const CAR: Vec2 = Vec2::new(13.0, 6.5); // half length / half width in ground units
@@ -315,24 +263,36 @@ fn loop_pos(a: Vec2, b: Vec2, rev: bool, s: f32) -> (Vec2, Vec2) {
 
 pub fn simulate(
     time: Res<Time>,
-    params: Res<Params>,
+    occlusion: Res<OcclusionState>,
     mut fleet: ResMut<Fleet>,
     mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<VehicleMaterial>>,
 ) {
+    if let Some(mut m) = materials.get_mut(&fleet.material)
+        && m.depth != occlusion.target
+    {
+        m.depth = occlusion.target.clone();
+    }
     let dt = time.delta_secs();
+    let has_probe = fleet.has_probe;
     let fleet = &mut *fleet;
+    if fleet.vehicles.is_empty() {
+        return;
+    }
     let Some(mut mesh) = meshes.get_mut(&fleet.mesh) else {
         return;
     };
     let n = fleet.vehicles.len();
     let mut pos: Vec<[f32; 3]> = Vec::with_capacity(n * 4);
     let mut col: Vec<[f32; 4]> = Vec::with_capacity(n * 4);
-    for v in fleet.vehicles.iter_mut() {
+    for (idx, v) in fleet.vehicles.iter_mut().enumerate() {
         v.s += v.speed * dt;
-        let (corners, depth) = match v.path {
+        let (corners, foot_y, occludable) = match v.path {
             Path::Loop { a, b, rev } => {
                 let (g, f) = loop_pos(a, b, rev, v.s);
-                (ground_quad(g, f, CAR), depth_of(g))
+                let q = ground_quad(g, f, CAR);
+                let fc = 0.25 * (q[0] + q[1] + q[2] + q[3]);
+                (q, fc.y, true)
             }
             Path::Ellipse { c, r } => {
                 let mean = (r.x + r.y) / 2.0;
@@ -341,21 +301,38 @@ pub fn simulate(
                 let vel = Vec2::new(-r.x * th.sin(), r.y * th.cos()) * v.speed.signum();
                 let g = world_to_ground(p);
                 let f = (world_to_ground(p + vel.normalize_or_zero()) - g).normalize_or(Vec2::X);
-                (ground_quad(g, f, BOAT), depth_of(g))
+                // Planes and ships are never occluded (#68).
+                (ground_quad(g, f, BOAT), 0.0, false)
             }
             Path::Line { p, d } => {
-                let mut q = p + d * v.s;
-                q.x = q.x.rem_euclid(WORLD + 400.0) - 200.0;
-                q.y = -((-q.y).rem_euclid(WORLD + 400.0) - 200.0);
-                let f = d * PLANE;
-                let s = Vec2::new(-d.y, d.x) * PLANE;
-                ([q - f - s, q + f - s, q + f + s, q - f + s], -1.0)
+                if has_probe && idx + 1 == n && v.kind == Kind::Car {
+                    // Pyramid-space car probe centered on `(px, -py)` inside `Fleet` local space.
+                    let local_c = p - SANDBOX_OFFSET;
+                    let half = Vec2::new(14.0, 9.0);
+                    let q = [
+                        local_c + Vec2::new(-half.x, -half.y),
+                        local_c + Vec2::new(half.x, -half.y),
+                        local_c + Vec2::new(half.x, half.y),
+                        local_c + Vec2::new(-half.x, half.y),
+                    ];
+                    (q, local_c.y, true)
+                } else {
+                    let mut q = p + d * v.s;
+                    q.x = q.x.rem_euclid(WORLD + 400.0) - 200.0;
+                    q.y = -((-q.y).rem_euclid(WORLD + 400.0) - 200.0);
+                    let f = d * PLANE;
+                    let s = Vec2::new(-d.y, d.x) * PLANE;
+                    ([q - f - s, q + f - s, q + f + s, q - f + s], 0.0, false)
+                }
             }
         };
-        // with occlusion off, tell the shader to skip the depth test entirely
-        let depth = if params.occlusion { depth } else { -1.0 };
         let z = if v.kind == Kind::Plane { 0.2 } else { 0.0 };
         for c in corners {
+            let depth = if occludable {
+                occlusion.sprite_above_ground_m(c.y, foot_y)
+            } else {
+                -1.0
+            };
             pos.push([c.x, c.y, z]);
             col.push([v.tint[0], v.tint[1], v.tint[2], depth]);
         }

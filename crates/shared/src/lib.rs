@@ -2,6 +2,7 @@
 //!
 //! - [`aircraft`]: how the viewer draws a live aircraft: sprite group by ICAO type
 //!   designator, compressed display altitude, shadow by altitude (#58).
+//! - [`depth`]: orthographic depth encoding and occlusion helpers (#68).
 //! - [`grid`]: projection and tile grid maths from `docs/grid.md` (#4). The Python reference
 //!   implementation is `tools/grid/itaverso_grid.py`; both must give the same numbers.
 //! - [`pyramid`]: deep-zoom pyramid geometry (#36, #40).
@@ -14,6 +15,7 @@
 
 pub mod aircraft;
 pub mod daylight;
+pub mod depth;
 pub mod grid;
 pub mod pyramid;
 pub mod season;

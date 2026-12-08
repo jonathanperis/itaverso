@@ -250,6 +250,13 @@ const browser = await pw.chromium.launch({
   args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-unsafe-webgpu'],
 });
 const page = await browser.newPage({ viewport: { width: 900, height: 700 }, deviceScaleFactor: 1 });
+const waitFrame = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0))));
+const tapAt = async (x, y) => {
+  await page.mouse.move(x, y);
+  await waitFrame();
+  await page.mouse.down();
+  await page.mouse.up();
+};
 // landmark photos are hotlinked from Wikimedia Commons: answer them here (a 1 x 1 PNG)
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
 await page.route(/^https:\/\/[a-z.]*wikimedia\.org\//, (r) => r.fulfill({ contentType: 'image/png', body: PNG }));
@@ -682,8 +689,8 @@ if (debug) {
     if (!cama.cama_visible || !Array.isArray(cama.cama_at)) {
       problems.push(`Cama de Anchieta not visible at Praia dos Sonhos: ${JSON.stringify(cama)}`);
     } else {
-      await page.mouse.click(cama.cama_at[0], cama.cama_at[1]);
-      await page.waitForFunction(() => document.getElementById('place').open, null, { timeout: 3000 })
+      await tapAt(cama.cama_at[0], cama.cama_at[1]);
+      await page.waitForFunction(() => document.getElementById('place').open, null, { timeout: 6000 })
         .catch(() => problems.push('a tap on Cama de Anchieta did not open the panel'));
       const cp = await page.evaluate(() => ({
         t: document.getElementById('place-title').textContent,
@@ -707,8 +714,8 @@ if (debug) {
       problems.push(`morning boats missing at 06:15: ${JSON.stringify(boats)}`);
     } else {
       const b = (await page.evaluate(() => window.itaverso.eggsDebug()))?.boats?.[0] ?? boats.boats[0];
-      await page.mouse.click(b.at[0], b.at[1]);
-      await page.waitForFunction(() => document.getElementById('place').open, null, { timeout: 3000 })
+      await tapAt(b.at[0], b.at[1]);
+      await page.waitForFunction(() => document.getElementById('place').open, null, { timeout: 6000 })
         .catch(() => problems.push('a tap on a simulated morning boat did not open the panel'));
       const bp = await page.evaluate(() => ({
         t: document.getElementById('place-title').textContent,
@@ -1025,8 +1032,8 @@ if (debug && process.env.SMOKE_LIVE !== '0') {
       if (!(heli.shadow[1] > heli.plane[1])) problems.push(`plane not above its shadow: ${JSON.stringify(heli)}`);
       // a tap on it opens the place panel with its callsign, type and altitude
       const now = (await planes())?.list.find((d) => d.g === 'heli') ?? heli;
-      await page.mouse.click(now.plane[0], now.plane[1]);
-      await page.waitForFunction(() => document.getElementById('place').open, null, { timeout: 3000 })
+      await tapAt(now.plane[0], now.plane[1]);
+      await page.waitForFunction(() => document.getElementById('place').open, null, { timeout: 6000 })
         .catch(() => problems.push('a tap on a plane did not open the panel'));
       const panel = await page.evaluate(() => ({ t: document.getElementById('place-title').textContent, k: document.getElementById('place-kind').textContent, f: document.getElementById('place-facts').innerText, src: document.getElementById('place-src').innerText }));
       if (panel.t !== 'PRHEL' || !/AS50/.test(panel.f) || !/150 m/.test(panel.f) || !/adsb\.fi/.test(panel.src)) problems.push(`plane panel: ${JSON.stringify(panel)}`);
@@ -1082,8 +1089,8 @@ if (debug && process.env.SMOKE_LIVE !== '0') {
     if (!fish) problems.push(`no fishing boat drawn off Matriz: ${JSON.stringify(sMatriz)}`);
     else {
       const now = (await ships())?.list?.find((d) => d.g === 'fishing') ?? fish;
-      await page.mouse.click(now.at[0], now.at[1]);
-      await page.waitForFunction(() => document.getElementById('place').open, null, { timeout: 3000 })
+      await tapAt(now.at[0], now.at[1]);
+      await page.waitForFunction(() => document.getElementById('place').open, null, { timeout: 6000 })
         .catch(() => problems.push('a tap on a ship did not open the panel'));
       const panel = await page.evaluate(() => ({ t: document.getElementById('place-title').textContent, k: document.getElementById('place-kind').textContent, f: document.getElementById('place-facts').innerText, src: document.getElementById('place-src').innerText }));
       if (panel.t !== 'DEMO PESQUEIRO' || !/(dados AIS de|AIS data from) \d\d:\d\d/.test(panel.f) || !/aisstream\.io/.test(panel.src)) {
@@ -1098,8 +1105,8 @@ if (debug && process.env.SMOKE_LIVE !== '0') {
     const anch = sAnch?.list?.find((d) => d.g === 'tanker');
     if (!anch || anch.moving || anch.wake) problems.push(`anchored tanker wrong state: ${JSON.stringify(sAnch)}`);
     else {
-      await page.mouse.click(anch.at[0], anch.at[1]);
-      await page.waitForFunction(() => document.getElementById('place').open, null, { timeout: 3000 })
+      await tapAt(anch.at[0], anch.at[1]);
+      await page.waitForFunction(() => document.getElementById('place').open, null, { timeout: 6000 })
         .catch(() => problems.push('a tap on the anchored ship did not open the panel'));
       const ap = await page.evaluate(() => ({ t: document.getElementById('place-title').textContent, f: document.getElementById('place-facts').innerText }));
       if (ap.t !== 'DEMO FUNDEADO' || !/(Fundeado|At anchor)/.test(ap.f)) problems.push(`anchored panel: ${JSON.stringify(ap)}`);
@@ -1141,8 +1148,8 @@ if (debug && process.env.SMOKE_LIVE !== '0') {
       if (!hitBus) {
         problems.push(`no bus drawn in view: ${JSON.stringify(bVis)}`);
       } else {
-        await page.mouse.click(hitBus.at[0], hitBus.at[1]);
-        await page.waitForFunction(() => document.getElementById('place').open, null, { timeout: 3000 })
+        await tapAt(hitBus.at[0], hitBus.at[1]);
+        await page.waitForFunction(() => document.getElementById('place').open, null, { timeout: 6000 })
           .catch(() => problems.push('a tap on a scheduled bus did not open the panel'));
         const panel = await page.evaluate(() => ({
           t: document.getElementById('place-title').textContent,

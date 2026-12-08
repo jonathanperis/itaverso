@@ -225,6 +225,12 @@ const WORDS = {
       fishing: 'Barco pesqueiro', sailing: 'Veleiro / lazer', tug: 'Rebocador / serviço',
       passenger: 'Passageiros', cargo: 'Navio cargueiro', tanker: 'Navio-tanque', other: 'Embarcação',
     },
+    // scheduled buses (#66)
+    bus: 'Ônibus', 'bus-ic': 'Ônibus intermunicipal', 'bus-mun': 'Ônibus municipal',
+    'bus-line': 'Linha', 'bus-dest': 'Sentido', 'bus-mode': 'Posição',
+    'bus-scheduled': 'horário programado',
+    'bus-credit-ic': 'Ônibus intermunicipais: ARTESP (CC BY)',
+    'bus-credit-mun': 'Ônibus municipais: Prefeitura de Itanhaém',
   },
   en: {
     close: 'Close', share: 'Share', address: 'Address', area: 'Neighbourhood', levels: 'Floors', osm: 'OpenStreetMap',
@@ -247,6 +253,11 @@ const WORDS = {
       fishing: 'Fishing vessel', sailing: 'Sailing / pleasure', tug: 'Tug / service',
       passenger: 'Passenger vessel', cargo: 'Cargo ship', tanker: 'Tanker', other: 'Vessel',
     },
+    bus: 'Bus', 'bus-ic': 'Intercity bus', 'bus-mun': 'Municipal bus',
+    'bus-line': 'Line', 'bus-dest': 'Destination', 'bus-mode': 'Position',
+    'bus-scheduled': 'scheduled',
+    'bus-credit-ic': 'Intercity buses: ARTESP (CC BY)',
+    'bus-credit-mun': 'Municipal buses: Prefeitura de Itanhaém',
   },
 };
 const HERITAGE_TITLE = {
@@ -559,6 +570,41 @@ export function initPlaces(opts) {
     if (!panel.open) panel.show();
     panel.querySelector('.scroll').scrollTop = 0;
   }
+  // a scheduled bus (#66): always labelled scheduled ("horário programado"), never live.
+  function showBus(info) {
+    gen++; // a pending building tap must not replace it
+    sel = null;
+    drawHighlight(null);
+    opts.onSelect(null);
+    const isIntercity = info.kind === 'intercity';
+    const kindLabel = isIntercity ? w['bus-ic'] : w['bus-mun'];
+    $('#place-title').textContent = [info.line, info.name].filter(Boolean).join(' · ') || kindLabel;
+    $('#place-kind').textContent = `${kindLabel} · ${w['bus-scheduled']}`;
+    $('#place-kind').hidden = false;
+    const fig = $('#place-photo');
+    $('#place-img').removeAttribute('src');
+    fig.hidden = true;
+    $('#place-badges').hidden = true;
+    $('#place-summary').hidden = true;
+    $('#place-wiki').hidden = true;
+    const rows = [];
+    if (info.line) rows.push([w['bus-line'], info.line]);
+    if (info.headsign && info.headsign !== info.name) rows.push([w['bus-dest'], info.headsign]);
+    rows.push([w['bus-mode'], w['bus-scheduled']]);
+    $('#place-facts').replaceChildren(...rows.map(([k, v]) => {
+      const li = el('li');
+      li.append(el('span', {}, k), el('span', {}, v));
+      return li;
+    }));
+    $('#place-src').replaceChildren(
+      isIntercity
+        ? ext('https://dadosabertos.artesp.sp.gov.br/', w['bus-credit-ic'])
+        : ext('https://www.itanhaem.sp.gov.br/horario-do-onibus/', w['bus-credit-mun']),
+    );
+    $('#place-share').hidden = true;
+    if (!panel.open) panel.show();
+    panel.querySelector('.scroll').scrollTop = 0;
+  }
   // a live vessel (#57): same place-panel pattern with name, type and "dados AIS de HH:MM"; no MMSI lookup.
   function showShip(info) {
     gen++; // a pending building tap must not replace it
@@ -659,6 +705,7 @@ export function initPlaces(opts) {
     },
     aircraft: showAircraft,
     ship: showShip,
+    bus: showBus,
     landmark: showLandmark,
     close,
     selected: () => sel?.id ?? null,

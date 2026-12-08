@@ -493,6 +493,10 @@ mod tests {
             ),
             ("cars.wesl", include_str!("../web/assets/shaders/cars.wesl")),
             (
+                "buses.wesl",
+                include_str!("../web/assets/shaders/buses.wesl"),
+            ),
+            (
                 "beach.wesl",
                 include_str!("../web/assets/shaders/beach.wesl"),
             ),

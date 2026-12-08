@@ -301,6 +301,8 @@ mod js {
         pub fn tap(x: f32, y: f32, scale: f32);
         #[wasm_bindgen(js_namespace = itaverso, js_name = aircraft)]
         pub fn aircraft(json: &str);
+        #[wasm_bindgen(js_namespace = itaverso, js_name = bus)]
+        pub fn bus(json: &str);
         #[wasm_bindgen(js_namespace = itaverso, js_name = ship)]
         pub fn ship(json: &str);
         #[wasm_bindgen(js_namespace = itaverso, js_name = landmark)]
@@ -462,6 +464,15 @@ pub fn send_aircraft(json: &str) {
 pub fn send_ship(json: &str) {
     #[cfg(target_arch = "wasm32")]
     js::ship(json);
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = json;
+}
+
+/// A single tap on a scheduled bus (#66): line, route name, destination, feed kind and
+/// `"scheduled":true` ([`crate::buses::BusHit::json`]), for the shell's place panel.
+pub fn send_bus(json: &str) {
+    #[cfg(target_arch = "wasm32")]
+    js::bus(json);
     #[cfg(not(target_arch = "wasm32"))]
     let _ = json;
 }

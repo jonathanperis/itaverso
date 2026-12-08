@@ -69,13 +69,14 @@ impl World {
     }
 
     /// Entity counts per kind, for `/metrics`.
-    pub fn counts(&self) -> [(Kind, usize); 4] {
+    pub fn counts(&self) -> [(Kind, usize); 5] {
         let map = self.entities.read().unwrap_or_else(|e| e.into_inner());
         let mut counts = [
             (Kind::Vessel, 0),
             (Kind::Aircraft, 0),
             (Kind::Weather, 0),
             (Kind::Car, 0),
+            (Kind::Bus, 0),
         ];
         for e in map.values() {
             let kind = e.payload.as_ref().map(Kind::of_payload);

@@ -1,0 +1,113 @@
+name: Buses GTFS refresh
+
+# Free monthly check/refresh (#66):
+# 1. Re-downloads ARTESP's public CKAN GTFS zip (CC BY) and updates
+#    `crates/server/data/buses_artesp.bin` via a pull request if the 5 Itanhaém
+#    lines (`905`, `910`, `921`, `921VP1`, `955`) changed.
+# 2. Checks Prefeitura de Itanhaém's `/horario-do-onibus/` page and opens a
+#    GitHub issue (assigned to `jonathanperis`, Project #2 `Todo`) only when the
+#    Anexo II timetable PDF filename changes.
+#
+# Zero paid APIs, zero auto-renew.
+
+on:
+  schedule:
+    - cron: "0 6 5 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: buses-refresh
+  cancel-in-progress: false
+
+jobs:
+  artesp-sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Sync ARTESP GTFS (5 Itanhaém lines)
+        run: |
+          python3 -I tools/buses/build_artesp_gtfs.py \
+            --out crates/server/data/buses_artesp.bin \
+            --refresh
+
+      - name: Run tools/buses unit tests
+        run: python3 -m unittest discover -s tools/buses -p "test_*.py" -v
+
+      - name: Open PR if ARTESP binary changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet -- crates/server/data/buses_artesp.bin; then
+            echo "ARTESP filtered feed is unchanged."
+            exit 0
+          fi
+          branch="chore/artesp-gtfs-$(date -u +%Y%m)"
+          git config user.name "jonathanperis"
+          git config user.email "jonathanperis@users.noreply.github.com"
+          git checkout -b "$branch"
+          git add crates/server/data/buses_artesp.bin
+          git commit -m "chore(sim): refresh filtered ARTESP GTFS bus feed"
+          git push -u origin "$branch"
+          existing=$(gh pr list --state open --head "$branch" --json number --jq '.[0].number // empty')
+          if [ -z "$existing" ]; then
+            gh pr create \
+              --title "chore(sim): refresh filtered ARTESP GTFS bus feed" \
+              --body "Automated monthly refresh of the 5 ARTESP lines serving Itanhaém (\`905\`, \`910\`, \`921\`, \`921VP1\`, \`955\`). Refs #66.\n\nAPI spend: Free" \
+              --assignee jonathanperis \
+              --label "task,area:sim"
+          fi
+
+  prefeitura-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Check Prefeitura timetable PDF filename
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set +e
+          out=$(python3 -I tools/buses/check_prefeitura_pdf.py --json)
+          rc=$?
+          set -e
+          echo "$out"
+          if [ "$rc" -eq 0 ]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$rc" -ne 2 ]; then
+            exit "$rc"
+          fi
+          cur=$(echo "$out" | python3 -c "import json,sys; print(json.load(sys.stdin)['current_filename'])")
+          url=$(echo "$out" | python3 -c "import json,sys; print(json.load(sys.stdin)['current_url'])")
+          existing=$(gh issue list --state open --search "\"$cur\" in:title" --json number --jq '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            echo "Issue #$existing already tracks $cur"
+            exit 0
+          fi
+          gh issue create \
+            --title "sim: atualizar horários municipais para $cur" \
+            --body "O PDF da Prefeitura em https://www.itanhaem.sp.gov.br/horario-do-onibus/ mudou para [$cur]($url).\n\n- [ ] Conferir as 13 linhas e atualizar \`tools/buses/municipal_schedule.json\`\n- [ ] Regerar \`crates/server/data/buses_municipal.bin\` e rodar testes (\`tools/buses\` e \`cargo test\`)\n\nRefs #66" \
+            --assignee jonathanperis \
+            --label "task,area:sim"

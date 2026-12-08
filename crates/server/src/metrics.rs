@@ -109,6 +109,7 @@ impl Metrics {
                     Kind::Aircraft => "aircraft",
                     Kind::Weather => "weather",
                     Kind::Car => "car",
+                    Kind::Bus => "bus",
                 };
                 (format!("{{kind=\"{l}\"}}"), *n as u64)
             })

@@ -253,8 +253,10 @@ page.on('response', (r) => { if (r.status() >= 400) notFound.push(`${r.status()}
 let liveExpected = false;
 let liveRestarting = false;
 const reportRequests = [];
+const depthRequests = [];
 page.on('websocket', (ws) => { if (!liveExpected) problems.push(`WebSocket opened without a live server: ${ws.url()}`); });
 page.on('request', (r) => {
+  if (/\/assets\/tiles\/depth\//.test(r.url())) depthRequests.push(r.url());
   if (/cloudflareinsights\.com|googletagmanager\.com/.test(r.url())) {
     problems.push(`analytics script requested in smoke test: ${r.url()}`);
   }
@@ -303,6 +305,8 @@ try {
   if (key !== PIX) problems.push(`Pix key: ${key}`);
   const aboutText = await page.textContent('#about');
   if (!/aisstream\.io/.test(aboutText ?? '')) problems.push('About sheet missing aisstream.io credit');
+  if (!/ARTESP \(CC BY\)/.test(aboutText ?? '')) problems.push('About sheet missing ARTESP (CC BY) credit');
+  if (!/Prefeitura de Itanhaém/.test(aboutText ?? '')) problems.push('About sheet missing Prefeitura de Itanhaém credit');
   if (!/Carros simulados/.test(aboutText ?? '')) problems.push('About sheet missing Carros simulados credit');
   const priv = (await page.textContent('#privacy-note'))?.trim();
   if (priv !== 'Estatísticas anônimas, sem cookies') problems.push(`privacy note: ${priv}`);
@@ -754,6 +758,78 @@ const checkPrivacyStorage = async () => {
 };
 await checkPrivacyStorage();
 
+// ---- depth occlusion (#68): graceful off without depth/, hermetic occlusion on with depth/
+const hasDepth = existsSync(join(dist, 'assets/tiles/depth/manifest.txt'));
+if (!hasDepth && depthRequests.length) {
+  problems.push(`unexpected depth requests without depth manifest: ${JSON.stringify(depthRequests)}`);
+}
+if (debug) {
+  const occNow = await page.evaluate(() => window.itaverso.occlusionDebug());
+  if (hasDepth) {
+    if (!occNow?.active) problems.push(`expected active depth occlusion when depth manifest present: ${JSON.stringify(occNow)}`);
+  } else if (occNow && (occNow.active || occNow.visible !== 0 || occNow.requested !== 0)) {
+    problems.push(`unexpected depth activity without depth manifest: ${JSON.stringify(occNow)}`);
+  }
+
+  // Hermetic WebGL2 depth-occlusion check (#68): 44-byte 256x256 lossless WebP (surface 15m, ground 2m)
+  const DEPTH_TILE_WEBP = Buffer.from('UklGRiQAAABXRUJQVlA4TBgAAAAv/8A/AAfQ3uhI/wMAivT/P0X0P/W//wA=', 'base64');
+  const occPage = await browser.newPage({ viewport: { width: 900, height: 700 }, deviceScaleFactor: 1 });
+  occPage.on('pageerror', (e) => problems.push(`occ pageerror: ${e.message}`));
+  occPage.on('console', (m) => {
+    if (/failed to process shader/.test(m.text())) problems.push(`occ shader: ${m.text().slice(0, 300)}`);
+    if (m.type() === 'error') problems.push(`occ console.error: ${m.text()}`);
+  });
+  await occPage.route('**/assets/tiles/manifest.txt', async (route) => {
+    const man = await readFile(join(dist, 'assets/tiles/manifest.txt'), 'utf8');
+    const patched = /^# depth /m.test(man) ? man : `# depth depth/manifest.txt\n${man}`;
+    await route.fulfill({ status: 200, contentType: 'text/plain; charset=utf-8', body: patched });
+  });
+  await occPage.route('**/assets/tiles/depth/manifest.txt', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'text/plain; charset=utf-8',
+      body: '# depth-tile-px 256\n5 14 3 fixture\n6 28 7 fixture\n7 56 15 fixture\n8 112 30 fixture\n',
+    }),
+  );
+  await occPage.route('**/assets/tiles/depth/**/*.webp', (route) =>
+    route.fulfill({ status: 200, contentType: 'image/webp', body: DEPTH_TILE_WEBP }),
+  );
+  const countCenterRed = async () => {
+    const png = await occPage.screenshot({ clip: { x: 430, y: 330, width: 40, height: 40 }, type: 'png' });
+    const b64 = png.toString('base64');
+    return occPage.evaluate(async (dataB64) => {
+      const img = new Image();
+      img.src = `data:image/png;base64,${dataB64}`;
+      await img.decode();
+      const c = document.createElement('canvas');
+      c.width = img.width; c.height = img.height;
+      const ctx = c.getContext('2d');
+      ctx.drawImage(img, 0, 0);
+      const { data } = ctx.getImageData(0, 0, c.width, c.height);
+      let red = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i] >= 165 && data[i] - data[i + 1] >= 55 && data[i] - data[i + 2] >= 55) red++;
+      }
+      return red;
+    }, b64);
+  };
+  await occPage.goto(`http://127.0.0.1:${port}/?backend=webgl2&debug=1&occlusion=0&view=57792,15670,1.5&probe=57792,15670`);
+  await occPage.waitForFunction(() => document.documentElement.dataset.phase === 'map', null, { timeout: 90_000 });
+  await occPage.waitForTimeout(900);
+  const redOff = await countCenterRed();
+  if (redOff < 6) problems.push(`occlusion=0 probe expected visible in Matriz test, got ${redOff}px`);
+
+  await occPage.goto(`http://127.0.0.1:${port}/?backend=webgl2&debug=1&view=57792,15670,1.5&probe=57792,15670`);
+  await occPage.waitForFunction(() => document.documentElement.dataset.phase === 'map', null, { timeout: 90_000 });
+  await occPage.waitForFunction(() => (window.itaverso.occlusionDebug()?.visible ?? 0) > 0, null, { timeout: 15_000 })
+    .catch(() => problems.push('depth occlusion tiles did not become visible in Matriz smoke test'));
+  await occPage.waitForTimeout(1000);
+  const redOn = await countCenterRed();
+  if (redOn !== 0) problems.push(`occlusion=1 behind 15m roof expected 0 red px, got ${redOn}px`);
+  await occPage.close();
+  console.log('occlusion smoke OK', { redOff, redOn });
+}
+
 // ---- live layers (#155): itaverso-server --demo, markers, interpolation, seq gap, reconnect
 if (debug && process.env.SMOKE_LIVE !== '0') {
   const repo = resolve(fileURLToPath(new URL('../../..', import.meta.url)));
@@ -765,7 +841,15 @@ if (debug && process.env.SMOKE_LIVE !== '0') {
     bin = join(process.env.CARGO_TARGET_DIR || join(repo, 'target'), 'debug', 'itaverso-server');
   }
   const livePort = await new Promise((r) => { const s = createServer().listen(0, () => { const p = s.address().port; s.close(() => r(p)); }); });
-  const startServer = () => spawn(bin, ['--demo'], { env: { ...process.env, ITAVERSO_ADDR: `127.0.0.1:${livePort}`, RUST_LOG: 'warn' }, stdio: ['ignore', 'inherit', 'inherit'] });
+  const startServer = () => spawn(bin, ['--demo'], {
+    env: {
+      ...process.env,
+      ITAVERSO_ADDR: `127.0.0.1:${livePort}`,
+      ITAVERSO_BUSES_TIME: process.env.ITAVERSO_BUSES_TIME || '2026-12-07T07:30:00-03:00',
+      RUST_LOG: 'warn',
+    },
+    stdio: ['ignore', 'inherit', 'inherit'],
+  });
   const healthy = async (ms) => {
     const until = Date.now() + ms;
     while (Date.now() < until) {
@@ -976,6 +1060,58 @@ if (debug && process.env.SMOKE_LIVE !== '0') {
     }
     console.log('ships seen', JSON.stringify(shipsSeen));
 
+    // ---- scheduled buses (#66): intercity (ARTESP) & municipal buses at Monday 07:30 BRT,
+    // distinct kinds, tap panel opens with "horário programado"/"scheduled" and source credit (never live).
+    const buses = () => page.evaluate(() => window.itaverso.busesDebug());
+    const bSq0 = new URLSearchParams(lq);
+    bSq0.set('view', '56800,15200,8');
+    await page.goto(`http://127.0.0.1:${port}/?${bSq0.toString().replace(/%2C/g, ',').replace(/%3A/g, ':').replace(/%2F/g, '/')}`);
+    await page.waitForFunction(() => document.documentElement.dataset.phase === 'map', null, { timeout: 90_000 });
+    await page.waitForFunction(() => {
+      const b = window.itaverso.busesDebug();
+      return b && b.intercity > 0 && b.municipal > 0 && (b.list?.length ?? 0) > 0;
+    }, null, { timeout: 15_000 }).catch(() => {});
+    const bNow = await buses();
+    if (!bNow || bNow.intercity < 1 || bNow.municipal < 1) {
+      problems.push(`expected active intercity and municipal buses at 07:30 BRT: ${JSON.stringify(bNow)}`);
+    } else {
+      const target = bNow.all?.find((d) => d.k === 'municipal') ?? bNow.all?.[0];
+      if (target) {
+        const bSq = new URLSearchParams(lq);
+        bSq.set('view', `${Math.round(target.at[0])},${Math.round(target.at[1])},3`);
+        await page.goto(`http://127.0.0.1:${port}/?${bSq.toString().replace(/%2C/g, ',').replace(/%3A/g, ':').replace(/%2F/g, '/')}`);
+        await page.waitForFunction(() => document.documentElement.dataset.phase === 'map', null, { timeout: 90_000 });
+        await page.waitForFunction(() => (window.itaverso.busesDebug()?.list?.length ?? 0) > 0, null, { timeout: 15_000 })
+          .catch(() => {});
+        await page.waitForTimeout(1000);
+      }
+      const bv = page.viewportSize();
+      const bVis = await buses();
+      const hitBus = bVis?.list?.find((d) => d.at[0] > 20 && d.at[0] < bv.width - 20 && d.at[1] > 20 && d.at[1] < bv.height - 20) ?? bVis?.list?.[0];
+      if (!hitBus) {
+        problems.push(`no bus drawn in view: ${JSON.stringify(bVis)}`);
+      } else {
+        await page.mouse.click(hitBus.at[0], hitBus.at[1]);
+        await page.waitForFunction(() => document.getElementById('place').open, null, { timeout: 3000 })
+          .catch(() => problems.push('a tap on a scheduled bus did not open the panel'));
+        const panel = await page.evaluate(() => ({
+          t: document.getElementById('place-title').textContent,
+          k: document.getElementById('place-kind').textContent,
+          f: document.getElementById('place-facts').innerText,
+          src: document.getElementById('place-src').innerText,
+        }));
+        if (!/(horário programado|scheduled)/.test(`${panel.k}\n${panel.f}`) || /dados AIS|AIS data|adsb/i.test(`${panel.k}\n${panel.f}`)) {
+          problems.push(`bus panel must show scheduled (never live): ${JSON.stringify(panel)}`);
+        }
+        if (!/(ARTESP \(CC BY\)|Prefeitura de Itanhaém)/.test(panel.src)) {
+          problems.push(`bus panel credit missing: ${JSON.stringify(panel)}`);
+        }
+        console.log('bus panel', JSON.stringify(panel), 'buses seen', JSON.stringify({ ic: bNow.intercity, mun: bNow.municipal }));
+        await page.keyboard.press('Escape');
+        await page.screenshot({ path: shot.replace(/(\.png)?$/, '-buses.png') });
+      }
+    }
+
     // ---- simulated cars (#64): deterministic road traffic drawn in Centro
     const cq = new URLSearchParams(lq);
     cq.set('view', '57350,15750,3');
@@ -1055,6 +1191,7 @@ if (debug && process.env.SMOKE_LIVE !== '0') {
     liveRestarting = false;
   }
 }
+
 const cookies = await page.context().cookies();
 if (cookies.length) problems.push(`unexpected cookies: ${JSON.stringify(cookies)}`);
 

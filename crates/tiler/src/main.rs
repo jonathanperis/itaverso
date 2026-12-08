@@ -3,7 +3,7 @@
 //! ```text
 //! itaverso-tiler build    --tiles <tiles dir> --out <dir> [--quality 85] [--filter lanczos3] [--sharpen 0.2]
 //!                         [--source auto] [--base auto|on|off]
-//! itaverso-tiler depth    --tiles <tiles dir> --out <dir>
+//! itaverso-tiler depth    --tiles <tiles dir> --out <dir> [--places <places dir>]
 //! itaverso-tiler progress --cells pipeline/cells.json --coverage <tiles dir>/coverage.json --out <dir>
 //! itaverso-tiler atlas    --tiles <tiles dir> --out <dir> [--cells pipeline/cells.json] [--quality 85]
 //!                         [--filter lanczos3] [--sharpen 0.2] [--source auto] [--base auto]
@@ -189,8 +189,9 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
 fn cmd_depth(args: &[String]) -> Result<(), String> {
     let tiles = PathBuf::from(need(args, "--tiles")?);
     let out = PathBuf::from(need(args, "--out")?);
+    let places = opt(args, "--places").map(PathBuf::from);
     let t0 = Instant::now();
-    let s = depth::build(&tiles, &out)?;
+    let s = depth::build(&tiles, &out, places.as_deref())?;
     println!(
         "{:>2}  {:>6}  {:>7}  {:>10}",
         "z", "tiles", "written", "bytes"

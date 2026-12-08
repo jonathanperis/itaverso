@@ -153,12 +153,34 @@ jobs:
             echo "hash=$(cd tiles-src && git ls-files -s -- 'tiles/*.webp' | sha256sum | cut -c1-64)" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Month stamp for the places cache
+        run: echo "PLACES_MONTH=$(date -u +%Y-%m)" >> "$GITHUB_ENV"
+
+      - name: Restore places source data (Overpass, Wikidata, Commons, Wikipedia responses)
+        id: places
+        uses: actions/cache/restore@v4
+        with:
+          path: tools/places/cache
+          key: places-src-v1-${{ env.PLACES_MONTH }}-${{ hashFiles('tools/places/*.py', 'tools/places/*.json') }}
+          restore-keys: places-src-v1-
+
+      - name: Build places data (clickable buildings)
+        working-directory: .
+        run: python3 -I tools/places/build_places.py --out places-data --fallback-url https://jonathanperis.dev/itaverso/assets/places
+
+      - name: Save places source data
+        if: steps.places.outputs.cache-hit != 'true' && hashFiles('tools/places/cache/*.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: tools/places/cache
+          key: ${{ steps.places.outputs.cache-primary-key }}
+
       - name: Restore map pyramid
         id: pyramid
         uses: actions/cache/restore@v4
         with:
           path: site-data
-          key: pyramid-v1-${{ steps.src.outputs.hash }}-${{ hashFiles('tiles-src/tiles/coverage.json', 'tiles-src/tiles/stitched/index.json', 'tiles-src/tiles/depth/index.json', 'crates/tiler/**', 'crates/shared/src/**', 'pipeline/cells.json', 'Cargo.lock') }}
+          key: pyramid-v1-${{ steps.src.outputs.hash }}-${{ hashFiles('tiles-src/tiles/coverage.json', 'tiles-src/tiles/stitched/index.json', 'tiles-src/tiles/depth/index.json', 'places-data/index.json', 'crates/tiler/**', 'crates/shared/src/**', 'pipeline/cells.json', 'Cargo.lock') }}
           restore-keys: pyramid-v1-
 
       # incremental like every pull (#142), though on a fresh runner that means all of them
@@ -182,7 +204,7 @@ jobs:
         run: |
           cargo run --release --quiet -p itaverso-tiler -- build --tiles tiles-src/tiles --out site-data/tiles
           if [ -f tiles-src/tiles/depth/index.json ]; then
-            cargo run --release --quiet -p itaverso-tiler -- depth --tiles tiles-src/tiles --out site-data/tiles/depth
+            cargo run --release --quiet -p itaverso-tiler -- depth --tiles tiles-src/tiles --places places-data --out site-data/tiles/depth
           fi
           cargo run --release --quiet -p itaverso-tiler -- progress --cells pipeline/cells.json \
             --coverage tiles-src/tiles/coverage.json --out site-data/progress
@@ -193,28 +215,6 @@ jobs:
         with:
           path: site-data
           key: ${{ steps.pyramid.outputs.cache-primary-key }}
-
-      - name: Month stamp for the places cache
-        run: echo "PLACES_MONTH=$(date -u +%Y-%m)" >> "$GITHUB_ENV"
-
-      - name: Restore places source data (Overpass, Wikidata, Commons, Wikipedia responses)
-        id: places
-        uses: actions/cache/restore@v4
-        with:
-          path: tools/places/cache
-          key: places-src-v1-${{ env.PLACES_MONTH }}-${{ hashFiles('tools/places/*.py', 'tools/places/*.json') }}
-          restore-keys: places-src-v1-
-
-      - name: Build places data (clickable buildings)
-        working-directory: .
-        run: python3 -I tools/places/build_places.py --out site-data/places --fallback-url https://jonathanperis.dev/itaverso/assets/places
-
-      - name: Save places source data
-        if: steps.places.outputs.cache-hit != 'true' && hashFiles('tools/places/cache/*.json') != ''
-        uses: actions/cache/save@v4
-        with:
-          path: tools/places/cache
-          key: ${{ steps.places.outputs.cache-primary-key }}
 
       - name: Restore road graph source data (Overpass response)
         id: roads
@@ -245,7 +245,7 @@ jobs:
         env:
           PYRAMID: ${{ github.workspace }}/site-data/tiles
           PROGRESS: ${{ github.workspace }}/site-data/progress
-          PLACES: ${{ github.workspace }}/site-data/places
+          PLACES: ${{ github.workspace }}/places-data
           ROADS: ${{ github.workspace }}/site-data/roads.bin
         run: ./build.sh | tee build.log
 

@@ -85,6 +85,11 @@ const FADE_TO_SCALE: f32 = 20.0;
 /// The shoreline asset (see `pipeline/build_shore.mjs` for the format).
 const SHORE_BIN: &[u8] = include_bytes!("../data/shore.bin");
 
+/// Parses the embedded shoreline asset once for any layer that follows the waterline.
+pub fn load_shore() -> Vec<Vec<ShorePoint>> {
+    parse_shore(SHORE_BIN).unwrap_or_default()
+}
+
 /// One resampled point of a beach's OSM shoreline.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ShorePoint {

@@ -303,6 +303,7 @@ try {
   if (key !== PIX) problems.push(`Pix key: ${key}`);
   const aboutText = await page.textContent('#about');
   if (!/aisstream\.io/.test(aboutText ?? '')) problems.push('About sheet missing aisstream.io credit');
+  if (!/Carros simulados/.test(aboutText ?? '')) problems.push('About sheet missing Carros simulados credit');
   const priv = (await page.textContent('#privacy-note'))?.trim();
   if (priv !== 'Estatísticas anônimas, sem cookies') problems.push(`privacy note: ${priv}`);
   await page.click('#pix-copy');
@@ -401,6 +402,8 @@ if (!debug) {
     if (en !== 'Parish Church of Santana') problems.push(`?b= place panel name: ${en}`);
     const privEn = (await page.textContent('#privacy-note'))?.trim();
     if (privEn !== 'Anonymous stats, no cookies') problems.push(`EN privacy note: ${privEn}`);
+    const aboutEn = await page.textContent('#about');
+    if (!/Simulated cars/.test(aboutEn ?? '')) problems.push('EN About sheet missing Simulated cars credit');
     console.log('?b= link', en);
   } catch (e) {
     problems.push(`place panel: ${e.message}`);
@@ -710,6 +713,36 @@ if (debug) {
   }
 }
 
+// ---- beach life (#67): crowded on a sunny Jan Saturday, almost nobody on a rainy June Tuesday, empty at night
+if (debug) {
+  const SONHOS = '51900,17080,1.2';
+  const beachAt = async (time, extra, wantDate) => {
+    await page.goto(`http://127.0.0.1:${port}/?view=${SONHOS}&time=${time}${extra}&${query.replace(/^\?/, '')}`);
+    await page.waitForFunction(() => document.documentElement.dataset.phase === 'map', null, { timeout: 90_000 });
+    await page.waitForFunction(() => window.itaverso.marks.viewport_complete, null, { timeout: 30_000 }).catch(() => {});
+    await page.waitForFunction((d) => window.itaverso.beachDebug()?.date === d, wantDate, { timeout: 10_000 });
+    await page.waitForTimeout(800);
+    return page.evaluate(() => window.itaverso.beachDebug());
+  };
+  try {
+    const jan = await beachAt('2027-01-16T12:00-03:00', '', '2027-01-16');
+    if (!(jan.sonhos >= 100 && jan.umbrellas >= 100 && jan.kiosks >= 10 && jan.total <= 1000)) {
+      problems.push(`Jan sunny Saturday beach life: ${JSON.stringify(jan)}`);
+    }
+    await page.screenshot({ path: shot.replace(/(\.png)?$/, '-beach-jan.png') });
+    const june = await beachAt('2027-06-15T12:00-03:00', '&weather=rain,wind,clouds', '2027-06-15');
+    if (!(june.umbrellas === 0 && june.kiosks === 0 && june.sonhos <= 5 && june.total <= 25)) {
+      problems.push(`June rainy Tuesday beach life: ${JSON.stringify(june)}`);
+    }
+    await page.screenshot({ path: shot.replace(/(\.png)?$/, '-beach-june.png') });
+    const night = await beachAt('2027-01-16T22:00-03:00', '', '2027-01-16');
+    if (night.total !== 0) problems.push(`night beach life not empty: ${JSON.stringify(night)}`);
+    console.log('beach life', JSON.stringify({ jan, june, night }));
+  } catch (e) {
+    problems.push(`beach life: ${e.message}`);
+  }
+}
+
 const checkPrivacyStorage = async () => {
   const cookies = await page.context().cookies();
   if (cookies.length) problems.push(`unexpected cookies: ${JSON.stringify(cookies)}`);
@@ -943,6 +976,22 @@ if (debug && process.env.SMOKE_LIVE !== '0') {
     }
     console.log('ships seen', JSON.stringify(shipsSeen));
 
+    // ---- simulated cars (#64): deterministic road traffic drawn in Centro
+    const cq = new URLSearchParams(lq);
+    cq.set('view', '57350,15750,3');
+    await page.goto(`http://127.0.0.1:${port}/?${cq.toString().replace(/%2C/g, ',').replace(/%3A/g, ':').replace(/%2F/g, '/')}`);
+    await page.waitForFunction(() => document.documentElement.dataset.phase === 'map', null, { timeout: 90_000 });
+    await page.waitForFunction(() => window.itaverso.marks.viewport_complete, null, { timeout: 30_000 }).catch(() => {});
+    await page.waitForFunction(() => (window.itaverso.carsDebug()?.drawn ?? 0) > 0, null, { timeout: 15_000 })
+      .catch(() => problems.push('no simulated cars drawn in Centro view'));
+    await page.waitForTimeout(1200);
+    const carsDbg = await page.evaluate(() => window.itaverso.carsDebug());
+    if (!carsDbg || carsDbg.total <= 0 || carsDbg.drawn <= 0) {
+      problems.push(`unexpected carsDebug output: ${JSON.stringify(carsDbg)}`);
+    }
+    console.log('cars seen', JSON.stringify({ total: carsDbg?.total, drawn: carsDbg?.drawn }));
+    await page.screenshot({ path: shot.replace(/(\.png)?$/, '-cars.png') });
+
     // ---- analytics & error reporting (#73): load timings and forced failure in /metrics, zero ?view=/?b= leakage
     const getMetrics = () => new Promise((resolve, reject) => {
       httpGet(`http://127.0.0.1:${livePort}/metrics`, (res) => {
@@ -956,6 +1005,9 @@ if (debug && process.env.SMOKE_LIVE !== '0') {
       if (!new RegExp(`itaverso_client_load_seconds_count\\{mark="${mark}",browser="chrome",backend="webgl2",version="0\\.1\\.0"\\} [1-9]`).test(metricsText)) {
         problems.push(`${mark} timing not recorded in /metrics`);
       }
+    }
+    if (!/itaverso_world_entities\{kind="car"\} [1-9]/.test(metricsText) || !/itaverso_cars_active [1-9]/.test(metricsText)) {
+      problems.push('car metrics not active in /metrics');
     }
     if (!reportRequests.length) problems.push('no POST /report timing requests sent during live run');
     for (const req of reportRequests) {

@@ -12,11 +12,13 @@
 //! - [`clouds`]: the GOES-East cloud / fog mask from NASA GIBS (#54), carried by the weather entity.
 //! - [`report`]: anonymous, cookieless client error and load-timing endpoint (`POST /report`, #73).
 //! - [`roads`]: the routable OSM road graph and A* shortest-path helper (#63) for #64 and #66.
+//! - [`cars`]: deterministic server-side car simulation (#64) on the #63 road graph.
 //!
 //! The protocol is described in the crate README.
 
 pub mod adsb;
 pub mod ais;
+pub mod cars;
 pub mod clouds;
 pub mod coalesce;
 pub mod config;
@@ -62,6 +64,8 @@ pub struct AppState {
     pub ais: Arc<ais::FeedState>,
     /// State of the clouds feed, for `/metrics` (#55).
     pub clouds: Arc<clouds::CloudsState>,
+    /// Deterministic car simulation counters, for `/metrics` (#64).
+    pub cars: Arc<cars::CarMetrics>,
     shutdown: Arc<watch::Sender<bool>>,
 }
 
@@ -74,6 +78,7 @@ impl AppState {
             adsb: Arc::default(),
             ais: Arc::default(),
             clouds: Arc::default(),
+            cars: Arc::default(),
             shutdown: Arc::new(watch::channel(false).0),
         }
     }
@@ -118,6 +123,7 @@ async fn metrics_handler(State(state): State<AppState>) -> Response {
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(0, |d| d.as_millis() as u64);
             state.clouds.render(&mut text, now_ms);
+            state.cars.render(&mut text);
             text
         },
     )

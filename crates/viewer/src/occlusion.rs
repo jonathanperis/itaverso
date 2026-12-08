@@ -335,7 +335,9 @@ pub fn update(
                     color: Color::WHITE,
                     ..default()
                 },
-                Transform::from_translation(tile_rect(key).center().extend(-100.0)),
+                Transform::from_translation(
+                    tile_rect(key).center().extend(-100.0 + key.z as f32 * 0.01),
+                ),
                 Visibility::Hidden,
                 RenderLayers::layer(1),
             ))
@@ -477,5 +479,34 @@ mod tests {
         assert_eq!(cov_base, vec![TileKey { z: 5, x: 7, y: 1 }]);
 
         assert!(DepthSet::parse("# empty manifest\n").is_empty());
+    }
+
+    #[test]
+    fn occluded_shaders_match_depth_constants() {
+        let min_s = format!("{:.1}", itaverso_shared::depth::Z_MIN_M);
+        let step_s = format!("{:.2}", itaverso_shared::depth::Z_STEP_M);
+        let g_step_s = format!("{:.1}", itaverso_shared::depth::G_STEP_M);
+        for (name, src) in [
+            (
+                "vehicles.wesl",
+                include_str!("../web/assets/shaders/vehicles.wesl"),
+            ),
+            ("cars.wesl", include_str!("../web/assets/shaders/cars.wesl")),
+            (
+                "beach.wesl",
+                include_str!("../web/assets/shaders/beach.wesl"),
+            ),
+        ] {
+            assert!(src.contains(&min_s), "{name} missing Z_MIN_M ({min_s})");
+            assert!(src.contains(&step_s), "{name} missing Z_STEP_M ({step_s})");
+            assert!(
+                src.contains(&g_step_s),
+                "{name} missing G_STEP_M ({g_step_s})"
+            );
+            assert!(
+                src.contains("depth_occludes("),
+                "{name} missing depth_occludes"
+            );
+        }
     }
 }

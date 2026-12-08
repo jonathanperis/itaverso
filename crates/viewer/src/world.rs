@@ -37,7 +37,6 @@ pub const BLOCK: f32 = 504.0;
 pub const ROAD: f32 = 40.0;
 pub const BLOCKS: u32 = 8;
 pub const GROUND: f32 = BLOCK * BLOCKS as f32 + ROAD;
-pub const DEPTH_RANGE: f32 = 8192.0;
 
 /// Translation from the sandbox to the map: the sandbox's ground centre lands on the Matriz.
 pub const SANDBOX_OFFSET: Vec2 = Vec2::new(MATRIZ.x - ORIGIN_X, MATRIZ.y + ORIGIN_Y + GROUND / 2.0);
@@ -52,9 +51,4 @@ pub fn world_to_ground(w: Vec2) -> Vec2 {
     let xp = w.x - ORIGIN_X;
     let yp = -w.y - ORIGIN_Y;
     Vec2::new(yp + xp / 2.0, yp - xp / 2.0)
-}
-
-/// Normalised depth used by the occlusion shader: (u + v) / DEPTH_RANGE.
-pub fn depth_of(g: Vec2) -> f32 {
-    (g.x + g.y) / DEPTH_RANGE
 }

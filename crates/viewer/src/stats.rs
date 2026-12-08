@@ -2,9 +2,11 @@
 
 use std::collections::VecDeque;
 
+use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use bevy::render::renderer::RenderAdapterInfo;
 
+use crate::beach_life::BeachStats;
 use crate::camera::CamState;
 use crate::easter_eggs::EggStats;
 use crate::light::Daylight;
@@ -65,6 +67,18 @@ fn pct_json(p: Option<Pct>) -> String {
     }
 }
 
+#[derive(SystemParam)]
+pub struct LayerStats<'w> {
+    light: Option<Res<'w, Daylight>>,
+    planes: Option<Res<'w, PlaneStats>>,
+    ships: Option<Res<'w, ShipStats>>,
+    eggs: Option<Res<'w, EggStats>>,
+    occlusion: Option<Res<'w, OcclusionState>>,
+    sky: Option<Res<'w, SkyLayer>>,
+    tide: Option<Res<'w, TideLayer>>,
+    beach: Option<Res<'w, BeachStats>>,
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn collect(
     time: Res<Time<Real>>,
@@ -73,13 +87,7 @@ pub fn collect(
     tiles: Res<TileCache>,
     fleet: Option<Res<Fleet>>,
     live: Res<LiveStore>,
-    light: Option<Res<Daylight>>,
-    planes: Option<Res<PlaneStats>>,
-    ships: Option<Res<ShipStats>>,
-    eggs: Option<Res<EggStats>>,
-    occlusion: Option<Res<OcclusionState>>,
-    sky: Option<Res<SkyLayer>>,
-    tide: Option<Res<TideLayer>>,
+    layers: LayerStats,
     adapter: Option<Res<RenderAdapterInfo>>,
     mut start: ResMut<Startup>,
     mut log: Local<FrameLog>,
@@ -158,7 +166,7 @@ pub fn collect(
         .map(|a| a.name.replace(['"', '\\'], ""))
         .unwrap_or_default();
     let n = fleet.map_or(0, |f| f.len());
-    let (depth, occ_active, occ_dbg) = occlusion.as_deref().map_or_else(
+    let (depth, occ_active, occ_dbg) = layers.occlusion.as_deref().map_or_else(
         || (UVec2::ZERO, false, "null".to_string()),
         |o| (o.size, o.active, o.stats_json()),
     );
@@ -171,7 +179,7 @@ pub fn collect(
     send_stats(&format!(
         "{{\"fps\":{fps_now:.1},\"all\":{},\"moving\":{},\"n\":{n},\"backend\":\"{BACKEND}\",\"adapter\":\"{adapter_name}\",\
          \"z\":{},\"scale\":{:.3},\"tiles\":{{\"cache\":{},\"wanted\":{},\"loaded\":{},\"visible\":{},\"requested\":{},\"evicted\":{},\"pending\":{},\"uploaded_mb\":{:.1}}},\"blank\":{{\"frames\":{},\"total\":{},\"after_full\":{}}},\
-         \"canvas\":[{:.0},{:.0}],\"dpr\":{:.2},\"depth\":[{},{}],\"occlusion\":{occ_active},\"occlusion_debug\":{occ_dbg},\"uptime\":{now:.1},\"bench\":{bench},\"live\":{},\"light\":{},\"planes\":{},\"ships\":{},\"eggs\":{},\"sky\":{},\"tide\":{}}}",
+         \"canvas\":[{:.0},{:.0}],\"dpr\":{:.2},\"depth\":[{},{}],\"occlusion\":{occ_active},\"occlusion_debug\":{occ_dbg},\"uptime\":{now:.1},\"bench\":{bench},\"live\":{},\"light\":{},\"planes\":{},\"ships\":{},\"eggs\":{},\"sky\":{},\"tide\":{},\"beach\":{}}}",
         pct_json(all),
         pct_json(moving),
         tiles.level,
@@ -193,11 +201,12 @@ pub fn collect(
         depth.x,
         depth.y,
         live.stats_json(now),
-        light.map_or("null".into(), |l| l.stats_json()),
-        planes.map_or("null".into(), |p| p.json()),
-        ships.map_or("null".into(), |s| s.json()),
-        eggs.map_or("null".into(), |e| e.json()),
-        sky.map_or("null".into(), |s| s.stats_json()),
-        tide.map_or("null".into(), |t| t.stats_json()),
+        layers.light.map_or("null".into(), |l| l.stats_json()),
+        layers.planes.map_or("null".into(), |p| p.json()),
+        layers.ships.map_or("null".into(), |s| s.json()),
+        layers.eggs.map_or("null".into(), |e| e.json()),
+        layers.sky.map_or("null".into(), |s| s.stats_json()),
+        layers.tide.map_or("null".into(), |t| t.stats_json()),
+        layers.beach.map_or("null".into(), |b| b.json()),
     ));
 }

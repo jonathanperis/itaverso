@@ -1,5 +1,5 @@
-//! Procedural sprite, aircraft, vessel, and easter-egg atlas generator for the viewer
-//! (issues #9, #57, #58, #79).
+//! Procedural sprite, aircraft, vessel, easter-egg, and beach-life atlas generator for the viewer
+//! (#9, #57, #58, #67, #79).
 //!
 //! Writes:
 //!
@@ -7,6 +7,7 @@
 //! * `planes.png`             768x128 RGBA atlas of the live aircraft groups (#58).
 //! * `ships.png`              896x128 RGBA atlas of the live vessel groups (#57).
 //! * `easter_eggs.png`        512x128 RGBA atlas of landmarks & Festa de Sant'Ana (#79).
+//! * `beach.png`              512x64 RGBA atlas of beach kiosks, umbrellas, sunbathers, walkers (#67).
 
 use std::fs;
 use std::io::BufWriter;
@@ -41,12 +42,22 @@ fn main() {
             );
             write_easter_egg_atlas(&p);
         }
+        Some("--beach") => {
+            // only the beach atlas, e.g. `gen-tiles --beach out/beach.png`
+            let p = PathBuf::from(
+                std::env::args()
+                    .nth(2)
+                    .unwrap_or_else(|| "beach.png".into()),
+            );
+            write_beach_atlas(&p);
+        }
         arg => {
             let out = PathBuf::from(arg.unwrap_or("assets"));
             write_atlas(&out.join("sprites.png"));
             write_plane_atlas(&out.join("planes.png"));
             write_ship_atlas(&out.join("ships.png"));
             write_easter_egg_atlas(&out.join("easter_eggs.png"));
+            write_beach_atlas(&out.join("beach.png"));
         }
     }
 }
@@ -155,7 +166,7 @@ fn write_atlas(path: &Path) {
     write_png(path, (4 * C) as u32, C as u32, png::ColorType::Rgba, &img);
 }
 
-// ---------------------------------------------------------------- plane & ship atlases (#58, #57)
+// ---------------------------------------------------------------- plane, ship, and beach atlases (#58, #57, #67)
 
 /// One cell of `planes.png` and `ships.png`, px (cells side by side, nose/bow towards +x).
 const CELL_PX: usize = 128;
@@ -183,15 +194,13 @@ fn ell_hit(x: f32, y: f32, rx: f32, ry: f32) -> bool {
     (x / rx).powi(2) + (y / ry).powi(2) <= 1.0
 }
 
-/// Renders `shapes.len()` square cells (`CELL_PX` each) side-by-side with 4x4 supersampling and
+/// Renders `shapes.len()` square cells (`cell` each) side-by-side with 4x4 supersampling and
 /// a dark warm ink inner outline on opaque regions.
-fn render_atlas(shapes: &[Shape]) -> Vec<u8> {
+fn render_atlas_sized(c: usize, outline: f32, shapes: &[Shape]) -> Vec<u8> {
     let n = shapes.len();
-    let c = CELL_PX;
     let solid = |s: Shape, x: f32, y: f32| s(x, y).is_some_and(|px| px[3] == 255);
     let mut img = vec![0u8; 4 * n * c * c];
     let half = c as f32 / 2.0;
-    const OUTLINE: f32 = 2.4;
     for (cell, &shape) in shapes.iter().enumerate() {
         for py in 0..c {
             for px in 0..c {
@@ -205,7 +214,7 @@ fn render_atlas(shapes: &[Shape]) -> Vec<u8> {
                         if col[3] == 255 {
                             let edge = (0..12).any(|i| {
                                 let (s, co) = (i as f32 * std::f32::consts::TAU / 12.0).sin_cos();
-                                !solid(shape, x + co * OUTLINE, y + s * OUTLINE)
+                                !solid(shape, x + co * outline, y + s * outline)
                             });
                             if edge {
                                 col = LINE;
@@ -229,6 +238,10 @@ fn render_atlas(shapes: &[Shape]) -> Vec<u8> {
         }
     }
     img
+}
+
+fn render_atlas(shapes: &[Shape]) -> Vec<u8> {
+    render_atlas_sized(CELL_PX, 2.4, shapes)
 }
 
 /// `planes.png`: 6 x 128 px cells, one per sprite group, in the order of
@@ -375,7 +388,6 @@ fn write_plane_atlas(path: &Path) {
             None
         },
     ];
-
     let img = render_atlas(&shapes);
     write_png(
         path,
@@ -782,9 +794,168 @@ fn write_easter_egg_atlas(path: &Path) {
     );
 }
 
+// ---------------------------------------------------------------- beach life atlas (#67)
+
+/// One cell of `beach.png`, px.
+const BEACH_CELL: usize = 64;
+
+/// `beach.png`: 8 x 64 px cells in the map's illustrated palette:
+/// 0..2 umbrellas (terracotta/cream, coastal blue/cream, ochre/teal),
+/// 3 beach kiosk (striped canopy, wooden counter, café tables),
+/// 4 sunbather on beach towel,
+/// 5 seated/standing beachgoer,
+/// 6..7 shoreline walkers (two stride poses).
+fn write_beach_atlas(path: &Path) {
+    const CREAM: [u8; 4] = [246, 240, 226, 255];
+    const TERRACOTTA: [u8; 4] = [180, 83, 46, 255];
+    const BLUE: [u8; 4] = [46, 118, 168, 255];
+    const TEAL: [u8; 4] = [42, 132, 122, 255];
+    const OCHRE: [u8; 4] = [226, 172, 54, 255];
+    const WOOD: [u8; 4] = [142, 98, 62, 255];
+    const SKIN: [u8; 4] = [212, 160, 118, 255];
+    const STRAW: [u8; 4] = [232, 206, 148, 255];
+    const HAIR: [u8; 4] = [68, 54, 44, 255];
+    const SHIRT: [u8; 4] = [246, 243, 238, 255];
+    const SHORTS: [u8; 4] = [56, 74, 102, 255];
+    const SHADOW: [u8; 4] = [59, 42, 30, 82];
+
+    fn umbrella(x: f32, y: f32, primary: [u8; 4], secondary: [u8; 4]) -> Option<[u8; 4]> {
+        let (ux, uy) = (x, y + 3.0);
+        // isometric octagonal dome (45° foreshortening in y)
+        let r = (ux / 21.0).hypot(uy / 16.5);
+        if r <= 1.0 {
+            if r <= 0.14 {
+                return Some(WOOD);
+            }
+            let ang = uy.atan2(ux).rem_euclid(std::f32::consts::TAU);
+            let wedge = (ang / (std::f32::consts::TAU / 8.0)).floor() as i32;
+            let mut c = if wedge % 2 == 0 { primary } else { secondary };
+            // subtle sun shading on lower/right half of dome
+            if ux + uy * 1.2 > 6.0 {
+                for ch in c[..3].iter_mut() {
+                    *ch = (*ch as f32 * 0.88).round() as u8;
+                }
+            }
+            return Some(c);
+        }
+        // short pole stub and soft sand shadow underneath
+        if x.abs() < 1.6 && y > 9.0 && y < 18.0 {
+            return Some(WOOD);
+        }
+        if ell_hit(x - 3.5, y - 9.0, 17.0, 11.5) {
+            return Some(SHADOW);
+        }
+        None
+    }
+
+    fn person(x: f32, y: f32, hat: [u8; 4], stride: f32) -> Option<[u8; 4]> {
+        // head / sunhat at top
+        if ell_hit(x, y + 9.0, 6.2, 5.2) {
+            if ell_hit(x, y + 9.5, 3.0, 2.5) && hat == STRAW {
+                return Some(TERRACOTTA);
+            }
+            return Some(hat);
+        }
+        // shoulders / torso (light neutral so instance tint gives natural clothing variety)
+        if rbox_hit(x, y + 1.0, 6.5, 5.5, 4.0) {
+            return Some(SHIRT);
+        }
+        // striding or standing legs
+        if rbox_hit(x - 2.6, y - 6.0 + stride, 2.4, 5.0, 1.5)
+            || rbox_hit(x + 2.6, y - 6.0 - stride, 2.4, 5.0, 1.5)
+        {
+            return Some(SHORTS);
+        }
+        // soft ground shadow
+        if ell_hit(x - 2.5, y - 10.5, 8.5, 4.8) {
+            return Some(SHADOW);
+        }
+        None
+    }
+
+    let shapes: [Shape; 8] = [
+        // 0: terracotta & cream umbrella
+        |x, y| umbrella(x, y, TERRACOTTA, CREAM),
+        // 1: coastal blue & cream umbrella
+        |x, y| umbrella(x, y, BLUE, CREAM),
+        // 2: golden ochre & sea teal umbrella
+        |x, y| umbrella(x, y, OCHRE, TEAL),
+        // 3: beach kiosk / barraca with striped roof, wood counter and two front tables
+        |x, y| {
+            // pitched striped awning roof
+            if rbox_hit(x, y + 5.0, 21.0, 13.5, 3.5) {
+                let stripe = ((x + 24.0) / 6.0).floor() as i32;
+                let mut c = if stripe % 2 == 0 { TERRACOTTA } else { CREAM };
+                if y + 5.0 > 1.0 {
+                    for ch in c[..3].iter_mut() {
+                        *ch = (*ch as f32 * 0.90).round() as u8;
+                    }
+                }
+                return Some(c);
+            }
+            // shaded timber counter below eaves
+            if rbox_hit(x, y - 10.0, 17.5, 3.5, 1.5) {
+                return Some(WOOD);
+            }
+            // two round café tables / parasols out front
+            if ell_hit(x + 9.0, y - 17.5, 4.5, 3.4) || ell_hit(x - 9.0, y - 17.5, 4.5, 3.4) {
+                return Some(CREAM);
+            }
+            // soft drop shadow
+            if rbox_hit(x - 3.0, y - 6.0, 22.0, 16.0, 4.0) {
+                return Some(SHADOW);
+            }
+            None
+        },
+        // 4: beach towel + reclining sunbather
+        |x, y| {
+            let a = 0.34f32;
+            let (u, v) = (x * a.cos() + y * a.sin(), -x * a.sin() + y * a.cos());
+            // person lying on towel
+            if ell_hit(u + 6.5, v, 4.0, 3.6) {
+                return Some(HAIR);
+            }
+            if rbox_hit(u - 1.5, v, 6.0, 3.4, 2.5) {
+                return Some(TERRACOTTA);
+            }
+            if rbox_hit(u - 8.0, v, 4.5, 2.4, 1.8) {
+                return Some(SKIN);
+            }
+            // patterned beach mat / canga
+            if rbox_hit(u, v, 17.0, 8.5, 2.2) {
+                return Some(if u.abs() > 14.0 || v.abs() > 6.5 {
+                    CREAM
+                } else {
+                    TEAL
+                });
+            }
+            if rbox_hit(u - 2.0, v - 2.0, 17.5, 9.0, 2.5) {
+                return Some(SHADOW);
+            }
+            None
+        },
+        // 5: seated / standing beachgoer
+        |x, y| person(x, y, HAIR, 0.0),
+        // 6: shoreline walker stride A (straw sunhat)
+        |x, y| person(x, y, STRAW, 2.2),
+        // 7: shoreline walker stride B (dark hair)
+        |x, y| person(x, y, HAIR, -2.2),
+    ];
+
+    let img = render_atlas_sized(BEACH_CELL, 1.8, &shapes);
+    write_png(
+        path,
+        (shapes.len() * BEACH_CELL) as u32,
+        BEACH_CELL as u32,
+        png::ColorType::Rgba,
+        &img,
+    );
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::BufReader;
 
     #[test]
     fn ship_atlas_renders_seven_oriented_non_empty_cells() {
@@ -828,5 +999,44 @@ mod tests {
                 "easter egg cell {cell} opaque pixels: {opaque}"
             );
         }
+    }
+
+    #[test]
+    fn beach_and_plane_atlases_write_clean_rgba_pngs() {
+        let dir = std::env::temp_dir().join(format!("itaverso-gen-tiles-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+
+        let beach = dir.join("beach.png");
+        write_beach_atlas(&beach);
+        let dec = png::Decoder::new(BufReader::new(fs::File::open(&beach).unwrap()));
+        let mut reader = dec.read_info().unwrap();
+        let mut buf = vec![0; reader.output_buffer_size().unwrap()];
+        let info = reader.next_frame(&mut buf).unwrap();
+        assert_eq!(
+            (info.width, info.height),
+            (8 * BEACH_CELL as u32, BEACH_CELL as u32)
+        );
+        for cell in 0..8 {
+            let mut opaque = 0;
+            for py in 0..BEACH_CELL {
+                for px in 0..BEACH_CELL {
+                    let i = (py * info.width as usize + cell * BEACH_CELL + px) * 4;
+                    if buf[i + 3] > 200 {
+                        opaque += 1;
+                    }
+                }
+            }
+            assert!(opaque > 80, "beach cell {cell} too empty ({opaque} px)");
+        }
+
+        let planes = dir.join("planes.png");
+        write_plane_atlas(&planes);
+        let pdec = png::Decoder::new(BufReader::new(fs::File::open(&planes).unwrap()));
+        let preader = pdec.read_info().unwrap();
+        assert_eq!(
+            (preader.info().width, preader.info().height),
+            (6 * CELL_PX as u32, CELL_PX as u32)
+        );
+        let _ = fs::remove_dir_all(&dir);
     }
 }

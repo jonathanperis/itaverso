@@ -1,28 +1,42 @@
-//! Procedural sprite and aircraft atlas generator for the viewer (issues #9, #58).
+//! Procedural sprite, aircraft, and vessel atlas generator for the viewer (issues #9, #57, #58).
 //!
 //! Writes:
 //!
 //! * `sprites.png`            256x64 RGBA atlas: car, boat, plane, spare.
 //! * `planes.png`             768x128 RGBA atlas of the live aircraft groups (#58).
+//! * `ships.png`              896x128 RGBA atlas of the live vessel groups (#57).
 
 use std::fs;
 use std::io::BufWriter;
 use std::path::{Path, PathBuf};
 
 fn main() {
-    if std::env::args().nth(1).as_deref() == Some("--planes") {
-        // only the plane atlas, e.g. `gen-tiles --planes out/planes.png`
-        let p = PathBuf::from(
-            std::env::args()
-                .nth(2)
-                .unwrap_or_else(|| "planes.png".into()),
-        );
-        write_plane_atlas(&p);
-        return;
+    match std::env::args().nth(1).as_deref() {
+        Some("--planes") => {
+            // only the plane atlas, e.g. `gen-tiles --planes out/planes.png`
+            let p = PathBuf::from(
+                std::env::args()
+                    .nth(2)
+                    .unwrap_or_else(|| "planes.png".into()),
+            );
+            write_plane_atlas(&p);
+        }
+        Some("--ships") => {
+            // only the ship atlas, e.g. `gen-tiles --ships out/ships.png`
+            let p = PathBuf::from(
+                std::env::args()
+                    .nth(2)
+                    .unwrap_or_else(|| "ships.png".into()),
+            );
+            write_ship_atlas(&p);
+        }
+        arg => {
+            let out = PathBuf::from(arg.unwrap_or("assets"));
+            write_atlas(&out.join("sprites.png"));
+            write_plane_atlas(&out.join("planes.png"));
+            write_ship_atlas(&out.join("ships.png"));
+        }
     }
-    let out = PathBuf::from(std::env::args().nth(1).unwrap_or_else(|| "assets".into()));
-    write_atlas(&out.join("sprites.png"));
-    write_plane_atlas(&out.join("planes.png"));
 }
 
 fn write_png(path: &Path, w: u32, h: u32, ct: png::ColorType, data: &[u8]) {
@@ -129,10 +143,81 @@ fn write_atlas(path: &Path) {
     write_png(path, (4 * C) as u32, C as u32, png::ColorType::Rgba, &img);
 }
 
-// ---------------------------------------------------------------- plane atlas (#58)
+// ---------------------------------------------------------------- plane & ship atlases (#58, #57)
 
-/// One cell of `planes.png`, px (cells side by side, nose towards +x).
-const PLANE_CELL: usize = 128;
+/// One cell of `planes.png` and `ships.png`, px (cells side by side, nose/bow towards +x).
+const CELL_PX: usize = 128;
+
+const BODY: [u8; 4] = [246, 242, 233, 255];
+const WING: [u8; 4] = [228, 221, 208, 255];
+const ENGINE: [u8; 4] = [150, 146, 142, 255];
+const GLASS: [u8; 4] = [58, 66, 84, 255];
+const ACCENT: [u8; 4] = [180, 83, 46, 255];
+const LINE: [u8; 4] = [74, 64, 56, 255];
+const GREY: [u8; 4] = [206, 206, 210, 255];
+const PROP: [u8; 4] = [90, 90, 96, 110];
+const ROTOR: [u8; 4] = [90, 90, 96, 40];
+const BLADE: [u8; 4] = [70, 66, 64, 235];
+
+type Shape = fn(f32, f32) -> Option<[u8; 4]>;
+
+fn rbox_hit(x: f32, y: f32, hw: f32, hh: f32, r: f32) -> bool {
+    let qx = x.abs() - hw + r;
+    let qy = y.abs() - hh + r;
+    qx.max(0.0).hypot(qy.max(0.0)) + qx.max(qy).min(0.0) - r <= 0.0
+}
+
+fn ell_hit(x: f32, y: f32, rx: f32, ry: f32) -> bool {
+    (x / rx).powi(2) + (y / ry).powi(2) <= 1.0
+}
+
+/// Renders `shapes.len()` square cells (`CELL_PX` each) side-by-side with 4x4 supersampling and
+/// a dark warm ink inner outline on opaque regions.
+fn render_atlas(shapes: &[Shape]) -> Vec<u8> {
+    let n = shapes.len();
+    let c = CELL_PX;
+    let solid = |s: Shape, x: f32, y: f32| s(x, y).is_some_and(|px| px[3] == 255);
+    let mut img = vec![0u8; 4 * n * c * c];
+    let half = c as f32 / 2.0;
+    const OUTLINE: f32 = 2.4;
+    for (cell, &shape) in shapes.iter().enumerate() {
+        for py in 0..c {
+            for px in 0..c {
+                // 4x4 supersampling, premultiplied
+                let mut acc = [0f32; 4];
+                for sy in 0..4 {
+                    for sx in 0..4 {
+                        let x = px as f32 + (sx as f32 + 0.5) / 4.0 - half;
+                        let y = py as f32 + (sy as f32 + 0.5) / 4.0 - half;
+                        let Some(mut col) = shape(x, y) else { continue };
+                        if col[3] == 255 {
+                            let edge = (0..12).any(|i| {
+                                let (s, co) = (i as f32 * std::f32::consts::TAU / 12.0).sin_cos();
+                                !solid(shape, x + co * OUTLINE, y + s * OUTLINE)
+                            });
+                            if edge {
+                                col = LINE;
+                            }
+                        }
+                        let a = col[3] as f32 / 255.0;
+                        for k in 0..3 {
+                            acc[k] += col[k] as f32 * a;
+                        }
+                        acc[3] += a;
+                    }
+                }
+                let i = (py * n * c + cell * c + px) * 4;
+                if acc[3] > 0.0 {
+                    for k in 0..3 {
+                        img[i + k] = (acc[k] / acc[3]).round() as u8;
+                    }
+                }
+                img[i + 3] = (acc[3] / 16.0 * 255.0).round() as u8;
+            }
+        }
+    }
+    img
+}
 
 /// `planes.png`: 6 x 128 px cells, one per sprite group, in the order of
 /// `itaverso_shared::aircraft::Group::ALL`: narrow-body, wide-body, turboprop, light,
@@ -140,27 +225,6 @@ const PLANE_CELL: usize = 128;
 /// with a dark warm outline and the terracotta accent on the tail. The viewer foreshortens and
 /// rotates them onto the ground, and uses the same alpha (blurred) for the shadow.
 fn write_plane_atlas(path: &Path) {
-    const N: usize = 6;
-    const C: usize = PLANE_CELL;
-    const BODY: [u8; 4] = [246, 242, 233, 255];
-    const WING: [u8; 4] = [228, 221, 208, 255];
-    const ENGINE: [u8; 4] = [150, 146, 142, 255];
-    const GLASS: [u8; 4] = [58, 66, 84, 255];
-    const ACCENT: [u8; 4] = [180, 83, 46, 255];
-    const LINE: [u8; 4] = [74, 64, 56, 255];
-    const GREY: [u8; 4] = [206, 206, 210, 255];
-    const PROP: [u8; 4] = [90, 90, 96, 110];
-    const ROTOR: [u8; 4] = [90, 90, 96, 40];
-    const BLADE: [u8; 4] = [70, 66, 64, 235];
-
-    fn rbox(x: f32, y: f32, hw: f32, hh: f32, r: f32) -> bool {
-        let qx = x.abs() - hw + r;
-        let qy = y.abs() - hh + r;
-        qx.max(0.0).hypot(qy.max(0.0)) + qx.max(qy).min(0.0) - r <= 0.0
-    }
-    fn ell(x: f32, y: f32, rx: f32, ry: f32) -> bool {
-        (x / rx).powi(2) + (y / ry).powi(2) <= 1.0
-    }
     /// A tapered, swept wing pair: leading edge at `x0` on the centre line, swept back by
     /// `sweep` at the tip, `span` per side, chord `c0` at the root and `c1` at the tip.
     fn wing(x: f32, y: f32, x0: f32, span: f32, sweep: f32, c0: f32, c1: f32) -> bool {
@@ -176,7 +240,7 @@ fn write_plane_atlas(path: &Path) {
     fn fuselage(x: f32, y: f32, nose: f32, tail: f32, r: f32) -> bool {
         let len = nose - tail;
         let mid = (nose + tail) / 2.0;
-        if !rbox(x - mid, y, len / 2.0, r, r) {
+        if !rbox_hit(x - mid, y, len / 2.0, r, r) {
             return false;
         }
         // taper the last fifth to a narrower cone
@@ -184,8 +248,6 @@ fn write_plane_atlas(path: &Path) {
         x >= cone || y.abs() <= r * (0.45 + 0.55 * (x - tail) / (cone - tail))
     }
 
-    // Each shape: the solid parts in paint order (later wins) and any translucent overlay.
-    type Shape = fn(f32, f32) -> Option<[u8; 4]>;
     fn jet(x: f32, y: f32, k: f32, engines: &[(f32, f32)]) -> Option<[u8; 4]> {
         // k: 1 narrow, larger is the wide-body's girth
         let r = 6.0 * k;
@@ -199,7 +261,7 @@ fn write_plane_atlas(path: &Path) {
             return Some(BODY);
         }
         for &(ey, ex) in engines {
-            if rbox(x - ex, y.abs() - ey, 7.5 * k, 3.4 * k, 3.0 * k) {
+            if rbox_hit(x - ex, y.abs() - ey, 7.5 * k, 3.4 * k, 3.0 * k) {
                 return Some(ENGINE);
             }
         }
@@ -211,7 +273,7 @@ fn write_plane_atlas(path: &Path) {
         }
         None
     }
-    let shapes: [Shape; N] = [
+    let shapes: [Shape; 6] = [
         // narrow-body: twin engines under swept wings
         |x, y| jet(x, y, 1.0, &[(18.0, 7.0)]),
         // wide-body: wider fuselage, longer wings, bigger engines
@@ -222,7 +284,7 @@ fn write_plane_atlas(path: &Path) {
             if (x - 27.0).abs() < 1.6 && (y.abs() - 17.0).abs() < 10.0 {
                 return Some(PROP);
             }
-            if rbox(x - 15.0, y.abs() - 17.0, 10.0, 3.6, 3.0) {
+            if rbox_hit(x - 15.0, y.abs() - 17.0, 10.0, 3.6, 3.0) {
                 return Some(ENGINE);
             }
             if fuselage(x, y, 48.0, -50.0, r) {
@@ -256,10 +318,10 @@ fn write_plane_atlas(path: &Path) {
                 }
                 return Some(BODY);
             }
-            if rbox(x - 9.0, y, 7.0, 56.0, 4.0) {
+            if rbox_hit(x - 9.0, y, 7.0, 56.0, 4.0) {
                 return Some(WING);
             }
-            if rbox(x + 36.0, y, 5.0, 17.0, 2.5) {
+            if rbox_hit(x + 36.0, y, 5.0, 17.0, 2.5) {
                 return Some(WING);
             }
             None
@@ -273,7 +335,7 @@ fn write_plane_atlas(path: &Path) {
             if blade {
                 return Some(BLADE);
             }
-            if ell(x - 16.0, y, 26.0, 14.0) {
+            if ell_hit(x - 16.0, y, 26.0, 14.0) {
                 if x > 32.0 && y.abs() < 9.0 {
                     return Some(GLASS);
                 }
@@ -282,7 +344,7 @@ fn write_plane_atlas(path: &Path) {
             if x > -54.0 && x < -4.0 && y.abs() < 3.2 {
                 return Some(if x < -44.0 { ACCENT } else { BODY });
             }
-            if rbox(x + 50.0, y - 6.0, 2.0, 7.0, 1.0) {
+            if rbox_hit(x + 50.0, y - 6.0, 2.0, 7.0, 1.0) {
                 return Some(LINE);
             }
             if bx.hypot(by) < 53.0 {
@@ -302,46 +364,281 @@ fn write_plane_atlas(path: &Path) {
         },
     ];
 
-    // solid = opaque part of the shape; the outline is drawn on its inner edge
-    let solid = |s: Shape, x: f32, y: f32| s(x, y).is_some_and(|c| c[3] == 255);
-    let mut img = vec![0u8; 4 * N * C * C];
-    let half = C as f32 / 2.0;
-    const OUTLINE: f32 = 2.4;
-    for (cell, &shape) in shapes.iter().enumerate() {
-        for py in 0..C {
-            for px in 0..C {
-                // 4x4 supersampling, premultiplied
-                let mut acc = [0f32; 4];
-                for sy in 0..4 {
-                    for sx in 0..4 {
-                        let x = px as f32 + (sx as f32 + 0.5) / 4.0 - half;
-                        let y = py as f32 + (sy as f32 + 0.5) / 4.0 - half;
-                        let Some(mut c) = shape(x, y) else { continue };
-                        if c[3] == 255 {
-                            let edge = (0..12).any(|i| {
-                                let (s, co) = (i as f32 * std::f32::consts::TAU / 12.0).sin_cos();
-                                !solid(shape, x + co * OUTLINE, y + s * OUTLINE)
-                            });
-                            if edge {
-                                c = LINE;
-                            }
-                        }
-                        let a = c[3] as f32 / 255.0;
-                        for k in 0..3 {
-                            acc[k] += c[k] as f32 * a;
-                        }
-                        acc[3] += a;
-                    }
+    let img = render_atlas(&shapes);
+    write_png(
+        path,
+        (shapes.len() * CELL_PX) as u32,
+        CELL_PX as u32,
+        png::ColorType::Rgba,
+        &img,
+    );
+}
+
+/// `ships.png`: 7 x 128 px cells, one per AIS vessel group, in the order of
+/// `itaverso_shared::vessel::Group::ALL`: fishing (30), sailing/pleasure (36–37),
+/// tug/service (31–32, 50–59), passenger (60–69), cargo (70–79), tanker (80–89), other.
+/// Seen from above, bow towards +x, starboard towards +y, in the map's warm palette.
+fn ship_shapes() -> [Shape; 7] {
+    const TEAK: [u8; 4] = [204, 170, 126, 255];
+    const DECK_DARK: [u8; 4] = [116, 108, 100, 255];
+    const STEEL: [u8; 4] = [146, 140, 134, 255];
+    const BUFF: [u8; 4] = [232, 224, 208, 255];
+    const FENDER: [u8; 4] = [62, 56, 52, 255];
+    const SAIL: [u8; 4] = [252, 250, 245, 255];
+    const SAIL_SHADE: [u8; 4] = [224, 217, 204, 255];
+    const CONT_TEAL: [u8; 4] = [76, 126, 118, 255];
+    const CONT_OCHRE: [u8; 4] = [204, 158, 86, 255];
+    const CONT_SLATE: [u8; 4] = [132, 142, 150, 255];
+    const TANK_OXIDE: [u8; 4] = [166, 76, 52, 255];
+
+    fn hull_half_w(
+        x: f32,
+        bow: f32,
+        stern: f32,
+        beam: f32,
+        bow_len: f32,
+        stern_r: f32,
+        pow: f32,
+    ) -> f32 {
+        if x > bow || x < stern {
+            return -1.0;
+        }
+        let bw = if x > bow - bow_len {
+            beam * ((bow - x) / bow_len).max(0.0).powf(pow)
+        } else {
+            beam
+        };
+        let sw = if x < stern + stern_r {
+            let t = ((x - stern) / stern_r).clamp(0.0, 1.0);
+            beam * (0.65 + 0.35 * (1.0 - (1.0 - t).powi(2)).sqrt())
+        } else {
+            beam
+        };
+        bw.min(sw)
+    }
+
+    fn in_hull(
+        x: f32,
+        y: f32,
+        bow: f32,
+        stern: f32,
+        beam: f32,
+        bow_len: f32,
+        stern_r: f32,
+        pow: f32,
+    ) -> Option<f32> {
+        let hw = hull_half_w(x, bow, stern, beam, bow_len, stern_r, pow);
+        (hw > 0.0 && y.abs() <= hw).then_some(hw - y.abs())
+    }
+
+    [
+        // 0. Fishing (30): compact trawler with forward pilothouse, open timber aft deck, gantry
+        |x, y| {
+            let inset = in_hull(x, y, 48.0, -44.0, 18.0, 34.0, 7.0, 0.60)?;
+            if rbox_hit(x - 12.0, y, 11.0, 10.0, 3.0) {
+                if x > 16.5 && x < 21.5 && y.abs() < 8.0 {
+                    return Some(GLASS);
                 }
-                let i = (py * N * C + cell * C + px) * 4;
-                if acc[3] > 0.0 {
-                    for k in 0..3 {
-                        img[i + k] = (acc[k] / acc[3]).round() as u8;
-                    }
-                }
-                img[i + 3] = (acc[3] / 16.0 * 255.0).round() as u8;
+                return Some(BODY);
             }
+            if rbox_hit(x + 26.0, y, 3.0, 10.5, 1.5) {
+                return Some(STEEL);
+            }
+            if rbox_hit(x + 8.0, y, 6.5, 6.0, 1.5) {
+                return Some(ACCENT);
+            }
+            if inset < 3.2 {
+                return Some(ACCENT);
+            }
+            Some(if x < 4.0 { TEAK } else { BUFF })
+        },
+        // 1. Sailing / pleasure (36-37): sleek hull with angled white mainsail and jib
+        |x, y| {
+            // Mainsail sweeping diagonally aft and to starboard so it reads from overhead
+            if (-28.0..=10.0).contains(&x) {
+                let t = (10.0 - x) / 38.0;
+                let lo = -1.5 + 2.0 * t;
+                let hi = 2.0 + 22.0 * (t * (1.25 - 0.25 * t));
+                if y >= lo && y <= hi {
+                    return Some(if y > hi - 3.5 { SAIL_SHADE } else { SAIL });
+                }
+            }
+            // Forward jib sail
+            if (12.0..=40.0).contains(&x) {
+                let t = (40.0 - x) / 28.0;
+                let lo = -1.2;
+                let hi = 1.2 + 10.5 * t;
+                if y >= lo && y <= hi {
+                    return Some(SAIL);
+                }
+            }
+            if ell_hit(x - 10.0, y, 2.5, 2.5) {
+                return Some(LINE);
+            }
+            let inset = in_hull(x, y, 52.0, -48.0, 13.5, 48.0, 8.0, 0.68)?;
+            if inset < 2.6 {
+                return Some(BODY);
+            }
+            if rbox_hit(x + 24.0, y, 10.0, 6.5, 2.5) {
+                return Some(TEAK);
+            }
+            Some(BUFF)
+        },
+        // 2. Tug / service (31-32, 50-59): broad beamy hull, rubber bow fender, twin funnels
+        |x, y| {
+            let inset = in_hull(x, y, 44.0, -44.0, 21.5, 22.0, 10.0, 0.48)?;
+            if x > 36.0 || (x > 26.0 && inset < 4.5) {
+                return Some(FENDER);
+            }
+            if ell_hit(x + 12.0, y.abs() - 6.0, 4.0, 3.2) {
+                return Some(if (x + 12.0).abs() < 2.2 {
+                    ACCENT
+                } else {
+                    FENDER
+                });
+            }
+            if rbox_hit(x - 6.0, y, 12.0, 11.5, 3.5) {
+                if (x > 1.5 && x < 5.0 && y.abs() < 9.0) || (x > -8.0 && y.abs() > 8.0) {
+                    return Some(GLASS);
+                }
+                return Some(BODY);
+            }
+            if rbox_hit(x + 26.0, y, 4.5, 7.0, 2.0) {
+                return Some(STEEL);
+            }
+            if inset < 3.4 {
+                return Some(ACCENT);
+            }
+            Some(if x < -12.0 { DECK_DARK } else { BUFF })
+        },
+        // 3. Passenger (60-69): long white ferry with promenade decks and terracotta funnel
+        |x, y| {
+            let inset = in_hull(x, y, 54.0, -54.0, 16.5, 36.0, 8.0, 0.56)?;
+            if rbox_hit(x + 28.0, y, 6.0, 4.2, 2.0) {
+                return Some(ACCENT);
+            }
+            if rbox_hit(x - 2.0, y, 27.0, 11.5, 5.0) {
+                if x > 18.0 && x < 23.0 && y.abs() < 9.5 {
+                    return Some(GLASS);
+                }
+                if (-22.0..=16.0).contains(&x) && y.abs() > 8.2 {
+                    return Some(GLASS);
+                }
+                return Some(BODY);
+            }
+            if inset < 2.8 {
+                return Some(BODY);
+            }
+            Some(if x < -32.0 { TEAK } else { BUFF })
+        },
+        // 4. Cargo (70-79): long freighter with aft bridge and coloured container bays
+        |x, y| {
+            let inset = in_hull(x, y, 58.0, -58.0, 18.0, 26.0, 6.0, 0.48)?;
+            if rbox_hit(x + 41.0, y, 8.5, 13.5, 2.5) {
+                if x > -36.0 && x < -33.0 && y.abs() < 11.0 {
+                    return Some(GLASS);
+                }
+                if x < -45.0 && y.abs() < 4.5 {
+                    return Some(ACCENT);
+                }
+                return Some(BODY);
+            }
+            // Four container bays separated by transverse deck walkways
+            for (bx, bw, ca, cb) in [
+                (23.0, 7.5, CONT_TEAL, ACCENT),
+                (7.0, 7.0, CONT_OCHRE, CONT_SLATE),
+                (-9.0, 7.0, ACCENT, CONT_TEAL),
+                (-24.0, 6.5, CONT_SLATE, CONT_OCHRE),
+            ] {
+                if rbox_hit(x - bx, y, bw, 12.5, 1.2) {
+                    if y.abs() < 1.2 {
+                        return Some(DECK_DARK);
+                    }
+                    return Some(if y > 0.0 { ca } else { cb });
+                }
+            }
+            if inset < 2.8 {
+                return Some(BODY);
+            }
+            Some(DECK_DARK)
+        },
+        // 5. Tanker (80-89): heavy oxide-red deck, aft bridge, central pipe spine + manifolds
+        |x, y| {
+            let inset = in_hull(x, y, 58.0, -58.0, 19.5, 22.0, 8.0, 0.44)?;
+            if rbox_hit(x + 42.0, y, 8.0, 14.0, 2.5) {
+                if x > -37.0 && x < -34.0 && y.abs() < 11.5 {
+                    return Some(GLASS);
+                }
+                if x < -46.0 && y.abs() < 4.5 {
+                    return Some(ACCENT);
+                }
+                return Some(BODY);
+            }
+            if (-32.0..=36.0).contains(&x) && y.abs() < 2.2 {
+                return Some(BUFF);
+            }
+            for mx in [-18.0, 2.0, 22.0] {
+                if rbox_hit(x - mx, y, 2.2, 13.0, 1.0) {
+                    return Some(STEEL);
+                }
+            }
+            if inset < 3.0 {
+                return Some(BUFF);
+            }
+            Some(TANK_OXIDE)
+        },
+        // 6. Other: neutral warm utility/motor boat with central cabin
+        |x, y| {
+            let inset = in_hull(x, y, 48.0, -48.0, 15.5, 30.0, 7.0, 0.56)?;
+            if rbox_hit(x - 4.0, y, 12.5, 9.0, 3.0) {
+                if x > 4.0 && x < 8.0 && y.abs() < 7.2 {
+                    return Some(GLASS);
+                }
+                return Some(BODY);
+            }
+            if inset < 2.8 {
+                return Some(BODY);
+            }
+            Some(if x < -14.0 { TEAK } else { BUFF })
+        },
+    ]
+}
+
+fn write_ship_atlas(path: &Path) {
+    let shapes = ship_shapes();
+    let img = render_atlas(&shapes);
+    write_png(
+        path,
+        (shapes.len() * CELL_PX) as u32,
+        CELL_PX as u32,
+        png::ColorType::Rgba,
+        &img,
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ship_atlas_renders_seven_oriented_non_empty_cells() {
+        let shapes = ship_shapes();
+        let img = render_atlas(&shapes);
+        assert_eq!(img.len(), 4 * shapes.len() * CELL_PX * CELL_PX);
+        for cell in 0..shapes.len() {
+            let mut opaque = 0usize;
+            for py in 0..CELL_PX {
+                for px in 0..CELL_PX {
+                    let a = img[(py * shapes.len() * CELL_PX + cell * CELL_PX + px) * 4 + 3];
+                    if a > 128 {
+                        opaque += 1;
+                    }
+                }
+            }
+            assert!(
+                opaque > 1500 && opaque < CELL_PX * CELL_PX,
+                "cell {cell} opaque pixels: {opaque}"
+            );
         }
     }
-    write_png(path, (N * C) as u32, C as u32, png::ColorType::Rgba, &img);
 }

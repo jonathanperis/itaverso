@@ -16,11 +16,10 @@
 //! 3. re-sends `Subscribe`, debounced, when the view moves;
 //! 4. drops entities whose last report is older than a per-kind limit.
 //!
-//! Positions between reports are dead-reckoned from `heading_deg` / `speed_ms`, and the jump to
-//! each new report is eased out, so markers glide instead of stepping once a second.
-//!
-//! The demo markers ([`draw_markers`]) are drawn only with `?debug=1`, for ships only: aircraft
-//! have real sprites in [`crate::planes`] (#58); ships get theirs in #57.
+//! Positions and headings between reports are dead-reckoned from `heading_deg` / `speed_ms`,
+//! and the jump to each new report is eased out, so vessels and aircraft glide instead of stepping
+//! once a second. Both aircraft ([`crate::planes`], #58) and ships ([`crate::ships`], #57) now
+//! have real sprites.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -35,6 +34,7 @@ use itaverso_proto::{
 };
 use itaverso_shared::grid::{self, LonLat};
 use itaverso_shared::pyramid::{MATRIZ_PYRAMID_PX, MAX_LEVEL};
+use itaverso_shared::vessel;
 
 use crate::camera::CamState;
 use crate::platform;
@@ -92,6 +92,16 @@ pub struct Tracked {
     vel: Vec2,
     /// Drawn position minus `base` when the report arrived, eased out over [`EASE_S`].
     err: Vec2,
+    /// Reported heading (degrees clockwise from true north), or `None` if never known.
+    heading_base: Option<f32>,
+    /// Previous drawn heading minus `heading_base`, signed in (-180, 180], eased out over [`EASE_S`].
+    heading_err: f32,
+}
+
+/// Shortest signed angular difference in `(-180, 180]`, degrees.
+fn wrap_deg_delta(d: f32) -> f32 {
+    let w = (d + 180.0).rem_euclid(360.0) - 180.0;
+    if w <= -180.0 { w + 360.0 } else { w }
 }
 
 impl Tracked {
@@ -100,6 +110,24 @@ impl Tracked {
         let t = ((now - self.at) as f32).max(0.0);
         self.base + self.vel * t.min(MAX_EXTRAPOLATE_S) + self.err * (-t / EASE_S).exp()
     }
+
+    /// The heading to draw at local time `now` (s), degrees clockwise from true north, eased
+    /// along the shortest arc from the previous report.
+    pub fn heading(&self, now: f64) -> Option<f32> {
+        let base = self.heading_base?;
+        let t = ((now - self.at) as f32).max(0.0);
+        Some((base + self.heading_err * (-t / EASE_S).exp()).rem_euclid(360.0))
+    }
+}
+
+/// Screen directions of the ground's east and north, world px per ground metre, at canvas
+/// point `p` (y up, as Bevy draws): the map's 45° view foreshortens one of them.
+pub fn ground_basis(p: Vec2) -> (Vec2, Vec2) {
+    let to_world = |v: Vec2| Vec2::new(v.x, -v.y) / (PX_PER_M * 10.0);
+    (
+        to_world(velocity_px(p, 90.0, 10.0)),
+        to_world(velocity_px(p, 0.0, 10.0)),
+    )
 }
 
 /// Ground velocity in canvas px/s from a course (degrees clockwise from true north) and a
@@ -268,9 +296,27 @@ impl LiveStore {
         if !base.is_finite() {
             return;
         }
-        let vel = match (e.heading_deg, e.speed_ms) {
-            (Some(h), Some(s)) => velocity_px(base, h, s),
-            _ => Vec2::ZERO,
+        let stationary_vessel = match &e.payload {
+            Some(Payload::Vessel(v)) => vessel::is_stationary(v.nav_status),
+            _ => false,
+        };
+        let vel = if stationary_vessel {
+            Vec2::ZERO
+        } else {
+            match (e.heading_deg, e.speed_ms) {
+                (Some(h), Some(s)) => velocity_px(base, h, s),
+                _ => Vec2::ZERO,
+            }
+        };
+        let prev_heading = prev.as_ref().and_then(|t| t.heading(now));
+        let heading_base = e
+            .heading_deg
+            .filter(|h| h.is_finite())
+            .map(|h| h.rem_euclid(360.0))
+            .or(prev_heading);
+        let heading_err = match (prev_heading, heading_base) {
+            (Some(ph), Some(nh)) if !stationary_vessel => wrap_deg_delta(ph - nh),
+            _ => 0.0,
         };
         let err = prev
             .map(|t| t.position(now) - base)
@@ -285,6 +331,8 @@ impl LiveStore {
                 base,
                 vel,
                 err,
+                heading_base,
+                heading_err,
             },
         );
     }
@@ -463,64 +511,6 @@ pub fn pump(time: Res<Time<Real>>, cam: Res<CamState>, mut store: ResMut<LiveSto
         }
     }
     store.prune(wall);
-}
-
-/// Marks the plain debug marker sprites.
-#[derive(Component)]
-pub struct Marker(u64);
-
-/// Marker size on screen, CSS px (long side; the short side is half).
-const MARKER_PX: f32 = 18.0;
-/// Above the map, the paper and the frame.
-const MARKER_Z: f32 = 30.0;
-
-/// `?debug=1` only: a plain yellow marker per live ship, pointing along its motion (aircraft
-/// have their real sprites, [`crate::planes`]).
-pub fn draw_markers(
-    mut commands: Commands,
-    time: Res<Time<Real>>,
-    cam: Res<CamState>,
-    store: Res<LiveStore>,
-    mut q: Query<(Entity, &Marker, &mut Transform, &mut Visibility)>,
-    mut spawned: Local<HashMap<u64, Entity>>,
-) {
-    if store.entities.is_empty() && spawned.is_empty() {
-        return;
-    }
-    let now = time.elapsed_secs_f64();
-    let (ox, oy) = (MATRIZ_PYRAMID_PX.0 as f32, MATRIZ_PYRAMID_PX.1 as f32);
-    let size = MARKER_PX * cam.scale;
-    for (e, m, mut tf, mut vis) in &mut q {
-        let Some(t) = store.entities.get(&m.0) else {
-            commands.entity(e).despawn();
-            spawned.remove(&m.0);
-            continue;
-        };
-        let p = t.position(now);
-        tf.translation = Vec3::new(p.x + ox, -(p.y + oy), MARKER_Z);
-        tf.scale = Vec3::splat(size);
-        if t.vel != Vec2::ZERO {
-            tf.rotation = Quat::from_rotation_z((-t.vel.y).atan2(t.vel.x));
-        }
-        *vis = Visibility::Inherited;
-    }
-    for (id, t) in &store.entities {
-        // aircraft have their real sprites (#58)
-        if spawned.contains_key(id) || t.kind == Kind::Aircraft {
-            continue;
-        }
-        let color = Color::srgb_u8(255, 196, 0);
-        let e = commands
-            .spawn((
-                Sprite::from_color(color, Vec2::new(1.0, 0.5)),
-                // placed on the next frame, hidden until then
-                Transform::from_xyz(0.0, 0.0, MARKER_Z),
-                Visibility::Hidden,
-                Marker(*id),
-            ))
-            .id();
-        spawned.insert(*id, e);
-    }
 }
 
 #[cfg(test)]
@@ -779,5 +769,53 @@ mod tests {
             T0 + 2_000.0,
         );
         assert_eq!(s.clock_offset_ms, Some(3_000.0));
+    }
+
+    #[test]
+    fn headings_ease_across_north_and_anchored_vessels_stay_still() {
+        let mut s = LiveStore::default();
+        s.apply(
+            snapshot(
+                1,
+                vec![vessel(1, 0.0, 3000.0, Some(350.0), Some(4.0), T0 as u64)],
+            ),
+            0.0,
+            T0,
+        );
+        s.apply(
+            delta(
+                2,
+                vec![vessel(
+                    1,
+                    4.0,
+                    3000.0,
+                    Some(10.0),
+                    Some(4.0),
+                    T0 as u64 + 1000,
+                )],
+                vec![],
+            ),
+            1.0,
+            T0 + 1000.0,
+        );
+        let t = &s.entities[&entity_id(Kind::Vessel, 1)];
+        let h0 = t.heading(1.0).unwrap();
+        assert!((h0 - 350.0).abs() < 1e-2, "{h0}");
+        let h_mid = t.heading(1.0 + f64::from(EASE_S)).unwrap();
+        // Should ease through 0°/360° (~2.6°), not backwards through 180°.
+        assert!(h_mid < 15.0 || h_mid > 345.0, "wrapped wrong way: {h_mid}");
+        assert!((t.heading(10.0).unwrap() - 10.0).abs() < 0.05);
+
+        // Anchored or moored vessels never get dead-reckoned velocity even with noisy SOG.
+        for status in [vessel::NAV_AT_ANCHOR, vessel::NAV_MOORED] {
+            let mut anchored = vessel(2, 0.0, 3000.0, Some(90.0), Some(1.5), T0 as u64);
+            if let Some(Payload::Vessel(v)) = &mut anchored.payload {
+                v.nav_status = status;
+            }
+            s.apply(delta(3, vec![anchored], vec![]), 2.0, T0 + 2000.0);
+            let tv = &s.entities[&entity_id(Kind::Vessel, 2)];
+            assert_eq!(tv.vel, Vec2::ZERO);
+            assert_eq!(tv.position(2.0), tv.position(20.0));
+        }
     }
 }

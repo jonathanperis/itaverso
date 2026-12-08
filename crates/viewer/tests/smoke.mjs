@@ -243,6 +243,8 @@ try {
   if (bmc.href !== 'https://buymeacoffee.com/jonathanperis' || bmc.target !== '_blank' || !/\bnoopener\b/.test(bmc.rel)) problems.push(`Buy Me a Coffee link: ${JSON.stringify(bmc)}`);
   const key = (await page.textContent('#pix-key'))?.trim();
   if (key !== PIX) problems.push(`Pix key: ${key}`);
+  const aboutText = await page.textContent('#about');
+  if (!/aisstream\.io/.test(aboutText ?? '')) problems.push('About sheet missing aisstream.io credit');
   await page.click('#pix-copy');
   await page.waitForFunction(() => document.querySelector('#about #toast.on')?.textContent === 'Chave Pix copiada', null, { timeout: 3000 })
     .catch(async () => problems.push(`Pix toast: ${await page.evaluate(() => `${document.getElementById('toast').parentNode.id || 'body'}: ${document.getElementById('toast').textContent}`)}`));
@@ -741,6 +743,66 @@ if (debug && process.env.SMOKE_LIVE !== '0') {
     await visit(HELI, '2026-12-24T22:00-03:00');
     await page.screenshot({ path: shot.replace(/(\.png)?$/, '-planes-night.png') });
     console.log('planes seen', JSON.stringify(seen));
+
+    // ---- live vessels (#57): one of each of the 7 AIS ship-type groups in --demo, wakes only
+    // when moving, no motion/no wake when at anchor (1) or moored (5), tap panel with "dados AIS de HH:MM".
+    const SHIP_EXPECT = {
+      '35a4e901': 'fishing', '35a4e902': 'cargo', '35a4e903': 'tanker',
+      '35a4e904': 'sailing', '35a4e905': 'tug', '35a4e906': 'passenger', '35a4e907': 'other',
+    };
+    const ships = () => page.evaluate(() => window.itaverso.shipsDebug());
+    const shipsSeen = {};
+    const visitShips = async (view) => {
+      const sq = new URLSearchParams(lq);
+      sq.set('view', view);
+      await page.goto(`http://127.0.0.1:${port}/?${sq.toString().replace(/%2C/g, ',').replace(/%3A/g, ':').replace(/%2F/g, '/')}`);
+      await page.waitForFunction(() => document.documentElement.dataset.phase === 'map', null, { timeout: 90_000 });
+      await waitLive((s) => s.entities > 0, 15_000).catch(() => {});
+      await page.waitForTimeout(2000);
+      const s = await ships();
+      if (s?.masked) problems.push(`demo ships masked on land: ${JSON.stringify(s)}`);
+      for (const d of [...(s?.list ?? []), ...(s?.all ?? [])]) {
+        const want = SHIP_EXPECT[d.id.slice(-8)];
+        if (want && d.g !== want) problems.push(`ship ${d.id} drawn as ${d.g}, expected ${want}`);
+        if ((d.nav === 1 || d.nav === 5) && (d.moving || d.wake)) problems.push(`stationary ship ${d.id} has motion/wake: ${JSON.stringify(d)}`);
+        if (d.moving && 'wake' in d && !d.wake) problems.push(`moving ship ${d.id} missing wake: ${JSON.stringify(d)}`);
+      }
+      for (const d of s?.list ?? []) shipsSeen[d.g] = true;
+      return s;
+    };
+    // Fishing, sailing, and moored vessels sit right off the Matriz
+    const sMatriz = await visitShips('57700,19200,4');
+    const fish = sMatriz?.list?.find((d) => d.g === 'fishing');
+    if (!fish) problems.push(`no fishing boat drawn off Matriz: ${JSON.stringify(sMatriz)}`);
+    else {
+      const now = (await ships())?.list?.find((d) => d.g === 'fishing') ?? fish;
+      await page.mouse.click(now.at[0], now.at[1]);
+      await page.waitForFunction(() => document.getElementById('place').open, null, { timeout: 3000 })
+        .catch(() => problems.push('a tap on a ship did not open the panel'));
+      const panel = await page.evaluate(() => ({ t: document.getElementById('place-title').textContent, k: document.getElementById('place-kind').textContent, f: document.getElementById('place-facts').innerText, src: document.getElementById('place-src').innerText }));
+      if (panel.t !== 'DEMO PESQUEIRO' || !/(dados AIS de|AIS data from) \d\d:\d\d/.test(panel.f) || !/aisstream\.io/.test(panel.src)) {
+        problems.push(`ship panel: ${JSON.stringify(panel)}`);
+      }
+      console.log('ship panel', JSON.stringify(panel));
+      await page.keyboard.press('Escape');
+    }
+    await page.screenshot({ path: shot.replace(/(\.png)?$/, '-ships.png') });
+    // Anchored tanker off Praia dos Sonhos (nav_status = 1, no wake, stationary)
+    const sAnch = await visitShips('47790,19380,4');
+    const anch = sAnch?.list?.find((d) => d.g === 'tanker');
+    if (!anch || anch.moving || anch.wake) problems.push(`anchored tanker wrong state: ${JSON.stringify(sAnch)}`);
+    else {
+      await page.mouse.click(anch.at[0], anch.at[1]);
+      await page.waitForFunction(() => document.getElementById('place').open, null, { timeout: 3000 })
+        .catch(() => problems.push('a tap on the anchored ship did not open the panel'));
+      const ap = await page.evaluate(() => ({ t: document.getElementById('place-title').textContent, f: document.getElementById('place-facts').innerText }));
+      if (ap.t !== 'DEMO FUNDEADO' || !/(Fundeado|At anchor)/.test(ap.f)) problems.push(`anchored panel: ${JSON.stringify(ap)}`);
+      await page.keyboard.press('Escape');
+    }
+    if (!shipsSeen.fishing || !shipsSeen.sailing || !shipsSeen.tanker || !shipsSeen.other) {
+      problems.push(`demo ships not all seen: ${JSON.stringify(shipsSeen)}`);
+    }
+    console.log('ships seen', JSON.stringify(shipsSeen));
   } catch (e) {
     problems.push(`live: ${e.message} ${JSON.stringify(await liveStats().catch(() => null))}`);
   } finally {

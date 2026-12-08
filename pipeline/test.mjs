@@ -517,5 +517,41 @@ console.log("sea: procedural frames seamless,", SEA_IDS.size, "open-sea cells");
   assert.equal(eastShoreShiftM(-5), 0, "southwest beaches untouched by east shift");
   console.log("shore alignment: OK");
 }
+// Ship water mask (#57): water.bin matches osmwater.mjs (sea + river polygons, land & islands excluded)
+{
+  const { decode } = await import("./build_water.mjs");
+  const { seaBinary, riverBinary } = await import("./osmwater.mjs");
+  const w = decode(fs.readFileSync("../crates/viewer/data/water.bin"));
+  assert.ok(w.coast.length >= 10 && w.river.length >= 5, "water.bin has coast and river");
+  const hasWater = (x, y) => {
+    let sea = true;
+    for (const poly of w.coast) {
+      for (let k = 0; k + 1 < poly.length; k++) {
+        const [ax, ay] = poly[k], [bx, by] = poly[k + 1];
+        if ((ax > x) !== (bx > x) && ay + ((x - ax) * (by - ay)) / (bx - ax) > y) sea = !sea;
+      }
+    }
+    if (sea) return true;
+    let riv = false;
+    for (const r of w.river) {
+      for (let k = 0; k + 1 < r.length; k++) {
+        const [ax, ay] = r[k], [bx, by] = r[k + 1];
+        if ((ay > y) !== (by > y) && x < ax + ((y - ay) * (bx - ax)) / (by - ay)) riv = !riv;
+      }
+    }
+    return riv;
+  };
+  for (const [cx, cy, want, label] of [
+    [0, 0, false, "Matriz on land"],
+    [-3880, 2450, false, "Ilha das Cabras on land"],
+    [2 * 896, 2 * 896, true, "open sea"],
+    [-2800, -4500, true, "Rio Itanhaém estuary"],
+  ]) {
+    const osm = Boolean(seaBinary(cx, cy, 1, 1)[0] || riverBinary(cx, cy, 1)[0]);
+    assert.equal(osm, want, `${label} osmwater`);
+    assert.equal(hasWater(cx + 0.5, cy + 0.5), want, `${label} water.bin`);
+  }
+  console.log("water mask: OK");
+}
 // Photo audit (#149): synthetic cases, satellite reprojection, budget, mock end to end
 await import("./test-photo-audit.mjs");

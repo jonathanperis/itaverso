@@ -493,3 +493,37 @@ People, umbrellas, beach kiosks, and shoreline walkers are simulated directly in
 * **Testing:** preview any date/weather with `?time=2027-01-16T12:00-03:00` vs
   `?time=2027-06-15T12:00-03:00&weather=rain,wind,clouds`. With `?debug=1` the stats carry `beach`
   and `itaverso.beachDebug()` returns the active counts.
+
+## Depth occlusion (#68)
+
+Ground-moving objects (simulated cars, vehicles, and beach life) pass cleanly behind buildings while
+staying visible in front of them; aircraft (`src/planes.rs`) and vessels (`src/ships.rs`) are never
+occluded:
+
+* **Source (ADR-001 amended 2026-12-08):** derived height rasters from a strictly transient
+  Google Photorealistic 3D Tiles depth pass (`pipeline/depth.mjs`, manual workflow
+  `render-depth.yml`), checked against the cumulative $325 Google Cloud budget (`pipeline/budget.mjs`,
+  $0 xAI). Raw Google colour is never drawn, read, logged, or stored; only world-up elevation
+  `z_up` frames (`1024 × 1024` lossless WebP) and stripped `256 × 256` pyramid tiles are saved.
+* **Orthographic equivalence:** every camera cell in `docs/grid.md` / `pipeline/grid.mjs` shares one
+  fixed orientation (`heading = 330°`, `pitch = -45°`) in the Matriz ENU frame (`RIGHT`, `UP`,
+  `DIR`). Along a screen ray `(X, Y)`, `z_up = Y cos(t) - (P · D) sin(t)`, and since
+  `sin(45°) > 0`, `depth(P_surface) < depth(P_sprite)` holds if and only if
+  `z_surface(X, Y) > z_sprite(X, Y)`. For a ground-anchored sprite whose pixel sits `ΔY_m` metres
+  up-screen from its foot on terrain elevation `h_ground`,
+  `z_sprite = h_ground + max(0, ΔY_m) / cos(45°) + 1.0 m` (`OCCLUDE_SLACK_M`).
+* **Depth pyramid (`crates/tiler` `depth`, `src/depth.rs`):** `256 × 256` lossless WebP (`RGBA8`,
+  `A = 255`) at levels `z = 3, 5, 6, 7, 8` (`256 px` keeps added streamed depth bytes <= 25% of the
+  colour pyramid; published under `d/z/x/y-<hash>.webp` in R2). `R, G` encode 12-bit quantized
+  `z_surface` (`1..=4095` -> `-32.0..+991.5 m` in `0.25 m` steps, `0` invalid); `B` encodes
+  stripped ground elevation `h_ground` extracted via `r = 8` morphological opening + `r = 3` box
+  smoothing at `z 5` (`1..=255` -> `-32.0..+222.0 m` in `1.0 m` steps, `0` invalid).
+* **Viewer & graceful degradation (`src/occlusion.rs`):** depth streaming (`web/tiles.js`,
+  `web/tile-worker.js`) activates only when `manifest.txt` advertises `# depth depth/manifest.txt`
+  (and `?occlusion != 0`); builds without depth make zero `depth/` requests and skip the off-screen
+  pass. Active views render sparse depth tiles across `[3, 5, 6, 7, 8]` into an off-screen
+  `DepthCam` (`Rgba8UnormSrgb`, `ImageSampler::nearest()`, `RenderLayers::layer(1)` at
+  `?depthscale=`, default `0.5`). Shaders (`vehicles.wesl`, `cars.wesl`, `beach.wesl`) discard
+  sprite fragments where `surface_m > ground_m + above_ground_m`. With `?debug=1`, `?probe=x,y`
+  places a ground probe sprite and `itaverso.occlusionDebug()` exposes uploaded depth bytes, cache
+  count, and visible depth level.

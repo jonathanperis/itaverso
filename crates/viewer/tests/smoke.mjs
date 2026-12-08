@@ -956,6 +956,14 @@ if (debug && process.env.SMOKE_LIVE !== '0') {
     // ---- scheduled buses (#66): intercity (ARTESP) & municipal buses at Monday 07:30 BRT,
     // distinct kinds, tap panel opens with "horário programado"/"scheduled" and source credit (never live).
     const buses = () => page.evaluate(() => window.itaverso.busesDebug());
+    const bSq0 = new URLSearchParams(lq);
+    bSq0.set('view', '56800,15200,8');
+    await page.goto(`http://127.0.0.1:${port}/?${bSq0.toString().replace(/%2C/g, ',').replace(/%3A/g, ':').replace(/%2F/g, '/')}`);
+    await page.waitForFunction(() => document.documentElement.dataset.phase === 'map', null, { timeout: 90_000 });
+    await page.waitForFunction(() => {
+      const b = window.itaverso.busesDebug();
+      return b && b.intercity > 0 && b.municipal > 0 && (b.list?.length ?? 0) > 0;
+    }, null, { timeout: 15_000 }).catch(() => {});
     const bNow = await buses();
     if (!bNow || bNow.intercity < 1 || bNow.municipal < 1) {
       problems.push(`expected active intercity and municipal buses at 07:30 BRT: ${JSON.stringify(bNow)}`);
@@ -968,9 +976,11 @@ if (debug && process.env.SMOKE_LIVE !== '0') {
         await page.waitForFunction(() => document.documentElement.dataset.phase === 'map', null, { timeout: 90_000 });
         await page.waitForFunction(() => (window.itaverso.busesDebug()?.list?.length ?? 0) > 0, null, { timeout: 15_000 })
           .catch(() => {});
+        await page.waitForTimeout(1000);
       }
+      const bv = page.viewportSize();
       const bVis = await buses();
-      const hitBus = bVis?.list?.[0];
+      const hitBus = bVis?.list?.find((d) => d.at[0] > 20 && d.at[0] < bv.width - 20 && d.at[1] > 20 && d.at[1] < bv.height - 20) ?? bVis?.list?.[0];
       if (!hitBus) {
         problems.push(`no bus drawn in view: ${JSON.stringify(bVis)}`);
       } else {
@@ -989,8 +999,9 @@ if (debug && process.env.SMOKE_LIVE !== '0') {
         if (!/(ARTESP \(CC BY\)|Prefeitura de Itanhaém)/.test(panel.src)) {
           problems.push(`bus panel credit missing: ${JSON.stringify(panel)}`);
         }
-        console.log('bus panel', JSON.stringify(panel));
+        console.log('bus panel', JSON.stringify(panel), 'buses seen', JSON.stringify({ ic: bNow.intercity, mun: bNow.municipal }));
         await page.keyboard.press('Escape');
+        await page.screenshot({ path: shot.replace(/(\.png)?$/, '-buses.png') });
       }
     }
 

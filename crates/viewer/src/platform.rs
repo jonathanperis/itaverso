@@ -278,6 +278,8 @@ mod js {
         pub fn tap(x: f32, y: f32, scale: f32);
         #[wasm_bindgen(js_namespace = itaverso, js_name = aircraft)]
         pub fn aircraft(json: &str);
+        #[wasm_bindgen(js_namespace = itaverso, js_name = ship)]
+        pub fn ship(json: &str);
         #[wasm_bindgen(js_namespace = itaverso, js_name = sky)]
         pub fn sky(image_ms: f64);
         #[wasm_bindgen(js_namespace = itaverso, js_name = tide)]
@@ -383,6 +385,15 @@ pub fn send_tap(x: f32, y: f32, scale: f32) {
 pub fn send_aircraft(json: &str) {
     #[cfg(target_arch = "wasm32")]
     js::aircraft(json);
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = json;
+}
+
+/// A single tap on a live vessel (#57): its name, group, AIS type, nav status and timestamp as JSON
+/// ([`crate::ships::ShipHit::json`]), for the shell's place panel.
+pub fn send_ship(json: &str) {
+    #[cfg(target_arch = "wasm32")]
+    js::ship(json);
     #[cfg(not(target_arch = "wasm32"))]
     let _ = json;
 }

@@ -9,6 +9,7 @@ mod live;
 mod paper;
 mod planes;
 mod platform;
+mod ships;
 mod sky;
 mod stats;
 mod tide;
@@ -69,6 +70,7 @@ fn main() {
         .add_plugins(Material2dPlugin::<paper::FrameMaterial>::default())
         .add_plugins(Material2dPlugin::<light::LightMaterial>::default())
         .add_plugins(Material2dPlugin::<planes::PlaneMaterial>::default())
+        .add_plugins(Material2dPlugin::<ships::ShipMaterial>::default())
         .add_plugins(Material2dPlugin::<sky::GroundMaterial>::default())
         .add_plugins(Material2dPlugin::<sky::AirMaterial>::default())
         .add_plugins(Material2dPlugin::<tide::TideMaterial>::default())
@@ -85,6 +87,7 @@ fn main() {
                 paper::setup,
                 light::setup,
                 planes::setup,
+                ships::setup,
                 sky::setup,
                 tide::setup,
                 vehicles::setup_fleet,
@@ -100,9 +103,9 @@ fn main() {
                 camera::report_view,
                 tiles::stream_tiles,
                 live::pump,
-                live::draw_markers.run_if(|p: Res<Params>| p.debug),
                 paper::toggle,
                 light::update,
+                ships::draw,
                 planes::draw,
                 sky::update,
                 tide::update,

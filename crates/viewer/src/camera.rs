@@ -29,8 +29,9 @@ use bevy::window::PrimaryWindow;
 
 use crate::planes::PlaneHits;
 use crate::platform::{
-    Command, Params, reduced_motion, send_aircraft, send_tap, send_view, take_commands,
+    Command, Params, reduced_motion, send_aircraft, send_ship, send_tap, send_view, take_commands,
 };
+use crate::ships::ShipHits;
 use crate::tiles::TileSet;
 use crate::world::*;
 
@@ -572,6 +573,7 @@ pub fn handle_input(
     params: Res<Params>,
     set: Res<TileSet>,
     planes: Option<Res<PlaneHits>>,
+    ships: Option<Res<ShipHits>>,
     mut cam: ResMut<CamState>,
     mut mem: Local<InputMem>,
 ) {
@@ -626,10 +628,13 @@ pub fn handle_input(
         }
     }
     if let Some(w) = mem.taps.single(t) {
-        // a live plane (#58) under the tap wins over the buildings below it
-        match planes.as_ref().and_then(|p| p.at(w)) {
-            Some(hit) => send_aircraft(&hit.json()),
-            None => send_tap(w.x, -w.y, cam.scale),
+        // live aircraft (#58) and vessels (#57) under the tap win over the map below them
+        if let Some(hit) = planes.as_ref().and_then(|p| p.at(w)) {
+            send_aircraft(&hit.json());
+        } else if let Some(hit) = ships.as_ref().and_then(|s| s.at(w)) {
+            send_ship(&hit.json());
+        } else {
+            send_tap(w.x, -w.y, cam.scale);
         }
     }
 

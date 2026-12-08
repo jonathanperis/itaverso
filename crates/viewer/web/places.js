@@ -214,6 +214,15 @@ const WORDS = {
       narrow: 'Jato de corredor único', wide: 'Jato de fuselagem larga', turboprop: 'Turboélice',
       light: 'Avião leve', heli: 'Helicóptero', unknown: 'Aeronave',
     },
+    // live vessels (#57)
+    ship: 'Embarcação', 'ship-type': 'Tipo', 'ship-data': 'Fonte',
+    'ship-ais': (hm) => `dados AIS de ${hm}`,
+    'ship-credit': 'Navios: aisstream.io',
+    'ship-status': 'Situação', 'ship-anchored': 'Fundeado', 'ship-moored': 'Atracado',
+    ships: {
+      fishing: 'Barco pesqueiro', sailing: 'Veleiro / lazer', tug: 'Rebocador / serviço',
+      passenger: 'Passageiros', cargo: 'Navio cargueiro', tanker: 'Navio-tanque', other: 'Embarcação',
+    },
   },
   en: {
     close: 'Close', share: 'Share', address: 'Address', area: 'Neighbourhood', levels: 'Floors', osm: 'OpenStreetMap',
@@ -225,6 +234,14 @@ const WORDS = {
     groups: {
       narrow: 'Narrow-body jet', wide: 'Wide-body jet', turboprop: 'Turboprop',
       light: 'Light aircraft', heli: 'Helicopter', unknown: 'Aircraft',
+    },
+    ship: 'Vessel', 'ship-type': 'Type', 'ship-data': 'Data',
+    'ship-ais': (hm) => `AIS data from ${hm}`,
+    'ship-credit': 'Ships: aisstream.io',
+    'ship-status': 'Status', 'ship-anchored': 'At anchor', 'ship-moored': 'Moored',
+    ships: {
+      fishing: 'Fishing vessel', sailing: 'Sailing / pleasure', tug: 'Tug / service',
+      passenger: 'Passenger vessel', cargo: 'Cargo ship', tanker: 'Tanker', other: 'Vessel',
     },
   },
 };
@@ -243,10 +260,13 @@ export function placeName(f, en) {
 
 /**
  * opts: { base, en, isDrawn(x, y), goTo(x, y, scale), onSelect(id | null), share(), focusMap(), panel, wrap }
- * Returns { view(x, y, scale), tap(x, y, scale), aircraft(info), open(id, { center, region }), close(), selected() }.
+ * Returns { view(x, y, scale), tap(x, y, scale), aircraft(info), ship(info), open(id, { center, region }), close(), selected() }.
  */
 export function initPlaces(opts) {
   const w = WORDS[opts.en ? 'en' : 'pt'];
+  const aisFmt = new Intl.DateTimeFormat(opts.en ? 'en-GB' : 'pt-BR', {
+    timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit', hour12: false,
+  });
   const base = opts.base;
   const panel = opts.panel;
   const regions = new Map(); // key -> Promise<features[]>
@@ -507,6 +527,38 @@ export function initPlaces(opts) {
     if (!panel.open) panel.show();
     panel.querySelector('.scroll').scrollTop = 0;
   }
+  // a live vessel (#57): same place-panel pattern with name, type and "dados AIS de HH:MM"; no MMSI lookup.
+  function showShip(info) {
+    gen++; // a pending building tap must not replace it
+    sel = null;
+    drawHighlight(null);
+    opts.onSelect(null);
+    const group = w.ships[info.group] ?? w.ships.other;
+    $('#place-title').textContent = info.name || group;
+    $('#place-kind').textContent = info.name ? group : '';
+    $('#place-kind').hidden = !$('#place-kind').textContent;
+    const fig = $('#place-photo');
+    $('#place-img').removeAttribute('src');
+    fig.hidden = true;
+    $('#place-badges').hidden = true;
+    $('#place-summary').hidden = true;
+    $('#place-wiki').hidden = true;
+    const rows = [[w['ship-type'], group]];
+    if (info.nav_status === 1) rows.push([w['ship-status'], w['ship-anchored']]);
+    else if (info.nav_status === 5) rows.push([w['ship-status'], w['ship-moored']]);
+    if (typeof info.updated_ms === 'number' && info.updated_ms > 0) {
+      rows.push([w['ship-data'], w['ship-ais'](aisFmt.format(new Date(info.updated_ms)))]);
+    }
+    $('#place-facts').replaceChildren(...rows.map(([k, v]) => {
+      const li = el('li');
+      li.append(el('span', {}, k), el('span', {}, v));
+      return li;
+    }));
+    $('#place-src').replaceChildren(ext('https://aisstream.io/', w['ship-credit']));
+    $('#place-share').hidden = true;
+    if (!panel.open) panel.show();
+    panel.querySelector('.scroll').scrollTop = 0;
+  }
 
   $('#place-close').addEventListener('click', () => { close(); opts.focusMap?.(); });
   $('#place-share').addEventListener('click', () => opts.share());
@@ -551,6 +603,7 @@ export function initPlaces(opts) {
       return true;
     },
     aircraft: showAircraft,
+    ship: showShip,
     close,
     selected: () => sel?.id ?? null,
   };

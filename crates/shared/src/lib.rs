@@ -8,6 +8,7 @@
 //! - [`sun`]: sun position, sunrise and sunset (NOAA formula, #53, #59).
 //! - [`daylight`]: the map's day / golden hour / dusk / night grade from the sun, and the
 //!   viewer's `?time=` override (#59).
+//! - [`season`]: seasonal, holiday, weekend and Centro Sant'Ana crowd multipliers (#65).
 //! - [`vessel`]: how the viewer draws and filters live vessels: AIS ship-type groups,
 //!   stationary status, and the OSM land/water mask (#57).
 
@@ -15,5 +16,8 @@ pub mod aircraft;
 pub mod daylight;
 pub mod grid;
 pub mod pyramid;
+pub mod season;
 pub mod sun;
 pub mod vessel;
+
+pub use season::{crowd_factor, crowd_factor_at, crowd_factor_centro};

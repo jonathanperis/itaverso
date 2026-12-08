@@ -15,6 +15,7 @@ self.onmessage = (e) => {
       host: m.host,
       concurrency: m.concurrency,
       onTile: (t) => self.postMessage({ type: 'tile', ...t }, [t.buffer]),
+      onError: () => self.postMessage({ type: 'tile_error' }),
     });
     self.postMessage({ type: 'ready' });
   } else if (m.type === 'manifest') {

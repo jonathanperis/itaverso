@@ -21,7 +21,7 @@ export function tileHashes(manifestText) {
   return m;
 }
 
-export function createTileLoader({ base, host = '', concurrency = 6, onTile }) {
+export function createTileLoader({ base, host = '', concurrency = 6, onTile, onError }) {
   let hashes = null; // from manifest.txt, needed only with a host
   const urlFor = (key) => {
     const h = host && hashes?.get(key);
@@ -73,6 +73,7 @@ export function createTileLoader({ base, host = '', concurrency = 6, onTile }) {
         failures.set(key, n);
         done.add(key);
         if (n <= 3) setTimeout(() => { done.delete(key); pump(); }, 1000 * 2 ** (n - 1));
+        else onError?.();
       }
     } finally {
       if (inflight.get(key) === ac) inflight.delete(key);

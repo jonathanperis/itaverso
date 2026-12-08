@@ -261,21 +261,35 @@ jobs:
           TILE_HOST: https://tiles.jonathanperis.dev
         run: ./publish-tiles.sh dist | tee -a "$GITHUB_STEP_SUMMARY"
 
-      # Google Analytics 4, same as the other jonathanperis.dev sites: the measurement ID comes
-      # from the PUBLIC_GA_ID repository secret and is added only to the deployed pages, after
-      # the smoke test, so pull request builds and the smoke test stay analytics-free.
-      - name: Inject Google Analytics
+      # Visits analytics (#73, AGENTS.md §7): deployed Pages only (never PR builds or the smoke
+      # test). Prefer cookieless Cloudflare Web Analytics when PUBLIC_CF_ANALYTICS_TOKEN is set
+      # (`"spa":false` avoids re-counting history.replaceState updates from ?view= / ?b=); fall
+      # back to PUBLIC_GA_ID only while PUBLIC_CF_ANALYTICS_TOKEN is unset.
+      - name: Inject analytics
         if: github.event_name != 'pull_request'
         env:
+          PUBLIC_CF_ANALYTICS_TOKEN: ${{ secrets.PUBLIC_CF_ANALYTICS_TOKEN }}
           PUBLIC_GA_ID: ${{ secrets.PUBLIC_GA_ID }}
         run: |
-          [[ -n "$PUBLIC_GA_ID" ]] || { echo "PUBLIC_GA_ID not set; skipping"; exit 0; }
-          tag="<script async src=\"https://www.googletagmanager.com/gtag/js?id=${PUBLIC_GA_ID}\"></script><script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','${PUBLIC_GA_ID}');</script>"
+          if [[ -n "$PUBLIC_CF_ANALYTICS_TOKEN" ]]; then
+            [[ "$PUBLIC_CF_ANALYTICS_TOKEN" =~ ^[A-Za-z0-9_-]+$ ]] || { echo "invalid PUBLIC_CF_ANALYTICS_TOKEN format" >&2; exit 1; }
+            tag="<script defer src=\"https://static.cloudflareinsights.com/beacon.min.js\" data-cf-beacon='{\"token\":\"${PUBLIC_CF_ANALYTICS_TOKEN}\",\"spa\":false}'></script>"
+            marker="static.cloudflareinsights.com/beacon.min.js"
+            label="Cloudflare Web Analytics beacon"
+          elif [[ -n "$PUBLIC_GA_ID" ]]; then
+            [[ "$PUBLIC_GA_ID" =~ ^[A-Za-z0-9_-]+$ ]] || { echo "invalid PUBLIC_GA_ID format" >&2; exit 1; }
+            tag="<script async src=\"https://www.googletagmanager.com/gtag/js?id=${PUBLIC_GA_ID}\"></script><script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','${PUBLIC_GA_ID}');</script>"
+            marker="gtag/js?id=${PUBLIC_GA_ID}"
+            label="GA fallback tag"
+          else
+            echo "neither PUBLIC_CF_ANALYTICS_TOKEN nor PUBLIC_GA_ID set; skipping"
+            exit 0
+          fi
           for page in dist/index.html dist/progress/index.html; do
             [[ -f "$page" ]] || continue
             TAG="$tag" perl -0pi -e 's#</head>#$ENV{TAG}\n</head>#' "$page"
-            grep -q "gtag/js?id=${PUBLIC_GA_ID}" "$page"
-            echo "GA tag added to $page"
+            grep -qF "$marker" "$page"
+            echo "${label} added to $page"
           done
 
       - uses: actions/upload-pages-artifact@v5

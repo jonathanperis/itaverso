@@ -116,7 +116,13 @@ table CloudMask {
   low: [ubyte];
 }
 
-union Payload { Vessel, Aircraft, Weather }
+/// A simulated car on the road network (#64).
+table Car {
+  /// Vehicle style / colour palette index (0..255).
+  style: ubyte;
+}
+
+union Payload { Vessel, Aircraft, Weather, Car }
 
 table Entity {
   /// Stable id, unique across kinds (see itaverso_proto::entity_id).

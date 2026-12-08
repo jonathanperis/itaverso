@@ -5,6 +5,7 @@
 
 mod beach_life;
 mod camera;
+mod cars;
 mod easter_eggs;
 mod light;
 mod live;
@@ -74,6 +75,7 @@ fn main() {
         .add_plugins(Material2dPlugin::<light::LightMaterial>::default())
         .add_plugins(Material2dPlugin::<planes::PlaneMaterial>::default())
         .add_plugins(Material2dPlugin::<ships::ShipMaterial>::default())
+        .add_plugins(Material2dPlugin::<cars::CarMaterial>::default())
         .add_plugins(Material2dPlugin::<easter_eggs::EggMaterial>::default())
         .add_plugins(Material2dPlugin::<sky::GroundMaterial>::default())
         .add_plugins(Material2dPlugin::<sky::AirMaterial>::default())
@@ -94,6 +96,7 @@ fn main() {
                 light::setup,
                 planes::setup,
                 ships::setup,
+                cars::setup,
                 easter_eggs::setup,
                 sky::setup,
                 tide::setup,
@@ -116,6 +119,7 @@ fn main() {
                 paper::toggle,
                 light::update,
                 ships::draw,
+                cars::draw,
                 easter_eggs::draw,
                 planes::draw,
                 sky::update,

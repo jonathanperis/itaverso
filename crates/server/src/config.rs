@@ -27,6 +27,12 @@ pub struct Config {
     pub max_client_frame: usize,
     /// Run the Open-Meteo weather feed (#53) when not in `--demo` (`ITAVERSO_WEATHER`, default on).
     pub weather: bool,
+    /// Run the deterministic car traffic simulation (#64) (`ITAVERSO_CARS`, default on).
+    pub cars: bool,
+    /// Maximum number of active simulated cars (`ITAVERSO_CAR_CAP`, default 500).
+    pub car_cap: usize,
+    /// Deterministic PRNG seed for the car simulation (`ITAVERSO_CAR_SEED`).
+    pub car_seed: u64,
 }
 
 impl Default for Config {
@@ -41,6 +47,9 @@ impl Default for Config {
             max_viewport_px: 200_000.0,
             max_client_frame: 16 * 1024,
             weather: true,
+            cars: true,
+            car_cap: crate::cars::DEFAULT_CAR_CAP,
+            car_seed: crate::cars::DEFAULT_CAR_SEED,
         }
     }
 }
@@ -60,6 +69,21 @@ impl Config {
         if let Ok(v) = std::env::var("ITAVERSO_WEATHER") {
             cfg.weather =
                 parse_switch(&v).ok_or(format!("ITAVERSO_WEATHER={v:?}: use on or off"))?;
+        }
+        if let Ok(v) = std::env::var("ITAVERSO_CARS") {
+            cfg.cars = parse_switch(&v).ok_or(format!("ITAVERSO_CARS={v:?}: use on or off"))?;
+        }
+        if let Ok(v) = std::env::var("ITAVERSO_CAR_CAP") {
+            cfg.car_cap = v
+                .trim()
+                .parse()
+                .map_err(|e| format!("ITAVERSO_CAR_CAP={v:?}: {e}"))?;
+        }
+        if let Ok(v) = std::env::var("ITAVERSO_CAR_SEED") {
+            cfg.car_seed = v
+                .trim()
+                .parse()
+                .map_err(|e| format!("ITAVERSO_CAR_SEED={v:?}: {e}"))?;
         }
         Ok(cfg)
     }

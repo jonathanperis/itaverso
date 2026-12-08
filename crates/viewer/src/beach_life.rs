@@ -27,6 +27,7 @@ use itaverso_shared::sun;
 use crate::camera::CamState;
 use crate::light::Daylight;
 use crate::live::LiveStore;
+use crate::occlusion::OcclusionState;
 use crate::platform::{self, Params};
 use crate::sky::SkyLayer;
 use crate::tide::{self, ShorePoint, TideLayer};
@@ -78,6 +79,8 @@ pub struct BeachMaterial {
     #[texture(1)]
     #[sampler(2)]
     pub atlas: Handle<Image>,
+    #[texture(3)]
+    pub depth: Handle<Image>,
 }
 
 impl Material2d for BeachMaterial {
@@ -980,6 +983,18 @@ fn empty_mesh() -> Mesh {
     mesh
 }
 
+fn pack_beach_alpha(kind_tag: f32, corner_y: f32, foot_y: f32) -> f32 {
+    let base = if kind_tag < 0.25 {
+        0.0
+    } else if kind_tag < 0.75 {
+        0.35
+    } else {
+        0.70
+    };
+    let above = itaverso_shared::depth::sprite_above_ground_m(corner_y, foot_y).clamp(0.0, 25.0);
+    base + above * 0.01
+}
+
 fn push_sprite_quad(
     pos: &mut Vec<[f32; 3]>,
     uv: &mut Vec<[f32; 2]>,
@@ -998,14 +1013,23 @@ fn push_sprite_quad(
     } else {
         (tag_u, tag_u + 1.0)
     };
+    let y_bot = world.y - half.y;
+    let y_top = world.y + half.y;
+    let a_bot = pack_beach_alpha(color[3], y_bot, world.y);
+    let a_top = pack_beach_alpha(color[3], y_top, world.y);
     pos.extend_from_slice(&[
-        [world.x - half.x, world.y - half.y, 0.0],
-        [world.x + half.x, world.y - half.y, 0.0],
-        [world.x + half.x, world.y + half.y, 0.0],
-        [world.x - half.x, world.y + half.y, 0.0],
+        [world.x - half.x, y_bot, 0.0],
+        [world.x + half.x, y_bot, 0.0],
+        [world.x + half.x, y_top, 0.0],
+        [world.x - half.x, y_top, 0.0],
     ]);
     uv.extend_from_slice(&[[u0, 1.0], [u1, 1.0], [u1, 0.0], [u0, 0.0]]);
-    col.extend_from_slice(&[color; 4]);
+    col.extend_from_slice(&[
+        [color[0], color[1], color[2], a_bot],
+        [color[0], color[1], color[2], a_bot],
+        [color[0], color[1], color[2], a_top],
+        [color[0], color[1], color[2], a_top],
+    ]);
     idx.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
 }
 
@@ -1043,6 +1067,7 @@ pub fn fade_for_scale(scale: f32) -> BeachParams {
 pub fn setup(
     mut commands: Commands,
     assets: Res<AssetServer>,
+    occlusion: Res<OcclusionState>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<BeachMaterial>>,
 ) {
@@ -1051,6 +1076,7 @@ pub fn setup(
     let material = materials.add(BeachMaterial {
         params: BeachParams { fade: Vec4::ONE },
         atlas: assets.load("beach.png"),
+        depth: occlusion.target.clone(),
     });
     let static_mesh = meshes.add(empty_mesh());
     let walker_mesh = meshes.add(empty_mesh());
@@ -1095,6 +1121,7 @@ pub fn update(
     store: Res<LiveStore>,
     sky: Res<SkyLayer>,
     tide: Res<TideLayer>,
+    occlusion: Res<OcclusionState>,
     mut layer: ResMut<BeachLayer>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<BeachMaterial>>,
@@ -1142,11 +1169,14 @@ pub fn update(
     );
 
     let fade = fade_for_scale(cam.scale);
-    if fade != layer.last_fade
-        && let Some(mut mat) = materials.get_mut(&layer.material)
-    {
-        mat.params = fade;
-        layer.last_fade = fade;
+    if let Some(mut mat) = materials.get_mut(&layer.material) {
+        if fade != layer.last_fade {
+            mat.params = fade;
+            layer.last_fade = fade;
+        }
+        if mat.depth != occlusion.target {
+            mat.depth = occlusion.target.clone();
+        }
     }
 
     let Some(plan) = layer.plan.as_ref() else {

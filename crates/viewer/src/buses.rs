@@ -41,6 +41,8 @@ pub struct BusMaterial {
     #[texture(0)]
     #[sampler(1)]
     pub atlas: Handle<Image>,
+    #[texture(2)]
+    pub depth: Handle<Image>,
 }
 
 impl Material2d for BusMaterial {
@@ -186,10 +188,12 @@ struct Look {
 pub fn setup(
     mut commands: Commands,
     assets: Res<AssetServer>,
+    occlusion: Res<crate::occlusion::OcclusionState>,
     mut materials: ResMut<Assets<BusMaterial>>,
 ) {
     let material = materials.add(BusMaterial {
         atlas: assets.load("buses.png"),
+        depth: occlusion.target.clone(),
     });
     commands.insert_resource(BusLayer {
         material,
@@ -212,10 +216,14 @@ fn quad_mesh(f: Vec2, r: Vec2, color: [f32; 4], cell: usize) -> Mesh {
     let tag_u = 4.0 * cell as f32;
     let mut pos = Vec::with_capacity(4);
     let mut uv = Vec::with_capacity(4);
+    let mut col = Vec::with_capacity(4);
     for (a, b) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
         let p = f * a + r * b;
+        // Pack ground-referenced height budget (`1.0..3.5 m` for buses) in `COLOR.a` (#68).
+        let above = itaverso_shared::depth::OCCLUDE_SLACK_M + p.y.max(0.0) * 5.0;
         pos.push([p.x, p.y, 0.0]);
         uv.push([tag_u + 0.5 + 0.5 * a, 0.5 + 0.5 * b]);
+        col.push([color[0], color[1], color[2], above]);
     }
     let mut mesh = Mesh::new(
         PrimitiveTopology::TriangleList,
@@ -223,7 +231,7 @@ fn quad_mesh(f: Vec2, r: Vec2, color: [f32; 4], cell: usize) -> Mesh {
     );
     mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, pos);
     mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, uv);
-    mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, vec![color; 4]);
+    mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, col);
     mesh.insert_indices(Indices::U16(vec![0, 1, 2, 0, 2, 3]));
     mesh
 }
@@ -249,13 +257,20 @@ pub fn draw(
     cam: Res<CamState>,
     store: Res<LiveStore>,
     light: Res<Daylight>,
+    occlusion: Res<crate::occlusion::OcclusionState>,
     mut layer: ResMut<BusLayer>,
     mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<BusMaterial>>,
     mut hits: ResMut<BusHits>,
     mut stats: ResMut<BusStats>,
     mut q: Query<(&mut Transform, &mut Visibility)>,
     mut basis: Local<Option<(Vec2, Vec2)>>,
 ) {
+    if let Some(mut mat) = materials.get_mut(&layer.material)
+        && mat.depth != occlusion.target
+    {
+        mat.depth = occlusion.target.clone();
+    }
     if layer.slots.is_empty() && !store.entities.values().any(|t| t.kind == Kind::Bus) {
         if !hits.0.is_empty() || !stats.all.is_empty() {
             hits.0.clear();

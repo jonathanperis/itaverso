@@ -37,7 +37,9 @@ and auto top-up must **never** be enabled).
 - **Raw renders stay transient**: raw Google 3D Tiles renders and 2D satellite
   crops exist only in `$RUNNER_TEMP/work` or memory during a job and are deleted
   immediately. Never commit, upload, publish, log, or display them (spike
-  artifacts expire in at most 1 day).
+  artifacts expire in at most 1 day). Under the 2026-12-08 ADR-001 amendment,
+  derived depth (`z_up`) lossless WebPs from `.github/workflows/render-depth.yml`
+  are stored without any RGB colour.
 - **Stored outputs**: stylized frames/cores live in private R2 bucket
   `R2_SOURCE_BUCKET` (`itaverso-source`, via `pipeline/sourcesync.mjs`); metadata
   and numeric audit scores live on the `tiles` branch.
@@ -50,6 +52,7 @@ and auto top-up must **never** be enabled).
 |---|---|---|
 | `.github/workflows/generate-tiles.yml` | **Paid** (Google + xAI) | Manual dispatch; enforces hard `max_xai_images` cap |
 | `.github/workflows/photo-audit.yml` | **Paid** (Google only, $0 xAI) | Manual dispatch; per-tile audit vs. transient 3D/2D imagery |
+| `.github/workflows/render-depth.yml` | **Paid** (Google only, $0 xAI) | Manual dispatch; strictly derived `z_up` depth rasters under hard cumulative $325 cap (ADR-001 2026-12-08 amendment); **never** dispatch unprompted |
 | `.github/workflows/stitch-tiles.yml` | **Free** | Rebuilds `tiles/stitched/`, water composites, QA sheets, and `atlas` |
 | `.github/workflows/viewer.yml` | **Free** | Builds pyramid + Bevy wasm (`<= 8 MB`), smoke-tests, deploys Pages |
 | `.github/workflows/source-resync.yml` | **Free** | Syncs images between `tiles` branch and `R2_SOURCE_BUCKET` |

@@ -20,6 +20,7 @@ use itaverso_shared::pyramid::MATRIZ_PYRAMID_PX;
 use crate::camera::CamState;
 use crate::light::Daylight;
 use crate::live::{LiveStore, ground_basis};
+use crate::occlusion::OcclusionState;
 use crate::platform::{self, Params};
 
 /// Drawn above ground/tide/light (−70) and below ships (20), aircraft (25), and weather (28).
@@ -48,6 +49,8 @@ pub struct CarMaterial {
     #[texture(0)]
     #[sampler(1)]
     pub atlas: Handle<Image>,
+    #[texture(2)]
+    pub depth: Handle<Image>,
 }
 
 impl Material2d for CarMaterial {
@@ -64,6 +67,7 @@ impl Material2d for CarMaterial {
 pub struct CarLayer {
     entity: Entity,
     mesh: Handle<Mesh>,
+    material: Handle<CarMaterial>,
 }
 
 /// Summary of rendered simulated cars for `?debug=1` and smoke assertions.
@@ -123,23 +127,29 @@ pub fn style_color(style: u8, tint: [f32; 3]) -> [f32; 4] {
 pub fn setup(
     mut commands: Commands,
     assets: Res<AssetServer>,
+    occlusion: Res<OcclusionState>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<CarMaterial>>,
 ) {
     let mesh = meshes.add(empty_mesh());
     let material = materials.add(CarMaterial {
         atlas: assets.load("sprites.png"),
+        depth: occlusion.target.clone(),
     });
     let entity = commands
         .spawn((
             Mesh2d(mesh.clone()),
-            MeshMaterial2d(material),
+            MeshMaterial2d(material.clone()),
             Transform::from_xyz(0.0, 0.0, CARS_Z),
             NoFrustumCulling,
             Visibility::Hidden,
         ))
         .id();
-    commands.insert_resource(CarLayer { entity, mesh });
+    commands.insert_resource(CarLayer {
+        entity,
+        mesh,
+        material,
+    });
     commands.init_resource::<CarStats>();
 }
 
@@ -151,13 +161,20 @@ pub fn draw(
     cam: Res<CamState>,
     store: Res<LiveStore>,
     light: Res<Daylight>,
+    occlusion: Res<OcclusionState>,
     layer: Res<CarLayer>,
     mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<CarMaterial>>,
     mut stats: ResMut<CarStats>,
     mut q: Query<&mut Visibility>,
     mut basis: Local<Option<(Vec2, Vec2)>>,
     mut last_report: Local<Option<f64>>,
 ) {
+    if let Some(mut mat) = materials.get_mut(&layer.material)
+        && mat.depth != occlusion.target
+    {
+        mat.depth = occlusion.target.clone();
+    }
     let now = time.elapsed_secs_f64();
     let has_cars = store.entities.values().any(|t| t.kind == Kind::Car);
     if !has_cars {
@@ -257,12 +274,13 @@ pub fn draw(
             *ground + fwd + right,
             *ground - fwd + right,
         ];
+        let color = style_color(*style, tint);
         for corner in corners {
+            let above = occlusion.sprite_above_ground_m(corner.y, ground.y);
             pos.push([corner.x, corner.y, z]);
+            col.push([color[0], color[1], color[2], above]);
         }
         uv.extend_from_slice(&[[0.0, 0.0], [0.25, 0.0], [0.25, 1.0], [0.0, 1.0]]);
-        let color = style_color(*style, tint);
-        col.extend_from_slice(&[color; 4]);
         let b = (i * 4) as u32;
         idx.extend_from_slice(&[b, b + 1, b + 2, b, b + 2, b + 3]);
     }

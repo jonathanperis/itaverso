@@ -59,6 +59,30 @@ curl -s -D - -o /dev/null -H 'Origin: https://jonathanperis.dev' "$TILE_HOST/$sa
 
 TAG="<meta name=\"itaverso-tiles\" content=\"$TILE_HOST\">" perl -0pi -e 's#</head>#$ENV{TAG}\n</head>#' "$DIST/index.html"
 grep -q 'name="itaverso-tiles"' "$DIST/index.html"
-find "$TILES" -name '*.webp' -delete
-find "$TILES" -mindepth 1 -type d -empty -delete
-echo "site now reads tiles from $TILE_HOST; Pages artifact keeps only manifest.txt ($(du -sh "$DIST" | cut -f1) total)"
+find "$TILES" -not -path "$TILES/depth/*" -name '*.webp' -delete
+find "$TILES" -mindepth 1 -not -path "$TILES/depth*" -type d -empty -delete
+
+if [[ -f "$TILES/depth/manifest.txt" ]]; then
+  aws s3api list-objects-v2 --endpoint-url "$EP" --bucket "$R2_BUCKET" --prefix d/ \
+    --query 'Contents[].Key' --output text | tr '\t' '\n' | grep -v '^None$' | sort -u > "$work/have-d" || true
+  dtotal=0 dnew=0
+  mkdir -p "$work/up-d"
+  while read -r z x y h _; do
+    [[ -z "$z" || "$z" == \#* ]] && continue
+    dtotal=$((dtotal + 1))
+    key="d/$z/$x/$y-$h.webp"
+    if ! grep -qxF "$key" "$work/have-d"; then
+      mkdir -p "$work/up-d/d/$z/$x"
+      cp "$TILES/depth/$z/$x/$y.webp" "$work/up-d/$key"
+      dnew=$((dnew + 1))
+    fi
+  done < "$TILES/depth/manifest.txt"
+  echo "depth tiles: $dtotal in the manifest, $dnew to upload, $((dtotal - dnew)) already in R2"
+  if (( dnew > 0 )); then
+    aws s3 cp "$work/up-d/" "s3://$R2_BUCKET/" --recursive --endpoint-url "$EP" --only-show-errors \
+      --content-type image/webp --cache-control "public, max-age=31536000, immutable"
+  fi
+  find "$TILES/depth" -name '*.webp' -delete
+  find "$TILES/depth" -mindepth 1 -type d -empty -delete
+fi
+echo "site now reads tiles from $TILE_HOST; Pages artifact keeps only manifests ($(du -sh "$DIST" | cut -f1) total)"

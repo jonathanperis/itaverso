@@ -1,12 +1,12 @@
-// Moving sprites with depth occlusion (issue #10).
+// Moving sprites with depth occlusion (#10, #68).
 //
-// Per vertex: uv into the sprite atlas, COLOR.rgb = tint, COLOR.a = the sprite's
-// normalised isometric ground depth (u + v) / 8192, or < 0 for "never occluded".
+// Per vertex: uv into the sprite atlas, COLOR.rgb = tint, COLOR.a = sprite height budget
+// above local terrain `h_ground` (metres, derived from `DIR`/`UP`: `max(0, ΔY_m) / cos(45 deg) + slack`),
+// or < 0 for "never occluded" (planes and ships).
 //
-// `depth_tex` is an off-screen copy of the screen made from the per-tile depth
-// textures: R = depth high byte, G = low byte, B = 255 where a building is.
-// It is an sRGB texture (so the 8-bit values survive Bevy's sRGB main pass
-// unchanged), so we re-encode to recover the exact bytes.
+// `depth_tex` is an off-screen sRGB render target drawn by `DepthCam` from the `256 px` lossless
+// depth pyramid: `R, G` = 12-bit quantized `z_surface` (`-32..+991.5 m`, step `0.25 m`),
+// `B` = stripped terrain floor `h_ground` (`-32..+222 m`, step `1.0 m`; `0` = invalid/no depth).
 
 import bevy_sprite_render::mesh2d::{vertex_output::VertexOutput, view_bindings::view};
 
@@ -24,26 +24,32 @@ fn to_byte(linear: f32) -> f32 {
     return round(clamp(s, 0.0, 1.0) * 255.0);
 }
 
+fn depth_occludes(frag_xy: vec2<f32>, above_ground_m: f32) -> bool {
+    if above_ground_m < 0.0 {
+        return false;
+    }
+    let dims = vec2<f32>(textureDimensions(depth_tex));
+    let p = vec2<i32>(frag_xy * dims / view.viewport.zw);
+    let d = textureLoad(depth_tex, clamp(p, vec2<i32>(0), vec2<i32>(dims) - vec2<i32>(1)), 0);
+    let b_byte = to_byte(d.b);
+    if b_byte < 0.5 {
+        return false;
+    }
+    let q_s = to_byte(d.r) * 256.0 + to_byte(d.g);
+    if q_s < 0.5 {
+        return false;
+    }
+    let surface_m = -32.0 + (q_s - 1.0) * 0.25;
+    let ground_m = -32.0 + (b_byte - 1.0) * 1.0;
+    return surface_m > ground_m + above_ground_m;
+}
+
 @fragment
 fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     let texel = textureSample(atlas, atlas_sampler, in.uv);
-    let sprite_depth = in.color.a;
-
-    if sprite_depth >= 0.0 {
-        let dims = vec2<f32>(textureDimensions(depth_tex));
-        let frag = in.position.xy - view.viewport.xy;
-        let p = vec2<i32>(frag * dims / view.viewport.zw);
-        let d = textureLoad(depth_tex, clamp(p, vec2<i32>(0), vec2<i32>(dims) - vec2<i32>(1)), 0);
-        if d.b > 0.5 {
-            let key = to_byte(d.r) * 256.0 + to_byte(d.g);
-            let occluder = (key - 1.0) / 65534.0;
-            // ~4 ground units of slack against quantisation
-            if occluder > sprite_depth + 0.0005 {
-                discard;
-            }
-        }
+    if depth_occludes(in.position.xy - view.viewport.xy, in.color.a) {
+        discard;
     }
-
     if texel.a < 0.02 {
         discard;
     }

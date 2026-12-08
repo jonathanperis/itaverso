@@ -10,7 +10,7 @@
 #   dist/webgpu/viewer{.js,_bg.wasm} Bevy built with the `webgpu` feature
 #   dist/webgl2/viewer{.js,_bg.wasm} Bevy built with the `webgl2` feature
 #   dist/assets/tiles/               the map pyramid built by crates/tiler (#36): z/x/y.webp,
-#                                    manifest.txt, pyramid.json
+#                                    manifest.txt, pyramid.json; optional depth/ pyramid (#68)
 #   dist/assets/sprites.png, shaders benchmark sprite atlas (crates/gen-tiles) and shader
 #   dist/assets/planes.png           live aircraft atlas (crates/gen-tiles, #58)
 #   dist/assets/ships.png            live vessel atlas (crates/gen-tiles, #57)
@@ -23,6 +23,7 @@
 #
 # Inputs:
 #   PYRAMID=<dir>   output of `itaverso-tiler build` (required)
+#   DEPTH=<dir>     optional output of `itaverso-tiler depth` (#68; defaults to $PYRAMID/depth if present)
 #   PROGRESS=<dir>  output of `itaverso-tiler progress` (optional)
 #   PLACES=<dir>    output of `tools/places/build_places.py` (optional)
 # See README.md for how to build both from the `tiles` branch.
@@ -41,6 +42,7 @@ PROFILE=wasm-release
 BACKENDS="${BACKENDS:-webgpu webgl2}"
 
 PYRAMID="${PYRAMID:-}"
+DEPTH="${DEPTH:-}"
 PROGRESS="${PROGRESS:-}"
 PLACES="${PLACES:-}"
 ROADS="${ROADS:-../../crates/server/data/roads.bin}"
@@ -54,6 +56,17 @@ mkdir -p "$OUT/assets/tiles"
 
 echo "==> map pyramid from $PYRAMID"
 cp -R "$PYRAMID"/. "$OUT/assets/tiles/"
+if [[ -n "$DEPTH" ]]; then
+  [[ -f "$DEPTH/manifest.txt" ]] || { echo "DEPTH=$DEPTH has no manifest.txt" >&2; exit 1; }
+  echo "==> depth pyramid from $DEPTH"
+  mkdir -p "$OUT/assets/tiles/depth"
+  cp -R "$DEPTH"/. "$OUT/assets/tiles/depth/"
+fi
+if [[ -f "$OUT/assets/tiles/depth/manifest.txt" ]] && ! grep -q '^# depth ' "$OUT/assets/tiles/manifest.txt"; then
+  # Tell the shell a depth pyramid is present so builds without one never request depth/manifest.txt.
+  { printf '# depth depth/manifest.txt\n'; cat "$OUT/assets/tiles/manifest.txt"; } > "$OUT/assets/tiles/manifest.txt.tmp"
+  mv "$OUT/assets/tiles/manifest.txt.tmp" "$OUT/assets/tiles/manifest.txt"
+fi
 if [[ -n "$PROGRESS" ]]; then
   echo "==> progress page from $PROGRESS"
   mkdir -p "$OUT/progress"

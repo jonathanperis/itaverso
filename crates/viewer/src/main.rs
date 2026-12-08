@@ -10,6 +10,7 @@ mod cars;
 mod easter_eggs;
 mod light;
 mod live;
+mod occlusion;
 mod paper;
 mod planes;
 mod platform;
@@ -98,6 +99,7 @@ fn main() {
         .init_resource::<tiles::TileCache>()
         .init_resource::<stats::Startup>()
         .init_resource::<live::LiveStore>()
+        .add_systems(PreStartup, occlusion::setup)
         .add_systems(
             Startup,
             (
@@ -126,10 +128,18 @@ fn main() {
                 camera::update_viewport,
                 camera::handle_input,
                 camera::bench_path,
+                tiles::stream_tiles,
+                occlusion::update,
                 camera::sync_cameras,
                 camera::report_view,
-                tiles::stream_tiles,
                 live::pump,
+            )
+                .chain()
+                .before(FrameStep::Core),
+        )
+        .add_systems(
+            Update,
+            (
                 roads_debug::update.run_if(|p: Res<Params>| p.debug_roads),
                 paper::toggle,
                 light::update,
@@ -148,7 +158,6 @@ fn main() {
                 sky::update,
                 tide::update,
                 beach_life::update,
-                vehicles::resize_depth_target,
                 vehicles::simulate,
             )
                 .chain()

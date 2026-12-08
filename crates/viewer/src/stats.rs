@@ -12,6 +12,7 @@ use crate::camera::CamState;
 use crate::easter_eggs::EggStats;
 use crate::light::Daylight;
 use crate::live::LiveStore;
+use crate::occlusion::OcclusionState;
 use crate::planes::PlaneStats;
 use crate::platform::{BACKEND, Params, send_event, send_stats};
 use crate::ships::ShipStats;
@@ -74,6 +75,7 @@ pub struct ExtraStats<'w> {
     ships: Option<Res<'w, ShipStats>>,
     buses: Option<Res<'w, BusStats>>,
     eggs: Option<Res<'w, EggStats>>,
+    occlusion: Option<Res<'w, OcclusionState>>,
     sky: Option<Res<'w, SkyLayer>>,
     tide: Option<Res<'w, TideLayer>>,
     beach: Option<Res<'w, BeachStats>>,
@@ -165,7 +167,11 @@ pub fn collect(
     let adapter_name = adapter
         .map(|a| a.name.replace(['"', '\\'], ""))
         .unwrap_or_default();
-    let (n, depth) = fleet.map(|f| (f.len(), f.depth_size())).unwrap_or_default();
+    let n = fleet.map_or(0, |f| f.len());
+    let (depth, occ_active, occ_dbg) = extra.occlusion.as_deref().map_or_else(
+        || (UVec2::ZERO, false, "null".to_string()),
+        |o| (o.size, o.active, o.stats_json()),
+    );
     let bench = match (start.bench_started, start.bench_done) {
         (_, true) => "\"done\"".to_string(),
         (Some(t0), false) => format!("{:.1}", now - t0),
@@ -175,7 +181,7 @@ pub fn collect(
     send_stats(&format!(
         "{{\"fps\":{fps_now:.1},\"all\":{},\"moving\":{},\"n\":{n},\"backend\":\"{BACKEND}\",\"adapter\":\"{adapter_name}\",\
          \"z\":{},\"scale\":{:.3},\"tiles\":{{\"cache\":{},\"wanted\":{},\"loaded\":{},\"visible\":{},\"requested\":{},\"evicted\":{},\"pending\":{},\"uploaded_mb\":{:.1}}},\"blank\":{{\"frames\":{},\"total\":{},\"after_full\":{}}},\
-         \"canvas\":[{:.0},{:.0}],\"dpr\":{:.2},\"depth\":[{},{}],\"occlusion\":{},\"uptime\":{now:.1},\"bench\":{bench},\"live\":{},\"light\":{},\"planes\":{},\"ships\":{},\"buses\":{},\"eggs\":{},\"sky\":{},\"tide\":{},\"beach\":{}}}",
+         \"canvas\":[{:.0},{:.0}],\"dpr\":{:.2},\"depth\":[{},{}],\"occlusion\":{occ_active},\"occlusion_debug\":{occ_dbg},\"uptime\":{now:.1},\"bench\":{bench},\"live\":{},\"light\":{},\"planes\":{},\"ships\":{},\"buses\":{},\"eggs\":{},\"sky\":{},\"tide\":{},\"beach\":{}}}",
         pct_json(all),
         pct_json(moving),
         tiles.level,
@@ -196,7 +202,6 @@ pub fn collect(
         cam.dpr,
         depth.x,
         depth.y,
-        params.occlusion,
         live.stats_json(now),
         extra.light.map_or("null".into(), |l| l.stats_json()),
         extra.planes.map_or("null".into(), |p| p.json()),

@@ -11,7 +11,7 @@ import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { cellCamera, FRAME_PX, UP, enuVecToEcef } from "./grid.mjs";
+import { cellCamera, FRAME_PX, UP, enuVecToEcef, ecefToEnu } from "./grid.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const CREDIT_MARGIN = 64; // px below the saved square where Cesium's credit bar is drawn
@@ -30,7 +30,7 @@ async function backgroundShare(file) {
   return +(n / (data.length / 3)).toFixed(3);
 }
 
-export async function startRenderer({ key, maxSse, requestCap, timeoutMs = 120000, log = console.log }) {
+export async function startRenderer({ key, maxSse, requestCap, timeoutMs = 120000, depth = false, log = console.log }) {
   const mask = (s) => String(s).split(key).join("***");
   const cesiumDir = path.join(here, "node_modules", "cesium", "Build", "Cesium");
   const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json",
@@ -61,14 +61,15 @@ export async function startRenderer({ key, maxSse, requestCap, timeoutMs = 12000
     return route.continue();
   });
   await page.goto(`http://127.0.0.1:${server.address().port}/`, { waitUntil: "load" });
-  await page.evaluate(([k, s, b]) => window.setup(k, s, b), [key, maxSse, BACKGROUND]);
+  await page.evaluate(([k, s, b, d]) => window.setup(k, s, b, { depth: d }), [key, maxSse, BACKGROUND, depth]);
 
   let closed = false, lastFailed = 0;
   return {
     counts,
     /**
-     * Render cell (i, j) to `file` (JPEG q92), or any grid camera `cam` (the base layer,
-     * #137, uses a wider frustum). Returns metadata; never the pixels.
+     * Render cell (i, j) to `file` (JPEG q92 in colour mode, lossless encoded height WebP in
+     * depth mode), or any grid camera `cam` (the base layer, #137, uses a wider frustum).
+     * Returns metadata; never raw colour pixels.
      */
     async render(i, j, file, cam = cellCamera(i, j)) {
       // The page is FRAME_PX + CREDIT_MARGIN tall and the saved square is its top part,
@@ -76,11 +77,25 @@ export async function startRenderer({ key, maxSse, requestCap, timeoutMs = 12000
       const mpp = cam.frustumWidthM / FRAME_PX;
       const shift = enuVecToEcef(UP).map((v) => -v * (CREDIT_MARGIN / 2) * mpp);
       const position = cam.position.map((v, k) => v + shift[k]);
+      if (depth) {
+        const camUpM = ecefToEnu(position)[2];
+        await page.evaluate((u) => window.setDepthCamUp(u), camUpM);
+      }
       const before = counts.requests, failedBefore = lastFailed;
       const r = await page.evaluate((c) => window.renderCell(c), { ...cam, position, timeoutMs });
-      await page.screenshot({ path: file, type: "jpeg", quality: 92, clip: { x: 0, y: 0, width: FRAME_PX, height: FRAME_PX }, timeout: 120000 });
       r.googleRequests = counts.requests - before;
-      r.backgroundShare = await backgroundShare(file);
+      if (depth) {
+        const b64 = await page.evaluate((n) => window.readDepthPixels(n), FRAME_PX);
+        const raw = Buffer.from(b64, "base64");
+        let empty = 0;
+        for (let k = 0; k < raw.length; k += 4) if (raw[k + 2] === 0) empty++;
+        r.backgroundShare = +(empty / (raw.length / 4)).toFixed(3);
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        await sharp(raw, { raw: { width: FRAME_PX, height: FRAME_PX, channels: 4 } }).webp({ lossless: true, effort: 4 }).toFile(file);
+      } else {
+        await page.screenshot({ path: file, type: "jpeg", quality: 92, clip: { x: 0, y: 0, width: FRAME_PX, height: FRAME_PX }, timeout: 120000 });
+        r.backgroundShare = await backgroundShare(file);
+      }
       // tiles Google refused or failed in this frame (e.g. the trial credit ran out)
       r.tilesFailed = r.tilesFailedTotal - failedBefore;
       lastFailed = r.tilesFailedTotal;

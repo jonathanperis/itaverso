@@ -34,11 +34,13 @@ pub struct Params {
     /// LRU capacity in tiles (`?cache=`); 0 = automatic (64 on phones, 96 otherwise, at
     /// 1 MiB of GPU memory per 512 px RGBA tile).
     pub cache: usize,
-    /// Depth occlusion. Off: the real map has no depth pyramid yet, so `?occlusion=` is
-    /// ignored (the sprites and their shader are kept for benchmarking, #10).
+    /// Depth occlusion (#68): defaults on whenever a depth pyramid is present in `manifest.txt`;
+    /// `?occlusion=0` turns it off explicitly.
     pub occlusion: bool,
     /// Depth render-target resolution relative to the canvas (`?depthscale=`).
     pub depth_scale: f32,
+    /// Optional debug probe car at pyramid px (`?probe=x,y`) to verify building occlusion (#68).
+    pub occlusion_probe: Option<[f32; 2]>,
     /// Device-pixel-ratio override (`?dpr=`); `None` = the browser's.
     pub dpr: Option<f32>,
     /// Scripted benchmark duration in seconds (`?bench=`); 0 = interactive.
@@ -72,8 +74,9 @@ impl Default for Params {
         Self {
             sprites: 0,
             cache: 0,
-            occlusion: false,
+            occlusion: true,
             depth_scale: 0.5,
+            occlusion_probe: None,
             dpr: None,
             bench_secs: 0.0,
             lod_bias: None,
@@ -121,6 +124,15 @@ impl Params {
                         .parse()
                         .map(|f: f32| f.clamp(0.125, 1.0))
                         .unwrap_or(p.depth_scale)
+                }
+                "occlusion" => {
+                    p.occlusion = v != "0" && !v.eq_ignore_ascii_case("false");
+                }
+                "probe" => {
+                    let f: Vec<f32> = v.split(',').filter_map(|x| x.parse().ok()).collect();
+                    if let [x, y] = f[..] {
+                        p.occlusion_probe = Some([x, y]);
+                    }
                 }
                 "dpr" => p.dpr = v.parse().ok().filter(|f: &f32| *f > 0.1 && *f <= 4.0),
                 "bench" => {
@@ -315,6 +327,14 @@ mod js {
         pub fn tile_take() -> Vec<u32>;
         #[wasm_bindgen(js_namespace = itaverso, js_name = tilePixels)]
         pub fn tile_pixels() -> Vec<u8>;
+        #[wasm_bindgen(js_namespace = itaverso, js_name = depthManifest)]
+        pub fn depth_manifest() -> String;
+        #[wasm_bindgen(js_namespace = itaverso, js_name = depthWant)]
+        pub fn depth_want(keys: &[u32]);
+        #[wasm_bindgen(js_namespace = itaverso, js_name = depthTake)]
+        pub fn depth_take() -> Vec<u32>;
+        #[wasm_bindgen(js_namespace = itaverso, js_name = depthPixels)]
+        pub fn depth_pixels() -> Vec<u8>;
         #[wasm_bindgen(js_namespace = itaverso, js_name = liveConn)]
         pub fn live_conn() -> u32;
         #[wasm_bindgen(js_namespace = itaverso, js_name = liveTake)]
@@ -368,19 +388,48 @@ pub fn tile_want(keys: &[u32]) {
     let _ = keys;
 }
 
+#[cfg(target_arch = "wasm32")]
+fn take_tile_with(
+    head: Vec<u32>,
+    pixels: impl FnOnce() -> Vec<u8>,
+) -> Option<([u32; 3], u32, u32, Vec<u8>)> {
+    let [z, x, y, w, hh] = head[..] else {
+        return None;
+    };
+    let px = pixels();
+    (w > 0 && hh > 0 && px.len() == (w * hh * 4) as usize).then_some(([z, x, y], w, hh, px))
+}
+
 /// The next decoded tile, if one is waiting: `([z, x, y], width, height, RGBA8 pixels)`.
 pub fn tile_take() -> Option<([u32; 3], u32, u32, Vec<u8>)> {
     #[cfg(target_arch = "wasm32")]
-    {
-        let h = js::tile_take();
-        let [z, x, y, w, hh] = h[..] else {
-            return None;
-        };
-        let px = js::tile_pixels();
-        (w > 0 && hh > 0 && px.len() == (w * hh * 4) as usize).then_some(([z, x, y], w, hh, px))
-    }
+    return take_tile_with(js::tile_take(), js::tile_pixels);
     #[cfg(not(target_arch = "wasm32"))]
     None
+}
+
+/// Tells the shell which depth tiles to fetch (`[z, x, y, ...]`), most urgent first (#68).
+pub fn depth_want(keys: &[u32]) {
+    #[cfg(target_arch = "wasm32")]
+    js::depth_want(keys);
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = keys;
+}
+
+/// The next decoded depth tile, if waiting: `([z, x, y], width, height, RGBA8 pixels)`.
+pub fn depth_take() -> Option<([u32; 3], u32, u32, Vec<u8>)> {
+    #[cfg(target_arch = "wasm32")]
+    return take_tile_with(js::depth_take(), js::depth_pixels);
+    #[cfg(not(target_arch = "wasm32"))]
+    None
+}
+
+/// Depth pyramid manifest (`depth/manifest.txt`), empty when absent (#68).
+pub fn depth_manifest() -> String {
+    #[cfg(target_arch = "wasm32")]
+    return js::depth_manifest();
+    #[cfg(not(target_arch = "wasm32"))]
+    String::new()
 }
 
 /// Tells the shell where the camera is: centre in pyramid px (x right, y down), the scale in

@@ -407,23 +407,26 @@ try { label = makeLabel(); } catch { label = null; }
 
 // ---------------------------------------------------------------- map tiles (#135)
 const TILE_CONCURRENCY = 6;
-const readyTiles = []; // decoded, waiting for the wasm to upload them (a few per frame)
+const readyTiles = []; // decoded colour tiles waiting for wasm upload
+const readyDepthTiles = []; // decoded depth tiles (#68) waiting for wasm upload
 let takenTile = null;
+let takenDepthTile = null;
 let tileLoader = null;
+let depthLoader = null;
 let pendingWant = null;
 let pendingManifest = null;
+let pendingDepthWant = null;
+let pendingDepthManifest = null;
 // Tile host (#29): the deploy adds <meta name="itaverso-tiles" content="https://tiles..."> so the
 // map reads its tiles from the CDN; builds without it (local, pull requests) use ./assets/tiles/.
 // `?tiles=local` forces the local copy.
 const TILE_HOST = q.get('tiles') === 'local'
   ? '' : (document.querySelector('meta[name="itaverso-tiles"]')?.content || '').replace(/\/+$/, '');
-function startTiles() {
-  const base = new URL('./assets/tiles/', location.href).href;
+function startTileChannel({ base, pathPrefix, concurrency, ready, onError }) {
   const host = TILE_HOST;
-  const onTile = (t) => readyTiles.push(t);
-  const onTileError = () => reporter.error('tile_fetch_failure', state.backend);
+  const onTile = (t) => ready.push(t);
   const onMain = () => import('./tiles.js')
-    .then(({ createTileLoader }) => createTileLoader({ base, host, concurrency: TILE_CONCURRENCY, onTile, onError: onTileError }));
+    .then(({ createTileLoader }) => createTileLoader({ base, host, pathPrefix, concurrency, onTile, onError }));
   return new Promise((resolve) => {
     let w;
     try { w = new Worker('./tile-worker.js', { type: 'module' }); } catch { resolve(onMain()); return; }
@@ -432,8 +435,8 @@ function startTiles() {
     w.onerror = giveUp;
     w.onmessage = (e) => {
       const m = e.data;
-      if (m.type === 'tile') readyTiles.push(m);
-      else if (m.type === 'tile_error') onTileError();
+      if (m.type === 'tile') ready.push(m);
+      else if (m.type === 'tile_error') onError?.();
       else if (m.type === 'ready') {
         clearTimeout(timer);
         resolve({
@@ -442,10 +445,16 @@ function startTiles() {
         });
       } else if (m.type === 'unsupported') giveUp();
     };
-    w.postMessage({ type: 'init', base, host, concurrency: TILE_CONCURRENCY });
+    w.postMessage({ type: 'init', base, host, pathPrefix, concurrency });
   });
 }
-startTiles().then((l) => {
+startTileChannel({
+  base: new URL('./assets/tiles/', location.href).href,
+  pathPrefix: 't',
+  concurrency: TILE_CONCURRENCY,
+  ready: readyTiles,
+  onError: () => reporter.error('tile_fetch_failure', state.backend),
+}).then((l) => {
   tileLoader = l;
   // the manifest first: with a tile host, URLs need its hashes
   if (pendingManifest) l.setManifest(pendingManifest);
@@ -546,6 +555,16 @@ function setTide(json) {
   el.hidden = false;
 }
 
+function rankReady(ready, keys) {
+  if (!ready.length) return;
+  const rank = new Map();
+  for (let i = 0; i + 2 < keys.length; i += 3) rank.set(`${keys[i]}/${keys[i + 1]}/${keys[i + 2]}`, i);
+  const keep = ready.filter((t) => rank.has(`${t.z}/${t.x}/${t.y}`));
+  keep.sort((a, b) => rank.get(`${a.z}/${a.x}/${a.y}`) - rank.get(`${b.z}/${b.x}/${b.y}`));
+  ready.length = 0;
+  ready.push(...keep);
+}
+
 // ---------------------------------------------------------------- wasm bridge
 let first = { tile: false, complete: false };
 const setReducedMotion = () => state.mod?.set_reduced_motion?.(reduceMotion.matches);
@@ -561,14 +580,7 @@ window.itaverso = {
     const k = Array.from(keys);
     // decoded tiles that left the list are dropped, the rest are uploaded in priority order,
     // so the per-frame upload budget goes to the current view first
-    if (readyTiles.length) {
-      const rank = new Map();
-      for (let i = 0; i + 2 < k.length; i += 3) rank.set(`${k[i]}/${k[i + 1]}/${k[i + 2]}`, i);
-      const keep = readyTiles.filter((t) => rank.has(`${t.z}/${t.x}/${t.y}`));
-      keep.sort((a, b) => rank.get(`${a.z}/${a.x}/${a.y}`) - rank.get(`${b.z}/${b.x}/${b.y}`));
-      readyTiles.length = 0;
-      readyTiles.push(...keep);
-    }
+    rankReady(readyTiles, k);
     if (tileLoader) tileLoader.want(k); else pendingWant = k;
   },
   tileTake() {
@@ -581,6 +593,25 @@ window.itaverso = {
     takenTile = null;
     return px;
   },
+  // depth pyramid (#68): empty when the map build has no depth/manifest.txt
+  depthManifestText: '',
+  depthManifest() { return window.itaverso.depthManifestText; },
+  depthWant(keys) {
+    const k = Array.from(keys);
+    rankReady(readyDepthTiles, k);
+    if (depthLoader) depthLoader.want(k); else pendingDepthWant = k;
+  },
+  depthTake() {
+    takenDepthTile = readyDepthTiles.shift() ?? null;
+    const t = takenDepthTile;
+    return new Uint32Array(t ? [t.z, t.x, t.y, t.w, t.h] : []);
+  },
+  depthPixels() {
+    const px = takenDepthTile ? new Uint8Array(takenDepthTile.buffer) : new Uint8Array(0);
+    takenDepthTile = null;
+    return px;
+  },
+  occlusionDebug() { return debug ? state.stats?.occlusion_debug ?? null : null; },
   // live layers (#155): the open connection's id (0 = none), its queued frames, sends, close
   liveConn() { return live ? live.conn : 0; },
   liveTake() { return live?.take() ?? new Uint8Array(0); },
@@ -1090,6 +1121,27 @@ async function main() {
   window.itaverso.manifestText = await manifest;
   if (tileLoader) tileLoader.setManifest(window.itaverso.manifestText);
   else pendingManifest = window.itaverso.manifestText;
+  if (/^# depth\b/m.test(window.itaverso.manifestText)) {
+    const depthText = await fetch('./assets/tiles/depth/manifest.txt')
+      .then((r) => (r.ok ? r.text() : ''))
+      .catch(() => '');
+    if (depthText) {
+      window.itaverso.depthManifestText = depthText;
+      pendingDepthManifest = depthText;
+      startTileChannel({
+        base: new URL('./assets/tiles/depth/', location.href).href,
+        pathPrefix: 'd',
+        concurrency: 4,
+        ready: readyDepthTiles,
+      }).then((l) => {
+        depthLoader = l;
+        if (pendingDepthManifest) l.setManifest(pendingDepthManifest);
+        pendingDepthManifest = null;
+        if (pendingDepthWant) l.want(pendingDepthWant);
+        pendingDepthWant = null;
+      }).catch((e) => state.errors.push(`depth loader: ${e}`));
+    }
+  }
   state.sizes = await sizes;
   state.marks.backend_picked = Math.round(performance.now());
   render();

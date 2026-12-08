@@ -45,12 +45,14 @@ import * as ss from "./sourcesync.mjs";
   assert.equal(c("centro/history/x1_y0__tile-v3__461-1__a1.webp"), "bucket");
   assert.equal(c("stitched/open-sea/x-3_y4.webp"), "bucket");
   assert.equal(c("stitched/base/b1_2.webp"), "bucket");
+  assert.equal(c("depth/centro/x0_y0.webp"), "bucket");
+  assert.equal(c("depth/base/b0_1.webp"), "bucket");
   assert.equal(c("stitched/phase2-seams.jpg"), "bucket");
   assert.equal(c("phase2-preview.jpg"), "bucket");
   assert.equal(c("qa/centro.jpg"), "bucket");
   assert.equal(c("qa/audit/x-1_y2.jpg"), "git");
   assert.equal(c("qa/photo-audit/x3_y-2.jpg"), "git");
-  for (const f of ["coverage.json", "ledger.jsonl", "runs/1-1.json", "COVERAGE.md", "stitched/index.json", "base/index.json", "qa/README.md", "qa/sheets.json", "qa/photo-audit.json", "qa/photo-audit.md", "qa/audit.json", "atlas.gpkg"]) assert.equal(c(f), "git", f);
+  for (const f of ["coverage.json", "ledger.jsonl", "runs/1-1.json", "runs/depth-1-1.json", "COVERAGE.md", "stitched/index.json", "base/index.json", "depth/index.json", "qa/README.md", "qa/sheets.json", "qa/photo-audit.json", "qa/photo-audit.md", "qa/audit.json", "atlas.gpkg"]) assert.equal(c(f), "git", f);
   // what a raw render would look like: refused, never uploaded
   for (const f of ["centro/x0_y0.jpg", "work/x0_y0.jpg", "centro/x0_y0.png", "stitched/centro/x0_y0.jpg"]) assert.equal(c(f), "refused", f);
   assert.deepEqual(ss.parseSets("all"), Object.keys(ss.SETS));

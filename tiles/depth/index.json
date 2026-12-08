@@ -289,6 +289,16 @@
    "run_id": "depth-48066188669-1",
    "updated": "2026-12-08T13:23:03.903Z"
   },
+  "x4_y-2": {
+   "i": 4,
+   "j": -2,
+   "area": "centro",
+   "file": "depth/centro/x4_y-2.webp",
+   "google_requests": 454,
+   "background_share": 0,
+   "run_id": "depth-48069747820-1",
+   "updated": "2026-12-08T13:30:53.659Z"
+  },
   "x4_y0": {
    "i": 4,
    "j": 0,
@@ -311,5 +321,5 @@
   }
  },
  "base": {},
- "updated": "2026-12-08T13:23:16.852Z"
+ "updated": "2026-12-08T13:30:53.726Z"
 }

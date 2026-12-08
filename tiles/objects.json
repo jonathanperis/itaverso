@@ -2,8 +2,8 @@
  "version": 1,
  "about": "Images of the pipeline working set in the private R2 source bucket (#142, docs/source-bucket.md); key = bucket key without the tiles/ prefix",
  "bucket_prefix": "tiles/",
- "count": 5774,
- "bytes": 2131194080,
+ "count": 5775,
+ "bytes": 2131220824,
  "objects": {
    "base/b0_0.webp": {"size":478746,"sha256":"15bf3b20754aec6489805522c32ea8d13e03621206e82acdd162561858ff5aa9","md5":"3e04766508bb11c645eee74290b794f8"},
    "base/b0_1.webp": {"size":495230,"sha256":"740865285dff2a44b89fec54b9df45b404af83aca2efb4f6682dc1ccce50af0a","md5":"f13a5ff89293d31e2a60c83bfed0ec2f"},
@@ -143,6 +143,7 @@
    "depth/centro/x3_y0.webp": {"size":22042,"sha256":"c0527d624fd12af7423c98892bec9718a1f5bc8166c3b13b31730d68f3335f07","md5":"9e65e924dbb5f82896b95fc5785b563a"},
    "depth/centro/x3_y1.webp": {"size":14528,"sha256":"bd7d709b6dcbd2f1c76c1bf9e929abbe63aa9bcd22abe15dc04ba897cfb7b8f7","md5":"0aa2f6f73878ea046e76741347ebb0d0"},
    "depth/centro/x4_y-1.webp": {"size":24438,"sha256":"a14e9d4c779f717f1ca338d2b6edffaafc371bcd5e5fe605e5c587f620846d4c","md5":"d30208eb27c669265b68fd447397f5c8"},
+   "depth/centro/x4_y-2.webp": {"size":26744,"sha256":"0a30d98ec26e3350de2344a6c1e6cf7c101380ffcc3ce0942524dd636bb9905e","md5":"6bd2aad78016682b05ab0d6ce5d8033c"},
    "depth/centro/x4_y0.webp": {"size":22154,"sha256":"bb2e8f83690ff0a1e5fbc039260a9b760441a2bc0820bcf2a77a786775041fa3","md5":"761d969058192475f41f76c049f887f0"},
    "depth/centro/x4_y1.webp": {"size":16056,"sha256":"70dae23b5ebf3b6ff1337194cf7e8a6a19c7f4df0f2ada386d015124d17c7367","md5":"bf96dd1f2e79ae4c1889e8d704bc3217"},
    "inner-ring/history/x-14_y-6__tile-v5__46123415051-1__a1.webp": {"size":460116,"sha256":"92bd278eaa55e7a35c55893db7beeeb6538bfca70016d7cae81c5b8b0b25e611","md5":"970ec5916a51fd7e4aa283226391dc2d"},

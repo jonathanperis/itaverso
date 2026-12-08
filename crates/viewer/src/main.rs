@@ -9,6 +9,7 @@ mod live;
 mod paper;
 mod planes;
 mod platform;
+mod roads_debug;
 mod sky;
 mod stats;
 mod tide;
@@ -72,6 +73,7 @@ fn main() {
         .add_plugins(Material2dPlugin::<sky::GroundMaterial>::default())
         .add_plugins(Material2dPlugin::<sky::AirMaterial>::default())
         .add_plugins(Material2dPlugin::<tide::TideMaterial>::default())
+        .add_plugins(Material2dPlugin::<roads_debug::RoadsDebugMaterial>::default())
         .insert_resource(params)
         .insert_resource(cam)
         .insert_resource(tile_set)
@@ -87,6 +89,7 @@ fn main() {
                 planes::setup,
                 sky::setup,
                 tide::setup,
+                roads_debug::setup,
                 vehicles::setup_fleet,
             ),
         )
@@ -101,6 +104,7 @@ fn main() {
                 tiles::stream_tiles,
                 live::pump,
                 live::draw_markers.run_if(|p: Res<Params>| p.debug),
+                roads_debug::update.run_if(|p: Res<Params>| p.debug_roads),
                 paper::toggle,
                 light::update,
                 planes::draw,

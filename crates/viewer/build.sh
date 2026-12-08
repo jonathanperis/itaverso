@@ -40,6 +40,7 @@ BACKENDS="${BACKENDS:-webgpu webgl2}"
 PYRAMID="${PYRAMID:-}"
 PROGRESS="${PROGRESS:-}"
 PLACES="${PLACES:-}"
+ROADS="${ROADS:-../../crates/server/data/roads.bin}"
 [[ -n "$PYRAMID" && -f "$PYRAMID/manifest.txt" ]] || {
   echo "PYRAMID must point at a pyramid built by itaverso-tiler (dir with manifest.txt); see README.md" >&2
   exit 1
@@ -66,6 +67,11 @@ else
 fi
 # search (#43): an empty index without places data, so the sheet just has nothing to find
 [[ -f "$OUT/assets/places/search.json" ]] || echo '{"v":1,"f":[],"list":[]}' > "$OUT/assets/places/search.json"
+
+if [[ -n "$ROADS" && -f "$ROADS" ]]; then
+  echo "==> road graph debug asset from $ROADS"
+  cp "$ROADS" "$OUT/assets/roads.bin"
+fi
 
 echo "==> benchmark and plane sprite atlases"
 gen="$(mktemp -d)"

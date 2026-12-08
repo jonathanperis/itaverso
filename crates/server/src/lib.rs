@@ -11,6 +11,7 @@
 //!   health of every upstream feed.
 //! - [`clouds`]: the GOES-East cloud / fog mask from NASA GIBS (#54), carried by the weather entity.
 //! - [`report`]: anonymous, cookieless client error and load-timing endpoint (`POST /report`, #73).
+//! - [`roads`]: the routable OSM road graph and A* shortest-path helper (#63) for #64 and #66.
 //!
 //! The protocol is described in the crate README.
 
@@ -23,6 +24,7 @@ pub mod demo;
 pub mod feed;
 pub mod metrics;
 pub mod report;
+pub mod roads;
 pub mod session;
 pub mod viewport;
 pub mod weather;

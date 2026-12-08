@@ -1,0 +1,62 @@
+{
+ "run_id": "depth-48073574891-1",
+ "kind": "depth",
+ "url": "https://github.com/jonathanperis/itaverso/actions/runs/48073574891",
+ "started": "2026-12-08T13:54:34.996Z",
+ "finished": "2026-12-08T13:58:43.479Z",
+ "area": "base",
+ "batch": [
+  "b5_0",
+  "b11_0",
+  "b2_2",
+  "b3_1",
+  "b13_1",
+  "b4_0",
+  "b12_0",
+  "b1_2",
+  "b2_1",
+  "b3_0",
+  "b13_0",
+  "b0_2",
+  "b1_1",
+  "b2_0",
+  "b0_1",
+  "b1_0",
+  "b0_0"
+ ],
+ "done": [
+  "b5_0",
+  "b11_0",
+  "b2_2",
+  "b3_1",
+  "b13_1",
+  "b4_0",
+  "b12_0",
+  "b1_2",
+  "b2_1",
+  "b3_0",
+  "b13_0",
+  "b0_2",
+  "b1_1",
+  "b2_0",
+  "b0_1",
+  "b1_0",
+  "b0_0"
+ ],
+ "notRendered": [],
+ "stop_reason": null,
+ "xai": {
+  "calls": 0,
+  "images": 0,
+  "cost_usd": 0,
+  "cap": 0
+ },
+ "google": {
+  "requests": 7559,
+  "root_requests": 1,
+  "aborted": 0,
+  "cap": 30000,
+  "max_sse": 8,
+  "est_usd": 0.006
+ }
+}

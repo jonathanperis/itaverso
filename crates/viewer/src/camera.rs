@@ -28,10 +28,11 @@ use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 
 use crate::buses::BusHits;
+use crate::easter_eggs::{EggHitKind, EggHits};
 use crate::planes::PlaneHits;
 use crate::platform::{
-    Command, Params, reduced_motion, send_aircraft, send_bus, send_ship, send_tap, send_view,
-    take_commands,
+    Command, Params, reduced_motion, send_aircraft, send_bus, send_landmark, send_ship, send_tap,
+    send_view, take_commands,
 };
 use crate::ships::ShipHits;
 use crate::tiles::TileSet;
@@ -577,6 +578,7 @@ pub fn handle_input(
     planes: Option<Res<PlaneHits>>,
     ships: Option<Res<ShipHits>>,
     buses: Option<Res<BusHits>>,
+    eggs: Option<Res<EggHits>>,
     mut cam: ResMut<CamState>,
     mut mem: Local<InputMem>,
 ) {
@@ -631,13 +633,18 @@ pub fn handle_input(
         }
     }
     if let Some(w) = mem.taps.single(t) {
-        // live aircraft (#58), vessels (#57) and scheduled buses (#66) under the tap win over the map below them
+        // live aircraft (#58), vessels (#57), scheduled buses (#66), and landmarks/simulated boats (#79) win over the map
         if let Some(hit) = planes.as_ref().and_then(|p| p.at(w)) {
             send_aircraft(&hit.json());
         } else if let Some(hit) = ships.as_ref().and_then(|s| s.at(w)) {
             send_ship(&hit.json());
         } else if let Some(hit) = buses.as_ref().and_then(|b| b.at(w)) {
             send_bus(&hit.json());
+        } else if let Some(hit) = eggs.as_ref().and_then(|e| e.at(w)) {
+            match &hit.kind {
+                EggHitKind::Landmark { json } => send_landmark(json),
+                EggHitKind::Ship(s) => send_ship(&s.json()),
+            }
         } else {
             send_tap(w.x, -w.y, cam.scale);
         }

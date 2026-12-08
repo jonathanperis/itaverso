@@ -594,6 +594,8 @@ window.itaverso = {
   shipsDebug() { return debug ? state.stats?.ships ?? null : null; },
   // ?debug=1 only: the scheduled buses drawn (#66)
   busesDebug() { return debug ? state.stats?.buses ?? null : null; },
+  // ?debug=1 only: landmarks & seasonal easter eggs state (#79)
+  eggsDebug() { return debug ? state.stats?.eggs ?? null : null; },
   // ?debug=1 only: the weather drawn (rain, wind, cloud mask) and which layers are on (#60)
   skyDebug() { return debug ? state.stats?.sky ?? null : null; },
   // the cloud mask's satellite image time, Unix ms (0: none), for the About sheet (#60)
@@ -656,6 +658,12 @@ window.itaverso = {
     if (root.dataset.phase !== 'map') return;
     setPin(null);
     try { places.bus(JSON.parse(json)); } catch (e) { state.errors.push(`bus: ${e}`); }
+  },
+  // a single tap on a landmark easter egg (#79, Cama de Anchieta)
+  landmark(json) {
+    if (root.dataset.phase !== 'map') return;
+    setPin(null);
+    try { places.landmark(JSON.parse(json)); } catch (e) { state.errors.push(`landmark: ${e}`); }
   },
   view(x, y, scale, min, max) {
     state.view = [x, y, scale];

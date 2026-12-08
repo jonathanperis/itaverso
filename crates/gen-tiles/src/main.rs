@@ -1,4 +1,5 @@
-//! Procedural sprite, aircraft, and vessel atlas generator for the viewer (issues #9, #57, #58).
+//! Procedural sprite, aircraft, vessel, and easter-egg atlas generator for the viewer
+//! (issues #9, #57, #58, #79).
 //!
 //! Writes:
 //!
@@ -6,6 +7,7 @@
 //! * `planes.png`             768x128 RGBA atlas of the live aircraft groups (#58).
 //! * `ships.png`              896x128 RGBA atlas of the live vessel groups (#57).
 //! * `buses.png`              256x128 RGBA atlas of scheduled intercity/municipal buses (#66).
+//! * `easter_eggs.png`        512x128 RGBA atlas of landmarks & Festa de Sant'Ana (#79).
 
 use std::fs;
 use std::io::BufWriter;
@@ -40,12 +42,22 @@ fn main() {
             );
             write_bus_atlas(&p);
         }
+        Some("--easter-eggs") => {
+            // only the easter-eggs atlas, e.g. `gen-tiles --easter-eggs out/easter_eggs.png`
+            let p = PathBuf::from(
+                std::env::args()
+                    .nth(2)
+                    .unwrap_or_else(|| "easter_eggs.png".into()),
+            );
+            write_easter_egg_atlas(&p);
+        }
         arg => {
             let out = PathBuf::from(arg.unwrap_or("assets"));
             write_atlas(&out.join("sprites.png"));
             write_plane_atlas(&out.join("planes.png"));
             write_ship_atlas(&out.join("ships.png"));
             write_bus_atlas(&out.join("buses.png"));
+            write_easter_egg_atlas(&out.join("easter_eggs.png"));
         }
     }
 }
@@ -741,6 +753,160 @@ fn write_bus_atlas(path: &Path) {
     );
 }
 
+// ---------------------------------------------------------------- easter-egg & landmark atlas (#79)
+
+const ROCK_DARK: [u8; 4] = [166, 156, 140, 255];
+const ROCK_TOP: [u8; 4] = [204, 195, 178, 255];
+const STONE_SHADOW: [u8; 4] = [44, 38, 34, 82];
+const WOOD: [u8; 4] = [146, 92, 54, 255];
+const SKIN: [u8; 4] = [214, 172, 138, 255];
+const HAIR: [u8; 4] = [70, 54, 44, 255];
+const PANTS: [u8; 4] = [74, 84, 102, 255];
+const STRAW: [u8; 4] = [226, 194, 122, 255];
+const BANNER_COLORS: [[u8; 4]; 5] = [
+    [202, 74, 52, 255],
+    [236, 184, 56, 255],
+    [58, 144, 146, 255],
+    [68, 100, 170, 255],
+    [244, 236, 218, 255],
+];
+
+/// Four 128x128 cells for `easter_eggs.png`:
+/// 0: Cama de Anchieta stone ledge + trail marker;
+/// 1: Festa de Sant'Ana bandeirinhas garland span;
+/// 2: Festivalgoer A (isometric figure, light base for cloth tint);
+/// 3: Festivalgoer B (isometric figure with straw sun hat).
+fn easter_egg_shapes() -> [Shape; 4] {
+    [
+        // 0. Cama de Anchieta: flat sculpted coastal boulder + warm wooden landmark plaque
+        |x, y| {
+            // small cedar sign standing on the headland ledge (centred at x = +10)
+            if rbox_hit(x - 10.0, y + 23.0, 22.0, 13.0, 3.0) {
+                if rbox_hit(x - 10.0, y + 23.0, 17.5, 9.0, 2.0) {
+                    // small cross emblem on the right side of the plaque
+                    let cx = x - 20.0;
+                    let cy = y + 23.0;
+                    if (cx.abs() < 1.8 && cy.abs() < 5.5)
+                        || (cx.abs() < 4.2 && (cy + 1.4).abs() < 1.5)
+                    {
+                        return Some(ACCENT);
+                    }
+                    // subtle engraved lines on the left side
+                    if (-4.0..=11.0).contains(&x)
+                        && ((y + 26.0).abs() < 1.3 || (y + 20.5).abs() < 1.3)
+                    {
+                        return Some(LINE);
+                    }
+                    return Some(BODY);
+                }
+                return Some(WOOD);
+            }
+            if rbox_hit(x - 10.0, y - 1.0, 3.2, 12.0, 1.0) {
+                return Some(WOOD);
+            }
+            // natural curved coastal stone bed
+            if ell_hit(x + 2.0, y - 16.0, 40.0, 19.0)
+                || rbox_hit(x + 6.0, y - 14.0, 30.0, 12.0, 9.0)
+            {
+                if ell_hit(x + 6.0, y - 13.0, 28.0, 11.5) {
+                    return Some(ROCK_TOP);
+                }
+                return Some(ROCK_DARK);
+            }
+            if ell_hit(x + 2.0, y - 22.0, 44.0, 19.0) {
+                return Some(STONE_SHADOW);
+            }
+            None
+        },
+        // 1. Festa de Sant'Ana bandeirinhas garland (catenary cord + 5 notched flags)
+        |x, y| {
+            if x.abs() > 62.0 {
+                return None;
+            }
+            let u = x / 62.0;
+            let cord_y = -24.0 + 14.0 * (1.0 - u * u);
+            // pennant bodies
+            for (idx, cx) in [-46.0f32, -23.0, 0.0, 23.0, 46.0].iter().enumerate() {
+                let top = -24.0 + 14.0 * (1.0 - (*cx / 62.0).powi(2));
+                let dx = x - cx;
+                let dy = y - top;
+                if dx.abs() <= 9.0 && (0.0..=30.0).contains(&dy) {
+                    // notched V-cut at the bottom edge of each bandeirinha
+                    let notch = 21.0 + 9.0 * (dx.abs() / 9.0);
+                    if dy <= notch {
+                        return Some(BANNER_COLORS[idx % BANNER_COLORS.len()]);
+                    }
+                }
+            }
+            if (y - cord_y).abs() <= 2.2 {
+                return Some(LINE);
+            }
+            None
+        },
+        // 2. Festivalgoer A: light tunic (vertex-tinted per person) + trousers + soft shadow
+        |x, y| {
+            if ell_hit(x, y + 25.0, 9.5, 9.5) {
+                return Some(if y < -24.0 && x.abs() < 7.0 {
+                    HAIR
+                } else {
+                    SKIN
+                });
+            }
+            if rbox_hit(x, y + 4.0, 12.5, 12.0, 5.0) {
+                return Some(BODY);
+            }
+            if rbox_hit(x - 5.5, y - 16.0, 4.5, 11.0, 3.0)
+                || rbox_hit(x + 5.5, y - 16.0, 4.5, 11.0, 3.0)
+            {
+                return Some(PANTS);
+            }
+            if ell_hit(x, y - 28.0, 16.0, 9.0) {
+                return Some(STONE_SHADOW);
+            }
+            None
+        },
+        // 3. Festivalgoer B: straw coastal hat + light festive dress/tunic + soft shadow
+        |x, y| {
+            if ell_hit(x, y + 21.0, 15.5, 11.5) {
+                if ell_hit(x, y + 22.0, 8.2, 6.2) {
+                    return Some(WOOD);
+                }
+                if ell_hit(x, y + 21.5, 10.2, 7.6) {
+                    return Some(ACCENT);
+                }
+                return Some(STRAW);
+            }
+            if ell_hit(x, y + 12.0, 8.0, 7.0) {
+                return Some(SKIN);
+            }
+            if rbox_hit(x, y - 5.0, 13.0, 15.0, 6.0) {
+                return Some(BODY);
+            }
+            if rbox_hit(x - 4.5, y - 20.0, 3.2, 5.0, 2.0)
+                || rbox_hit(x + 4.5, y - 20.0, 3.2, 5.0, 2.0)
+            {
+                return Some(PANTS);
+            }
+            if ell_hit(x, y - 26.0, 16.0, 8.5) {
+                return Some(STONE_SHADOW);
+            }
+            None
+        },
+    ]
+}
+
+fn write_easter_egg_atlas(path: &Path) {
+    let shapes = easter_egg_shapes();
+    let img = render_atlas(&shapes);
+    write_png(
+        path,
+        (shapes.len() * CELL_PX) as u32,
+        CELL_PX as u32,
+        png::ColorType::Rgba,
+        &img,
+    );
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -786,5 +952,27 @@ mod tests {
         }
         // Intercity coach silhouette has more pixels than compact city bus
         assert!(counts[0] > counts[1], "counts: {counts:?}");
+    }
+
+    #[test]
+    fn easter_egg_atlas_renders_four_non_empty_cells() {
+        let shapes = easter_egg_shapes();
+        let img = render_atlas(&shapes);
+        assert_eq!(img.len(), 4 * shapes.len() * CELL_PX * CELL_PX);
+        for cell in 0..shapes.len() {
+            let mut opaque = 0usize;
+            for py in 0..CELL_PX {
+                for px in 0..CELL_PX {
+                    let a = img[(py * shapes.len() * CELL_PX + cell * CELL_PX + px) * 4 + 3];
+                    if a > 128 {
+                        opaque += 1;
+                    }
+                }
+            }
+            assert!(
+                opaque > 1000 && opaque < CELL_PX * CELL_PX,
+                "easter egg cell {cell} opaque pixels: {opaque}"
+            );
+        }
     }
 }

@@ -5,6 +5,7 @@
 
 mod buses;
 mod camera;
+mod easter_eggs;
 mod light;
 mod live;
 mod paper;
@@ -74,6 +75,7 @@ fn main() {
         .add_plugins(Material2dPlugin::<planes::PlaneMaterial>::default())
         .add_plugins(Material2dPlugin::<ships::ShipMaterial>::default())
         .add_plugins(Material2dPlugin::<buses::BusMaterial>::default())
+        .add_plugins(Material2dPlugin::<easter_eggs::EggMaterial>::default())
         .add_plugins(Material2dPlugin::<sky::GroundMaterial>::default())
         .add_plugins(Material2dPlugin::<sky::AirMaterial>::default())
         .add_plugins(Material2dPlugin::<tide::TideMaterial>::default())
@@ -93,6 +95,7 @@ fn main() {
                 planes::setup,
                 ships::setup,
                 buses::setup,
+                easter_eggs::setup,
                 sky::setup,
                 tide::setup,
                 roads_debug::setup,
@@ -114,6 +117,7 @@ fn main() {
                 light::update,
                 ships::draw,
                 buses::draw,
+                easter_eggs::draw,
                 planes::draw,
                 sky::update,
                 tide::update,

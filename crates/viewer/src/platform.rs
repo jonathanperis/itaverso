@@ -293,6 +293,8 @@ mod js {
         pub fn bus(json: &str);
         #[wasm_bindgen(js_namespace = itaverso, js_name = ship)]
         pub fn ship(json: &str);
+        #[wasm_bindgen(js_namespace = itaverso, js_name = landmark)]
+        pub fn landmark(json: &str);
         #[wasm_bindgen(js_namespace = itaverso, js_name = sky)]
         pub fn sky(image_ms: f64);
         #[wasm_bindgen(js_namespace = itaverso, js_name = tide)]
@@ -420,6 +422,14 @@ pub fn send_ship(json: &str) {
 pub fn send_bus(json: &str) {
     #[cfg(target_arch = "wasm32")]
     js::bus(json);
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = json;
+}
+
+/// A single tap on a landmark easter egg (#79, Cama de Anchieta), for the shell's place panel.
+pub fn send_landmark(json: &str) {
+    #[cfg(target_arch = "wasm32")]
+    js::landmark(json);
     #[cfg(not(target_arch = "wasm32"))]
     let _ = json;
 }

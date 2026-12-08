@@ -644,6 +644,17 @@ if (debug) {
   }
 }
 
+const checkPrivacyStorage = async () => {
+  const cookies = await page.context().cookies();
+  if (cookies.length) problems.push(`unexpected cookies: ${JSON.stringify(cookies)}`);
+  const storageKeys = await page.evaluate(() => {
+    try { return Object.keys(localStorage); } catch { return []; }
+  });
+  const extraKeys = storageKeys.filter((k) => k !== 'itaverso.lang');
+  if (extraKeys.length) problems.push(`unexpected localStorage keys: ${JSON.stringify(extraKeys)}`);
+};
+await checkPrivacyStorage();
+
 // ---- live layers (#155): itaverso-server --demo, markers, interpolation, seq gap, reconnect
 if (debug && process.env.SMOKE_LIVE !== '0') {
   const repo = resolve(fileURLToPath(new URL('../../..', import.meta.url)));
@@ -915,21 +926,19 @@ if (debug && process.env.SMOKE_LIVE !== '0') {
     }
     if ((await failPage.context().cookies()).length) problems.push('cookies set during failed load');
     await failPage.close();
+    await checkPrivacyStorage();
     console.log('report metrics OK');
   } catch (e) {
     problems.push(`live: ${e.message} ${JSON.stringify(await liveStats().catch(() => null))}`);
   } finally {
-    liveRestarting = false;
+    liveRestarting = true;
+    await page.goto('about:blank').catch(() => {});
     await stopServer(srv);
+    liveRestarting = false;
   }
 }
 const cookies = await page.context().cookies();
 if (cookies.length) problems.push(`unexpected cookies: ${JSON.stringify(cookies)}`);
-const storageKeys = await page.evaluate(() => {
-  try { return Object.keys(localStorage); } catch { return []; }
-}).catch(() => []);
-const extraKeys = storageKeys.filter((k) => k !== 'itaverso.lang');
-if (extraKeys.length) problems.push(`unexpected localStorage keys: ${JSON.stringify(extraKeys)}`);
 
 await browser.close();
 server.close();

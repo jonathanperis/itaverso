@@ -28,7 +28,7 @@ These rules apply to every coding agent working in this repository.
 - **Base imagery** ([`docs/adr/001-base-imagery.md`](docs/adr/001-base-imagery.md)): Google Photorealistic 3D Tiles, redrawn by AI.
 - **Raw Google renders stay strictly transient**: never commit, upload, publish, log, or display raw Google renders. Spike/debug artifacts expire in at most 1 day. Only stylized output and numeric audit scores may be stored.
 - **Attribution**: attribute Google honestly; never help conceal the base source.
-- **Plan B & depth**: the open-data render (#3) is Plan B; occlusion depth (#68) requires an ADR-001 amendment first.
+- **Plan B & depth**: the open-data render (#3) is Plan B; occlusion depth (#68) is permitted as derived depth/height rasters only under the [2026-12-08 ADR-001 amendment](docs/adr/001-base-imagery.md#amendment-2026-12-08-derived-depth-maps-for-occlusion-68) (raw colour renders remain strictly transient).
 
 ## 4. Costs, Quotas & No Auto-Renew
 

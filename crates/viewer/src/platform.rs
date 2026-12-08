@@ -132,6 +132,15 @@ impl Params {
         }
     }
 
+    /// Maximum cached `256 × 256` depth tiles (`32 × 256 KiB = 8 MiB` on low-end mobile,
+    /// `48 × 256 KiB = 12 MiB` otherwise).
+    pub fn effective_depth_cache(&self) -> usize {
+        match self.tier {
+            DeviceTier::Low => 32,
+            DeviceTier::Standard => 48,
+        }
+    }
+
     pub fn from_query_with_env(
         q: &str,
         detected_tier: DeviceTier,
@@ -658,6 +667,7 @@ mod tests {
         assert_eq!(p.dpr, Some(2.0));
         assert_eq!(p.effective_tile_cache(390.0), 48);
         assert_eq!(p.effective_tile_cache(900.0), 48);
+        assert_eq!(p.effective_depth_cache(), 32);
 
         let low_dpr = Params::from_query_with_env("?tier=low", DeviceTier::Standard, Some(1.5));
         assert_eq!(low_dpr.dpr, None);
@@ -671,6 +681,7 @@ mod tests {
         assert_eq!(p.dpr, None);
         assert_eq!(p.effective_tile_cache(390.0), 64);
         assert_eq!(p.effective_tile_cache(900.0), 96);
+        assert_eq!(p.effective_depth_cache(), 48);
     }
 
     #[test]

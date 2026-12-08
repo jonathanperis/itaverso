@@ -28,8 +28,6 @@ use crate::world::{MAX_Z, TILE};
 
 /// Coarsest depth level kept pinned in GPU cache across pans/zooms.
 const PINNED_DEPTH_Z: u32 = 3;
-/// Maximum cached `256 × 256` depth tiles (`48 × 256 KiB = 12 MiB` max GPU memory).
-const DEPTH_CACHE_CAP: usize = 48;
 
 /// Available depth tiles parsed from `depth/manifest.txt`.
 #[derive(Resource, Debug, Default)]
@@ -302,7 +300,7 @@ pub fn update(
     let frame = cache.frame;
 
     // 2. Upload newly decoded depth tiles with nearest filtering so packed bytes stay exact.
-    for _ in 0..params.uploads.max(4) {
+    for _ in 0..params.uploads {
         let Some(([z, x, y], w, h, px)) = depth_take() else {
             break;
         };
@@ -422,7 +420,8 @@ pub fn update(
     state.tiles_visible = show.len();
 
     // 5. LRU eviction above cap (pinned coarse overview stays cached).
-    if cache.entries.len() > DEPTH_CACHE_CAP {
+    let depth_cap = params.effective_depth_cache();
+    if cache.entries.len() > depth_cap {
         let mut lru: Vec<(u64, TileKey)> = cache
             .entries
             .iter()
@@ -430,7 +429,7 @@ pub fn update(
             .map(|(k, e)| (e.last_used, *k))
             .collect();
         lru.sort_unstable_by_key(|x| x.0);
-        let excess = cache.entries.len() - DEPTH_CACHE_CAP;
+        let excess = cache.entries.len() - depth_cap;
         for (_, k) in lru.into_iter().take(excess) {
             if let Some(e) = cache.entries.remove(&k) {
                 commands.entity(e.entity).despawn();

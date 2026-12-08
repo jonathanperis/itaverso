@@ -514,11 +514,15 @@ Ground-moving objects (simulated cars, vehicles, and beach life) pass cleanly be
 staying visible in front of them; aircraft (`src/planes.rs`) and vessels (`src/ships.rs`) are never
 occluded:
 
-* **Source (ADR-001 amended 2026-12-08):** derived height rasters from a strictly transient
-  Google Photorealistic 3D Tiles depth pass (`pipeline/depth.mjs`, manual workflow
-  `render-depth.yml`), checked against the cumulative $325 Google Cloud budget (`pipeline/budget.mjs`,
-  $0 xAI). Raw Google colour is never drawn, read, logged, or stored; only world-up elevation
-  `z_up` frames (`1024 × 1024` lossless WebP) and stripped `256 × 256` pyramid tiles are saved.
+* **Source (ADR-001 amended 2026-12-08) & hybrid building prisms:** Google Photorealistic 3D Tiles
+  derived elevation rasters (`pipeline/depth.mjs`, manual workflow `render-depth.yml`, checked
+  against the cumulative $325 Google Cloud budget via `pipeline/budget.mjs`, $0 xAI) provide the
+  base terrain, hills, cliffs, embankments, and stripped terrain floor `h_ground`. Because Google's
+  `~2 m` leaf mesh flattens urban buildings over Centro, `itaverso-tiler depth --places` also
+  composites exact orthographic building prisms (roof + linear front/side wall ramps) from OSM
+  `places` footprints/heights via `max(z_google, z_osm_bldg)` across levels `[3, 5, 6, 7, 8]`. Raw
+  Google colour is never drawn, read, logged, or stored; only world-up elevation `z_up` frames
+  (`1024 × 1024` lossless WebP) and stripped `256 × 256` pyramid tiles are saved.
 * **Orthographic equivalence:** every camera cell in `docs/grid.md` / `pipeline/grid.mjs` shares one
   fixed orientation (`heading = 330°`, `pitch = -45°`) in the Matriz ENU frame (`RIGHT`, `UP`,
   `DIR`). Along a screen ray `(X, Y)`, `z_up = Y cos(t) - (P · D) sin(t)`, and since

@@ -6,11 +6,11 @@
 //! - `R, G`: 12-bit quantized surface elevation `z_surface` (`-32..+991.5 m` in `0.25 m` steps; `0` invalid)
 //! - `B`: morphologically stripped terrain floor elevation `h_ground` (`-32..+222 m` in `1.0 m` steps; `0` invalid)
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
-use itaverso_shared::depth::{DEPTH_LEVELS, DEPTH_TILE_PX, decode_pixel, encode_pixel};
-use itaverso_shared::grid::{CELL_PX, Cell, FRAME_PX, cell_core_px};
+use itaverso_shared::depth::{DEPTH_LEVELS, DEPTH_TILE_PX, cos_tilt, decode_pixel, encode_pixel};
+use itaverso_shared::grid::{CELL_PX, Cell, FRAME_PX, METRES_PER_PX, cell_core_px};
 use itaverso_shared::pyramid::{CANVAS_PX, MAX_LEVEL, ORIGIN_PX, TILE_PX, TileId, tiles_touching};
 use rayon::prelude::*;
 
@@ -19,7 +19,7 @@ use crate::build::{Hashes, LevelReport, read_manifest};
 use crate::hash::Fnv;
 use crate::img::{Rgb, decode_webp, encode_webp_lossless};
 
-const DEPTH_VERSION: &str = "depth-v1";
+const DEPTH_VERSION: &str = "depth-v2";
 /// Morphological opening radius at `z 5` (`4 m/px`): `±8` texels = `±32 m` strips buildings <= 64 m wide.
 const GROUND_OPEN_RADIUS: isize = 8;
 /// Box smoothing radius applied after morphological opening at `z 5`.
@@ -372,15 +372,272 @@ fn write_depth_manifest(path: &Path, hashes: &Hashes) -> std::io::Result<()> {
     std::fs::write(path, s)
 }
 
+struct OsmBuilding {
+    rings: Vec<Vec<[f64; 2]>>,
+    h_px: f64,
+    h_m: f32,
+    bbox: [f64; 4],
+    centroid: [f64; 2],
+}
+
+fn load_osm_buildings(places_dir: Option<&Path>) -> Result<(u64, Vec<OsmBuilding>), String> {
+    let Some(dir) = places_dir else {
+        return Ok((0, Vec::new()));
+    };
+    let c_dir = dir.join("c");
+    if !c_dir.is_dir() {
+        if !dir.exists() {
+            return Err(format!("places dir does not exist: {}", dir.display()));
+        }
+        return Ok((0, Vec::new()));
+    }
+
+    let mut files: Vec<PathBuf> = std::fs::read_dir(&c_dir)
+        .map_err(|e| format!("{}: {e}", c_dir.display()))?
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| p.extension().and_then(|s| s.to_str()) == Some("json"))
+        .collect();
+    files.sort_by(|a, b| a.file_name().cmp(&b.file_name()));
+
+    let mut hasher = Fnv::new();
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut out = Vec::new();
+    let cos_t = f64::from(cos_tilt());
+
+    for path in files {
+        let name = path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or_default();
+        let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        hasher.str(name);
+        hasher.bytes(&bytes);
+
+        let doc: serde_json::Value =
+            serde_json::from_slice(&bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+        let Some(features) = doc["f"].as_array() else {
+            continue;
+        };
+        for f in features {
+            let Some(id) = f["id"].as_str() else {
+                continue;
+            };
+            if !f["b"].is_string() {
+                continue;
+            }
+            let Some(h_px) = f["h"].as_f64() else {
+                continue;
+            };
+            if !h_px.is_finite() || h_px <= 0.0 {
+                continue;
+            }
+            let Some(raw_rings) = f["g"].as_array() else {
+                continue;
+            };
+            if !seen.insert(id.to_owned()) {
+                continue;
+            }
+            let mut rings = Vec::new();
+            for raw_ring in raw_rings {
+                let Some(pts) = raw_ring.as_array() else {
+                    continue;
+                };
+                let ring: Vec<[f64; 2]> = pts
+                    .iter()
+                    .filter_map(|pt| {
+                        let a = pt.as_array()?;
+                        Some([a.first()?.as_f64()?, a.get(1)?.as_f64()?])
+                    })
+                    .collect();
+                if ring.len() >= 3 {
+                    rings.push(ring);
+                }
+            }
+            if rings.is_empty() {
+                continue;
+            }
+            let mut min_x = f64::INFINITY;
+            let mut min_y = f64::INFINITY;
+            let mut max_x = f64::NEG_INFINITY;
+            let mut max_y = f64::NEG_INFINITY;
+            for r in &rings {
+                for &[x, y] in r {
+                    min_x = min_x.min(x);
+                    min_y = min_y.min(y);
+                    max_x = max_x.max(x);
+                    max_y = max_y.max(y);
+                }
+            }
+            let outer = &rings[0];
+            let (sx, sy) = outer
+                .iter()
+                .fold((0.0, 0.0), |acc, p| (acc.0 + p[0], acc.1 + p[1]));
+            let inv = 1.0 / outer.len() as f64;
+            let h_m = ((h_px * METRES_PER_PX) / cos_t).clamp(0.0, 200.0) as f32;
+            out.push(OsmBuilding {
+                rings,
+                h_px,
+                h_m,
+                bbox: [min_x, min_y - h_px, max_x, max_y],
+                centroid: [sx * inv, sy * inv],
+            });
+        }
+    }
+
+    Ok((hasher.finish(), out))
+}
+
+fn point_in_ring(px: f64, py: f64, ring: &[[f64; 2]]) -> bool {
+    let n = ring.len();
+    if n < 3 {
+        return false;
+    }
+    let mut inside = false;
+    let mut j = n - 1;
+    for i in 0..n {
+        let (xi, yi) = (ring[i][0], ring[i][1]);
+        let (xj, yj) = (ring[j][0], ring[j][1]);
+        if ((yi > py) != (yj > py)) && (px < (xj - xi) * (py - yi) / (yj - yi) + xi) {
+            inside = !inside;
+        }
+        j = i;
+    }
+    inside
+}
+
+fn point_in_rings(px: f64, py: f64, rings: &[Vec<[f64; 2]>]) -> bool {
+    let Some(outer) = rings.first() else {
+        return false;
+    };
+    if !point_in_ring(px, py, outer) {
+        return false;
+    }
+    !rings[1..].iter().any(|hole| point_in_ring(px, py, hole))
+}
+
+fn building_surface_m(b: &OsmBuilding, g_base: f32, px: f64, py: f64) -> Option<f32> {
+    if px < b.bbox[0] || py < b.bbox[1] || px > b.bbox[2] || py > b.bbox[3] {
+        return None;
+    }
+    if point_in_rings(px, py + b.h_px, &b.rings) {
+        return Some(g_base + b.h_m);
+    }
+    let cos_t = f64::from(cos_tilt());
+    let mut best: Option<f32> = None;
+    for ring in &b.rings {
+        let len = ring.len();
+        for i in 0..len {
+            let [x0, y0] = ring[i];
+            let [x1, y1] = ring[(i + 1) % len];
+            let dx = x1 - x0;
+            if dx.abs() < 1e-6 {
+                continue;
+            }
+            let (lo, hi) = if x0 <= x1 { (x0, x1) } else { (x1, x0) };
+            if px < lo || px > hi {
+                continue;
+            }
+            let t = ((px - x0) / dx).clamp(0.0, 1.0);
+            let y_base = y0 + t * (y1 - y0);
+            if py >= y_base - b.h_px && py <= y_base {
+                let z_rel = ((y_base - py) * METRES_PER_PX / cos_t) as f32;
+                let z = g_base + z_rel.clamp(0.0, b.h_m);
+                best = Some(best.map_or(z, |cur| cur.max(z)));
+            }
+        }
+    }
+    best
+}
+
+fn composite_osm_buildings(
+    levels: &mut BTreeMap<u8, BTreeMap<TileId, Vec<f32>>>,
+    buildings: &[OsmBuilding],
+    ground_z5: &[f32],
+    gw: usize,
+    gh: usize,
+) {
+    if buildings.is_empty() || gw == 0 || gh == 0 {
+        return;
+    }
+    let n = DEPTH_TILE_PX as usize;
+    for b in buildings {
+        let Some(g_base) = sample_ground(
+            ground_z5,
+            gw,
+            gh,
+            b.centroid[0] + ORIGIN_PX.0 as f64,
+            b.centroid[1] + ORIGIN_PX.1 as f64,
+        ) else {
+            continue;
+        };
+        for &z in &DEPTH_LEVELS {
+            let Some(map) = levels.get_mut(&z) else {
+                continue;
+            };
+            let tile_span = (u64::from(TILE_PX) << (MAX_LEVEL - z)) as f64;
+            let px_step = tile_span / f64::from(DEPTH_TILE_PX);
+            let tx0 = (b.bbox[0] / tile_span).floor().max(0.0) as u32;
+            let tx1 = (b.bbox[2] / tile_span).floor().max(0.0) as u32;
+            let ty0 = (b.bbox[1] / tile_span).floor().max(0.0) as u32;
+            let ty1 = (b.bbox[3] / tile_span).floor().max(0.0) as u32;
+            for ty in ty0..=ty1 {
+                for tx in tx0..=tx1 {
+                    let tid = TileId::new(z, tx, ty);
+                    let Some(grid) = map.get_mut(&tid) else {
+                        continue;
+                    };
+                    let tile_x0 = f64::from(tx) * tile_span;
+                    let tile_y0 = f64::from(ty) * tile_span;
+                    if b.bbox[2] < tile_x0
+                        || b.bbox[3] < tile_y0
+                        || b.bbox[0] >= tile_x0 + tile_span
+                        || b.bbox[1] >= tile_y0 + tile_span
+                    {
+                        continue;
+                    }
+                    let dx0 = (((b.bbox[0] - tile_x0) / px_step).floor().max(0.0) as usize).min(n);
+                    let dx1 = (((b.bbox[2] - tile_x0) / px_step).ceil().max(0.0) as usize)
+                        .min(n.saturating_sub(1));
+                    let dy0 = (((b.bbox[1] - tile_y0) / px_step).floor().max(0.0) as usize).min(n);
+                    let dy1 = (((b.bbox[3] - tile_y0) / px_step).ceil().max(0.0) as usize)
+                        .min(n.saturating_sub(1));
+                    if dx0 > dx1 || dy0 > dy1 || dx0 >= n || dy0 >= n {
+                        continue;
+                    }
+                    for dy in dy0..=dy1 {
+                        let pyr_y = tile_y0 + (dy as f64 + 0.5) * px_step;
+                        for dx in dx0..=dx1 {
+                            let slot = dy * n + dx;
+                            if !grid[slot].is_finite() {
+                                continue;
+                            }
+                            let pyr_x = tile_x0 + (dx as f64 + 0.5) * px_step;
+                            if let Some(u) = building_surface_m(b, g_base, pyr_x, pyr_y) {
+                                grid[slot] = grid[slot].max(u);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// Builds the incremental `256 × 256` lossless WebP depth pyramid into `out_dir`.
-pub fn build(tiles_dir: &Path, out_dir: &Path) -> Result<DepthSummary, String> {
+pub fn build(
+    tiles_dir: &Path,
+    out_dir: &Path,
+    places_dir: Option<&Path>,
+) -> Result<DepthSummary, String> {
     let inp = DepthInputs::load(tiles_dir)?;
+    let (places_hash, buildings) = load_osm_buildings(places_dir)?;
     std::fs::create_dir_all(out_dir).map_err(|e| e.to_string())?;
 
     // Compute exact deterministic hashes up front so unchanged tiles stay untouched.
     let mut settings = Fnv::new();
     settings.str(DEPTH_VERSION);
     settings.u64(u64::from(DEPTH_TILE_PX));
+    settings.u64(places_hash);
     let settings = settings.finish();
 
     // 1. Decode all detail depth frames once and rasterize z 8 tiles (`0.5 m/px`, `256 × 256`).
@@ -629,11 +886,15 @@ pub fn build(tiles_dir: &Path, out_dir: &Path) -> Result<DepthSummary, String> {
         }
     }
 
-    // 5. Extract continuous stripped ground elevation `h_ground` from the z 5 surface.
+    // 5. Extract continuous stripped ground elevation `h_ground` from the pure z 5 surface
+    //    before compositing OSM building prisms so `h_ground` never rises on buildings.
     let (gw, gh, ground_z5) = levels
         .get(&5)
         .map(extract_ground_z5)
         .unwrap_or_else(|| (1, 1, vec![f32::NAN]));
+
+    // 5b. Composite OSM building prisms (roof + walls) from places data over Google terrain.
+    composite_osm_buildings(&mut levels, &buildings, &ground_z5, gw, gh);
 
     // 6. Hash and encode tiles across `DEPTH_LEVELS`, skipping unchanged tiles cleanly.
     let manifest_path = out_dir.join("manifest.txt");
@@ -820,7 +1081,7 @@ mod tests {
         .unwrap();
 
         let out = root.join("depth-out");
-        let sum = build(&tiles, &out).unwrap();
+        let sum = build(&tiles, &out, None).unwrap();
         assert!(sum.total_tiles >= 5);
         assert!(out.join("manifest.txt").exists());
         let man = std::fs::read_to_string(out.join("manifest.txt")).unwrap();
@@ -864,8 +1125,153 @@ mod tests {
         ));
 
         // Second incremental build rewrites 0 tiles.
-        let sum2 = build(&tiles, &out).unwrap();
+        let sum2 = build(&tiles, &out, None).unwrap();
         assert_eq!(sum2.total_written, 0);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn composites_osm_buildings_onto_flat_google_terrain_at_every_zoom() {
+        let root = tmp_dir("osm-hybrid");
+        let tiles = root.join("tiles");
+        let depth_dir = tiles.join("depth");
+        let places = root.join("places");
+        std::fs::create_dir_all(depth_dir.join("centro")).unwrap();
+        std::fs::create_dir_all(places.join("c")).unwrap();
+
+        // Flat 3.0 m Google terrain on x0_y0 (mimicking Google's coarse urban surface in Centro).
+        let px = encode_pixel(Some(3.0), None);
+        let mut frame = Rgb::filled(FRAME_PX as u32, [0, 0, 0]);
+        for p in frame.data.as_chunks_mut::<3>().0 {
+            p.copy_from_slice(&px);
+        }
+        let encoded = encode_webp_lossless(&frame).unwrap();
+        std::fs::write(depth_dir.join("centro/x0_y0.webp"), encoded).unwrap();
+
+        let idx = serde_json::json!({
+            "encoding": "rgba8-lossless-z12-g8",
+            "tile_px": 1024,
+            "core_px": 896,
+            "z_min_m": -32.0,
+            "z_step_m": 0.25,
+            "cells": {
+                "x0_y0": { "i": 0, "j": 0, "area": "centro", "file": "depth/centro/x0_y0.webp" }
+            },
+            "base": {}
+        });
+        std::fs::write(
+            depth_dir.join("index.json"),
+            serde_json::to_string_pretty(&idx).unwrap(),
+        )
+        .unwrap();
+
+        let region_28_7 = serde_json::json!({
+            "f": [
+                {
+                    "id": "w444654386",
+                    "b": "church",
+                    "h": 28,
+                    "g": [[[57720, 15650], [57865, 15650], [57865, 15711], [57720, 15711]]]
+                },
+                {
+                    "id": "w_park",
+                    "t": "leisure=park",
+                    "h": 50,
+                    "g": [[[57600, 15720], [57700, 15720], [57700, 15800], [57600, 15800]]]
+                }
+            ]
+        });
+        let region_28_8 = serde_json::json!({
+            "f": [
+                {
+                    "id": "w444654386",
+                    "b": "church",
+                    "h": 28,
+                    "g": [[[57720, 15650], [57865, 15650], [57865, 15711], [57720, 15711]]]
+                }
+            ]
+        });
+        std::fs::write(
+            places.join("c/28_7.json"),
+            serde_json::to_string(&region_28_7).unwrap(),
+        )
+        .unwrap();
+        std::fs::write(
+            places.join("c/28_8.json"),
+            serde_json::to_string(&region_28_8).unwrap(),
+        )
+        .unwrap();
+
+        let out = root.join("depth-out");
+        let sum = build(&tiles, &out, Some(&places)).unwrap();
+        assert!(sum.total_written >= 5);
+
+        let sample_at = |z: u8, pyr_x: u32, pyr_y: u32| -> (f32, f32) {
+            let span = TILE_PX << (MAX_LEVEL - z);
+            let tid = TileId::new(z, pyr_x / span, pyr_y / span);
+            let bytes = std::fs::read(out.join(tid.path("webp"))).unwrap();
+            let decoded = decode_webp(&bytes).unwrap();
+            let lx = (((pyr_x % span) * DEPTH_TILE_PX) / span) as usize;
+            let ly = (((pyr_y % span) * DEPTH_TILE_PX) / span) as usize;
+            let p = (ly * DEPTH_TILE_PX as usize + lx) * 3;
+            let (s, g) = decode_pixel([decoded.data[p], decoded.data[p + 1], decoded.data[p + 2]]);
+            (s.unwrap(), g.unwrap())
+        };
+
+        // Behind Matriz roof at z 8, z 7, z 6, and z 5: occluded with ground still <= 3.5 m.
+        for z in [8u8, 7, 6, 5] {
+            let (surf, ground) = sample_at(z, 57_792, 15_645);
+            assert!(surf >= 12.0, "z={z} roof surf={surf}");
+            assert!(ground <= 3.5, "z={z} ground={ground}");
+            assert!(
+                is_occluded(surf, ground, sprite_above_ground_m(4.0, 0.0)),
+                "z={z} expected occluded (surf={surf}, ground={ground})"
+            );
+
+            // Open Praça in front of Matriz stays visible.
+            let (ps, pg) = sample_at(z, 57_792, 15_740);
+            assert!(ps <= 3.5, "z={z} plaza surf={ps}");
+            assert!(pg >= 2.5, "z={z} plaza ground={pg}");
+            assert!(
+                !is_occluded(ps, pg, sprite_above_ground_m(4.0, 0.0)),
+                "z={z} expected plaza visible"
+            );
+        }
+
+        // Front wall of Matriz at z 8 ramps smoothly between ground and roof height.
+        let (ws, wg) = sample_at(8, 57_792, 15_695);
+        assert!((7.0..=11.0).contains(&ws), "wall surf={ws}");
+        assert!(is_occluded(ws, wg, sprite_above_ground_m(4.0, 0.0)));
+
+        // Open area without `"b"` tag was ignored even though it had `h`.
+        let (ns, _) = sample_at(8, 57_650, 15_750);
+        assert!(ns <= 3.5, "non-building area surf={ns}");
+
+        // Incremental build with unchanged places writes 0 tiles.
+        let sum2 = build(&tiles, &out, Some(&places)).unwrap();
+        assert_eq!(sum2.total_written, 0);
+
+        // Changing h in places triggers clean rebuild of affected tiles.
+        let region_updated = serde_json::json!({
+            "f": [
+                {
+                    "id": "w444654386",
+                    "b": "church",
+                    "h": 42,
+                    "g": [[[57720, 15650], [57865, 15650], [57865, 15711], [57720, 15711]]]
+                }
+            ]
+        });
+        std::fs::write(
+            places.join("c/28_7.json"),
+            serde_json::to_string(&region_updated).unwrap(),
+        )
+        .unwrap();
+        let sum3 = build(&tiles, &out, Some(&places)).unwrap();
+        assert!(sum3.total_written > 0);
+        let (tall_surf, _) = sample_at(8, 57_792, 15_645);
+        assert!(tall_surf >= 17.0, "updated roof surf={tall_surf}");
+
         let _ = std::fs::remove_dir_all(&root);
     }
 }

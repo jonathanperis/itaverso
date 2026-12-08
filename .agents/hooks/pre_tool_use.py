@@ -43,6 +43,8 @@ PAID_XAI_WORKFLOWS = {
 PAID_GOOGLE_WORKFLOWS = {
     "photo-audit",
     "audit-tiles-against-photos",
+    "render-depth",
+    "render-depth-maps",
     "3d-tiles-coverage",
     "3d-tiles-coverage-spike",
     "google-tiles-smoke-test",

@@ -29,9 +29,11 @@ import { formatView, getParam, withParam } from './viewurl.js';
 import { initPlaces, validId } from './places.js';
 import { initSearch, parseList } from './search.js';
 import { coarseBrowser, createReporter, reportUrl } from './report.js';
+import { detectBrowserTier } from './tier.js';
 
 const q = new URLSearchParams(location.search);
 const forced = q.get('backend');
+const deviceTier = detectBrowserTier();
 const debugVals = q.getAll('debug').flatMap((v) => v.split(','));
 const debug = debugVals.includes('1');
 const debugRoads = debugVals.includes('roads');
@@ -318,7 +320,7 @@ function render() {
     lines.push(`sprites <b>${s.n}</b> · occlusion ${s.occlusion ? 'on' : 'off'} · level z${s.z}`);
     const tl = s.tiles;
     lines.push(`tiles ${tl.loaded}/${tl.wanted} · shown ${tl.visible} · cache ${tl.cache} · req ${tl.requested} · evict ${tl.evicted}`);
-    lines.push(`canvas ${s.canvas[0]}×${s.canvas[1]} @${s.dpr}x · depth ${s.depth[0]}×${s.depth[1]}`);
+    lines.push(`canvas ${s.canvas[0]}×${s.canvas[1]} @${s.dpr}x · tier ${escapeHtml(s.tier ?? deviceTier)} · depth ${s.depth[0]}×${s.depth[1]}`);
   }
   const lv = s?.live;
   if (live && lv) lines.push(`live ${lv.conn ? `conn ${lv.conn}` : 'offline'} · ${lv.entities} entities (${lv.moving} moving)${lv.weather ? ` · weather ${lv.temp_c ?? '–'} °C` : ''} · seq ${lv.seq ?? '–'} · snap ${lv.snapshots} · gaps ${lv.gaps}`);
@@ -376,7 +378,11 @@ function showBench(b) {
 // Rendered here with the system font at the device pixel ratio and handed to the wasm as
 // RGBA pixels (only alpha is used), so the wasm carries no font.
 function makeLabel() {
-  const dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1), 4);
+  const qDpr = Number.parseFloat(q.get('dpr') ?? '');
+  const rawDpr = Number.isFinite(qDpr) && qDpr > 0.1 && qDpr <= 4
+    ? qDpr
+    : (deviceTier === 'low' ? Math.min(window.devicePixelRatio || 1, 2) : (window.devicePixelRatio || 1));
+  const dpr = Math.min(Math.max(rawDpr, 1), 4);
   const text = t('undrawn', 'em desenho');
   const c = document.createElement('canvas');
   const g = c.getContext('2d');
@@ -611,6 +617,9 @@ window.itaverso = {
     takenDepthTile = null;
     return px;
   },
+  // device tier (#70): 'low' on constrained mobile devices unless ?tier= overrides it
+  deviceTier() { return deviceTier; },
+  tierDebug() { return debug ? state.stats?.tier ?? deviceTier : null; },
   occlusionDebug() { return debug ? state.stats?.occlusion_debug ?? null : null; },
   // live layers (#155): the open connection's id (0 = none), its queued frames, sends, close
   liveConn() { return live ? live.conn : 0; },

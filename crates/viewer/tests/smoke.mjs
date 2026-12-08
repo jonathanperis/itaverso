@@ -195,6 +195,20 @@ const rj = await import(pathToFileURL(resolve(dist, 'report.js')).href);
 }
 console.log('report.js OK');
 
+// ---- tier.js low-end mobile tier detection (#70), no browser needed
+const tj = await import(pathToFileURL(resolve(dist, 'tier.js')).href);
+{
+  assert.equal(tj.detectDeviceTier({ coarse: true, viewportMin: 390, deviceMemory: 4, hardwareConcurrency: 8 }), 'low');
+  assert.equal(tj.detectDeviceTier({ coarse: true, viewportMin: 390, deviceMemory: 8, hardwareConcurrency: 4 }), 'low');
+  assert.equal(tj.detectDeviceTier({ coarse: false, viewportMin: 360, deviceMemory: 8, hardwareConcurrency: 8, renderer: 'ANGLE (ARM, Mali-G57 MC2, OpenGL ES)' }), 'low');
+  assert.equal(tj.detectDeviceTier({ coarse: false, viewportMin: 360, renderer: 'PowerVR Rogue GE8320' }), 'low');
+  assert.equal(tj.detectDeviceTier({ coarse: false, viewportMin: 900, deviceMemory: 4, hardwareConcurrency: 4, renderer: 'Mali-G57' }), 'standard');
+  assert.equal(tj.detectDeviceTier({ coarse: true, viewportMin: 390, deviceMemory: 8, hardwareConcurrency: 8, renderer: 'Apple GPU' }), 'standard');
+  assert.equal(tj.detectDeviceTier({ search: '?tier=low', coarse: false, viewportMin: 1440 }), 'low');
+  assert.equal(tj.detectDeviceTier({ search: '?tier=standard', coarse: true, viewportMin: 360, deviceMemory: 2 }), 'standard');
+}
+console.log('tier.js OK');
+
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.png': 'image/png', '.json': 'application/json', '.wesl': 'text/plain', '.webp': 'image/webp', '.txt': 'text/plain' };
 
 // the production live server tag must be in the built page (#30)
@@ -828,6 +842,25 @@ if (debug) {
   if (redOn !== 0) problems.push(`occlusion=1 behind 15m roof expected 0 red px, got ${redOn}px`);
   await occPage.close();
   console.log('occlusion smoke OK', { redOff, redOn });
+
+  // ---- adaptive low-end phone tier (#70): caps browser 3x DPR to 2x & sets tier=low
+  const lowCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3 });
+  const lowPage = await lowCtx.newPage();
+  lowPage.on('pageerror', (e) => problems.push(`tier pageerror: ${e.message}`));
+  await lowPage.goto(`http://127.0.0.1:${port}/?backend=webgl2&debug=1&tier=low`);
+  await lowPage.waitForFunction(() => document.documentElement.dataset.phase === 'map', null, { timeout: 90_000 });
+  await lowPage.waitForFunction(() => window.itaverso.tierDebug() === 'low', null, { timeout: 15_000 })
+    .catch(() => problems.push('tierDebug did not report low'));
+  const lowStats = await lowPage.evaluate(() => ({
+    deviceTier: window.itaverso.deviceTier(),
+    tierDebug: window.itaverso.tierDebug(),
+    hud: document.getElementById('hud')?.textContent ?? '',
+  }));
+  if (lowStats.deviceTier !== 'low' || lowStats.tierDebug !== 'low' || !/tier low/.test(lowStats.hud) || !/@2x/.test(lowStats.hud)) {
+    problems.push(`tier=low unexpected HUD/stats: ${JSON.stringify(lowStats)}`);
+  }
+  await lowCtx.close();
+  console.log('tier smoke OK');
 }
 
 // ---- live layers (#155): itaverso-server --demo, markers, interpolation, seq gap, reconnect

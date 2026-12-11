@@ -4,6 +4,7 @@ import sharp from "sharp";
 import { CELL_PX, FRAME_PX, MPP, cameraAtPx, cellId } from "./grid.mjs";
 
 export const NB3_MODEL = "gemini-nano-banana-3";
+export const MACRO_BORDER_LOCK_PX = 64 + (FRAME_PX - CELL_PX); // 192 = 64 px crop margin + 128 px cell seam overlap
 
 export const NB3_PRICING = {
   inputPerM: 1.5,
@@ -209,9 +210,10 @@ export async function compositeMask(baseBuf, editedBuf, maskBuf, { width, height
 
 /**
  * Build a hard binary RGB PNG mask (`#000000` locked on outer `borderPx` strips of drawn sides
- * `{ left, right, top, bottom }`, `#FFFFFF` editable elsewhere).
+ * `{ left, right, top, bottom }`, `#FFFFFF` editable elsewhere). Defaults to `MACRO_BORDER_LOCK_PX`
+ * (192 px) for 2048x2048 macro blocks so the full 128 px seam overlap survives `sliceMacro2x2`.
  */
-export async function buildCheckerboardMask(drawnSides = {}, size = 2048, borderPx = 64) {
+export async function buildCheckerboardMask(drawnSides = {}, size = 2048, borderPx = MACRO_BORDER_LOCK_PX) {
   const { left = false, right = false, top = false, bottom = false } = drawnSides || {};
   const b = Math.max(0, Math.min(size, Math.floor(borderPx)));
   const raw = Buffer.alloc(size * size * 3, 255);

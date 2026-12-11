@@ -19,7 +19,7 @@
 #
 # Env: R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY (secrets), R2_BUCKET, TILE_HOST
 # (e.g. https://tiles.jonathanperis.dev), PRUNE_STALE (default 1), LIVE_SITE_URL
-# (default https://jonathanperis.dev/itaverso). Needs the aws CLI (preinstalled on GitHub runners).
+# (default https://jonathanperis.dev/itaverso). Needs the aws CLI and python3 (both preinstalled on GitHub runners).
 set -euo pipefail
 DIST="${1:?usage: publish-tiles.sh <dist>}"
 TILES="$DIST/assets/tiles"
@@ -43,9 +43,35 @@ sync_and_prune_prefix() {
   local src_dir
   src_dir="$(dirname "$manifest_file")"
 
-  aws s3api list-objects-v2 --endpoint-url "$EP" --bucket "$R2_BUCKET" --prefix "${prefix}/" \
-    --query 'Contents[].Key' --output text > "$work/have-$prefix.raw"
-  tr '\t' '\n' < "$work/have-$prefix.raw" | grep -v '^None$' | grep -v '^$' | LC_ALL=C sort -u > "$work/have-$prefix" || true
+  : > "$work/have-$prefix.raw"
+  local token="" next_token
+  while :; do
+    if [[ -n "$token" ]]; then
+      aws s3api list-objects-v2 --endpoint-url "$EP" --bucket "$R2_BUCKET" --prefix "${prefix}/" \
+        --no-paginate --output json --continuation-token "$token" > "$work/page-$prefix.json"
+    else
+      aws s3api list-objects-v2 --endpoint-url "$EP" --bucket "$R2_BUCKET" --prefix "${prefix}/" \
+        --no-paginate --output json > "$work/page-$prefix.json"
+    fi
+    next_token=$(python3 - "$work/page-$prefix.json" "$work/have-$prefix.raw" <<'PY'
+import json, sys
+page_path, out_path = sys.argv[1], sys.argv[2]
+with open(page_path, "r", encoding="utf-8") as f:
+    data = json.load(f)
+with open(out_path, "a", encoding="utf-8") as out:
+    for obj in data.get("Contents") or []:
+        key = obj.get("Key")
+        if key:
+            out.write(key + "\n")
+if data.get("IsTruncated") and data.get("NextContinuationToken"):
+    print(data["NextContinuationToken"], end="")
+PY
+    )
+    [[ -n "$next_token" ]] || break
+    [[ "$next_token" != "$token" ]] || { echo "list-objects-v2 pagination stalled for $prefix/" >&2; exit 1; }
+    token="$next_token"
+  done
+  LC_ALL=C sort -u "$work/have-$prefix.raw" > "$work/have-$prefix"
 
   awk -v p="$prefix" '
     /^[[:space:]]*$/ || /^[[:space:]]*#/ { next }

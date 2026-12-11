@@ -1,7 +1,7 @@
 // Bounded Nano Banana 3 validation spike runner (#259).
 // Tests 4K/2K UPSCALE, MASK inpainting + sharp 0.00 MAD lock, 2x2 2K perception (normal + seg
 // -> 256x256 VP8L aux bytes), transparent RGBA sprite/sticker + SVG_LAYERING compass, and an
-// optional transient 2x2 2048x2048 Centro render for x=64 border-lock A/B comparison.
+// optional transient 2x2 2048x2048 Centro render for 192 px (64 px margin + 128 px seam overlap) border-lock A/B comparison.
 //
 // Guardrails (ADR-001):
 // - Raw Google 3D renders exist only inside WORK_DIR/raw and are deleted in `finally`.
@@ -14,6 +14,7 @@ import sharp from "sharp";
 import { overlapMad } from "./seams.mjs";
 import {
   NB3_MODEL,
+  MACRO_BORDER_LOCK_PX,
   buildGeminiRequest,
   estimateGeminiUsd,
   compositeMask,
@@ -258,6 +259,7 @@ async function runSpike() {
     return { ...parsed, costUsd, latencyMs: Date.now() - t0 };
   };
 
+  let runError = null;
   try {
     if (MOCK || INCLUDE_RENDER) {
       const { startRenderer } = await import(MOCK ? "./mock.mjs" : "./render.mjs");
@@ -418,13 +420,14 @@ async function runSpike() {
           });
         }
 
-        // Variant B: border-locked x=64 MASK 2x2 2K generation + sliceMacro2x2 cross-seam check
-        const borderMask = await buildCheckerboardMask({ left: true, top: true }, 2048, 64);
+        // Variant B: border-locked 192px (64px margin + 128px seam overlap) MASK 2x2 2K generation + sliceMacro2x2 cross-seam check
+        const borderMask = await buildCheckerboardMask({ left: true, top: true }, 2048, MACRO_BORDER_LOCK_PX);
         const lockBase = await sharp(frames.detailPng).resize(2048, 2048, { fit: "fill" }).png().toBuffer();
+        const borderBase = await compositeMask(lockBase, rawPng, borderMask, { width: 2048, height: 2048 });
         const rVarB = await invokeGemini("macro2x2-centro-borderlock-b", {
-          text: "Redraw the interior white-masked region of the aerial view in the exact isometric illustration style while preserving the locked outer 64px border seamlessly.",
+          text: "Redraw the interior white-masked region of the aerial view in the exact isometric illustration style while preserving the locked outer 192px border seamlessly.",
           inputs: [
-            { mimeType: "image/png", buf: rawPng, referenceType: "BASE_IMAGE" },
+            { mimeType: "image/png", buf: borderBase, referenceType: "BASE_IMAGE" },
             { mimeType: "image/png", buf: borderMask, referenceType: "MASK" },
             { mimeType: "image/png", buf: refBuf },
           ],
@@ -432,10 +435,16 @@ async function runSpike() {
           thinkingLevel: "MEDIUM",
         });
         if (rVarB?.imageBuf) {
-          const compB = await compositeMask(lockBase, rVarB.imageBuf, borderMask, { width: 2048, height: 2048 });
-          const unmaskedMad = await measureUnmaskedMad(lockBase, compB, borderMask, 2048, 2048);
+          const compB = await compositeMask(borderBase, rVarB.imageBuf, borderMask, { width: 2048, height: 2048 });
+          const unmaskedMad = await measureUnmaskedMad(borderBase, compB, borderMask, 2048, 2048);
           if (unmaskedMad !== 0) throw new Error(`macro2x2-centro-borderlock-b unmasked MAD ${unmaskedMad} != 0`);
           const slices = await sliceMacro2x2(compB);
+          const [lockTlPng, tlOverlapMask] = await Promise.all([
+            sharp(lockBase).extract({ left: 64, top: 64, width: 1024, height: 1024 }).png().toBuffer(),
+            buildCheckerboardMask({ left: true, top: true }, 1024, 128),
+          ]);
+          const slicedBorderMad = await measureUnmaskedMad(lockTlPng, slices.tl, tlOverlapMask, 1024, 1024);
+          if (slicedBorderMad !== 0) throw new Error(`macro2x2-centro-borderlock-b sliced border MAD ${slicedBorderMad} != 0`);
           const toRgb = async (b) => sharp(b).removeAlpha().resize(1024, 1024, { fit: "fill" }).raw().toBuffer();
           const [tlRgb, trRgb, blRgb, brRgb] = await Promise.all([
             toRgb(slices.tl), toRgb(slices.tr), toRgb(slices.bl), toRgb(slices.br),
@@ -454,6 +463,7 @@ async function runSpike() {
             costUsd: rVarB.costUsd,
             usageMetadata: rVarB.usageMetadata,
             unmaskedMad,
+            slicedBorderMad,
             internalCrossSeamMad,
             output: path.relative(OUT_DIR, outB),
           });
@@ -599,60 +609,72 @@ async function runSpike() {
         });
       }
     }
+  } catch (e) {
+    runError = e;
   } finally {
-    if (renderer) await renderer.close();
-    fs.rmSync(RAW, { recursive: true, force: true });
-  }
-
-  const reportJson = {
-    model: NB3_MODEL,
-    mock: MOCK,
-    spikes: [...requestedSpikes],
-    includeRender: INCLUDE_RENDER,
-    caps: { maxCalls: MAX_SPIKE_CALLS, maxUsd: MAX_SPIKE_USD },
-    totals: {
-      calls: state.calls,
-      spentUsd: +state.spentUsd.toFixed(6),
-      googleRequests: state.googleRequests,
-      rawCleaned: !fs.existsSync(RAW),
-    },
-    results: state.results,
-  };
-  const jsonText = mask(JSON.stringify(reportJson, null, 2) + "\n");
-  fs.writeFileSync(path.join(OUT_DIR, "report.json"), jsonText);
-
-  const lines = [
-    `# Nano Banana 3 Validation Spike (${MOCK ? "MOCK" : "LIVE"})`,
-    "",
-    `- Model: \`${NB3_MODEL}\``,
-    `- Calls: ${state.calls} / ${MAX_SPIKE_CALLS} max`,
-    `- Total USD: $${state.spentUsd.toFixed(4)} / $${MAX_SPIKE_USD.toFixed(2)} cap`,
-    `- Google 3D tile requests: ${state.googleRequests} (transient raw dir cleaned: ${!fs.existsSync(RAW)})`,
-    "",
-    "| Spike | Res / Mode | Tokens (prompt/thoughts/total) | USD | Key Metric |",
-    "|---|---|---|---:|---|",
-  ];
-  for (const r of state.results) {
-    if (r.skipped) {
-      lines.push(`| \`${r.name}\` | skipped (${r.skipped}) | - | $0.0000 | - |`);
-      continue;
+    try {
+      if (renderer) await renderer.close();
+    } catch (closeErr) {
+      if (!runError) runError = closeErr;
     }
-    const u = r.usageMetadata;
-    const tok = u ? `${u.promptTokenCount ?? 0}/${u.thoughtsTokenCount ?? 0}/${u.totalTokenCount ?? 0}` : "-";
-    const mode = [r.task, r.resolution, r.thinkingLevel, r.background].filter(Boolean).join(" · ") || "-";
-    const metrics = [];
-    if (r.dimensions) metrics.push(r.dimensions);
-    if (r.unmaskedMad !== undefined) metrics.push(`unmasked MAD ${r.unmaskedMad.toFixed(2)}`);
-    if (r.internalCrossSeamMad !== undefined) metrics.push(`cross-seam MAD ${r.internalCrossSeamMad.toFixed(2)}`);
-    if (r.vp8lKb !== undefined) metrics.push(`${r.vp8lChunk} ${r.vp8lKb} KB (${r.vp8lBytes} B)`);
-    if (r.vectorOnly !== undefined) metrics.push(`vectorOnly=${r.vectorOnly} (${r.svgBytes} B)`);
-    if (r.channels !== undefined) metrics.push(`channels=${r.channels}`);
-    lines.push(`| \`${r.name}\` | ${mode} | ${tok} | $${(r.costUsd || 0).toFixed(4)} | ${metrics.join(", ") || "-"} |`);
+    fs.rmSync(RAW, { recursive: true, force: true });
+
+    const errorMsg = runError ? mask(runError?.message || String(runError)) : null;
+    const reportJson = {
+      ok: !runError,
+      ...(errorMsg ? { error: errorMsg } : {}),
+      model: NB3_MODEL,
+      mock: MOCK,
+      spikes: [...requestedSpikes],
+      includeRender: INCLUDE_RENDER,
+      caps: { maxCalls: MAX_SPIKE_CALLS, maxUsd: MAX_SPIKE_USD },
+      totals: {
+        calls: state.calls,
+        spentUsd: +state.spentUsd.toFixed(6),
+        googleRequests: state.googleRequests,
+        rawCleaned: !fs.existsSync(RAW),
+      },
+      results: state.results,
+    };
+    const jsonText = mask(JSON.stringify(reportJson, null, 2) + "\n");
+    fs.writeFileSync(path.join(OUT_DIR, "report.json"), jsonText);
+
+    const lines = [
+      `# Nano Banana 3 Validation Spike (${MOCK ? "MOCK" : "LIVE"})${runError ? " — FAILED" : ""}`,
+      "",
+      `- Status: ${runError ? `FAILED (${errorMsg})` : "PASS"}`,
+      `- Model: \`${NB3_MODEL}\``,
+      `- Calls: ${state.calls} / ${MAX_SPIKE_CALLS} max`,
+      `- Total USD: $${state.spentUsd.toFixed(4)} / $${MAX_SPIKE_USD.toFixed(2)} cap`,
+      `- Google 3D tile requests: ${state.googleRequests} (transient raw dir cleaned: ${!fs.existsSync(RAW)})`,
+      "",
+      "| Spike | Res / Mode | Tokens (prompt/thoughts/total) | USD | Key Metric |",
+      "|---|---|---|---:|---|",
+    ];
+    for (const r of state.results) {
+      if (r.skipped) {
+        lines.push(`| \`${r.name}\` | skipped (${r.skipped}) | - | $0.0000 | - |`);
+        continue;
+      }
+      const u = r.usageMetadata;
+      const tok = u ? `${u.promptTokenCount ?? 0}/${u.thoughtsTokenCount ?? 0}/${u.totalTokenCount ?? 0}` : "-";
+      const mode = [r.task, r.resolution, r.thinkingLevel, r.background].filter(Boolean).join(" · ") || "-";
+      const metrics = [];
+      if (r.dimensions) metrics.push(r.dimensions);
+      if (r.unmaskedMad !== undefined) metrics.push(`unmasked MAD ${r.unmaskedMad.toFixed(2)}`);
+      if (r.slicedBorderMad !== undefined) metrics.push(`sliced border MAD ${r.slicedBorderMad.toFixed(2)}`);
+      if (r.internalCrossSeamMad !== undefined) metrics.push(`cross-seam MAD ${r.internalCrossSeamMad.toFixed(2)}`);
+      if (r.vp8lKb !== undefined) metrics.push(`${r.vp8lChunk} ${r.vp8lKb} KB (${r.vp8lBytes} B)`);
+      if (r.vectorOnly !== undefined) metrics.push(`vectorOnly=${r.vectorOnly} (${r.svgBytes} B)`);
+      if (r.channels !== undefined) metrics.push(`channels=${r.channels}`);
+      lines.push(`| \`${r.name}\` | ${mode} | ${tok} | $${(r.costUsd || 0).toFixed(4)} | ${metrics.join(", ") || "-"} |`);
+    }
+    lines.push("");
+    const mdText = mask(lines.join("\n"));
+    fs.writeFileSync(path.join(OUT_DIR, "report.md"), mdText);
+    log(mdText);
   }
-  lines.push("");
-  const mdText = mask(lines.join("\n"));
-  fs.writeFileSync(path.join(OUT_DIR, "report.md"), mdText);
-  log(mdText);
+  if (runError) throw runError;
 }
 
 runSpike().catch((e) => {

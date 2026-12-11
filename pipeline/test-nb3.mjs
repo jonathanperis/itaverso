@@ -1,8 +1,9 @@
 // Free unit + PIPELINE_MOCK=1 E2E tests for Nano Banana 3 (gemini-nano-banana-3),
 // macro 2x2 camera/slicing, hard binary masking, no_render, and checks scaling (#259).
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
+import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,6 +14,7 @@ import { overlapMad } from "./seams.mjs";
 import {
   NB3_MODEL,
   NB3_PRICING,
+  MACRO_BORDER_LOCK_PX,
   buildCheckerboardMask,
   buildGeminiRequest,
   compositeMask,
@@ -184,10 +186,45 @@ const here = path.dirname(fileURLToPath(import.meta.url));
     sharp(slices.bl).removeAlpha().raw().toBuffer(),
     sharp(slices.br).removeAlpha().raw().toBuffer(),
   ]);
+  assert.equal(MACRO_BORDER_LOCK_PX, 192);
   assert.equal(overlapMad(trRaw, [{ di: -1, dj: 0, px: tlRaw }]), 0);
   assert.equal(overlapMad(blRaw, [{ di: 0, dj: -1, px: tlRaw }]), 0);
   assert.equal(overlapMad(brRaw, [{ di: -1, dj: -1, px: tlRaw }, { di: -1, dj: 0, px: blRaw }, { di: 0, dj: -1, px: trRaw }]), 0);
-  console.log("nb3 macro2x2 geometry & slice: 0.00 MAD internal cross verified");
+
+  // Adjacent macro-block (1, 0): locked outer 192 px preserves the full 128 px seam overlap after sliceMacro2x2
+  const nextBaseRaw = Buffer.alloc(2048 * 2048 * 3, 20);
+  const editedAllRaw = Buffer.alloc(2048 * 2048 * 3);
+  for (let p = 0; p < editedAllRaw.length; p += 3) {
+    editedAllRaw[p] = 240; editedAllRaw[p + 1] = 15; editedAllRaw[p + 2] = 99;
+  }
+  const pasteRightOverlap = (nbRaw, yOff) => {
+    for (let y = 0; y < FRAME_PX; y++) {
+      for (let mx = 0; mx < MACRO_BORDER_LOCK_PX; mx++) {
+        const dst = ((yOff + y) * 2048 + mx) * 3;
+        const src = (y * FRAME_PX + (FRAME_PX - MACRO_BORDER_LOCK_PX + mx)) * 3;
+        nextBaseRaw[dst] = nbRaw[src];
+        nextBaseRaw[dst + 1] = nbRaw[src + 1];
+        nextBaseRaw[dst + 2] = nbRaw[src + 2];
+      }
+    }
+  };
+  pasteRightOverlap(trRaw, 64);
+  pasteRightOverlap(brRaw, 960);
+
+  const [nextBasePng, editedAllPng, nextMaskPng] = await Promise.all([
+    sharp(nextBaseRaw, { raw: { width: 2048, height: 2048, channels: 3 } }).png().toBuffer(),
+    sharp(editedAllRaw, { raw: { width: 2048, height: 2048, channels: 3 } }).png().toBuffer(),
+    buildCheckerboardMask({ left: true }, 2048),
+  ]);
+  const compNext = await compositeMask(nextBasePng, editedAllPng, nextMaskPng, { width: 2048, height: 2048 });
+  const nextSlices = await sliceMacro2x2(compNext);
+  const [nextTlRaw, nextBlRaw] = await Promise.all([
+    sharp(nextSlices.tl).removeAlpha().raw().toBuffer(),
+    sharp(nextSlices.bl).removeAlpha().raw().toBuffer(),
+  ]);
+  assert.equal(overlapMad(nextTlRaw, [{ di: -1, dj: 0, px: trRaw }], 1), 0, "sliced tl retains full 128 px locked overlap");
+  assert.equal(overlapMad(nextBlRaw, [{ di: -1, dj: 0, px: brRaw }], 1), 0, "sliced bl retains full 128 px locked overlap");
+  console.log("nb3 macro2x2 geometry, slice & 192 px border-lock survival: 0.00 MAD verified");
 }
 
 // 5. checks.mjs 2048 & 4096 shiftPx scaling
@@ -280,6 +317,10 @@ const here = path.dirname(fileURLToPath(import.meta.url));
     const ledger2 = fs.readFileSync(path.join(tilesDir, "tiles", "ledger.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
     const call2 = ledger2.find((r) => r.kind === "call" && r.call === 1 && r.run_id === "e2e2-1");
     assert.ok(Array.isArray(call2.mask_border_lock) && call2.mask_border_lock.includes("x1_y0"), "adjacent 2x2 locks onto left neighbour");
+    const sel20 = ledger2.find((r) => r.kind === "selected" && r.cell === "x2_y0" && r.run_id === "e2e2-1");
+    assert.ok(sel20?.seam?.mad_before !== null && sel20.seam.mad_before < 1.0, "pre-toneMatch border lock keeps full 128 px overlap < 1 MAD");
+    const f20 = await sharp(path.join(tilesDir, "tiles", "centro", "x2_y0.webp")).removeAlpha().raw().toBuffer();
+    assert.ok(overlapMad(f20, [{ di: -1, dj: 0, px: f10 }], 1) < 2.0, "saved x2_y0 overlap matches left neighbour within WebP tolerance");
 
     // Stitch all 8 cells cleanly
     execFileSync("node", ["stitch.mjs"], { cwd: here, env: baseEnv, stdio: "pipe" });
@@ -329,6 +370,105 @@ const here = path.dirname(fileURLToPath(import.meta.url));
       assert.equal(m.height, 1024);
     }
     console.log("nb3 PIPELINE_MOCK=1 E2E (day-2x2, border-lock, stitch, mask-patch, upscale-4k, night-2x2): PASS");
+
+    // 8. nb3-spike.mjs success & failed-run report persistence
+    {
+      const spikeOkWork = path.join(tmp, "spike-ok-work");
+      const spikeOkOut = path.join(tmp, "spike-ok-out");
+      execFileSync("node", ["nb3-spike.mjs"], {
+        cwd: here,
+        env: {
+          ...process.env,
+          PIPELINE_MOCK: "1",
+          SPIKES: "upscale,mask,perception,assets",
+          INCLUDE_RENDER: "1",
+          TILES_DIR: tilesDir,
+          WORK_DIR: spikeOkWork,
+          OUT_DIR: spikeOkOut,
+        },
+        stdio: "pipe",
+      });
+      const okJson = JSON.parse(fs.readFileSync(path.join(spikeOkOut, "report.json"), "utf8"));
+      assert.equal(okJson.ok, true);
+      assert.equal(okJson.totals.rawCleaned, true);
+      assert.ok(!fs.existsSync(path.join(spikeOkWork, "raw")), "raw dir removed after mock spike");
+      assert.ok(fs.existsSync(path.join(spikeOkOut, "report.md")), "mock spike writes report.md");
+      const varB = okJson.results.find((r) => r.name === "macro2x2-centro-borderlock-b");
+      assert.equal(varB?.slicedBorderMad, 0, "spike borderlock variant verifies sliced border MAD === 0");
+
+      // Failure persistence test: HTTP 200 on call 1, HTTP 500 on call 2
+      const baseDir = path.join(tilesDir, "tiles", "stitched", "base");
+      fs.mkdirSync(baseDir, { recursive: true });
+      fs.copyFileSync(path.join(tilesDir, "tiles", "stitched", "centro", "x0_y0.webp"), path.join(baseDir, "b0_0.webp"));
+
+      const tinyPngB64 = (
+        await sharp(Buffer.from([36, 147, 145]), { raw: { width: 1, height: 1, channels: 3 } }).png().toBuffer()
+      ).toString("base64");
+      let callCount = 0;
+      const failSecret = "test-secret-key-xyz";
+      const srv = http.createServer(async (req, res) => {
+        callCount++;
+        for await (const _ of req) { /* drain request body */ }
+        if (callCount === 1) {
+          res.writeHead(200, { "content-type": "application/json" });
+          res.end(JSON.stringify({
+            candidates: [{ finishReason: "STOP", content: { parts: [{ inlineData: { mimeType: "image/png", data: tinyPngB64 } }] } }],
+            usageMetadata: { promptTokenCount: 1120, candidatesTokenCount: 3780, totalTokenCount: 4900 },
+          }));
+        } else {
+          res.writeHead(500, { "content-type": "application/json" });
+          res.end(JSON.stringify({ error: { code: 500, message: `simulated 500 error leaking ${failSecret}` } }));
+        }
+      });
+      await new Promise((resolve) => srv.listen(0, "127.0.0.1", resolve));
+
+      const spikeFailWork = path.join(tmp, "spike-fail-work");
+      const spikeFailOut = path.join(tmp, "spike-fail-out");
+      fs.mkdirSync(path.join(spikeFailWork, "raw"), { recursive: true });
+      try {
+        const port = srv.address().port;
+        const exitCode = await new Promise((resolve, reject) => {
+          const child = spawn("node", ["nb3-spike.mjs"], {
+            cwd: here,
+            env: {
+              ...process.env,
+              PIPELINE_MOCK: "0",
+              INCLUDE_RENDER: "0",
+              SPIKES: "upscale",
+              GEMINI_API_KEY: failSecret,
+              GEMINI_BASE_URL: `http://127.0.0.1:${port}`,
+              TILES_DIR: tilesDir,
+              WORK_DIR: spikeFailWork,
+              OUT_DIR: spikeFailOut,
+            },
+            stdio: "pipe",
+          });
+          child.on("error", reject);
+          child.on("close", resolve);
+        });
+        assert.notEqual(exitCode, 0, "failing spike exits non-zero");
+
+        const failJsonRaw = fs.readFileSync(path.join(spikeFailOut, "report.json"), "utf8");
+        const failMd = fs.readFileSync(path.join(spikeFailOut, "report.md"), "utf8");
+        const failJson = JSON.parse(failJsonRaw);
+
+        assert.equal(failJson.ok, false);
+        assert.equal(failJson.totals.calls, 2);
+        assert.ok(failJson.totals.spentUsd > 0, "persisted report records partial USD spend");
+        assert.equal(failJson.results.length, 1, "persisted report keeps completed result before failure");
+        assert.equal(failJson.totals.rawCleaned, true);
+        assert.ok(typeof failJson.error === "string" && failJson.error.includes("500"), "report.json captures failure status");
+        assert.ok(!failJsonRaw.includes(failSecret), "report.json masks API key");
+
+        assert.ok(failMd.includes("FAILED"), "report.md marks FAILED status");
+        assert.ok(failMd.includes("upscale-detail-4k"), "report.md preserves completed result row");
+        assert.ok(!failMd.includes(failSecret), "report.md masks API key");
+        assert.ok(!fs.existsSync(path.join(spikeFailWork, "raw")), "raw dir removed on failure");
+      } finally {
+        await new Promise((resolve) => srv.close(resolve));
+      }
+      console.log("nb3-spike.mjs: success & failure report persistence OK");
+    }
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

@@ -32,6 +32,7 @@ import { writeCoverage, readLedger, rerollCounts, rerollMax, loadRerollApprovals
 import { BASE_XAI_TOTAL, BASE_GOOGLE_TOTAL, baseOrder, baseId, baseCamera } from "./base.mjs";
 import { googlePrices, googleSpend, loadRunRecords } from "./budget.mjs";
 import {
+  MACRO_BORDER_LOCK_PX,
   buildGeminiRequest,
   estimateGeminiUsd,
   compositeMask,
@@ -342,13 +343,14 @@ async function resolveMaskForCell(c, size = FRAME_PX) {
 }
 
 /**
- * Build stylized outer [0..64) border strips pasted onto the 2048x2048 base frame
- * where finished neighbours exist, plus a matching #000000/#FFFFFF binary MASK that only
- * locks pixels actually backed by finished stylized neighbours (zero raw Google leakage).
+ * Build stylized outer [0..192) border strips (`64 px` cropped outer margin + `128 px` seam
+ * overlap surviving `sliceMacro2x2`) pasted onto the 2048x2048 base frame where finished
+ * neighbours exist, plus a matching #000000/#FFFFFF binary MASK that only locks pixels actually
+ * backed by finished stylized neighbours (zero raw Google leakage).
  */
 async function buildMacroBorderLock(bi, bj, raw2048Buf) {
   const size = 2048;
-  const borderPx = 64;
+  const borderPx = MACRO_BORDER_LOCK_PX;
   const blockIds = new Set(macro2x2Cells(bi, bj).map((m) => m.id));
   const X0 = 2 * bi * CELL_PX - 576;
   const Y0 = 2 * bj * CELL_PX - 576;

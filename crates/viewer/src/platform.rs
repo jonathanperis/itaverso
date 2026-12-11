@@ -25,7 +25,10 @@
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use bevy::prelude::Resource;
+use bevy::asset::RenderAssetUsages;
+use bevy::image::ImageSampler;
+use bevy::prelude::{Image, Resource};
+use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum DeviceTier {
@@ -606,6 +609,56 @@ pub fn send_event(name: &str, json: &str) {
     bevy::log::info!("event {name}: {json}");
 }
 
+/// 1x1 fully transparent RGBA image used as a zero-byte startup placeholder before deferred sprite sheets load.
+pub fn blank_transparent_image() -> Image {
+    let mut img = Image::new_fill(
+        Extent3d {
+            width: 1,
+            height: 1,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        &[0, 0, 0, 0],
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    img.sampler = ImageSampler::linear();
+    img
+}
+
+/// Maps compass heading degrees (0 deg = North clockwise) into the 8 isometric sprite sheet rows `0..=7`.
+/// Loads `low_path` (on `DeviceTier::Low`) or `hd_path` into `slot` once `tiles_ready` is true,
+/// setting `*loaded = true` so the atlas is deferred until first full tile coverage (#264).
+pub fn load_tiered_atlas(
+    assets: &bevy::asset::AssetServer,
+    tier: DeviceTier,
+    tiles_ready: bool,
+    loaded: &mut bool,
+    hd_path: &'static str,
+    low_path: &'static str,
+    slot: &mut bevy::asset::Handle<Image>,
+) {
+    if !*loaded && tiles_ready {
+        let path = if tier == DeviceTier::Low {
+            low_path
+        } else {
+            hd_path
+        };
+        *slot = assets.load(path);
+        *loaded = true;
+    }
+}
+
+/// Maps a screen-space forward vector (`+Y` up, `+X` right) onto one of 8 clockwise octant rows
+/// (`0 = Up, 1 = Up-Right, 2 = Right, 3 = Down-Right, 4 = Down, 5 = Down-Left, 6 = Left, 7 = Up-Left`).
+pub fn screen_dir_octant(fwd: bevy::math::Vec2) -> usize {
+    if !fwd.is_finite() || fwd.length_squared() < 1e-8 {
+        return 0;
+    }
+    let deg = fwd.x.atan2(fwd.y).to_degrees().rem_euclid(360.0);
+    (((deg + 22.5) / 45.0).floor() as usize) % 8
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -652,5 +705,25 @@ mod tests {
         assert_eq!(override_std.tier, DeviceTier::Standard);
         assert_eq!(override_std.uploads, 3);
         assert_eq!(override_std.dpr, None);
+    }
+
+    #[test]
+    fn screen_dir_octant_maps_eight_directions_and_degenerate_inputs() {
+        use bevy::math::Vec2;
+        assert_eq!(screen_dir_octant(Vec2::ZERO), 0);
+        assert_eq!(screen_dir_octant(Vec2::NAN), 0);
+        let dirs = [
+            Vec2::new(0.0, 1.0),
+            Vec2::new(1.0, 1.0),
+            Vec2::new(1.0, 0.0),
+            Vec2::new(1.0, -1.0),
+            Vec2::new(0.0, -1.0),
+            Vec2::new(-1.0, -1.0),
+            Vec2::new(-1.0, 0.0),
+            Vec2::new(-1.0, 1.0),
+        ];
+        for (expected, d) in dirs.into_iter().enumerate() {
+            assert_eq!(screen_dir_octant(d), expected, "{d:?}");
+        }
     }
 }

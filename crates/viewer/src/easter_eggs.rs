@@ -212,6 +212,7 @@ struct BoatSlot {
 #[derive(Resource)]
 pub struct EggLayer {
     material: Handle<EggMaterial>,
+    atlas_loaded: bool,
     cama: Entity,
     cama_mesh: Handle<Mesh>,
     cama_tint: Option<[u16; 3]>,
@@ -368,12 +369,12 @@ fn build_cama_mesh(tint: [f32; 3]) -> Mesh {
 
 pub fn setup(
     mut commands: Commands,
-    assets: Res<AssetServer>,
+    mut images: ResMut<Assets<Image>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<EggMaterial>>,
 ) {
     let material = materials.add(EggMaterial {
-        atlas: assets.load("easter_eggs.png"),
+        atlas: images.add(platform::blank_transparent_image()),
         params: EggParams::default(),
     });
     let cama_mesh = meshes.add(build_cama_mesh([1.0; 3]));
@@ -414,6 +415,7 @@ pub fn setup(
 
     commands.insert_resource(EggLayer {
         material,
+        atlas_loaded: false,
         cama,
         cama_mesh,
         cama_tint: None,
@@ -523,6 +525,30 @@ fn spawn_sant_ana(
 }
 
 /// Updates all landmarks and seasonal easter eggs cleanly on each frame.
+/// Defers downloading `easter_eggs.png` until initial map tiles are ready (#264).
+pub fn load_atlas(
+    assets: Res<AssetServer>,
+    params: Res<Params>,
+    tiles: Res<crate::tiles::TileCache>,
+    mut layer: ResMut<EggLayer>,
+    mut materials: ResMut<Assets<EggMaterial>>,
+) {
+    if !layer.atlas_loaded
+        && tiles.first_full_sent
+        && let Some(mut mat) = materials.get_mut(&layer.material)
+    {
+        platform::load_tiered_atlas(
+            &assets,
+            params.tier,
+            true,
+            &mut layer.atlas_loaded,
+            "easter_eggs.png",
+            "easter_eggs_low.png",
+            &mut mat.atlas,
+        );
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn draw(
     mut commands: Commands,

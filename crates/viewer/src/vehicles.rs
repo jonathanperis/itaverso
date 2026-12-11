@@ -75,6 +75,7 @@ pub struct Fleet {
     vehicles: Vec<Vehicle>,
     pub mesh: Handle<Mesh>,
     pub material: Handle<VehicleMaterial>,
+    atlas_loaded: bool,
 }
 
 impl Fleet {
@@ -170,7 +171,7 @@ pub fn setup_fleet(
     mut commands: Commands,
     params: Res<Params>,
     occlusion: Res<OcclusionState>,
-    assets: Res<AssetServer>,
+    mut images: ResMut<Assets<Image>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<VehicleMaterial>>,
 ) {
@@ -213,7 +214,7 @@ pub fn setup_fleet(
     let mesh = meshes.add(mesh);
 
     let material = materials.add(VehicleMaterial {
-        atlas: assets.load("sprites.png"),
+        atlas: images.add(crate::platform::blank_transparent_image()),
         depth: occlusion.target.clone(),
     });
     commands.spawn((
@@ -228,6 +229,7 @@ pub fn setup_fleet(
         vehicles,
         mesh,
         material,
+        atlas_loaded: false,
     });
 }
 
@@ -259,21 +261,27 @@ fn loop_pos(a: Vec2, b: Vec2, rev: bool, s: f32) -> (Vec2, Vec2) {
 
 pub fn simulate(
     time: Res<Time>,
+    tiles: Res<crate::tiles::TileCache>,
+    assets: Res<AssetServer>,
     occlusion: Res<OcclusionState>,
     mut fleet: ResMut<Fleet>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<VehicleMaterial>>,
 ) {
-    if let Some(mut m) = materials.get_mut(&fleet.material)
-        && m.depth != occlusion.target
-    {
-        m.depth = occlusion.target.clone();
-    }
-    let dt = time.delta_secs();
-    let fleet = &mut *fleet;
     if fleet.vehicles.is_empty() {
         return;
     }
+    if let Some(mut m) = materials.get_mut(&fleet.material) {
+        if !fleet.atlas_loaded && tiles.first_full_sent {
+            m.atlas = assets.load("sprites.png");
+            fleet.atlas_loaded = true;
+        }
+        if m.depth != occlusion.target {
+            m.depth = occlusion.target.clone();
+        }
+    }
+    let dt = time.delta_secs();
+    let fleet = &mut *fleet;
     let Some(mut mesh) = meshes.get_mut(&fleet.mesh) else {
         return;
     };

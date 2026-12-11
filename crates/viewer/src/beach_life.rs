@@ -969,6 +969,7 @@ pub struct BeachLayer {
     last_walker_frozen: Option<(Date, u16, i16)>,
     static_sonhos: usize,
     last_fade: BeachParams,
+    atlas_loaded: bool,
 }
 
 fn empty_mesh() -> Mesh {
@@ -1066,7 +1067,7 @@ pub fn fade_for_scale(scale: f32) -> BeachParams {
 
 pub fn setup(
     mut commands: Commands,
-    assets: Res<AssetServer>,
+    mut images: ResMut<Assets<Image>>,
     occlusion: Res<OcclusionState>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<BeachMaterial>>,
@@ -1075,7 +1076,7 @@ pub fn setup(
     let shore = ShoreIndex::from_lines(tide::load_shore(), &areas);
     let material = materials.add(BeachMaterial {
         params: BeachParams { fade: Vec4::ONE },
-        atlas: assets.load("beach.png"),
+        atlas: images.add(crate::platform::blank_transparent_image()),
         depth: occlusion.target.clone(),
     });
     let static_mesh = meshes.add(empty_mesh());
@@ -1107,6 +1108,7 @@ pub fn setup(
         last_walker_frozen: None,
         static_sonhos: 0,
         last_fade: BeachParams { fade: Vec4::ONE },
+        atlas_loaded: false,
     });
     commands.init_resource::<BeachStats>();
 }
@@ -1115,6 +1117,8 @@ pub fn setup(
 pub fn update(
     time: Res<Time<Real>>,
     params: Res<Params>,
+    tiles: Res<crate::tiles::TileCache>,
+    assets: Res<AssetServer>,
     cam: Res<CamState>,
     set: Res<TileSet>,
     light: Res<Daylight>,
@@ -1128,6 +1132,20 @@ pub fn update(
     mut stats: ResMut<BeachStats>,
     mut q: Query<&mut Visibility>,
 ) {
+    if !layer.atlas_loaded
+        && tiles.first_full_sent
+        && let Some(mut mat) = materials.get_mut(&layer.material)
+    {
+        crate::platform::load_tiered_atlas(
+            &assets,
+            params.tier,
+            true,
+            &mut layer.atlas_loaded,
+            "beach.png",
+            "beach_low.png",
+            &mut mat.atlas,
+        );
+    }
     let unix_s = if light.unix_s != 0.0 {
         light.unix_s
     } else {

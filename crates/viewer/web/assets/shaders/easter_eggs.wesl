@@ -20,7 +20,8 @@ struct EggParams {
 @group(constants::MATERIAL_BIND_GROUP) @binding(1) var atlas_sampler: sampler;
 @group(constants::MATERIAL_BIND_GROUP) @binding(2) var<uniform> params: EggParams;
 
-const CELLS: f32 = 4.0;
+const COLS: f32 = 8.0;
+const ROWS: f32 = 4.0;
 const TAU: f32 = 6.2831853;
 const WARM_WHITE: vec3<f32> = vec3<f32>(1.0, 0.96, 0.84);
 
@@ -28,7 +29,9 @@ fn texel(local: vec2<f32>, cell: f32) -> vec4<f32> {
     if any(local < vec2<f32>(0.0)) || any(local > vec2<f32>(1.0)) {
         return vec4<f32>(0.0);
     }
-    return textureSampleLevel(atlas, atlas_sampler, vec2<f32>((cell + local.x) / CELLS, local.y), 0.0);
+    let col = cell - COLS * floor(cell / COLS);
+    let row = floor(cell / COLS);
+    return textureSampleLevel(atlas, atlas_sampler, vec2<f32>((col + local.x) / COLS, (row + local.y) / ROWS), 0.0);
 }
 
 @fragment

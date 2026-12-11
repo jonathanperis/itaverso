@@ -82,8 +82,8 @@ export async function startRenderer({ requestCap, framePx = FRAME_PX }) {
       }
 
       const bg = imgCfg.background || null;
-      if (bg === "TRANSPARENT" && imgCfg.imageOutputOptions?.mimeType !== "image/png") {
-        return err(400, "TRANSPARENT background requires image/png mimeType");
+      if ("imageOutputOptions" in imgCfg) {
+        return err(400, "Unknown name \"imageOutputOptions\" at generation_config.image_config");
       }
 
       const chosenIdx = process.env.MOCK_COPY_REF === "1" && imgParts[1] && task !== "UPSCALE" && maskIdx < 0 ? 1 : Math.max(0, baseIdx);

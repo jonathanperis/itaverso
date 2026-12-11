@@ -42,7 +42,7 @@ mod source;
 use std::path::PathBuf;
 use std::time::Instant;
 
-use itaverso_shared::pyramid::{self, MAX_LEVEL};
+use itaverso_shared::pyramid::{self, MAX_LEVEL, WORLD_LEVEL};
 
 /// Background for areas with no drawn cell, sRGB. The viewer clears to the same colour.
 const BACKGROUND: [u8; 3] = [232, 228, 220];
@@ -121,7 +121,7 @@ fn load_source(
         },
         Some(o) => return Err(format!("--source {o}: use auto, stitched or frames")),
     };
-    Ok(match opt(args, "--base").as_deref() {
+    let base_src = match opt(args, "--base").as_deref() {
         Some("off") => src,
         mode @ (None | Some("auto") | Some("on")) => match base::BaseLayer::load(tiles)? {
             Some(b) => Box::new(base::WithBase::new(src, b)),
@@ -131,6 +131,10 @@ fn load_source(
             None => src,
         },
         Some(o) => return Err(format!("--base {o}: use auto, on or off")),
+    };
+    Ok(match source::HiResCores::load(tiles)? {
+        Some(h) => Box::new(source::WithHiRes::new(base_src, h)),
+        None => base_src,
     })
 }
 
@@ -155,12 +159,16 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
     );
     let (mut n, mut w, mut b) = (0, 0, 0);
     for (z, r) in reports.iter().enumerate().rev() {
+        if z == usize::from(MAX_LEVEL) && r.tiles == 0 {
+            continue;
+        }
         println!("{z:>2}  {:>6}  {:>7}  {:>10}", r.tiles, r.written, r.bytes);
         (n, w, b) = (n + r.tiles, w + r.written, b + r.bytes);
     }
     println!("all {n:>6}  {w:>7}  {b:>10}");
     let summary = serde_json::json!({
         "tile_px": pyramid::TILE_PX,
+        "world_level": WORLD_LEVEL,
         "max_level": MAX_LEVEL,
         "origin_canvas_px": pyramid::ORIGIN_PX,
         "format": "webp",

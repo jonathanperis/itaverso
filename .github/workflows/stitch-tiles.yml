@@ -235,7 +235,7 @@ jobs:
           git add -A tiles
           # Guard: metadata and the small QA crops of the land/water audit only (#142); every other
           # image went to the source bucket above
-          if git diff --cached --name-only | grep -Ev '^tiles/(qa/(README\.md|sheets\.json|audit\.md|audit\.json|audit/x-?[0-9]+_y-?[0-9]+\.jpg)|stitched/index\.json|base/index\.json|ledger\.jsonl|coverage\.json|COVERAGE\.md|objects\.json|atlas\.gpkg|atlas\.geojson)$'; then
+          if git diff --cached --name-only | grep -Ev '^tiles/(qa/(README\.md|sheets\.json|audit\.md|audit\.json|audit/x-?[0-9]+_y-?[0-9]+\.jpg)|stitched/index\.json|stitched-2k/index\.json|base/index\.json|ledger\.jsonl|coverage\.json|COVERAGE\.md|objects\.json|atlas\.gpkg|atlas\.geojson)$'; then
             echo "Unexpected file staged; refusing to push"; exit 1
           fi
           git diff --cached --quiet && { echo "nothing to commit"; exit 0; }

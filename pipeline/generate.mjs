@@ -29,7 +29,7 @@ import { SEA_IDS, SEA_MODEL, drawSea } from "./sea.mjs";
 import { RIVER_IDS } from "./river.mjs";
 import { osmMaskRegion } from "./osmwater.mjs";
 import { writeCoverage, readLedger, rerollCounts, rerollMax, loadRerollApprovals } from "./coverage.mjs";
-import { BASE_XAI_TOTAL, BASE_GOOGLE_TOTAL, baseOrder, baseId, baseCamera } from "./base.mjs";
+import { BASE_XAI_TOTAL, BASE_GEMINI_TOTAL, BASE_GOOGLE_TOTAL, baseOrder, baseId, baseCamera } from "./base.mjs";
 import { googlePrices, googleSpend, loadRunRecords } from "./budget.mjs";
 import {
   MACRO_BORDER_LOCK_PX,
@@ -57,7 +57,7 @@ const BASE = AREA === "base";
 const CELLS_INPUT = (process.env.CELLS || "").split(/[\s,]+/).filter(Boolean);
 const PROMPT_VERSION = (() => {
   const v = process.env.PROMPT_VERSION || "tile-v1";
-  return BASE && !v.startsWith("tile-base") && !v.startsWith("tile-gemini-v2-upscale-base") ? "tile-base-v1" : v;
+  return BASE && !v.startsWith("tile-base") && !v.startsWith("tile-gemini-") ? "tile-base-v1" : v;
 })();
 
 const TILES_DIR = path.resolve(process.env.TILES_DIR || path.join(repo, "tiles-out"));
@@ -175,11 +175,13 @@ const pastGoogleTiles = pastSpend.tiles, pastGoogleRoots = pastSpend.roots, past
 const budgetLeft = GOOGLE_TASK_BUDGET_USD - pastGoogleEst >= GOOGLE_USD_PER_ROOT;
 let runCap = NO_RENDER ? 0 : (budgetLeft ? MAX_GOOGLE_REQUESTS : 0);
 if (BASE) {
-  const usedProvider = readLedger(T).filter((r) => r.kind === "call" && r.area === "base" && (!NO_RENDER || r.provider === PROVIDER)).length;
+  const allBaseCalls = readLedger(T).filter((r) => r.kind === "call" && r.area === "base");
+  const usedProvider = allBaseCalls.filter((r) => (r.provider || "xai") === PROVIDER).length;
+  const providerCap = PROVIDER === "gemini" ? BASE_GEMINI_TOTAL : BASE_XAI_TOTAL;
   const usedGoogle = pastRuns.filter((r) => r.area === "base").reduce((a, r) => a + (r.google?.requests || 0), 0);
-  if (!NO_RENDER) MAX_IMAGES = Math.max(0, Math.min(MAX_IMAGES, BASE_XAI_TOTAL - usedProvider));
+  if (!NO_RENDER) MAX_IMAGES = Math.max(0, Math.min(MAX_IMAGES, providerCap - usedProvider));
   if (!NO_RENDER) runCap = Math.max(0, Math.min(runCap, BASE_GOOGLE_TOTAL - usedGoogle));
-  log(`Base layer: ${usedProvider} of ${BASE_XAI_TOTAL} image calls and ${usedGoogle} of ${BASE_GOOGLE_TOTAL} Google tile requests used so far`);
+  log(`Base layer: ${usedProvider} of ${providerCap} ${PROVIDER} image calls and ${usedGoogle} of ${BASE_GOOGLE_TOTAL} Google tile requests used so far`);
 }
 
 // ---------- helper lookups ----------
@@ -426,6 +428,57 @@ async function buildMacroBorderLock(bi, bj, raw2048Buf) {
   return { hasMask: true, baseBuf, maskBuf, neighbourIds };
 }
 
+async function buildSingleBorderLock(c, rawBuf) {
+  const size = FRAME_PX;
+  const borderPx = (FRAME_PX - CELL_PX) / 2; // 64 px overlap zone backed by finished neighbours
+  const nbs = await finishedNeighbours(c);
+  if (!nbs.length) {
+    return { hasMask: false, baseBuf: rawBuf, maskBuf: null, neighbourIds: [] };
+  }
+  const baseWithBorders = await decodeRaw(rawBuf, size);
+  const finalMask = Buffer.alloc(size * size * 3, 255);
+  const X0 = c.i * CELL_PX - 512;
+  const Y0 = c.j * CELL_PX - 512;
+  const neighbourIds = [];
+  let lockedCount = 0;
+
+  for (const nb of nbs) {
+    const ni = c.i + nb.di, nj = c.j + nb.dj;
+    const nx0 = ni * CELL_PX - 512, ny0 = nj * CELL_PX - 512;
+    const ix0 = Math.max(X0, nx0), ix1 = Math.min(X0 + size, nx0 + FRAME_PX);
+    const iy0 = Math.max(Y0, ny0), iy1 = Math.min(Y0 + size, ny0 + FRAME_PX);
+    let touched = false;
+    for (let gy = iy0; gy < iy1; gy++) {
+      const my = gy - Y0, ny = gy - ny0;
+      const inOuterY = my < borderPx || my >= size - borderPx;
+      for (let gx = ix0; gx < ix1; gx++) {
+        const mx = gx - X0, nx = gx - nx0;
+        const inOuterX = mx < borderPx || mx >= size - borderPx;
+        if (!inOuterX && !inOuterY) continue;
+        const dst = (my * size + mx) * 3;
+        const src = (ny * FRAME_PX + nx) * 3;
+        baseWithBorders[dst] = nb.px[src];
+        baseWithBorders[dst + 1] = nb.px[src + 1];
+        baseWithBorders[dst + 2] = nb.px[src + 2];
+        finalMask[dst] = 0;
+        finalMask[dst + 1] = 0;
+        finalMask[dst + 2] = 0;
+        lockedCount++;
+        touched = true;
+      }
+    }
+    if (touched) neighbourIds.push(nb.id);
+  }
+  if (!lockedCount) {
+    return { hasMask: false, baseBuf: rawBuf, maskBuf: null, neighbourIds: [] };
+  }
+  const [baseBuf, maskBuf] = await Promise.all([
+    sharp(baseWithBorders, { raw: { width: size, height: size, channels: 3 } }).png().toBuffer(),
+    sharp(finalMask, { raw: { width: size, height: size, channels: 3 } }).png().toBuffer(),
+  ]);
+  return { hasMask: true, baseBuf, maskBuf, neighbourIds };
+}
+
 /**
  * Assemble a 2048x2048 composite of existing stylized tiles for no_render 2x2 runs (e.g. night-2x2).
  */
@@ -496,6 +549,15 @@ async function buildPromptInputs(c, baseFile, P, row, opts = {}) {
 
   if (macroBlock && P.meta.mask_border_lock === true && !NO_RENDER) {
     const locked = await buildMacroBorderLock(macroBlock.bi, macroBlock.bj, rawBuf);
+    if (locked.hasMask) {
+      primaryBuf = locked.baseBuf;
+      primaryMime = "image/png";
+      primaryRefType = "BASE_IMAGE";
+      maskBuf = locked.maskBuf;
+      row.mask_border_lock = locked.neighbourIds;
+    }
+  } else if (!macroBlock && P.meta.mask_border_lock === true && !NO_RENDER) {
+    const locked = await buildSingleBorderLock(c, rawBuf);
     if (locked.hasMask) {
       primaryBuf = locked.baseBuf;
       primaryMime = "image/png";
@@ -931,7 +993,7 @@ try {
     fs.mkdirSync(path.dirname(basePath), { recursive: true });
     fs.writeFileSync(basePath, JSON.stringify({
       updated: new Date().toISOString(), grid: "pipeline/base.mjs (#137): base cell = 8 x 8 cells, 1024 px frame, 896 px step, 2 m/px",
-      attribution: "3D base data: Google. Image model: xAI Grok Imagine.", cells: Object.fromEntries(Object.entries(state.cells).sort()),
+      attribution: "3D base data: Google. Image model: Google Gemini / xAI Grok Imagine.", cells: Object.fromEntries(Object.entries(state.cells).sort()),
     }, null, 1) + "\n");
   }
   writeCoverage({ T, state: coverageState, cellsDef, order: detailOrder, runs: [...pastRuns, runRow] });

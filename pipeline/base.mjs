@@ -21,6 +21,7 @@ export const BASE_STEP = 8; // detail cells per base cell, each way
 export const BASE_MPP = MPP * BASE_STEP; // 2 m per px of image plane (z 5)
 export const BASE_SPAN_PX = BASE_STEP * CELL_PX; // 7168 canvas px per base core
 export const BASE_XAI_TOTAL = 110; // hard cap on xAI images for the whole layer, all runs together (owner: 50 -> 110 on 2026-11-28 to redraw the inland frames)
+export const BASE_GEMINI_TOTAL = 80; // hard cap on Gemini NB3 base repairs + 2K upscales across all runs (#260)
 export const BASE_GOOGLE_TOTAL = 60000; // hard cap on Google tile requests for the whole layer
 
 /** The coverage rectangle in cells (bounding box of cells.json, all phases) and its canvas origin. */

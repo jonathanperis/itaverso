@@ -143,17 +143,10 @@ export function buildGeminiRequest({
     if (!VALID_BACKGROUNDS.has(bgUpper)) {
       throw new Error(`Invalid Gemini imageConfig.background '${background}': expected TRANSPARENT, OPAQUE, or AUTO`);
     }
-    imageConfig.background = bgUpper;
-    if (bgUpper === "TRANSPARENT") {
-      if (mimeType && String(mimeType).toLowerCase() !== "image/png") {
-        throw new Error(`background=TRANSPARENT requires image/png output (got '${mimeType}')`);
-      }
-      imageConfig.imageOutputOptions = { mimeType: "image/png" };
-    } else if (mimeType) {
-      imageConfig.imageOutputOptions = { mimeType };
+    if (bgUpper === "TRANSPARENT" && mimeType && String(mimeType).toLowerCase() !== "image/png") {
+      throw new Error(`background=TRANSPARENT requires image/png output (got '${mimeType}')`);
     }
-  } else if (mimeType) {
-    imageConfig.imageOutputOptions = { mimeType };
+    imageConfig.background = bgUpper;
   }
 
   const generationConfig = {

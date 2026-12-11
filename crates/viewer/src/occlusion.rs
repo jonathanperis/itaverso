@@ -24,8 +24,10 @@ use itaverso_shared::depth::sprite_above_ground_m;
 use crate::camera::{CamState, DepthCam};
 use crate::platform::{Params, depth_manifest, depth_take, depth_want};
 use crate::tiles::{TileCache, TileKey};
-use crate::world::{MAX_Z, TILE};
+use crate::world::{TILE, WORLD_Z};
 
+/// Deepest depth pyramid level (`#68` stops at `z 8`, keeping `z 9` colour aligned via `WORLD_Z`).
+const DEPTH_MAX_Z: u32 = WORLD_Z;
 /// Coarsest depth level kept pinned in GPU cache across pans/zooms.
 const PINNED_DEPTH_Z: u32 = 3;
 
@@ -48,7 +50,7 @@ impl DepthSet {
             let (Some(Ok(z)), Some(Ok(x)), Some(Ok(y))) = (it.next(), it.next(), it.next()) else {
                 continue;
             };
-            if z > MAX_Z {
+            if z > DEPTH_MAX_Z {
                 continue;
             }
             have.insert(TileKey { z, x, y });
@@ -137,7 +139,7 @@ pub struct DepthCache {
 }
 
 fn tile_world_size(key: TileKey) -> f32 {
-    (TILE << (MAX_Z - key.z)) as f32
+    (TILE << (DEPTH_MAX_Z - key.z)) as f32
 }
 
 fn tile_rect(key: TileKey) -> Rect {
@@ -163,7 +165,7 @@ fn cover_sparse(set: &DepthSet, dz: u32, rect: Rect, center: Vec2) -> Vec<TileKe
     if set.is_empty() {
         return Vec::new();
     }
-    let s = (TILE << (MAX_Z - dz)) as f32;
+    let s = (TILE << (DEPTH_MAX_Z - dz)) as f32;
     let (cols, rows) = itaverso_shared::pyramid::level_tiles(dz as u8);
     let x0 = (rect.min.x / s).floor().max(0.0) as u32;
     let x1 = ((rect.max.x / s).ceil().max(0.0) as u32).min(cols);
@@ -305,7 +307,7 @@ pub fn update(
             break;
         };
         let key = TileKey { z, x, y };
-        if z > MAX_Z || cache.entries.contains_key(&key) {
+        if z > DEPTH_MAX_Z || cache.entries.contains_key(&key) {
             continue;
         }
         state.uploaded_bytes += px.len() as u64;
@@ -351,14 +353,14 @@ pub fn update(
         );
     }
 
-    // 3. Determine wanted & visible depth tiles from the colour pyramid level.
+    // 3. Determine wanted & visible depth tiles from the colour pyramid level (clamped to z 8).
     let dz = set
-        .target_level(color_cache.level)
-        .unwrap_or(color_cache.level);
+        .target_level(color_cache.level.min(DEPTH_MAX_Z))
+        .unwrap_or_else(|| color_cache.level.min(DEPTH_MAX_Z));
     state.level = dz;
     let view = cam.view_rect();
     let visible = cover_sparse(&set, dz, view, cam.center);
-    let pad = (TILE << (MAX_Z - dz)) as f32;
+    let pad = (TILE << (DEPTH_MAX_Z - dz)) as f32;
     let mut order = visible.clone();
     if let Some(&coarsest) = set.levels.first()
         && coarsest <= PINNED_DEPTH_Z
@@ -452,7 +454,16 @@ mod tests {
              8 112 30 baddcafe\n",
         );
         assert!(!set.is_empty());
+        assert_eq!(set.target_level(9), Some(8));
         assert_eq!(set.target_level(8), Some(8));
+        assert_eq!(
+            tile_world_size(TileKey {
+                z: 8,
+                x: 112,
+                y: 30
+            }),
+            512.0
+        );
         assert_eq!(set.target_level(7), Some(5));
         assert_eq!(set.target_level(4), Some(3));
         assert_eq!(set.target_level(1), Some(3));

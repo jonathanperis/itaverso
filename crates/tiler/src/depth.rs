@@ -11,15 +11,18 @@ use std::path::{Path, PathBuf};
 
 use itaverso_shared::depth::{DEPTH_LEVELS, DEPTH_TILE_PX, cos_tilt, decode_pixel, encode_pixel};
 use itaverso_shared::grid::{CELL_PX, Cell, FRAME_PX, METRES_PER_PX, cell_core_px};
-use itaverso_shared::pyramid::{CANVAS_PX, MAX_LEVEL, ORIGIN_PX, TILE_PX, TileId, tiles_touching};
+use itaverso_shared::pyramid::{
+    CANVAS_PX, ORIGIN_PX, TILE_PX, TileId, WORLD_LEVEL, tiles_touching,
+};
 use rayon::prelude::*;
 
-use crate::base::BASE_SCALE;
 use crate::build::{Hashes, LevelReport, read_manifest};
 use crate::hash::Fnv;
 use crate::img::{Rgb, decode_webp, encode_webp_lossless};
 
 const DEPTH_VERSION: &str = "depth-v2";
+/// Base depth frames remain `2 m/px` (`8.0` canvas px per texel).
+const DEPTH_BASE_SCALE: f64 = 8.0;
 /// Morphological opening radius at `z 5` (`4 m/px`): `±8` texels = `±32 m` strips buildings <= 64 m wide.
 const GROUND_OPEN_RADIUS: isize = 8;
 /// Box smoothing radius applied after morphological opening at `z 5`.
@@ -574,7 +577,7 @@ fn composite_osm_buildings(
             let Some(map) = levels.get_mut(&z) else {
                 continue;
             };
-            let tile_span = (u64::from(TILE_PX) << (MAX_LEVEL - z)) as f64;
+            let tile_span = (u64::from(TILE_PX) << (WORLD_LEVEL - z)) as f64;
             let px_step = tile_span / f64::from(DEPTH_TILE_PX);
             let tx0 = (b.bbox[0] / tile_span).floor().max(0.0) as u32;
             let tx1 = (b.bbox[2] / tile_span).floor().max(0.0) as u32;
@@ -644,11 +647,11 @@ pub fn build(
     let mut z8_sources: BTreeMap<TileId, Vec<usize>> = BTreeMap::new();
     let cell_list: Vec<CellDepthInput> = inp.cells.values().cloned().collect();
     for (idx, c) in cell_list.iter().enumerate() {
-        let (rx, ry) = tiles_touching(MAX_LEVEL, cell_core_px(c.cell));
+        let (rx, ry) = tiles_touching(WORLD_LEVEL, cell_core_px(c.cell));
         for y in ry {
             for x in rx.clone() {
                 z8_sources
-                    .entry(TileId::new(MAX_LEVEL, x, y))
+                    .entry(TileId::new(WORLD_LEVEL, x, y))
                     .or_default()
                     .push(idx);
             }
@@ -727,8 +730,8 @@ pub fn build(
     // 2. Downsample detail pyramid 8 -> 7 -> 6 -> 5.
     let mut levels: BTreeMap<u8, BTreeMap<TileId, Vec<f32>>> = BTreeMap::new();
     if !z8_tiles.is_empty() {
-        levels.insert(MAX_LEVEL, z8_tiles);
-        for z in (5..MAX_LEVEL).rev() {
+        levels.insert(WORLD_LEVEL, z8_tiles);
+        for z in (5..WORLD_LEVEL).rev() {
             let children = levels.get(&(z + 1)).expect("children built");
             let mut groups: BTreeMap<TileId, Vec<(u32, u32, &Vec<f32>)>> = BTreeMap::new();
             for (&cid, data) in children {
@@ -771,8 +774,8 @@ pub fn build(
             decoded_base.into_iter().collect::<Result<Vec<_>, _>>()?;
 
         let z5_entry = levels.entry(5).or_default();
-        let span_base = inp.base_core * BASE_SCALE;
-        let z5_span = (u64::from(TILE_PX) << (MAX_LEVEL - 5)) as f64;
+        let span_base = inp.base_core * DEPTH_BASE_SCALE;
+        let z5_span = (u64::from(TILE_PX) << (WORLD_LEVEL - 5)) as f64;
         let base_step_canvas = z5_span / f64::from(DEPTH_TILE_PX); // 16 deepest canvas px
         let base_margin = ((FRAME_PX - CELL_PX) * 0.5) as i64;
 
@@ -786,8 +789,8 @@ pub fn build(
                 y1: y0 + span_base,
             };
             let (rx, ry) = tiles_touching(5, rect);
-            let frame_x0 = x0 - (base_margin as f64) * BASE_SCALE;
-            let frame_y0 = y0 - (base_margin as f64) * BASE_SCALE;
+            let frame_x0 = x0 - (base_margin as f64) * DEPTH_BASE_SCALE;
+            let frame_y0 = y0 - (base_margin as f64) * DEPTH_BASE_SCALE;
             for ty in ry {
                 for tx in rx.clone() {
                     let tid = TileId::new(5, tx, ty);
@@ -799,7 +802,7 @@ pub fn build(
                         if cy < rect.y0 || cy >= rect.y1 {
                             continue;
                         }
-                        let by = ((cy - frame_y0) / BASE_SCALE).floor() as isize;
+                        let by = ((cy - frame_y0) / DEPTH_BASE_SCALE).floor() as isize;
                         for dx in 0..n {
                             let slot = dy * n + dx;
                             if grid[slot].is_finite() {
@@ -809,7 +812,7 @@ pub fn build(
                             if cx < rect.x0 || cx >= rect.x1 {
                                 continue;
                             }
-                            let bx = ((cx - frame_x0) / BASE_SCALE).floor() as isize;
+                            let bx = ((cx - frame_x0) / DEPTH_BASE_SCALE).floor() as isize;
                             let mut sum = 0.0f32;
                             let mut cnt = 0u32;
                             for oy in 0..2 {
@@ -1207,7 +1210,7 @@ mod tests {
         assert!(sum.total_written >= 5);
 
         let sample_at = |z: u8, pyr_x: u32, pyr_y: u32| -> (f32, f32) {
-            let span = TILE_PX << (MAX_LEVEL - z);
+            let span = TILE_PX << (WORLD_LEVEL - z);
             let tid = TileId::new(z, pyr_x / span, pyr_y / span);
             let bytes = std::fs::read(out.join(tid.path("webp"))).unwrap();
             let decoded = decode_webp(&bytes).unwrap();

@@ -7,6 +7,8 @@
   "endpoint": "/v1beta/models/gemini-nano-banana-3:generateContent",
   "task": "UPSCALE",
   "resolution": "2K",
+  "target_px": 1792,
   "no_render": true,
+  "source_stitched": true,
   "output_subdir": "stitched-2k"
 }

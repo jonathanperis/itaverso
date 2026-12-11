@@ -21,9 +21,10 @@
 //! Seams: tiles share exact edges, the pyramid is downsampled from one full-resolution
 //! image before slicing, samplers clamp to edge, and quads overlap by a hair.
 //!
-//! The pyramid is the real map from `crates/tiler` (#36): 512 px WebP tiles, z 0..8, only
-//! where something is drawn. `assets/tiles/manifest.txt` lists the tiles that exist
-//! ([`TileSet`]), so the viewer never asks for an empty one.
+//! The pyramid is the real map from `crates/tiler` (#36, #260): 512 px WebP tiles, z 0..8
+//! (plus selective z 9 where hi-res detail exists), only where something is drawn.
+//! `assets/tiles/manifest.txt` lists the tiles that exist ([`TileSet`]), so the viewer never asks
+//! for an empty one.
 
 use std::collections::{HashMap, HashSet};
 
@@ -83,7 +84,7 @@ impl TileSet {
     fn cell_detail(&self, cx: u32, cy: u32) -> bool {
         let (c, t) = (CELL_PX as u32, TILE);
         let inside = |c0: u32| (c0 * c).div_ceil(t)..((c0 + 1) * c) / t;
-        inside(cx).any(|x| inside(cy).any(|y| self.has(MAX_Z, x, y)))
+        inside(cx).any(|x| inside(cy).any(|y| self.has(WORLD_Z, x, y)))
     }
 
     /// Whether grid cell (`cx`, `cy`) is drawn: detail or base. The feather, the paper and the
@@ -274,7 +275,7 @@ impl TileKey {
             })
     }
     fn world_size(self) -> f32 {
-        (TILE << (MAX_Z - self.z)) as f32
+        tile_world_size(self.z)
     }
     fn rect(self) -> Rect {
         let s = self.world_size();
@@ -348,15 +349,15 @@ pub fn auto_lod_bias(dpr: f32) -> f32 {
 }
 
 pub fn choose_level(cam: &CamState, bias: f32) -> u32 {
-    // texel size at level z is 2^(MAX_Z - z) world px; match it to one physical px, biased
+    // texel size at level z is 2^(WORLD_Z - z) world px; match it to one physical px, biased
     // to the finer level by `bias` (0 = nearest, 0.5 = always the finer one)
     let k = (cam.world_per_physical_px().log2() - bias + 0.5).floor();
-    (MAX_Z as i32 - k as i32).clamp(0, MAX_Z as i32) as u32
+    (WORLD_Z as i32 - k as i32).clamp(0, MAX_Z as i32) as u32
 }
 
 /// Existing tiles at level `z` touching `r`, nearest to `c` first.
 fn tiles_in(set: &TileSet, z: u32, r: Rect, c: Vec2) -> Vec<TileKey> {
-    let s = (TILE << (MAX_Z - z)) as f32;
+    let s = tile_world_size(z);
     let (cols, rows) = itaverso_shared::pyramid::level_tiles(z as u8);
     let x0 = (r.min.x / s).floor().max(0.0) as u32;
     let x1 = ((r.max.x / s).ceil().max(0.0) as u32).min(cols);
@@ -526,7 +527,7 @@ pub fn stream_tiles(
     let visible = cover(&set, z, view, c);
 
     // 3. request list, most urgent first
-    let s = (TILE << (MAX_Z - z)) as f32;
+    let s = tile_world_size(z);
     let mut order: Vec<TileKey> = visible.clone();
     for cz in 0..=COARSE_Z.min(z) {
         order.extend(tiles_in(&set, cz, set.bounds, c));
@@ -675,5 +676,83 @@ pub fn stream_tiles(
                 cache.evicted_total += 1;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sparse_z9_streams_over_z8_detail_without_breaking_cells() {
+        // z8 tile (112, 30) covers canvas 0.. (cell 112/113 area in pyramid coords for x>0).
+        // Cell (cx=64, cy=17) spans x=57344..58240 -> inside z8 x=112..113; full inside z8 tile is x=112..113.
+        let man = "# rect 0 0 128 32\n\
+                   0 0 0 a0\n\
+                   6 28 7 b0\n\
+                   7 56 15 c0\n\
+                   8 112 30 d0\n\
+                   8 113 30 d1\n\
+                   9 224 60 e0\n";
+        let set = TileSet::parse(man);
+        // cell_detail stays pinned to WORLD_Z=8; (64, 17) lies inside (112..113, 30)
+        assert!(set.has(WORLD_Z, 112, 30));
+        assert!(set.has(MAX_Z, 224, 60));
+        assert_eq!(
+            TileKey {
+                z: 9,
+                x: 224,
+                y: 60
+            }
+            .world_size(),
+            256.0
+        );
+        assert_eq!(
+            TileKey {
+                z: 8,
+                x: 112,
+                y: 30
+            }
+            .world_size(),
+            512.0
+        );
+
+        let mut cam = CamState::new(set.bounds);
+        cam.dpr = 1.0;
+        cam.scale = 0.25;
+        assert_eq!(choose_level(&cam, 0.45), 9);
+        cam.scale = 1.0;
+        assert_eq!(choose_level(&cam, 0.0), 8);
+
+        // Sparse cover at z=9: quadrant (224, 60) uses z9, adjacent uncovered quadrants of z8 (112, 30) fall back to z8.
+        let r = TileKey {
+            z: 8,
+            x: 112,
+            y: 30,
+        }
+        .rect();
+        // Walk from root manually only needs intermediate nodes present: add full chain 0..=8 above 112,30.
+        let mut full_man = String::from("# rect 0 0 128 32\n8 112 30 a\n9 224 60 b\n");
+        let mut cur = TileKey {
+            z: 8,
+            x: 112,
+            y: 30,
+        };
+        while let Some(p) = cur.parent() {
+            full_man.push_str(&format!("{} {} {} x\n", p.z, p.x, p.y));
+            cur = p;
+        }
+        let set_full = TileSet::parse(&full_man);
+        let cov = cover(&set_full, 9, r, r.center());
+        assert!(cov.contains(&TileKey {
+            z: 9,
+            x: 224,
+            y: 60
+        }));
+        assert!(cov.contains(&TileKey {
+            z: 8,
+            x: 112,
+            y: 30
+        }));
     }
 }

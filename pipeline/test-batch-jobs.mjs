@@ -27,6 +27,9 @@ const here = path.dirname(fileURLToPath(import.meta.url));
   const fgBlocks = JSON.parse(fs.readFileSync(path.join(here, "fg-blocks.json"), "utf8")).blocks;
   assert.equal(fgBlocks.length, 45, "fg-blocks.json defines 45 hero blocks");
   const popSet = new Set(popBlocks.map((b) => b.id));
+  for (const b of popBlocks) {
+    for (const c of b.cells) assert.ok(areaKeys(cellsDef, "populated").includes(c.area), `block ${b.id} does not pull out-of-area cell ${c.id} (${c.area})`);
+  }
   for (const id of fgBlocks) assert.ok(popSet.has(id), `hero block ${id} is in populated grid`);
   console.log("populated area & 45 fg hero blocks: exact counts OK");
 }
@@ -137,6 +140,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
         x1_y0: { i: 1, j: 0, area: "centro", status: "done", file: "centro/x1_y0.webp", prompt_version: "tile-v1", model: "grok" },
         x0_y1: { i: 0, j: 1, area: "centro", status: "done", file: "centro/x0_y1.webp", prompt_version: "tile-v1", model: "grok" },
         x1_y1: { i: 1, j: 1, area: "centro", status: "done", file: "centro/x1_y1.webp", prompt_version: "tile-v1", model: "grok" },
+        "x2_y0": { i: 2, j: 0, area: "centro", status: "flagged", file: "centro/x2_y0.webp", prompt_version: "tile-v1", model: "grok" },
       },
     };
     fs.writeFileSync(path.join(T, "coverage.json"), JSON.stringify(oldCov));
@@ -144,7 +148,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
       create: { width: 1024, height: 1024, channels: 3, background: { r: 190, g: 120, b: 85 } },
     }).webp({ quality: 90 }).toBuffer();
     fs.mkdirSync(path.join(T, "centro"), { recursive: true });
-    for (const id of ["x0_y0", "x1_y0", "x0_y1", "x1_y1"]) {
+    for (const id of ["x0_y0", "x1_y0", "x0_y1", "x1_y1", "x2_y0"]) {
       fs.writeFileSync(path.join(T, "centro", `${id}.webp`), dummyFrame);
     }
 
@@ -157,15 +161,26 @@ const here = path.dirname(fileURLToPath(import.meta.url));
     };
 
     // Without REMASTER=1, 0 eligible cells exist; with REMASTER=1, m0_0 upgrades cleanly without archiving history
+    // and without selecting flagged x2_y0 or consuming manual reroll slots on explicit CELLS.
     execFileSync("node", ["generate.mjs"], {
       cwd: here,
-      env: { ...baseEnv, GITHUB_RUN_ID: "rem1", AREA: "populated", BATCH_SIZE: "1", ATTEMPTS_PER_CELL: "1", PROMPT_VERSION: "tile-gemini-v2-day-2x2", MACRO_2X2: "1", REMASTER: "1" },
+      env: { ...baseEnv, GITHUB_RUN_ID: "rem1", AREA: "populated", BATCH_SIZE: "2", ATTEMPTS_PER_CELL: "1", PROMPT_VERSION: "tile-gemini-v2-day-2x2", MACRO_2X2: "1", REMASTER: "1" },
       stdio: "pipe",
     });
     const covRem = JSON.parse(fs.readFileSync(path.join(T, "coverage.json"), "utf8"));
     assert.equal(covRem.cells.x0_y0.prompt_version, "tile-gemini-v2-day-2x2");
     assert.equal(covRem.cells.x1_y1.status, "done");
+    assert.equal(covRem.cells.x2_y0.prompt_version, "tile-v1", "flagged cell is not overwritten by REMASTER=1");
     assert.ok(!fs.existsSync(path.join(T, "centro", "history")), "REMASTER=1 avoids bloating history/");
+
+    // Explicit CELLS + REMASTER=1 runs startReroll path and must not write kind="reroll" to ledger.jsonl
+    execFileSync("node", ["generate.mjs"], {
+      cwd: here,
+      env: { ...baseEnv, GITHUB_RUN_ID: "rem2", AREA: "populated", CELLS: "x0_y0", BATCH_SIZE: "1", ATTEMPTS_PER_CELL: "1", PROMPT_VERSION: "tile-gemini-v2-day-2x2", REMASTER: "1" },
+      stdio: "pipe",
+    });
+    const ledgerLines = fs.readFileSync(path.join(T, "ledger.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    assert.equal(ledgerLines.filter((r) => r.kind === "reroll").length, 0, "REMASTER=1 does not consume manual reroll slots");
 
     // Stitch to canonical cores
     execFileSync("node", ["stitch.mjs"], { cwd: here, env: baseEnv, stdio: "pipe" });
@@ -194,6 +209,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 
     const fgIdx = JSON.parse(fs.readFileSync(path.join(T, "fg", "index.json"), "utf8"));
     assert.deepEqual(fgIdx.blocks, ["m0_0"]);
+    assert.deepEqual(fgIdx.processed_cells, ["x0_y0", "x0_y1", "x1_y0", "x1_y1"]);
     assert.ok(fs.existsSync(path.join(T, "fg", "centro", "x0_y0.webp")), "fg cutout emitted for m0_0 tl");
     const fgMeta = await sharp(path.join(T, "fg", "centro", "x0_y0.webp")).metadata();
     assert.equal(fgMeta.channels, 4, "fg cutout preserves alpha channel");

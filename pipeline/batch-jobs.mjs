@@ -198,11 +198,11 @@ export function buildMacroBlockList(cellsDef, area, blockIdsInput = []) {
     blk.cells.push(c);
   }
   for (const blk of list) {
+    blk.writeIds = new Set(blk.cells.map((x) => x.id));
     blk.slots = [];
     for (const [slot, dx, dy] of [["tl", 0, 0], ["tr", 1, 0], ["bl", 0, 1], ["br", 1, 1]]) {
       const ci = 2 * blk.bi + dx, cj = 2 * blk.bj + dy;
       const c = byCoord.get(`${ci},${cj}`) || null;
-      if (c && !SEA_IDS.has(c.id) && !blk.cells.some((x) => x.id === c.id)) blk.cells.push(c);
       blk.slots.push({ slot, dx, dy, cell: c });
     }
   }
@@ -280,6 +280,7 @@ export function writeLayerIndexIdempotent(T, subdir, meta, entries) {
     prev.version === meta.version &&
     prev.core_px === meta.core_px &&
     JSON.stringify(prev.blocks ?? null) === JSON.stringify(meta.extra?.blocks ?? null) &&
+    JSON.stringify(prev.processed_cells ?? null) === JSON.stringify(meta.extra?.processed_cells ?? null) &&
     JSON.stringify(prev.cells) === JSON.stringify(entries)
   ) {
     return prev;
@@ -333,13 +334,14 @@ export async function main() {
     try { return JSON.parse(fs.readFileSync(path.join(T, "fg", "index.json"), "utf8")); } catch { return {}; }
   })();
   const fgDoneBlocks = new Set(Array.isArray(existingFgIdx?.blocks) ? existingFgIdx.blocks : []);
+  const fgProcessedCells = new Set(Array.isArray(existingFgIdx?.processed_cells) ? existingFgIdx.processed_cells : []);
 
   const hasStitchedBase = (blk) =>
     blk.cells.filter((c) => !SEA_IDS.has(c.id)).every((c) => fs.existsSync(path.join(T, "stitched", c.area, `${c.id}.webp`)));
   const blockDone = (blk) => {
     const modelCells = blk.cells.filter((c) => !SEA_IDS.has(c.id));
     if (MODE === "fg") {
-      return fgDoneBlocks.has(blk.id);
+      return fgDoneBlocks.has(blk.id) || blk.cells.every((c) => fgProcessedCells.has(c.id));
     }
     return modelCells.every((c) => fs.existsSync(path.join(T, targetDirForMode, c.area, `${c.id}.webp`)));
   };
@@ -464,7 +466,7 @@ export async function main() {
         if (!imgBuf) continue;
         const slices = await sliceQuadRaw(imgBuf, CELL_PX * 2, 3);
         for (const { slot, cell } of blk.slots) {
-          if (!cell || SEA_IDS.has(cell.id)) continue;
+          if (!cell || !blk.writeIds.has(cell.id)) continue;
           const outPath = path.join(T, "stitched-2k", cell.area, `${cell.id}.webp`);
           fs.mkdirSync(path.dirname(outPath), { recursive: true });
           await sharp(slices[slot], { raw: { width: CELL_PX * 2, height: CELL_PX * 2, channels: 3 } })
@@ -484,7 +486,7 @@ export async function main() {
           sliceQuadRaw(segBuf, CELL_PX, 3),
         ]);
         for (const { slot, cell } of blk.slots) {
-          if (!cell || SEA_IDS.has(cell.id)) continue;
+          if (!cell || !blk.writeIds.has(cell.id)) continue;
           const packed = await packAuxCellVp8l(normSlices[slot], segSlices[slot], { size: AUX_SIZE });
           const outPath = path.join(T, "aux", cell.area, `${cell.id}.webp`);
           fs.mkdirSync(path.dirname(outPath), { recursive: true });
@@ -509,7 +511,7 @@ export async function main() {
           sliceQuadRaw(nightBuf, CELL_PX, 3),
         ]);
         for (const { slot, cell } of blk.slots) {
-          if (!cell || SEA_IDS.has(cell.id)) continue;
+          if (!cell || !blk.writeIds.has(cell.id)) continue;
           const auxPath = path.join(T, "aux", cell.area, `${cell.id}.webp`);
           let auxRgba = null;
           if (fs.existsSync(auxPath)) {
@@ -536,7 +538,7 @@ export async function main() {
         if (!fgBuf) continue;
         const slices = await sliceQuadRaw(fgBuf, CELL_PX, 4);
         for (const { slot, cell } of blk.slots) {
-          if (!cell || SEA_IDS.has(cell.id)) continue;
+          if (!cell || !blk.writeIds.has(cell.id)) continue;
           const raw = slices[slot];
           let opaque = 0;
           for (let p = 0; p < CELL_PX * CELL_PX; p++) {
@@ -553,7 +555,9 @@ export async function main() {
             .toFile(outPath);
           writtenCells++;
         }
-        fgDoneBlocks.add(blk.id);
+        for (const c of blk.cells) fgProcessedCells.add(c.id);
+        const allNonSeaInScope = blk.slots.every(({ cell }) => !cell || SEA_IDS.has(cell.id) || blk.writeIds.has(cell.id));
+        if (allNonSeaInScope) fgDoneBlocks.add(blk.id);
       }
       const entries = {};
       for (const c of order) {
@@ -562,7 +566,16 @@ export async function main() {
         if (!fs.existsSync(p)) continue;
         entries[c.id] = { i: c.i, j: c.j, area: c.area, file: rel, sha256: sha256(fs.readFileSync(p)) };
       }
-      writeLayerIndexIdempotent(T, "fg", { version: "fg-v1", core_px: CELL_PX, extra: { blocks: [...fgDoneBlocks].sort() } }, entries);
+      writeLayerIndexIdempotent(
+        T,
+        "fg",
+        {
+          version: "fg-v1",
+          core_px: CELL_PX,
+          extra: { blocks: [...fgDoneBlocks].sort(), processed_cells: [...fgProcessedCells].sort() },
+        },
+        entries,
+      );
     }
 
     const runsDir = path.join(T, "runs");

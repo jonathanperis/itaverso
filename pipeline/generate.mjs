@@ -239,8 +239,10 @@ const eligibleCell = (c) => {
     return state.cells[c.id]?.prompt_version !== targetPromptForCell(c);
   }
   if (REMASTER) {
-    if (PROCEDURAL_SEA && SEA_IDS.has(c.id) && state.cells[c.id]?.status === "done") return false;
-    return state.cells[c.id]?.prompt_version !== targetPromptForCell(c);
+    const st = state.cells[c.id];
+    if (!st || st.status !== "done") return false;
+    if (PROCEDURAL_SEA && SEA_IDS.has(c.id)) return false;
+    return st.prompt_version !== targetPromptForCell(c);
   }
   return !["done", "flagged"].includes(state.cells[c.id]?.status);
 };
@@ -316,7 +318,7 @@ function startReroll(c) {
     });
     return;
   }
-  if (OUTPUT_SUBDIR || rerollStarted.has(c.id)) return;
+  if (OUTPUT_SUBDIR || REMASTER || rerollStarted.has(c.id)) return;
   rerollStarted.add(c.id);
   const n = (rerollCount.get(`${c.id}|${c.phase}`) || 0) + 1;
   ledgerAppend({

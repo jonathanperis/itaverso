@@ -44,6 +44,9 @@ BACKENDS="${BACKENDS:-webgpu webgl2}"
 
 PYRAMID="${PYRAMID:-}"
 DEPTH="${DEPTH:-}"
+AUX="${AUX:-}"
+NIGHT="${NIGHT:-}"
+FG="${FG:-}"
 PROGRESS="${PROGRESS:-}"
 PLACES="${PLACES:-}"
 [[ -n "$PYRAMID" && -f "$PYRAMID/manifest.txt" ]] || {
@@ -62,11 +65,32 @@ if [[ -n "$DEPTH" ]]; then
   mkdir -p "$OUT/assets/tiles/depth"
   cp -R "$DEPTH"/. "$OUT/assets/tiles/depth/"
 fi
-if [[ -f "$OUT/assets/tiles/depth/manifest.txt" ]] && ! grep -q '^# depth ' "$OUT/assets/tiles/manifest.txt"; then
-  # Tell the shell a depth pyramid is present so builds without one never request depth/manifest.txt.
-  { printf '# depth depth/manifest.txt\n'; cat "$OUT/assets/tiles/manifest.txt"; } > "$OUT/assets/tiles/manifest.txt.tmp"
-  mv "$OUT/assets/tiles/manifest.txt.tmp" "$OUT/assets/tiles/manifest.txt"
+if [[ -n "$AUX" ]]; then
+  [[ -f "$AUX/manifest.txt" ]] || { echo "AUX=$AUX has no manifest.txt" >&2; exit 1; }
+  echo "==> aux pyramid from $AUX"
+  mkdir -p "$OUT/assets/tiles/aux"
+  cp -R "$AUX"/. "$OUT/assets/tiles/aux/"
 fi
+if [[ -n "$NIGHT" ]]; then
+  [[ -f "$NIGHT/manifest.txt" ]] || { echo "NIGHT=$NIGHT has no manifest.txt" >&2; exit 1; }
+  echo "==> night pyramid from $NIGHT"
+  mkdir -p "$OUT/assets/tiles/e"
+  cp -R "$NIGHT"/. "$OUT/assets/tiles/e/"
+fi
+if [[ -n "$FG" ]]; then
+  [[ -f "$FG/manifest.txt" ]] || { echo "FG=$FG has no manifest.txt" >&2; exit 1; }
+  echo "==> fg pyramid from $FG"
+  mkdir -p "$OUT/assets/tiles/fg"
+  cp -R "$FG"/. "$OUT/assets/tiles/fg/"
+fi
+for layer_tag in "depth:depth/manifest.txt" "aux:aux/manifest.txt" "night:e/manifest.txt" "fg:fg/manifest.txt"; do
+  key="${layer_tag%%:*}"
+  rel="${layer_tag#*:}"
+  if [[ -f "$OUT/assets/tiles/$rel" ]] && ! grep -q "^# ${key} " "$OUT/assets/tiles/manifest.txt"; then
+    { printf '# %s %s\n' "$key" "$rel"; cat "$OUT/assets/tiles/manifest.txt"; } > "$OUT/assets/tiles/manifest.txt.tmp"
+    mv "$OUT/assets/tiles/manifest.txt.tmp" "$OUT/assets/tiles/manifest.txt"
+  fi
+done
 if [[ -n "$PROGRESS" ]]; then
   echo "==> progress page from $PROGRESS"
   mkdir -p "$OUT/progress"

@@ -4,6 +4,7 @@
 //! itaverso-tiler build    --tiles <tiles dir> --out <dir> [--quality 85] [--filter lanczos3] [--sharpen 0.2]
 //!                         [--source auto] [--base auto|on|off]
 //! itaverso-tiler depth    --tiles <tiles dir> --out <dir> [--places <places dir>]
+//! itaverso-tiler layers   --layer aux|night|fg --tiles <tiles dir> --out <dir>
 //! itaverso-tiler progress --cells pipeline/cells.json --coverage <tiles dir>/coverage.json --out <dir>
 //! itaverso-tiler atlas    --tiles <tiles dir> --out <dir> [--cells pipeline/cells.json] [--quality 85]
 //!                         [--filter lanczos3] [--sharpen 0.2] [--source auto] [--base auto]
@@ -36,6 +37,7 @@ mod depth;
 mod gpkg;
 mod hash;
 mod img;
+mod layers;
 mod progress;
 mod source;
 
@@ -52,6 +54,7 @@ fn main() {
     let res = match args.first().map(String::as_str) {
         Some("build") => cmd_build(&args[1..]),
         Some("depth") => cmd_depth(&args[1..]),
+        Some("layers") => cmd_layers(&args[1..]),
         Some("progress") => cmd_progress(&args[1..]),
         Some("atlas") => cmd_atlas(&args[1..]),
         Some("layout") => {
@@ -59,7 +62,7 @@ fn main() {
             Ok(())
         }
         _ => Err(
-            "usage: itaverso-tiler build|depth|progress|atlas|layout [options] (see src/main.rs)"
+            "usage: itaverso-tiler build|depth|layers|progress|atlas|layout [options] (see src/main.rs)"
                 .into(),
         ),
     };
@@ -209,6 +212,31 @@ fn cmd_depth(args: &[String]) -> Result<(), String> {
     }
     println!(
         "all {:>6}  {:>7}  {:>10} -> {} in {:.1} s",
+        s.total_tiles,
+        s.total_written,
+        s.total_bytes,
+        out.display(),
+        t0.elapsed().as_secs_f64()
+    );
+    Ok(())
+}
+
+fn cmd_layers(args: &[String]) -> Result<(), String> {
+    let kind = layers::LayerKind::parse(&need(args, "--layer")?)?;
+    let tiles = PathBuf::from(need(args, "--tiles")?);
+    let out = PathBuf::from(need(args, "--out")?);
+    let t0 = Instant::now();
+    let s = layers::build(kind, &tiles, &out)?;
+    println!(
+        "{:>2}  {:>6}  {:>7}  {:>10}",
+        "z", "tiles", "written", "bytes"
+    );
+    for &(z, ref r) in s.reports.iter().rev() {
+        println!("{z:>2}  {:>6}  {:>7}  {:>10}", r.tiles, r.written, r.bytes);
+    }
+    println!(
+        "{} {:>5}  {:>7}  {:>10} -> {} in {:.1} s",
+        kind.name(),
         s.total_tiles,
         s.total_written,
         s.total_bytes,

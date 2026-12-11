@@ -245,14 +245,94 @@ pub fn encode_webp(img: &Rgb, quality: f32) -> Result<Vec<u8>, String> {
     Ok(mem.to_vec())
 }
 
+/// Square RGBA image, row-major (for `aux/` bitfields and `fg/` transparent cutouts).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Rgba {
+    pub size: u32,
+    pub data: Vec<u8>,
+}
+
+impl Rgba {
+    pub fn filled(size: u32, c: [u8; 4]) -> Self {
+        let n = size as usize * size as usize;
+        let mut data = Vec::with_capacity(n * 4);
+        for _ in 0..n {
+            data.extend_from_slice(&c);
+        }
+        Self { size, data }
+    }
+
+    /// Premultiplied 2 x 2 box downsample so transparent fringes stay halo-free.
+    pub fn half_premul(&self) -> Rgba {
+        assert!(self.size.is_multiple_of(2));
+        let (n, h) = (self.size as usize, self.size as usize / 2);
+        let mut out = vec![0u8; h * h * 4];
+        for y in 0..h {
+            for x in 0..h {
+                let mut sum_rgb = [0u32; 3];
+                let mut sum_a = 0u32;
+                for dy in 0..2 {
+                    for dx in 0..2 {
+                        let p = ((2 * y + dy) * n + (2 * x + dx)) * 4;
+                        let a = u32::from(self.data[p + 3]);
+                        sum_a += a;
+                        for (k, acc) in sum_rgb.iter_mut().enumerate() {
+                            *acc += u32::from(self.data[p + k]) * a;
+                        }
+                    }
+                }
+                let q = (y * h + x) * 4;
+                if sum_a == 0 {
+                    continue;
+                }
+                for (k, &acc) in sum_rgb.iter().enumerate() {
+                    out[q + k] = (acc + sum_a / 2).checked_div(sum_a).unwrap_or(0).min(255) as u8;
+                }
+                out[q + 3] = ((sum_a + 2) / 4).min(255) as u8;
+            }
+        }
+        Rgba {
+            size: h as u32,
+            data: out,
+        }
+    }
+
+    pub fn paste(&mut self, src: &Rgba, ox: u32, oy: u32) {
+        let (dn, sn) = (self.size as usize, src.size as usize);
+        let row_bytes = sn * 4;
+        for y in 0..sn {
+            let s = y * row_bytes;
+            let d = ((oy as usize + y) * dn + ox as usize) * 4;
+            self.data[d..d + row_bytes].copy_from_slice(&src.data[s..s + row_bytes]);
+        }
+    }
+}
+
 /// Lossless WebP (VP8L) with exact RGB round-trip for depth tiles (#68).
 pub fn encode_webp_lossless(img: &Rgb) -> Result<Vec<u8>, String> {
     let enc = webp::Encoder::from_rgb(&img.data, img.size, img.size);
     Ok(enc.encode_lossless().to_vec())
 }
 
-/// Decodes a square WebP to RGB (alpha, if any, is dropped). Pure Rust (image-webp).
-pub fn decode_webp(bytes: &[u8]) -> Result<Rgb, String> {
+/// Lossy RGBA WebP at `quality` (0-100), libwebp `method` 5 (#262 `fg/`).
+pub fn encode_webp_rgba(img: &Rgba, quality: f32) -> Result<Vec<u8>, String> {
+    let mut cfg = webp::WebPConfig::new().map_err(|()| "libwebp config")?;
+    cfg.quality = quality;
+    cfg.method = 5;
+    let enc = webp::Encoder::from_rgba(&img.data, img.size, img.size);
+    let mem = enc
+        .encode_advanced(&cfg)
+        .map_err(|e| format!("webp encode: {e:?}"))?;
+    Ok(mem.to_vec())
+}
+
+/// Lossless RGBA WebP (`VP8L`) with exact byte round-trip (#262 `aux/`).
+pub fn encode_webp_rgba_lossless(img: &Rgba) -> Result<Vec<u8>, String> {
+    let enc = webp::Encoder::from_rgba(&img.data, img.size, img.size);
+    Ok(enc.encode_lossless().to_vec())
+}
+
+fn decode_webp_raw(bytes: &[u8]) -> Result<(u32, bool, Vec<u8>), String> {
     let mut dec = image_webp::WebPDecoder::new(std::io::Cursor::new(bytes))
         .map_err(|e| format!("webp decode: {e}"))?;
     let (w, h) = dec.dimensions();
@@ -262,7 +342,13 @@ pub fn decode_webp(bytes: &[u8]) -> Result<Rgb, String> {
     let mut buf = vec![0u8; dec.output_buffer_size().ok_or("webp too large")?];
     dec.read_image(&mut buf)
         .map_err(|e| format!("webp decode: {e}"))?;
-    let data = if dec.has_alpha() {
+    Ok((w, dec.has_alpha(), buf))
+}
+
+/// Decodes a square WebP to RGB (alpha, if any, is dropped). Pure Rust (image-webp).
+pub fn decode_webp(bytes: &[u8]) -> Result<Rgb, String> {
+    let (size, has_alpha, buf) = decode_webp_raw(bytes)?;
+    let data = if has_alpha {
         buf.as_chunks::<4>()
             .0
             .iter()
@@ -271,7 +357,22 @@ pub fn decode_webp(bytes: &[u8]) -> Result<Rgb, String> {
     } else {
         buf
     };
-    Ok(Rgb { size: w, data })
+    Ok(Rgb { size, data })
+}
+
+/// Decodes a square WebP to RGBA (opaque `a = 255` when the input has no alpha).
+pub fn decode_webp_rgba(bytes: &[u8]) -> Result<Rgba, String> {
+    let (size, has_alpha, buf) = decode_webp_raw(bytes)?;
+    let data = if has_alpha {
+        buf
+    } else {
+        buf.as_chunks::<3>()
+            .0
+            .iter()
+            .flat_map(|p| [p[0], p[1], p[2], 255])
+            .collect()
+    };
+    Ok(Rgba { size, data })
 }
 
 #[cfg(test)]
@@ -382,5 +483,21 @@ mod tests {
         let bytes = encode_webp_lossless(&img).unwrap();
         let back = decode_webp(&bytes).unwrap();
         assert_eq!(back, img);
+    }
+
+    #[test]
+    fn rgba_half_premul_and_vp8l_roundtrip() {
+        let mut child = Rgba::filled(4, [0, 0, 0, 0]);
+        // 1 opaque bright terracotta pixel in top-left 2x2 block; 3 empty transparent pixels:
+        // premultiplied halving must preserve exact RGB without dark fringe!
+        child.data[0..4].copy_from_slice(&[200, 100, 60, 255]);
+        let half = child.half_premul();
+        assert_eq!(half.size, 2);
+        assert_eq!(&half.data[0..4], &[200, 100, 60, 64]);
+        assert_eq!(&half.data[4..8], &[0, 0, 0, 0]);
+
+        let bytes = encode_webp_rgba_lossless(&child).unwrap();
+        assert_eq!(&bytes[12..16], b"VP8L");
+        assert_eq!(decode_webp_rgba(&bytes).unwrap(), child);
     }
 }

@@ -1,0 +1,228 @@
+{
+  "palette": {
+    "ink": "#3a2a20",
+    "paper": "#f5f1e6",
+    "terracotta": "#c8693d",
+    "sand": "#fad48d",
+    "teal": "#249391",
+    "river_teal": "#1c6b69",
+    "forest": "#2c7b38"
+  },
+  "reference": {
+    "path": "docs/research/style/reference-tile.png",
+    "sha256": "643272c2364ca585116d3ef0fa056fa747c4ea77d8c97b2380f272e4bdf516b6"
+  },
+  "sprites": [
+    {
+      "id": "beach",
+      "file": "beach.png",
+      "lowFile": "beach_low.png",
+      "cols": 4,
+      "rows": 4,
+      "cellPx": 128,
+      "resolution": "2K",
+      "maxBytes": 65000,
+      "palettePng": true,
+      "prompt": "Generate ONE crisp 4x4 grid sprite sheet (16 equally spaced tiles on a completely transparent background, no grid borders or labels) of sunny Brazilian beach scenes matching the exact hand-drawn watercolor-and-ink #3a2a20 outline aesthetic of the style reference, seen from high 45-degree isometric camera, ZERO baked ground cast shadows: Row 1 = terracotta striped beach umbrella, coastal blue/cream umbrella, golden ochre/teal umbrella, wooden beach kiosk barraca with thatched palm eaves; Row 2 = double striped beach tent pavilion, reclining sunbather on a teal canga towel, seated tourist on a beach chair, walking beachgoer stride pose A; Row 3 = walking beachgoer stride pose B, two children building a sandcastle, folded blue striped sling chair and cooler, wooden beach shower post; Row 4 = rolling coconut vendor cart, wooden lifeguard lookout stand, pair of small resting beach chairs, cluster of braided palm sunshades."
+    },
+    {
+      "id": "beach_props",
+      "file": "beach_props.png",
+      "cols": 4,
+      "rows": 4,
+      "cellPx": 128,
+      "resolution": "2K",
+      "maxBytes": 65000,
+      "palettePng": true,
+      "prompt": "Generate ONE crisp 4x4 grid sprite sheet (16 equally spaced props on a completely transparent background, no borders or labels) in the exact #3a2a20 ink-and-watercolor aesthetic of the reference tile, high 45-degree isometric top-down view, ZERO baked shadows: tropical surfboards planted in sand, stand-up paddleboarders on calm shallow water, bright yellow and coral sea kayaks, beach volleyball net with tiny players, beach soccer goalposts and ball, kite-surfer gear on sand, cooler box & beach bags, coastal tidepool rocks with foamy sea stars."
+    },
+    {
+      "id": "easter_eggs",
+      "file": "easter_eggs.png",
+      "lowFile": "easter_eggs_low.png",
+      "cols": 8,
+      "rows": 4,
+      "cellPx": 128,
+      "resolution": "2K",
+      "panels": [
+        {
+          "colOffset": 0,
+          "cols": 4,
+          "rows": 4,
+          "prompt": "Generate a 4x4 grid (16 cells, completely transparent background, no grid lines or text, #3a2a20 ink outlines, high 45-deg isometric angle, ZERO ground shadows): Row 1 = Cama de Anchieta stone ledge + wood sign, Cama rocky cove boardwalk stairs, Festa de Sant'Ana colorful triangular bandeirinhas garland A, Festa de Sant'Ana garland B; Row 2 = striped festa junina Barraca food stall, traditional Coreto ornate wooden bandstand gazebo, cheerful festivalgoer A with straw hat, festivalgoer B holding popcorn; Row 3 = traditional Caiçara wooden fishing canoe moored, Sant'Ana paper church lantern archway, brass festival trio band musicians, floral altar procession umbrella; Row 4 = southern right whale breaching with spout, southern right whale mother and calf swimming submerged, coastal magnificant frigatebird soaring, brown booby seabird gliding."
+        },
+        {
+          "colOffset": 4,
+          "cols": 4,
+          "rows": 4,
+          "prompt": "Generate a 4x4 grid (16 cells, completely transparent background, no grid lines or text, #3a2a20 ink outlines, high 45-deg isometric angle, ZERO ground shadows): Row 1 = diamond colorful paper kite (pipa) red/gold, geometric yellow/teal kite, butterfly kite, coastal seagull gliding; Row 2 = Reveillon white-clad celebrants cheering (4 varied poses); Row 3 = floating floral Yemanja river/sea offerings with candles (4 tiny boatlet offerings); Row 4 = golden sparkler starburst cluster, coral peony firework bloom, cyan willow firework streak, emerald firework shower (all isolated on transparent background)."
+        }
+      ]
+    },
+    {
+      "id": "sant_ana_decal",
+      "file": "sant_ana.png",
+      "cols": 1,
+      "rows": 1,
+      "cellPx": 512,
+      "resolution": "1K",
+      "palettePng": true,
+      "prompt": "Isolated 45-degree isometric storybook Festa de Sant'Ana plaza central festival hub on a completely transparent background: ornate octagon wood coreto bandstand decorated with warm paper lanterns, crisscrossed strings of terracotta/gold/teal bandeirinhas flags, and tiny artisan stalls with crisp #3a2a20 ink outlines. No ground slab or shadow."
+    },
+    {
+      "id": "reveillon_decal",
+      "file": "reveillon.png",
+      "cols": 1,
+      "rows": 1,
+      "cellPx": 512,
+      "resolution": "1K",
+      "palettePng": true,
+      "prompt": "Isolated 45-degree isometric Reveillon New Year's Eve beachstage and luminous floral altar tent on a completely transparent background, white drapes and golden string lights in crisp #3a2a20 ink lines and storybook watercolor shading. No dark sky backdrop or ground shadow."
+    }
+  ],
+  "headingSheets": [
+    {
+      "id": "ships",
+      "file": "ships.png",
+      "lowFile": "ships_low.png",
+      "cellPx": 128,
+      "rows": 8,
+      "groups": [
+        { "slug": "fishing", "desc": "traditional wooden Caicara fishing trawler with terracotta trim, pale blue wheelhouse, orange buoys, and aft net rack" },
+        { "slug": "sailing", "desc": "coastal sailing sloop / pleasure yacht with warm teak cockpit and crisp cream billowing mainsail and jib" },
+        { "slug": "tug", "desc": "sturdy port tugboat with dark rubber tire fenders along gunwale, white bridge, and terracotta hull stripe" },
+        { "slug": "passenger", "desc": "two-deck white coastal tourist ferry boat with promenade windows and terracotta funnel stack" },
+        { "slug": "cargo", "desc": "coaster container freighter ship with aft white superstructure and teal/ochre/terracotta stacked shipping containers" },
+        { "slug": "tanker", "desc": "coastal coastal tanker ship with oxide-red main deck, grey manifold piping spine, and aft white wheelhouse" },
+        { "slug": "other", "desc": "compact coastal utility motorboat / pilot launch with cream hull and dark cabin glazing" }
+      ]
+    },
+    {
+      "id": "planes",
+      "file": "planes.png",
+      "lowFile": "planes_low.png",
+      "cellPx": 128,
+      "rows": 9,
+      "appendShadowRow": true,
+      "groups": [
+        { "slug": "narrow", "desc": "narrow-body twin-engine regional airliner jet with clean cream fuselage, subtle teal belly line, and terracotta tail fin" },
+        { "slug": "wide", "desc": "wide-body twin-aisle airliner jet with swept wings, dual underwing turbofans, cream body, and terracotta tail accent" },
+        { "slug": "turboprop", "desc": "high-wing twin turboprop commuter plane with visible spinning propeller discs and T-tail terracotta accent" },
+        { "slug": "light", "desc": "single-engine high-wing Cessna-style light touring aircraft common at Itanhaem SDIM airfield with terracotta stripes" },
+        { "slug": "heli", "desc": "coastal utility helicopter with curved glass cockpit nose, terracotta tail boom stripe, and semitransparent spinning main rotor blur" },
+        { "slug": "unknown", "desc": "sleek compact neutral pearl-grey regional twin jet with muted slate wings" }
+      ]
+    }
+  ],
+  "ui": [
+    {
+      "id": "compass",
+      "out": "compass.svg",
+      "kind": "svg",
+      "requiredIds": ["compass-rose", "compass-n"],
+      "maxBytes": 3072,
+      "prompt": "Create a clean minimal nautical compass SVG on viewBox='0 0 32 32' with pure vector SVG paths ONLY (zero data:image/ or raster elements, under 2 KB). Inside <svg viewBox='0 0 32 32'>, place <g id='compass-rose'> containing an outer thin circle/ring in #3a2a20 ink, a crisp terracotta #c8693d north diamond pointer tip at (16, 5..16) and delicate stroked south pointer in #6e5c4f, and <text id='compass-n' x='16' y='5' text-anchor='middle' font-size='7' font-weight='700' fill='#3a2a20'>N</text>."
+    },
+    {
+      "id": "pin",
+      "out": "pin.svg",
+      "kind": "svg",
+      "maxBytes": 2048,
+      "prompt": "Create a clean minimal illustrated map location pin SVG on viewBox='0 0 28 36' with pure vector paths (no raster images): crisp #3a2a20 1.75px stroke outline, warm terracotta #c8693d drop body, cream #f5f1e6 inner circle dot."
+    },
+    {
+      "id": "icon-search",
+      "out": "icon-search.svg",
+      "kind": "svg",
+      "maxBytes": 2048,
+      "prompt": "Create a minimal 24x24 hand-drawn ink magnifying glass vector SVG icon (viewBox='0 0 24 24', fill='none', stroke='currentColor', stroke-width='1.8', pure SVG paths, under 1 KB)."
+    },
+    {
+      "id": "icon-weather",
+      "out": "icon-weather.svg",
+      "kind": "svg",
+      "maxBytes": 2048,
+      "prompt": "Create a minimal 24x24 stylized sun-and-cloud coastal weather vector SVG icon (viewBox='0 0 24 24', fill='none', stroke='currentColor', stroke-width='1.75', pure SVG paths, under 1.5 KB)."
+    },
+    {
+      "id": "icon-tide",
+      "out": "icon-tide.svg",
+      "kind": "svg",
+      "maxBytes": 2048,
+      "prompt": "Create a minimal 24x24 two-crest stylized ocean wave vector SVG icon (viewBox='0 0 24 24', fill='none', stroke='currentColor', stroke-width='1.75', pure SVG paths, under 1.5 KB)."
+    },
+    {
+      "id": "icon-heritage",
+      "out": "icon-heritage.svg",
+      "kind": "svg",
+      "maxBytes": 2048,
+      "prompt": "Create a minimal 24x24 colonial church facade & arched belltower heritage badge vector SVG icon (viewBox='0 0 24 24', fill='none', stroke='currentColor', stroke-width='1.75', pure SVG paths, under 1.5 KB)."
+    },
+    {
+      "id": "about-triptych",
+      "out": "about-triptych.svg",
+      "kind": "svg",
+      "maxBytes": 12288,
+      "prompt": "Create a wide 3-panel storybook vector SVG illustration on viewBox='0 0 600 180' with NO raster images (<image> or data:image/): Panel 1 (left 16..188) shows colonial Itanhaem Matriz church & palm tree; Panel 2 (mid 208..392) shows sailboats beside Boca da Barra river jetty & bridge; Panel 3 (right 412..584) shows coastal Praia dos Sonhos beach umbrellas & gentle waves. Use cream parchment panels #f5f1e6, dark brown #3a2a20 1.8px outlines, terracotta #c8693d roofs, sea teal #249391, warm sand #fad48d. Include subtle captions ids about-panel-1, about-panel-2, about-panel-3 as clean <text> elements."
+    },
+    {
+      "id": "favicon",
+      "out": "favicon.svg",
+      "kind": "favicon",
+      "maxBytes": 3072,
+      "prompt": "Create an iconic geometric storybook map emblem SVG on viewBox='0 0 64 64' with zero raster images: rounded warm cream parchment badge #f5f1e6 with #3a2a20 outline, sea teal #249391 coastal arc at bottom, stylized terracotta #c8693d Matriz belltower silhouette & compass star at top right."
+    },
+    {
+      "id": "og-image",
+      "out": "og-image.jpg",
+      "kind": "og",
+      "resolution": "2K",
+      "aspectRatio": "16:9",
+      "width": 1200,
+      "height": 630,
+      "prompt": "Create a luminous wide 16:9 storybook editorial social preview banner for Itanhaem, Brazil matching the hand-drawn #3a2a20 ink-and-watercolor aesthetic of the style reference: panoramic 45-degree isometric coastline uniting historic Igreja Matriz de Santana terracotta roofs, sparkling Boca da Barra river bend, coconut palms, and golden Praia dos Sonhos waves. Render clean editorial serif typography on the upper-left cream banner area reading 'Itaverso', subtitle 'Itanhaém · SP', and small clean credit below 'por Jonathan Peris'. Do NOT render version numbers, badges, icons, or clutter."
+    }
+  ],
+  "landmarks": [
+    { "slug": "matriz-santana", "id": "w444654386", "name": "Igreja Matriz de Sant'Ana", "cell": "x0_y0", "desc": "whitewashed 17th-century colonial parish church with single stepped belltower and warm terracotta clay roof tiles overlooking the central square" },
+    { "slug": "casa-camara", "id": "w444654381", "name": "Casa de Câmara e Cadeia", "cell": "x0_y0", "desc": "two-story Brazilian colonial townhouse municipal museum with symmetrical arched timber windows and terracotta tiled hip roof" },
+    { "slug": "convento-conceicao", "id": "w444654383", "name": "Convento Nossa Senhora da Conceição", "cell": "x-1_y0", "desc": "hilltop whitewashed Franciscan colonial convent chapel perched atop lush Atlantic Forest Morro do Itaguaçu green canopy" },
+    { "slug": "cama-anchieta", "id": "w556123129", "name": "Cama de Anchieta", "cell": "x-1_y3", "desc": "wooden coastal walkway and sculpted seaside granite boulders facing crashing turquoise waves between Cibratel and Praia dos Sonhos" },
+    { "slug": "passarela-anchieta", "id": "n4371192397", "name": "Passarela de Anchieta", "cell": "x-1_y3", "desc": "elevated rustic coastal boardwalk winding over seaside boulders and green rest-inga foliage along the oceanfront" },
+    { "slug": "boca-da-barra", "id": "n13369453669", "name": "Boca da Barra", "cell": "x1_y1", "desc": "scenic river mouth estuary where dark green-teal Rio Itanhaém waters meet lighter turquoise Atlantic breakers beside granite breakwater jetty and small wooden boats" },
+    { "slug": "praia-sonhos", "id": "w439372426", "name": "Praia dos Sonhos", "cell": "x-1_y3", "desc": "crescent golden sand cove backed by Morro do Paranambuco headland, terracotta beach kiosks, coconut palms, and gentle surfing breakers" },
+    { "slug": "morro-paranambuco", "id": "morro-paranambuco", "name": "Morro do Paranambuco", "cell": "x-1_y2", "desc": "rocky Atlantic Forest coastal promontory cape with scenic belvedere overlook, dark volcanic boulders, and foamy sea swells" },
+    { "slug": "pocinho-anchieta", "id": "pocinho-anchieta", "name": "Pocinho de Anchieta", "cell": "x-2_y3", "desc": "natural intertidal stone fishpond tidal pool along rocky shore of Cibratel surrounded by golden sand and coastal palms" },
+    { "slug": "ilha-das-cabras", "id": "ilha-das-cabras", "name": "Ilha das Cabras", "cell": "x-4_y3", "desc": "picturesque offshore rocky islet crowned with wind-swept shrubs reachable at low tide across shallow sandbar off Praia dos Pescadores" },
+    { "slug": "aeroporto-sdim", "id": "aeroporto-sdim", "name": "Aeroporto Estadual de Itanhaém (SDIM)", "cell": "x6_y-5", "desc": "regional coastal airfield runway, apron tarmac, yellow/terracotta hangar building, and parked light Cessna-style aircraft" },
+    { "slug": "praca-narciso", "id": "praca-narciso", "name": "Praça Narciso de Andrade", "cell": "x0_y0", "desc": "leafy colonial central square garden with radial cobblestone walkways, royal palms, ornate coreto bandstand, and benches" },
+    { "slug": "ponte-miguel-cury", "id": "ponte-miguel-cury", "name": "Ponte sobre o Rio Itanhaém", "cell": "x1_y-1", "desc": "graceful arched concrete bridge spanning wide dark-teal Rio Itanhaém bordered by green mangroves and riverside moorings" },
+    { "slug": "rodoviaria-itanhaem", "id": "rodoviaria-itanhaem", "name": "Rodoviária de Itanhaém", "cell": "x3_y-3", "desc": "coastal town bus terminal pavilion with cantilevered concrete canopies, bus bays, and palm-lined roundabout plaza" },
+    { "slug": "mulheres-de-areia", "id": "n1655479651", "name": "Monumento Mulheres de Areia", "cell": "x-1_y3", "desc": "iconic beachfront bronze sculpture perched on a stone plinth along Praia dos Pescadores boardwalk beside waving palms" },
+    { "slug": "alameda-emidio", "id": "alameda-emidio", "name": "Orla do Centro", "cell": "x1_y0", "desc": "coastal Portuguese-stone promenade sidewalk along downtown oceanfront with terracotta gazebos, palms, and cyclists" },
+    { "slug": "praia-centro", "id": "praia-centro", "name": "Praia do Centro", "cell": "x1_y0", "desc": "broad sunny downtown sandy beach meeting the ocean avenue, beach kiosks, and white foamy surf" },
+    { "slug": "praia-cibratel", "id": "praia-cibratel", "name": "Praia do Cibratel", "cell": "x-2_y3", "desc": "long sweeping golden sand beach curving toward stone headlands with green coastal hills and striped umbrellas" },
+    { "slug": "praia-gaivota", "id": "praia-gaivota", "name": "Praia do Balneário Gaivota", "cell": "south-strip", "desc": "quiet southern neighborhood beachfront promenade with wooden fishing canoes resting on warm sand and gentle rollers" },
+    { "slug": "museu-conceicao", "id": "museu-conceicao", "name": "Pinacoteca & Centro Cultural", "cell": "x0_y0", "desc": "historic whitewashed stucco heritage cultural house in old downtown Itanhaém with terracotta eave tiles and blooming bougainvillea" }
+  ],
+  "cutouts": [
+    { "slug": "praia-pescadores", "kind": "beach", "desc": "Praia dos Pescadores rocky point with rustic Caiçara fishing boats and beachfront boardwalk charm" },
+    { "slug": "praia-suarao", "kind": "beach", "desc": "wide sunny Praia do Suarão sand dune coast dotted with colorful parasols and palm trees" },
+    { "slug": "praia-loty", "kind": "beach", "desc": "peaceful Praia do Loty sandy stretch with restinga native shrubs and sea mist" },
+    { "slug": "praia-bopiranga", "kind": "beach", "desc": "Praia do Bopiranga coastal shore with driftwood log, turquoise foam, and palms" },
+    { "slug": "praia-campos-eliseos", "kind": "beach", "desc": "Praia de Campos Elíseos tranquil shoreline with golden sandbar and seabirds" },
+    { "slug": "ship-fishing", "kind": "vessel", "desc": "traditional wooden Caicara fishing boat on calm transparent background" },
+    { "slug": "ship-sailing", "kind": "vessel", "desc": "coastal white sailboat under sunny wind on transparent background" },
+    { "slug": "ship-tug", "kind": "vessel", "desc": "port tugboat with rubber fenders and wheelhouse on transparent background" },
+    { "slug": "ship-passenger", "kind": "vessel", "desc": "two-deck white tourist ferryboat on transparent background" },
+    { "slug": "ship-cargo", "kind": "vessel", "desc": "container freighter ship loaded with terracotta and teal containers" },
+    { "slug": "ship-tanker", "kind": "vessel", "desc": "coastal oxide-red deck tanker ship on transparent background" },
+    { "slug": "ship-other", "kind": "vessel", "desc": "compact coastal utility launch boat on transparent background" },
+    { "slug": "plane-narrow", "kind": "aircraft", "desc": "regional narrow-body airliner jet in climbing turn on transparent background" },
+    { "slug": "plane-wide", "kind": "aircraft", "desc": "long-range wide-body twinjet in coastal approach on transparent background" },
+    { "slug": "plane-turboprop", "kind": "aircraft", "desc": "twin turboprop coastal commuter aircraft on transparent background" },
+    { "slug": "plane-light", "kind": "aircraft", "desc": "high-wing single-engine touring Cessna airplane on transparent background" },
+    { "slug": "plane-heli", "kind": "aircraft", "desc": "coastal utility helicopter with glass nose canopy on transparent background" },
+    { "slug": "plane-unknown", "kind": "aircraft", "desc": "pearl-grey compact twin executive jet on transparent background" }
+  ]
+}

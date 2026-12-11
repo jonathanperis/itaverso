@@ -1,0 +1,113 @@
+name: Nano Banana 3 asset generator
+
+# Generates transparent RGBA sprite sheets (#264), landmark parallax cards/cutouts,
+# pure-vector SVG_LAYERING UI chrome, and og-image.jpg (#265) into workflow artifacts.
+# Never pushes directly to `tiles` or `main` and spends $0 Google 3D Tiles calls.
+run-name: "NB3 Assets [${{ inputs.suite }}] (cap $${{ inputs.max_usd }})"
+
+on:
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: "Asset suite: sprites (#264), ui (#265), landmarks (#265), cutouts (#265), or all"
+        type: choice
+        options: [sprites, ui, landmarks, cutouts, all]
+        required: true
+        default: sprites
+      items:
+        description: "Optional comma/space separated item ids/slugs (e.g. 'beach ships' or 'matriz-santana')"
+        required: false
+        default: ""
+      offset:
+        description: "Optional start offset into planned items"
+        required: false
+        default: "0"
+      limit:
+        description: "Optional max items (0 = all matching items)"
+        required: false
+        default: "0"
+      max_usd:
+        description: "Hard USD spend cap (clamped <= $15)"
+        required: true
+        default: "6.0"
+      max_calls:
+        description: "Hard API request cap (clamped <= 80)"
+        required: true
+        default: "65"
+
+permissions:
+  contents: read
+
+jobs:
+  assets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      SUITE: ${{ inputs.suite }}
+      ITEMS: ${{ inputs.items }}
+      OFFSET: ${{ inputs.offset }}
+      LIMIT: ${{ inputs.limit }}
+      MAX_USD: ${{ inputs.max_usd }}
+      MAX_CALLS: ${{ inputs.max_calls }}
+      TILES_DIR: ${{ github.workspace }}/tiles-out
+      TILES_GIT: ${{ github.workspace }}/tiles-git
+      OUT_DIR: ${{ runner.temp }}/nb3-assets
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check out the tiles branch (metadata only)
+        if: ${{ inputs.suite == 'landmarks' || inputs.suite == 'all' }}
+        uses: actions/checkout@v7
+        with:
+          ref: tiles
+          path: tiles-git
+          filter: blob:none
+          sparse-checkout: |
+            /*
+            !*.webp
+            !*.jpg
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: pipeline/package-lock.json
+
+      - name: Install pipeline dependencies
+        working-directory: pipeline
+        run: npm ci --no-audit --no-fund
+
+      - name: Pull canonical stitched cores for landmark seeding (free, $0 Google)
+        if: ${{ inputs.suite == 'landmarks' || inputs.suite == 'all' }}
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_SOURCE_ACCESS_KEY_ID: ${{ secrets.R2_SOURCE_ACCESS_KEY_ID }}
+          R2_SOURCE_SECRET_ACCESS_KEY: ${{ secrets.R2_SOURCE_SECRET_ACCESS_KEY }}
+          R2_SOURCE_BUCKET: ${{ vars.R2_SOURCE_BUCKET }}
+        run: node pipeline/sourcesync.mjs pull --git "$TILES_GIT" --dir "$TILES_DIR" --only stitched
+
+      - name: Self-test & plan (free)
+        working-directory: pipeline
+        run: |
+          node test-assets.mjs
+          node generate-assets.mjs --plan
+
+      - name: Check Gemini API key
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: test -n "$GEMINI_API_KEY" || { echo "GEMINI_API_KEY is empty"; exit 1; }
+
+      - name: Generate illustrated NB3 assets
+        working-directory: pipeline
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: node generate-assets.mjs
+
+      - name: Upload generated assets artifact (7 days)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nb3-assets-${{ inputs.suite }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/nb3-assets
+          retention-days: 7

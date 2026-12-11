@@ -97,6 +97,9 @@ const here = path.dirname(fileURLToPath(import.meta.url));
       MAX_CALLS: "140",
       MAX_USD: "25",
     };
+    for (const k of ["SUITE", "ITEMS", "OFFSET", "LIMIT", "WORK_DIR", "GEMINI_API_KEY", "GEMINI_BASE_URL"]) {
+      delete envBase[k];
+    }
 
     // --plan must exit non-zero when caps are exceeded and exit 0 when SUITE=all fits defaults
     assert.throws(
@@ -112,7 +115,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
     for (const [f, ew, eh, maxB] of [
       ["beach.png", 512, 512, 65000],
       ["beach_low.png", 256, 256, 65000],
-      ["beach_props.png", 512, 512, 65000],
+      ["beach_props.png", 512, 512, 100000],
       ["ships.png", 896, 1024, null],
       ["ships_low.png", 448, 512, null],
       ["planes.png", 768, 1152, null],
@@ -129,6 +132,9 @@ const here = path.dirname(fileURLToPath(import.meta.url));
       assert.equal(m.channels, 4, `${f} RGBA alpha`);
       if (maxB) assert.ok(fs.statSync(p).size <= maxB, `${f} size <= ${maxB}`);
     }
+    const spec = JSON.parse(fs.readFileSync(path.join(here, "assets-spec.json"), "utf8"));
+    assert.equal(spec.sprites.find((s) => s.id === "beach")?.maxBytes, 65000);
+    assert.equal(spec.sprites.find((s) => s.id === "beach_props")?.maxBytes, 100000);
 
     // UI suite (#265)
     execFileSync("node", ["generate-assets.mjs"], { cwd: here, env: { ...envBase, SUITE: "ui" }, stdio: "pipe" });

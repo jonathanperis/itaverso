@@ -1,0 +1,17 @@
+{
+  "id": "tile",
+  "version": "gemini-v2-day-2x2",
+  "prompt": "tile-gemini-v2-day-2x2.txt",
+  "source": "Nano Banana 3 2x2 macro-tile (2048x2048) storybook redraw with hard #000000/#FFFFFF border lock and exact art-direction HEX palette, omitting baked beach umbrellas and minor parked cars.",
+  "provider": "gemini",
+  "model": "gemini-nano-banana-3",
+  "endpoint": "/v1beta/models/gemini-nano-banana-3:generateContent",
+  "resolution": "2K",
+  "macro_2x2": true,
+  "mask_border_lock": true,
+  "thinking_level": "MEDIUM",
+  "reference": {
+    "path": "docs/research/style/reference-tile.png",
+    "sha256": "643272c2364ca585116d3ef0fa056fa747c4ea77d8c97b2380f272e4bdf516b6"
+  }
+}

@@ -33,6 +33,9 @@
 //       and that the counts and bytes add up
 //   node sourcesync.mjs presign <path under tiles/> [--expires <s>]
 //       a presigned GET URL, e.g. to open a contact sheet: presign qa/centro.jpg
+//   node sourcesync.mjs prune-history --git <checkout> --dir <TILES_DIR> [--dry-run] [--all]
+//       delete history/ objects for cells with status === "done" (or all history with --all),
+//       update objects.json, and sync metadata back to the checkout
 //
 // Env: R2_ACCOUNT_ID (or R2_SOURCE_ENDPOINT), R2_SOURCE_BUCKET, R2_SOURCE_ACCESS_KEY_ID,
 // R2_SOURCE_SECRET_ACCESS_KEY. SOURCE_SYNC_CONCURRENCY (default 16).
@@ -49,10 +52,15 @@ const STATE = ".sourcesync.json"; // next to TILES_DIR/tiles, never committed
 const A = "[a-z0-9-]+", CELL = "x-?[0-9]+_y-?[0-9]+", BASE = "b[0-9]+_[0-9]+";
 /** The image sets a job can pull; together they are the whole bucket layout. */
 export const SETS = {
-  frames: new RegExp(`^(${A}/${CELL}|base/${BASE})\\.webp$`),
+  frames: new RegExp(`^(?!seam-patches/)(${A}/${CELL}|base/${BASE})\\.webp$`),
   history: new RegExp(`^${A}/history/[A-Za-z0-9_.-]+\\.webp$`),
   stitched: new RegExp(`^stitched/(${A}/${CELL}|base/${BASE})\\.webp$`),
+  hires: new RegExp(`^stitched-2k/(${A}/${CELL}|base/${BASE})\\.webp$`),
   depth: new RegExp(`^depth/(${A}/${CELL}|base/${BASE})\\.webp$`),
+  aux: new RegExp(`^aux/(${A}/${CELL}|base/${BASE})\\.webp$`),
+  night: new RegExp(`^night/(${A}/${CELL}|base/${BASE})\\.webp$`),
+  fg: new RegExp(`^fg/${A}/${CELL}\\.webp$`),
+  seam_patches: new RegExp(`^seam-patches/[A-Za-z0-9_.-]+\\.webp$`),
   previews: new RegExp(`^(${A}/preview|phase2-preview|stitched/phase2-seams)\\.jpg$`),
   sheets: new RegExp(`^qa/${A}\\.jpg$`),
 };
@@ -334,11 +342,81 @@ export async function resync({ from, client, prune = false, log = console.log })
   return { uploaded: up.length, ...(await verify({ dir: from, client, prune, log })) };
 }
 
+/**
+ * Prunes history/ objects from the bucket and objects.json when their cell is "done" in
+ * coverage.json (preserving flagged/pending cell history unless keepFlagged is false).
+ */
+export async function pruneHistory({ gitDir, dir, client, dryRun = false, keepFlagged = true, log = console.log }) {
+  const workDir = dir || gitDir;
+  if (!workDir) throw new Error("pruneHistory: dir or gitDir is required");
+  const T = path.join(workDir, "tiles");
+  fs.mkdirSync(T, { recursive: true });
+  if (gitDir && path.resolve(gitDir) !== path.resolve(workDir) && !fs.existsSync(path.join(T, MANIFEST))) {
+    const m = syncMetadata(path.join(gitDir, "tiles"), T);
+    log(`metadata: ${m.copied} files copied from the tiles branch, ${m.removed} removed`);
+  }
+  const man = readManifest(T);
+  const covPath = path.join(T, "coverage.json");
+  let cov = { cells: {} };
+  if (fs.existsSync(covPath)) {
+    cov = JSON.parse(fs.readFileSync(covPath, "utf8"));
+  } else if (keepFlagged) {
+    throw new Error(`no tiles/coverage.json in ${T}`);
+  }
+  const historyKeys = Object.keys(man.objects).filter((k) => SETS.history.test(k)).sort();
+  const prunable = [];
+  for (const k of historyKeys) {
+    if (!keepFlagged) {
+      prunable.push(k);
+      continue;
+    }
+    const m = /^[a-z0-9-]+\/history\/([^/]+?)__/.exec(k);
+    const cellId = m?.[1];
+    if (cellId && cov.cells?.[cellId]?.status === "done") prunable.push(k);
+  }
+  const prunedBytes = prunable.reduce((s, k) => s + (man.objects[k]?.size || 0), 0);
+  if (dryRun) {
+    log(`prune-history (dry-run): ${prunable.length} of ${historyKeys.length} history object(s) would be pruned (${mb(prunedBytes)})`);
+    return {
+      dryRun: true,
+      pruned: prunable.length,
+      kept: historyKeys.length - prunable.length,
+      bytes: prunedBytes,
+      keys: prunable,
+      count: Object.keys(man.objects).length,
+    };
+  }
+  const objects = { ...man.objects };
+  if (prunable.length) {
+    if (!client) throw new Error("source bucket not configured");
+    await pool(prunable, concurrency(), (k) => client.del(PREFIX + k));
+    for (const k of prunable) {
+      delete objects[k];
+      const localFile = path.join(T, k);
+      if (fs.existsSync(localFile)) fs.rmSync(localFile);
+    }
+  }
+  const w = writeManifest(T, objects);
+  if (gitDir && path.resolve(gitDir) !== path.resolve(workDir)) {
+    const m = syncMetadata(T, path.join(gitDir, "tiles"));
+    log(`metadata: ${m.copied} files copied to the tiles branch checkout, ${m.removed} removed`);
+  }
+  log(`prune-history: pruned ${prunable.length} of ${historyKeys.length} history object(s) (${mb(prunedBytes)}); objects.json: ${w.count} objects, ${mb(w.bytes)}`);
+  return {
+    dryRun: false,
+    pruned: prunable.length,
+    kept: historyKeys.length - prunable.length,
+    bytes: prunedBytes,
+    keys: prunable,
+    count: w.count,
+  };
+}
+
 function args(argv) {
   const o = { _: [] };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a === "--prune") o.prune = true;
+    if (a === "--prune" || a === "--dry-run" || a === "--all") o[a.slice(2)] = true;
     else if (a.startsWith("--")) o[a.slice(2)] = argv[++i];
     else o._.push(a);
   }
@@ -373,8 +451,21 @@ async function main() {
     const rel = o._[1];
     if (!rel) throw new Error("usage: presign <path under tiles/>, e.g. qa/centro.jpg");
     console.log(need().presign(PREFIX + rel.replace(/^tiles\//, ""), Number(o.expires) || 3600));
+  } else if (cmd === "prune-history") {
+    const dryRun = !!o["dry-run"];
+    let client = null;
+    if (!dryRun) {
+      try { client = need(); } catch { /* checked inside pruneHistory if keys are pruned */ }
+    }
+    await pruneHistory({
+      gitDir: o.git,
+      dir: o.dir || process.env.TILES_DIR,
+      client,
+      dryRun,
+      keepFlagged: !o.all,
+    });
   } else {
-    console.error("usage: node sourcesync.mjs pull|push|key|verify|resync|presign (see the header of this file)");
+    console.error("usage: node sourcesync.mjs pull|push|key|verify|resync|presign|prune-history (see the header of this file)");
     process.exit(2);
   }
 }

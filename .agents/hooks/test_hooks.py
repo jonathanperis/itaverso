@@ -256,6 +256,13 @@ class GhCommandHookTests(unittest.TestCase):
         )
         self.assertEqual(depth["decision"], "ask")
 
+        nb3_spike = pre_tool_use.evaluate_command(
+            "gh workflow run nb3-spike.yml -f spikes=all -f max_usd=3.5",
+            "/tmp",
+        )
+        self.assertEqual(nb3_spike["decision"], "ask")
+        self.assertIn("Gemini", nb3_spike["reason"])
+
         free = pre_tool_use.evaluate_command(
             "gh workflow run stitch-tiles.yml",
             "/tmp",

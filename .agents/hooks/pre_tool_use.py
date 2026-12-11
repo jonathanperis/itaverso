@@ -45,6 +45,8 @@ PAID_GOOGLE_WORKFLOWS = {
     "audit-tiles-against-photos",
     "render-depth",
     "render-depth-maps",
+    "nb3-spike",
+    "nano-banana-3-validation-spike",
     "3d-tiles-coverage",
     "3d-tiles-coverage-spike",
     "google-tiles-smoke-test",
@@ -615,6 +617,14 @@ def _check_gh_workflow_run(args: list[str]) -> dict[str, str]:
         }
 
     if norm in PAID_GOOGLE_WORKFLOWS:
+        if norm in ("nb3-spike", "nano-banana-3-validation-spike"):
+            return {
+                "decision": "ask",
+                "reason": (
+                    "Paid Gemini NB3 + Google Map Tiles spike dispatch: confirm Gemini credit headroom, "
+                    "bounded max_usd (<= $5.00), cumulative ~$325 Google trial cap, and ADR-001 transient render cleanup."
+                ),
+            }
         return {
             "decision": "ask",
             "reason": (

@@ -1,0 +1,138 @@
+name: Nano Banana 3 validation spike
+
+# Bounded manual validation spike (#259): verifies 4K/2K UPSCALE, MASK border-lock + sharp
+# 0.00 MAD composite, 2x2 2K perception (normal + seg -> 256x256 VP8L aux bytes), transparent
+# RGBA sprite/sticker, SVG_LAYERING pure vector check, and an optional single transient
+# 2x2 2048x2048 Centro crop.
+#
+# Guardrails (ADR-001):
+# - Never pushes to `tiles` or `main`.
+# - Raw Google render (when include_render=true) lives only in $RUNNER_TEMP/work and is deleted
+#   in an `if: always()` step; only stylized outputs and numeric reports enter the 7-day artifact.
+# - Hard caps in pipeline/nb3-spike.mjs: MAX_SPIKE_CALLS <= 20, MAX_SPIKE_USD <= 5.0.
+run-name: "NB3 spike [paid] (${{ inputs.spikes }}, cap $${{ inputs.max_usd }})"
+
+on:
+  workflow_dispatch:
+    inputs:
+      spikes:
+        description: "Spike suite to run"
+        type: choice
+        options: [all, upscale, mask, perception, assets]
+        default: all
+      max_usd:
+        description: "Hard USD spend cap for this spike run (clamped <= 5.0)"
+        required: true
+        default: "3.5"
+      include_render:
+        description: "Render 1 transient 2x2 2048x2048 Centro crop for border-lock A/B spike"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  spike:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SPIKES: ${{ inputs.spikes }}
+      MAX_SPIKE_USD: ${{ inputs.max_usd }}
+      MAX_SPIKE_CALLS: "20"
+      INCLUDE_RENDER: ${{ inputs.include_render && '1' || '0' }}
+      TILES_DIR: ${{ github.workspace }}/tiles-out
+      TILES_GIT: ${{ github.workspace }}/tiles-git
+      OUT_DIR: ${{ runner.temp }}/nb3-spike-results
+    steps:
+      - name: Work dir for transient renders (runner temp, never uploaded)
+        run: echo "WORK_DIR=$RUNNER_TEMP/work" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@v7
+
+      - name: Check out the tiles branch (metadata only)
+        uses: actions/checkout@v7
+        with:
+          ref: tiles
+          path: tiles-git
+          filter: blob:none
+          sparse-checkout: |
+            /*
+            !*.webp
+            !*.jpg
+            /tiles/qa/audit/*.jpg
+            /tiles/qa/photo-audit/*.jpg
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: pipeline/package-lock.json
+
+      - name: Install pipeline dependencies
+        working-directory: pipeline
+        run: npm ci --no-audit --no-fund
+
+      - name: Pull canonical stitched & frame images from private source bucket (free)
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_SOURCE_ACCESS_KEY_ID: ${{ secrets.R2_SOURCE_ACCESS_KEY_ID }}
+          R2_SOURCE_SECRET_ACCESS_KEY: ${{ secrets.R2_SOURCE_SECRET_ACCESS_KEY }}
+          R2_SOURCE_BUCKET: ${{ vars.R2_SOURCE_BUCKET }}
+        run: node pipeline/sourcesync.mjs pull --git "$TILES_GIT" --dir "$TILES_DIR" --only stitched,frames
+
+      - name: Check secrets are present
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
+        run: |
+          test -n "$GEMINI_API_KEY" || { echo "GEMINI_API_KEY is empty"; exit 1; }
+          if [ "${{ inputs.include_render }}" = "true" ]; then
+            test -n "$GOOGLE_MAPS_API_KEY" || { echo "GOOGLE_MAPS_API_KEY is empty"; exit 1; }
+          fi
+
+      - name: Cache Playwright Chromium
+        if: ${{ inputs.include_render }}
+        id: pw-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('pipeline/package-lock.json') }}
+
+      - name: Install Chromium
+        if: ${{ inputs.include_render }}
+        working-directory: pipeline
+        run: |
+          if [ "${{ steps.pw-cache.outputs.cache-hit }}" = "true" ]; then
+            npx playwright install-deps chromium
+          else
+            npx playwright install --with-deps chromium
+          fi
+
+      - name: Run Nano Banana 3 validation spike (bounded)
+        working-directory: pipeline
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
+        run: node nb3-spike.mjs
+
+      - name: Delete transient raw renders
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/work" && echo "raw renders deleted"
+
+      - name: Publish spike report summary
+        if: always()
+        run: |
+          if [ -f "$OUT_DIR/report.md" ]; then
+            cat "$OUT_DIR/report.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload stylized spike outputs & reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: nb3-spike-results
+          path: ${{ runner.temp }}/nb3-spike-results
+          retention-days: 7
+          if-no-files-found: ignore

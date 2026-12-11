@@ -47,6 +47,20 @@ import * as ss from "./sourcesync.mjs";
   assert.equal(c("stitched/base/b1_2.webp"), "bucket");
   assert.equal(c("depth/centro/x0_y0.webp"), "bucket");
   assert.equal(c("depth/base/b0_1.webp"), "bucket");
+  assert.equal(c("stitched-2k/centro/x0_y0.webp"), "bucket");
+  assert.equal(c("stitched-2k/base/b0_1.webp"), "bucket");
+  assert.equal(c("aux/centro/x0_y0.webp"), "bucket");
+  assert.equal(c("aux/base/b0_1.webp"), "bucket");
+  assert.equal(c("night/centro/x0_y0.webp"), "bucket");
+  assert.equal(c("night/base/b0_1.webp"), "bucket");
+  assert.equal(c("fg/centro/x0_y0.webp"), "bucket");
+  assert.equal(c("seam-patches/x3_y-5__patch1.webp"), "bucket");
+  assert.deepEqual(ss.setsOf("stitched-2k/centro/x0_y0.webp"), ["hires"]);
+  assert.deepEqual(ss.setsOf("aux/base/b0_1.webp"), ["aux"]);
+  assert.deepEqual(ss.setsOf("night/centro/x0_y0.webp"), ["night"]);
+  assert.deepEqual(ss.setsOf("fg/sonhos-boca/x3_y-5.webp"), ["fg"]);
+  assert.deepEqual(ss.setsOf("seam-patches/x3_y-5.webp"), ["seam_patches"]);
+  assert.equal(c("fg/base/b0_0.webp"), "refused");
   assert.equal(c("stitched/phase2-seams.jpg"), "bucket");
   assert.equal(c("phase2-preview.jpg"), "bucket");
   assert.equal(c("qa/centro.jpg"), "bucket");
@@ -258,6 +272,57 @@ try {
   assert.equal((await ss.verify({ dir: git, client, log: quiet })).ok, false);
   fs.rmSync(path.join(git, "tiles/objects.json"));
   await assert.rejects(ss.pull({ gitDir: git, dir: path.join(tmp, "work4"), sets: ["frames"], client, log: quiet }), /Source bucket re-sync/);
+  // pruneHistory: dry-run, keepFlagged=true, keepFlagged=false (--all)
+  const pTmp = fs.mkdtempSync(path.join(os.tmpdir(), "sourcesync-prune-"));
+  const pGit = path.join(pTmp, "git"), pWork = path.join(pTmp, "work");
+  const pObjs = {};
+  const addObj = async (rel, content) => {
+    const buf = Buffer.from(content);
+    await client.put(ss.PREFIX + rel, buf, { contentType: "image/webp", meta: { sha256: ss.hashes(buf).sha256 } });
+    pObjs[rel] = ss.hashes(buf);
+  };
+  await addObj("centro/x0_y0.webp", "cur0");
+  await addObj("centro/history/x0_y0__tile-v1__1-1.webp", "old-done-0");
+  await addObj("centro/history/x1_y0__tile-v1__1-1.webp", "old-flagged-1");
+  await addObj("centro/history/x2_y0__tile-v2__2-1.webp", "old-pending-2");
+  put(path.join(pGit, "tiles"), "coverage.json", JSON.stringify({
+    cells: {
+      x0_y0: { status: "done" },
+      x1_y0: { status: "flagged" },
+      x2_y0: { status: "pending" },
+    },
+  }) + "\n");
+  ss.writeManifest(path.join(pGit, "tiles"), pObjs);
+  const dry = await ss.pruneHistory({ gitDir: pGit, dir: pWork, client, dryRun: true, keepFlagged: true, log: quiet });
+  assert.equal(dry.dryRun, true);
+  assert.equal(dry.pruned, 1);
+  assert.deepEqual(dry.keys, ["centro/history/x0_y0__tile-v1__1-1.webp"]);
+  assert.ok(store.has("tiles/centro/history/x0_y0__tile-v1__1-1.webp"));
+  assert.equal(ss.readManifest(path.join(pGit, "tiles")).count, 4);
+
+  const pr1 = await ss.pruneHistory({ gitDir: pGit, dir: pWork, client, dryRun: false, keepFlagged: true, log: quiet });
+  assert.equal(pr1.pruned, 1);
+  assert.equal(pr1.kept, 2);
+  assert.ok(!store.has("tiles/centro/history/x0_y0__tile-v1__1-1.webp"));
+  assert.ok(store.has("tiles/centro/history/x1_y0__tile-v1__1-1.webp"));
+  assert.ok(store.has("tiles/centro/history/x2_y0__tile-v2__2-1.webp"));
+  const manAfter1 = ss.readManifest(path.join(pGit, "tiles"));
+  assert.equal(manAfter1.count, 3);
+  assert.ok(!manAfter1.objects["centro/history/x0_y0__tile-v1__1-1.webp"]);
+  assert.ok(manAfter1.objects["centro/history/x1_y0__tile-v1__1-1.webp"]);
+  assert.equal((await ss.verify({ dir: pGit, client, log: quiet })).ok, true);
+
+  const prAll = await ss.pruneHistory({ gitDir: pGit, dir: pWork, client, dryRun: false, keepFlagged: false, log: quiet });
+  assert.equal(prAll.pruned, 2);
+  assert.equal(prAll.kept, 0);
+  assert.ok(!store.has("tiles/centro/history/x1_y0__tile-v1__1-1.webp"));
+  assert.ok(!store.has("tiles/centro/history/x2_y0__tile-v2__2-1.webp"));
+  assert.ok(store.has("tiles/centro/x0_y0.webp"));
+  assert.equal(ss.readManifest(path.join(pGit, "tiles")).count, 1);
+  assert.equal((await ss.verify({ dir: pGit, client, log: quiet })).ok, true);
+  fs.rmSync(pTmp, { recursive: true, force: true });
+  console.log("pruneHistory: OK (dry-run, keepFlagged, --all)");
+
   // the presigned URL works against the mock's key layout
   assert.match(client.presign("tiles/qa/centro.jpg"), new RegExp(`^${endpoint}/${BUCKET}/tiles/qa/centro\\.jpg\\?X-Amz-Algorithm=`));
   fs.rmSync(tmp, { recursive: true, force: true });

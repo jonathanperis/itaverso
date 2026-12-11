@@ -67,7 +67,13 @@ window.setup = async (key, maxSSE, background, opts = {}) => {
   }) : undefined;
   const tileset = await C.createGooglePhotorealistic3DTileset(
     { onlyUsingWithGoogleGeocoder: true },
-    { maximumScreenSpaceError: maxSSE, showCreditsOnScreen: true, ...(depthShader ? { customShader: depthShader } : {}) }
+    {
+      maximumScreenSpaceError: maxSSE,
+      showCreditsOnScreen: true,
+      cacheBytes: opts?.cacheBytes ?? 256 * 1024 * 1024,
+      maximumCacheOverflowBytes: opts?.maximumCacheOverflowBytes ?? 128 * 1024 * 1024,
+      ...(depthShader ? { customShader: depthShader } : {}),
+    }
   );
   window.depthShader = depthShader || null;
   window.setDepthCamUp = (upM) => { if (window.depthShader) window.depthShader.setUniform("u_camUpM", upM); };
@@ -126,6 +132,7 @@ window.renderCell = async (cam) => {
     destination: new C.Cartesian3(...cam.position),
     orientation: { direction: new C.Cartesian3(...cam.direction), up: new C.Cartesian3(...cam.up) },
   });
+  tileset.trimLoadedTiles?.();
   const keep = scene.preRender.addEventListener(() => {
     if (camera.frustum.width !== cam.frustumWidthM) camera.frustum.width = cam.frustumWidthM;
   });

@@ -9,11 +9,13 @@ on:
       - pipeline/**
       - tools/grid/**
       - .github/workflows/generate-tiles.yml
+      - .github/workflows/nb3-spike.yml
       - .github/workflows/render-depth.yml
       - .github/workflows/stitch-tiles.yml
       - .github/workflows/photo-audit.yml
       - .github/workflows/source-resync.yml
       - .github/workflows/pipeline-ci.yml
+      - crates/viewer/publish-tiles.sh
 
 permissions:
   contents: read
@@ -38,10 +40,14 @@ jobs:
           cache-dependency-path: pipeline/package-lock.json
       - run: npm ci --no-audit --no-fund
       - run: node test.mjs
+      - run: node test-nb3.mjs
+      - run: node test-batch-gemini.mjs
       - name: Source bucket sync against a mock S3 (#142)
         run: node test-sourcesync.mjs
       - name: Incremental stitch equals a full stitch (#125)
         run: node test-incremental.mjs
+      - name: Syntax check R2 tile publisher
+        run: bash -n ../crates/viewer/publish-tiles.sh
       - name: cells.json is up to date with the coverage
         run: python3 build_cells.py && python3 build_sea.py >/dev/null && python3 build_river.py >/dev/null && git diff --exit-code cells.json sea.json river.json
       - name: End-to-end with mocks
@@ -144,3 +150,24 @@ jobs:
           test "$(jq '.totals.xai_calls' "$C")" -eq 0
           test "$(jq -r '.cells["x0_y0"].model' "$C")" = "gemini-nano-banana-2.1"
           test -f "$TILES_DIR/tiles/stitched/centro/x0_y0.webp"
+      - name: Gemini Nano Banana 3 (2x2 macro + spike) with mocks
+        env:
+          PIPELINE_MOCK: "1"
+          PROMPT_VERSION: tile-gemini-v2-day-2x2
+          MACRO_2X2: "1"
+          CELLS: "x0_y0 x1_y0 x0_y1 x1_y1"
+          ATTEMPTS_PER_CELL: "1"
+          TILES_DIR: ${{ runner.temp }}/tiles-nb3
+          WORK_DIR: ${{ runner.temp }}/work-nb3
+          OUT_DIR: ${{ runner.temp }}/nb3-spike-out
+        run: |
+          node generate.mjs
+          node stitch.mjs
+          C="$TILES_DIR/tiles/coverage.json"
+          test "$(jq '.totals.done' "$C")" -eq 4
+          test "$(jq -r '.cells["x0_y0"].model' "$C")" = "gemini-nano-banana-3"
+          test -f "$TILES_DIR/tiles/stitched/centro/x0_y0.webp"
+          SPIKES=all INCLUDE_RENDER=1 MAX_SPIKE_USD=3.5 node nb3-spike.mjs
+          test -f "$OUT_DIR/report.json"
+          test -f "$OUT_DIR/report.md"
+          test ! -d "$WORK_DIR/raw"

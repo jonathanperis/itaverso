@@ -218,3 +218,16 @@ The re-run needs the lead's OK to raise the bake-off's paid-run cap and request 
   - Every `tile-gemini-*` run preserves replaced Grok tiles in `<area>/history/`, leaves `deploy=false` by default until reviewed via `photo-audit.yml` and eye checks, and leaves `pipeline/stitch.mjs` unchanged so incremental stitching runs fast without altering `stitchCodeHash`.
   - Site and progress/report attributions list both **xAI Grok Imagine** and **Google Gemini** (`3D base data: Google. Image models: xAI Grok Imagine, Google Gemini.`).
 
+## Amendment 2026-12-11: Nano Banana 3 (gemini-nano-banana-3) 2x2 engine and Batch pipeline (#259)
+
+- **Context:** Nano Banana 3 (`gemini-nano-banana-3`) introduces `2K`/`4K` native image output, a dedicated `UPSCALE` mode (`2K`/`4K`/`8K`, zero thinking/text prompt tokens), hard binary PNG `BASE_IMAGE` + `MASK` pixel-locked editing (`<= 2K`), configurable `thinkingLevel` (`MINIMAL`/`MEDIUM`/`HIGH`), and 50%-off asynchronous Batch API support (`:batchGenerateContent` via Files API).
+- **2×2 macro-tile day generation (`tile-gemini-v2-day-2x2`):**
+  - `pipeline/gemini-nb3.mjs` frames each `2×2` block `(bi, bj)` as one `2048×2048` (`512 m`) camera via `macro2x2Camera(bi, bj)` and extracts its four overlapping `1024×1024` constituent cells at exact `(64, 64)`, `(960, 64)`, `(64, 960)`, `(960, 960)` coordinates (`128 px` internal cross overlap with `0.00` seam drift), reducing seam boundaries 4× vs per-cell `1024` draws.
+  - Adjacent `2×2` blocks lock outer `[0..64)` border strips (`#000000`/`#FFFFFF` binary PNG mask + `compositeMask` post-pass restoring `#000000` pixels byte-identically to suppress SynthID LSB drift). Only finished stylized neighbour pixels are ever locked.
+  - Prompts standardize the art-direction HEX palette and omit transient beach umbrellas and minor parked cars so dynamic viewer sprites render cleanly.
+- **ADR-001 transient boundary & Batch separation:**
+  - Daytime `2×2` redraws consume transient Google Photorealistic 3D Tiles renders (`pipeline/render.mjs` at `framePx = 2048`, `timeoutMs = 240000`, Chromium page recycle every 4 frames, raw outputs deleted in temp `WORK_DIR`), so they continue running strictly via synchronous `:generateContent` and never touch the Gemini Files API.
+  - Downstream `no_render` transformations (`tile-gemini-v2-upscale-4k`, `tile-gemini-v2-upscale-base-2k`, `tile-gemini-v2-night-2x2`, `tile-gemini-v2-mask-patch`) read exclusively existing stylized outputs from `TILES_DIR/tiles/`, require `0` Google 3D Tile requests, and are safe for 50%-off Batch API execution (`chunkBatchRequests` clamped cleanly under Tier 1's `2,000,000` enqueued token cap).
+  - Surgical `mask_patch` repairs record `kind: "mask_patch"` in `ledger.jsonl` so manual Grok re-roll quotas are preserved while archiving replaced tiles in `<area>/history/`.
+
+

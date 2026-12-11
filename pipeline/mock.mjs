@@ -1,57 +1,171 @@
 // Free stand-ins for the paid services, used only by the CI self-test (PIPELINE_MOCK=1):
 // a "renderer" that draws a synthetic pattern in canvas coordinates (so overlapping
-// frames agree, like real renders) and a local fake of POST /v1/images/edits that
-// returns the base with a random colour cast (like the model's run-to-run tone drift).
+// frames agree, like real renders) and a local fake HTTP server supporting xAI
+// /v1/images/edits and Gemini :generateContent (NB2.1 and NB3 UPSCALE/MASK/SVG_LAYERING/TRANSPARENT).
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import sharp from "sharp";
-import { CELL_PX, FRAME_PX } from "./grid.mjs";
+import { CELL_PX, FRAME_PX, MPP } from "./grid.mjs";
 
 const W = FRAME_PX;
-function pattern(i, j) {
-  const b = Buffer.alloc(W * W * 3);
-  for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
-    const X = i * CELL_PX + x, Y = j * CELL_PX + y, k = (y * W + x) * 3;
+const SIZE_MAP = { "1K": 1024, "2K": 2048, "4K": 4096, "8K": 8192 };
+const IMAGE_TOKENS = { "1K": 1120, "2K": 1680, "4K": 3780, "8K": 11340 };
+const FORBIDDEN_GEN_FIELDS = ["temperature", "topP", "topK", "seed", "maxOutputTokens", "responseMimeType"];
+
+function patternRect(ox, oy, w = W, step = 1) {
+  const b = Buffer.alloc(w * w * 3);
+  for (let y = 0; y < w; y++) for (let x = 0; x < w; x++) {
+    const X = ox + x * step, Y = oy + y * step, k = (y * w + x) * 3;
     const road = ((X % 300) + 300) % 300 < 14 || ((Y % 260) + 260) % 260 < 14;
-    b[k] = road ? 160 : 110 + 70 * Math.sin(X / 41); b[k + 1] = road ? 160 : 130 + 60 * Math.cos(Y / 29); b[k + 2] = road ? 155 : 90 + 30 * Math.sin((X + Y) / 57);
+    b[k] = road ? 160 : 110 + 70 * Math.sin(X / 41);
+    b[k + 1] = road ? 160 : 130 + 60 * Math.cos(Y / 29);
+    b[k + 2] = road ? 155 : 90 + 30 * Math.sin((X + Y) / 57);
   }
   return b;
 }
 
-export async function startRenderer({ requestCap }) {
+export function pattern(i, j) {
+  return patternRect(i * CELL_PX, j * CELL_PX, W, 1);
+}
+
+export async function startRenderer({ requestCap, framePx = FRAME_PX }) {
   const counts = { requests: 0, rootRequests: 1, aborted: 0 };
   const server = http.createServer(async (req, res) => {
     let body = "";
     for await (const ch of req) body += ch;
     const reqBody = JSON.parse(body);
     const isGemini = (req.url || "").includes(":generateContent");
-    // MOCK_COPY_REF=1: answer like the real model on open sea, by returning the reference.
-    let img;
+
     if (isGemini) {
-      const imgs = (reqBody.contents?.[0]?.parts || []).map((p) => p.inlineData || p.inline_data).filter((x) => x?.data);
-      img = (process.env.MOCK_COPY_REF === "1" && imgs[1] ? imgs[1] : imgs[0]).data;
-    } else {
-      const src = reqBody.images ? (process.env.MOCK_COPY_REF === "1" && reqBody.images[1] ? reqBody.images[1] : reqBody.images[0]) : reqBody.image;
-      img = src.url.split(",")[1];
+      const genCfg = reqBody.generationConfig || {};
+      const imgCfg = genCfg.imageConfig || {};
+      const parts = reqBody.contents?.[0]?.parts || [];
+
+      const err = (status, msg) => {
+        res.writeHead(status, { "content-type": "application/json" });
+        res.end(JSON.stringify({ error: { code: status, message: msg } }));
+      };
+
+      for (const f of FORBIDDEN_GEN_FIELDS) {
+        if (f in genCfg || f in reqBody) return err(400, `Forbidden field ${f}`);
+      }
+      if (genCfg.thinkingConfig?.thinkingLevel && !["MINIMAL", "MEDIUM", "HIGH"].includes(genCfg.thinkingConfig.thinkingLevel)) {
+        return err(400, `Unsupported thinkingLevel ${genCfg.thinkingConfig.thinkingLevel}`);
+      }
+
+      const task = imgCfg.task || null;
+      const resName = String(imgCfg.imageSize || "1K").toUpperCase();
+      const targetW = SIZE_MAP[resName];
+      if (!targetW) return err(400, `Invalid imageSize ${imgCfg.imageSize}`);
+
+      if (task === "UPSCALE") {
+        if (parts.some((p) => typeof p.text === "string")) return err(400, "UPSCALE must omit text prompt part");
+        if ("aspectRatio" in imgCfg) return err(400, "UPSCALE must omit aspectRatio");
+        if (!["2K", "4K", "8K"].includes(resName)) return err(400, `UPSCALE requires 2K/4K/8K, got ${resName}`);
+      }
+
+      const imgParts = parts.map((p) => p.inlineData || p.inline_data).filter((x) => x?.data);
+      const maskIdx = parts.findIndex((p) => (p.imageMetadata || p.image_metadata)?.referenceType === "MASK");
+      const baseIdx = parts.findIndex((p) => (p.imageMetadata || p.image_metadata)?.referenceType === "BASE_IMAGE");
+
+      if (task === "SVG_LAYERING") {
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${targetW} ${targetW}"><g id="base"><circle cx="${targetW / 2}" cy="${targetW / 2}" r="${Math.round(targetW / 4)}" fill="#249391" stroke="#3a2a20" stroke-width="6"/></g></svg>`;
+        const thoughts = genCfg.thinkingConfig?.thinkingLevel ? 240 : 0;
+        const promptTokens = imgParts.length * 1120 + 60;
+        res.writeHead(200, { "content-type": "application/json", "x-request-id": `mock-gemini-${Date.now()}` });
+        res.end(JSON.stringify({
+          candidates: [{ finishReason: "STOP", content: { parts: [{ text: svg }] } }],
+          usageMetadata: { promptTokenCount: promptTokens, candidatesTokenCount: 180, ...(thoughts ? { thoughtsTokenCount: thoughts } : {}), totalTokenCount: promptTokens + 180 + thoughts },
+        }));
+        return;
+      }
+
+      const bg = imgCfg.background || null;
+      if (bg === "TRANSPARENT" && imgCfg.imageOutputOptions?.mimeType !== "image/png") {
+        return err(400, "TRANSPARENT background requires image/png mimeType");
+      }
+
+      const chosenIdx = process.env.MOCK_COPY_REF === "1" && imgParts[1] && task !== "UPSCALE" && maskIdx < 0 ? 1 : Math.max(0, baseIdx);
+      const srcImg = imgParts[chosenIdx]?.data;
+      if (!srcImg && task === "UPSCALE") return err(400, "Missing input image");
+
+      const { data, info } = srcImg
+        ? await sharp(Buffer.from(srcImg, "base64")).removeAlpha().resize(targetW, targetW, { fit: "fill" }).raw().toBuffer({ resolveWithObject: true })
+        : { data: patternRect(0, 0, targetW, 1), info: { width: targetW, height: targetW, channels: 3 } };
+
+      if (maskIdx >= 0) {
+        const maskData = (parts[maskIdx].inlineData || parts[maskIdx].inline_data).data;
+        const mRaw = await sharp(Buffer.from(maskData, "base64")).removeAlpha().resize(targetW, targetW, { fit: "fill", kernel: "nearest" }).greyscale().raw().toBuffer();
+        const cast = [0, 1, 2].map(() => 0.85 + Math.random() * 0.3);
+        for (let p = 0, k = 0; p < mRaw.length; p++, k += 3) {
+          if (mRaw[p] > 127) {
+            data[k] = Math.min(255, Math.round(data[k] * cast[0]));
+            data[k + 1] = Math.min(255, Math.round(data[k + 1] * cast[1]));
+            data[k + 2] = Math.min(255, Math.round(data[k + 2] * cast[2]));
+          } else {
+            // Simulate SynthID +-2 LSB drift on unmasked border pixels so compositeMask is verified.
+            data[k] = data[k] > 2 ? data[k] - 2 : data[k] + 2;
+          }
+        }
+      } else if (task !== "UPSCALE") {
+        const cast = [0, 1, 2].map(() => 0.85 + Math.random() * 0.3);
+        for (let k = 0; k < data.length; k++) data[k] = Math.min(255, Math.round(data[k] * cast[k % 3]));
+      }
+
+      if (process.env.MOCK_FAIL_GEOMETRY === "1") {
+        for (let k = 0; k < data.length; k += 3) {
+          const p = k / 3, x = p % targetW, y = Math.floor(p / targetW);
+          const v = ((x >> 5) * 7 + (y >> 5) * 13 + Math.floor(Math.random() * 2)) % 5 * 50;
+          data[k] = v; data[k + 1] = 255 - v; data[k + 2] = 128;
+        }
+      }
+
+      let outBuf;
+      let outMime = "image/jpeg";
+      if (bg === "TRANSPARENT") {
+        const rgba = Buffer.alloc(targetW * targetW * 4);
+        for (let p = 0; p < targetW * targetW; p++) {
+          rgba[p * 4] = data[p * 3];
+          rgba[p * 4 + 1] = data[p * 3 + 1];
+          rgba[p * 4 + 2] = data[p * 3 + 2];
+          rgba[p * 4 + 3] = (p % targetW < 16 || Math.floor(p / targetW) < 16) ? 0 : 255;
+        }
+        outBuf = await sharp(rgba, { raw: { width: targetW, height: targetW, channels: 4 } }).png().toBuffer();
+        outMime = "image/png";
+      } else if (task === "UPSCALE") {
+        outBuf = await sharp(data, { raw: { width: info.width, height: info.height, channels: 3 } }).png().toBuffer();
+        outMime = "image/png";
+      } else {
+        outBuf = await sharp(data, { raw: { width: info.width, height: info.height, channels: 3 } }).jpeg().toBuffer();
+      }
+
+      const imgTokens = IMAGE_TOKENS[resName] || 1120;
+      const lvl = genCfg.thinkingConfig?.thinkingLevel;
+      const thoughts = task === "UPSCALE" ? 0 : (lvl === "HIGH" ? 900 : lvl === "MEDIUM" ? 450 : lvl === "MINIMAL" ? 120 : 0);
+      const promptTokens = imgParts.length * 1120 + (parts.some((p) => p.text) ? 100 : 0);
+      res.writeHead(200, { "content-type": "application/json", "x-request-id": `mock-gemini-${Date.now()}` });
+      res.end(JSON.stringify({
+        candidates: [{ finishReason: "STOP", content: { parts: [{ inlineData: { mimeType: outMime, data: outBuf.toString("base64") } }] } }],
+        usageMetadata: {
+          promptTokenCount: promptTokens,
+          candidatesTokenCount: imgTokens,
+          ...(thoughts ? { thoughtsTokenCount: thoughts } : {}),
+          totalTokenCount: promptTokens + imgTokens + thoughts,
+        },
+      }));
+      return;
     }
+
+    const src = reqBody.images ? (process.env.MOCK_COPY_REF === "1" && reqBody.images[1] ? reqBody.images[1] : reqBody.images[0]) : reqBody.image;
+    const img = src.url.split(",")[1];
     const { data, info } = await sharp(Buffer.from(img, "base64")).removeAlpha().resize(W, W).raw().toBuffer({ resolveWithObject: true });
     const cast = [0, 1, 2].map(() => 0.85 + Math.random() * 0.3);
     for (let k = 0; k < data.length; k++) data[k] = Math.min(255, data[k] * cast[k % 3]);
-    // MOCK_FAIL_GEOMETRY=1: answer with an unrelated drawing, so the geometry check fails
-    // and every attempt of the cell is used (re-roll tests).
     if (process.env.MOCK_FAIL_GEOMETRY === "1") {
       for (let k = 0; k < data.length; k += 3) { const p = k / 3, x = p % W, y = Math.floor(p / W), v = ((x >> 5) * 7 + (y >> 5) * 13 + Math.floor(Math.random() * 2)) % 5 * 50; data[k] = v; data[k + 1] = 255 - v; data[k + 2] = 128; }
     }
     const out = await sharp(data, { raw: { width: info.width, height: info.height, channels: 3 } }).jpeg().toBuffer();
-    if (isGemini) {
-      res.writeHead(200, { "content-type": "application/json", "x-request-id": `mock-gemini-${Date.now()}` });
-      res.end(JSON.stringify({
-        candidates: [{ finishReason: "STOP", content: { parts: [{ inlineData: { mimeType: "image/jpeg", data: out.toString("base64") } }] } }],
-        usageMetadata: { promptTokenCount: 100, candidatesTokenCount: 1120, totalTokenCount: 1220 },
-      }));
-      return;
-    }
     res.writeHead(200, { "content-type": "application/json", "x-request-id": `mock-${Date.now()}` });
     res.end(JSON.stringify({ data: [{ b64_json: out.toString("base64"), mime_type: "image/jpeg" }], usage: { cost_in_usd_ticks: 0 } }));
   });
@@ -61,10 +175,19 @@ export async function startRenderer({ requestCap }) {
     counts,
     xaiBase: `http://127.0.0.1:${server.address().port}/v1`,
     geminiBase: `http://127.0.0.1:${server.address().port}`,
-    async render(i, j, file) {
-      counts.requests += 100;
-      await sharp(pattern(i, j), { raw: { width: W, height: W, channels: 3 } }).jpeg({ quality: 92 }).toFile(file);
-      return { seconds: 0, googleRequests: 100, minGeometricErrorM: 2, incomplete: counts.requests > requestCap, overCap: false, timedOut: false };
+    async render(i, j, file, cam = null) {
+      const isMacro = Boolean(cam && Math.abs(cam.frustumWidthM - 2048 * MPP) < 1e-6);
+      const isBase = Boolean(cam && cam.frustumWidthM > 600);
+      const outW = isMacro ? 2048 : framePx;
+      counts.requests += isMacro ? 250 : 100;
+      const ox = isMacro ? 2 * i * CELL_PX - 64 : isBase ? -57792 + i * 7168 - 512 + 512 : i * CELL_PX;
+      const oy = isMacro ? 2 * j * CELL_PX - 64 : isBase ? -15680 + j * 7168 - 512 + 512 : j * CELL_PX;
+      const step = isBase ? 8 : 1;
+      await sharp(patternRect(ox, oy, outW, step), { raw: { width: outW, height: outW, channels: 3 } }).jpeg({ quality: 92 }).toFile(file);
+      return {
+        seconds: 0, googleRequests: isMacro ? 250 : 100, minGeometricErrorM: 2,
+        incomplete: counts.requests > requestCap, overCap: false, timedOut: false,
+      };
     },
     async close() { if (!closed) { closed = true; server.close(); } },
   };

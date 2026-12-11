@@ -1,6 +1,6 @@
 # Itaverso tile coverage
 
-Updated 2026-12-11T22:54:39.546Z. Stylized tiles only; raw base renders are never stored (ADR-001).
+Updated 2026-12-11T22:59:28.871Z. Stylized tiles only; raw base renders are never stored (ADR-001).
 
 **2332 of 2332 cells drawn, 0 to go** (54 flagged for manual QA).
 
@@ -17,9 +17,9 @@ Updated 2026-12-11T22:54:39.546Z. Stylized tiles only; raw base renders are neve
 
 | Runs | xAI calls | xAI images | xAI $ (API cost field) | Google root requests | Google $ (est.) | Google tile requests ($0) |
 |---|---|---|---|---|---|---|
-| 229 | 3377 | 3359 | $249.70 | 378 | $19.972 | 2168487 |
+| 230 | 3377 | 3359 | $249.70 | 378 | $19.972 | 2168487 |
 
-Gemini runs: 100 calls, 100 images (~$4.63 est. against Google AI credits).
+Gemini runs: 117 calls, 117 images (~$5.52 est. against Google AI credits).
 
 Google bills Photorealistic 3D Tiles per root request (one per session) at about $0.006; the renderer's tile requests are not billed (billing report, #2, #17).
 

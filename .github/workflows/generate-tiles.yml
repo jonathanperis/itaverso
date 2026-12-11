@@ -21,7 +21,7 @@ on:
       area:
         description: "Area: centro (#46), sonhos-boca (#47), phase2 (#46 then #47), inner-ring (#76), south-strip (#77), river-forest (#78), outer (#176: the rest of the map rectangle), base (#137: low-zoom base layer, 42 frames of 8 x 8 cells; prompt_version tile-base-v1)"
         type: choice
-        options: [phase2, centro, sonhos-boca, inner-ring, south-strip, river-forest, outer, base]
+        options: [phase2, populated, centro, sonhos-boca, inner-ring, south-strip, river-forest, outer, base]
         default: phase2
       batch_size:
         description: "Cells in this run (max 30; the next ones in breadth-first order from the seed, resuming from the tracker)"
@@ -67,6 +67,10 @@ on:
         description: "Skip Google 3D Tiles rendering and reuse existing stylized frames as BASE_IMAGE (e.g. upscale, night, or mask-patch)"
         type: boolean
         default: false
+      remaster:
+        description: "Upgrade already-drawn cells whose prompt_version differs from prompt_version (skips manual reroll cap and history archive, #261)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -101,7 +105,7 @@ jobs:
           clear=0
           while :; do
             ahead=""
-            for wf in generate-tiles.yml stitch-tiles.yml photo-audit.yml source-resync.yml; do
+            for wf in generate-tiles.yml stitch-tiles.yml photo-audit.yml source-resync.yml render-depth.yml nb3-batch.yml; do
               # one query per unfinished status, so an old unfinished run is never missed
               for st in queued in_progress waiting requested pending; do
                 ids=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows/$wf/runs?status=$st&per_page=100" \
@@ -146,6 +150,7 @@ jobs:
       RIVER_PROMPT_VERSION: ${{ inputs.river_prompt_version }}
       MACRO_2X2: ${{ inputs.macro_2x2 && '1' || '0' }}
       NO_RENDER: ${{ inputs.no_render && '1' || '0' }}
+      REMASTER: ${{ inputs.remaster && '1' || '0' }}
       MAX_GOOGLE_REQUESTS: ${{ inputs.macro_2x2 && '25000' || '15000' }}
       GOOGLE_TASK_BUDGET_USD: "325"
       GOOGLE_USD_PER_ROOT: "0.006"

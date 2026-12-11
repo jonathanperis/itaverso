@@ -15,7 +15,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { loadCells, buildOrder } from "./order.mjs";
+import { loadCells, buildOrder, areaKeys } from "./order.mjs";
 import { BASE_GOOGLE_TOTAL, baseOrder, baseCamera, baseRect } from "./base.mjs";
 import { SEA_IDS } from "./sea.mjs";
 import { googlePrices, googleSpend, loadRunRecords } from "./budget.mjs";
@@ -64,10 +64,16 @@ const round = (v, d = 4) => +Number(v).toFixed(d);
 const cellsDef = loadCells();
 const detailOrder = buildOrder(cellsDef);
 const baseCells = baseOrder();
-const allCandidates = BASE ? baseCells : ALL ? detailOrder : detailOrder.filter((c) => c.area === AREA);
-const validAreas = cellsDef.areas.map((a) => a.key);
-if (!BASE && !ALL && !validAreas.includes(AREA)) {
-  throw new Error(`unknown AREA "${AREA}" (use one of: all, base, ${validAreas.join(", ")})`);
+const allCandidates = BASE
+  ? baseCells
+  : ALL
+    ? detailOrder
+    : (() => {
+      const ks = areaKeys(cellsDef, AREA);
+      return detailOrder.filter((c) => ks.includes(c.area));
+    })();
+if (!BASE && !ALL && !allCandidates.length) {
+  throw new Error(`unknown AREA "${AREA}" (use one of: all, base, phase2, populated, ${cellsDef.areas.map((a) => a.key).join(", ")})`);
 }
 const byId = new Map((BASE ? baseCells : detailOrder).map((c) => [c.id, c]));
 

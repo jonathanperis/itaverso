@@ -37,9 +37,12 @@ export function buildOrder(cells) {
   return out;
 }
 
-/** Areas an input selects: one area key, or "phase2" for #46 then #47. */
+export const POPULATED_AREAS = ["centro", "sonhos-boca", "inner-ring", "south-strip"];
+
+/** Areas an input selects: one area key, "phase2" (#46+#47), or "populated" (Phase 7 Tier 2). */
 export function areaKeys(cells, sel) {
   if (sel === "phase2") return cells.areas.filter((a) => a.phase === 2).map((a) => a.key);
+  if (sel === "populated") return POPULATED_AREAS.filter((k) => cells.areas.some((a) => a.key === k));
   if (!cells.areas.some((a) => a.key === sel)) throw new Error(`unknown area ${sel}`);
   return [sel];
 }

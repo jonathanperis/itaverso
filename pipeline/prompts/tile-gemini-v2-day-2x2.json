@@ -9,6 +9,7 @@
   "resolution": "2K",
   "macro_2x2": true,
   "thinking_level": "MEDIUM",
+  "river_teal": true,
   "reference": {
     "path": "docs/research/style/reference-tile.png",
     "sha256": "643272c2364ca585116d3ef0fa056fa747c4ea77d8c97b2380f272e4bdf516b6"

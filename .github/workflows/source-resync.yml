@@ -18,6 +18,11 @@ run-name: "Source bucket re-sync (free)${{ inputs.verify_only && ', verify only'
 on:
   workflow_dispatch:
     inputs:
+      action:
+        description: "Action: resync (branch -> R2, default) or prune-history (delete R2 history/ objects for done cells)"
+        type: choice
+        options: [resync, prune-history]
+        default: resync
       verify_only:
         description: "Only check the bucket against the committed tiles/objects.json (no upload, no commit)"
         type: boolean
@@ -60,7 +65,7 @@ jobs:
           clear=0
           while :; do
             ahead=""
-            for wf in generate-tiles.yml stitch-tiles.yml photo-audit.yml source-resync.yml; do
+            for wf in generate-tiles.yml stitch-tiles.yml photo-audit.yml source-resync.yml render-depth.yml nb3-batch.yml; do
               # one query per unfinished status, so an old unfinished run is never missed
               for st in queued in_progress waiting requested pending; do
                 ids=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows/$wf/runs?status=$st&per_page=100" \
@@ -100,20 +105,23 @@ jobs:
 
       # the whole branch HEAD, images included (about 0.8 GB); history is not needed
       - name: Check out the tiles branch (full tree)
-        if: ${{ !inputs.verify_only }}
+        if: ${{ !inputs.verify_only && inputs.action == 'resync' }}
         uses: actions/checkout@v7
         with:
           ref: tiles
           path: tiles-full
 
-      - name: Check out the tiles branch (objects.json)
-        if: inputs.verify_only
+      - name: Check out the tiles branch (metadata only)
+        if: ${{ inputs.verify_only || inputs.action == 'prune-history' }}
         uses: actions/checkout@v7
         with:
           ref: tiles
           path: tiles-full
           filter: blob:none
-          sparse-checkout: /tiles/objects.json
+          sparse-checkout: |
+            /*
+            !*.webp
+            !*.jpg
           sparse-checkout-cone-mode: false
 
       - uses: actions/setup-node@v4
@@ -124,8 +132,12 @@ jobs:
         if: inputs.verify_only
         run: node pipeline/sourcesync.mjs verify --dir tiles-full ${{ inputs.prune && '--prune' || '' }}
 
+      - name: Prune obsolete history/ objects from R2
+        if: ${{ !inputs.verify_only && inputs.action == 'prune-history' }}
+        run: node pipeline/sourcesync.mjs prune-history --git tiles-full --dir "$RUNNER_TEMP/prune-work"
+
       - name: Re-sync and verify (count, bytes, size and MD5 of every object)
-        if: ${{ !inputs.verify_only }}
+        if: ${{ !inputs.verify_only && inputs.action == 'resync' }}
         env:
           FORCE: ${{ inputs.force && '1' || '' }}
         run: |

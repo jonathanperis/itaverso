@@ -520,7 +520,19 @@ const here = path.dirname(fileURLToPath(import.meta.url));
       assert.equal(hiresMeta.cells.x0_y0.file, "centro/x0_y0.webp");
       const hiresAgain = await stitchHires(tilesDir, [{ id: "x0_y0", i: 0, j: 0, area: "centro" }]);
       assert.equal(hiresAgain.updated, hiresMeta.updated, "stitchHires preserves updated timestamp when unchanged");
+
+      // Partial pull without "hires" preserves existing stitched-2k/index.json even when local files are absent
       fs.rmSync(path.join(tilesDir, "stitched-2k", "centro", "x0_y0.webp"));
+      fs.writeFileSync(path.join(tilesDir, "objects.json"), JSON.stringify({
+        objects: { "stitched-2k/centro/x0_y0.webp": { size: 1, sha256: "abc" } },
+      }));
+      fs.writeFileSync(path.join(z6Root, ".sourcesync.json"), JSON.stringify({ sets: ["frames", "stitched"] }));
+      const skippedHires = await stitchHires(tilesDir, [{ id: "x0_y0", i: 0, j: 0, area: "centro" }]);
+      assert.equal(skippedHires.updated, hiresMeta.updated);
+      assert.ok(fs.existsSync(path.join(tilesDir, "stitched-2k", "index.json")), "unpulled hires preserves index.json");
+
+      // Authoritative pull with "hires" cleans stale index.json once local hires files are gone
+      fs.writeFileSync(path.join(z6Root, ".sourcesync.json"), JSON.stringify({ sets: ["frames", "stitched", "hires"] }));
       const hiresCleared = await stitchHires(tilesDir, [{ id: "x0_y0", i: 0, j: 0, area: "centro" }]);
       assert.equal(hiresCleared, null);
       assert.ok(!fs.existsSync(path.join(tilesDir, "stitched-2k", "index.json")), "empty hires cleans stale index.json");

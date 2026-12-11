@@ -876,9 +876,32 @@ export async function stitchBase(T, OUT, log = () => {}, { cache = new StepCache
   } : null;
 }
 
+function hiresAuthoritative(T) {
+  const objectsPath = path.join(T, "objects.json");
+  if (!fs.existsSync(objectsPath)) return true;
+  const statePath = path.join(path.dirname(T), ".sourcesync.json");
+  try {
+    const syncState = JSON.parse(fs.readFileSync(statePath, "utf8"));
+    if (Array.isArray(syncState?.sets) && syncState.sets.includes("hires")) return true;
+  } catch { /* fall through to objects.json check */ }
+  try {
+    const man = JSON.parse(fs.readFileSync(objectsPath, "utf8"));
+    const objects = man?.objects || {};
+    return !Object.keys(objects).some((k) => /^stitched-2k\/(?!base\/)/.test(k));
+  } catch {
+    return false;
+  }
+}
+
 export async function stitchHires(T, cells, log = () => {}) {
   const dir = path.join(T, "stitched-2k");
   const idxPath = path.join(dir, "index.json");
+  let prev = null;
+  try { prev = JSON.parse(fs.readFileSync(idxPath, "utf8")); } catch {}
+  if (!hiresAuthoritative(T)) {
+    log("hires z9 index: skipped (hires set not pulled from bucket)");
+    return prev;
+  }
   const nextCells = {};
   let count = 0;
   for (const c of cells) {
@@ -896,8 +919,6 @@ export async function stitchHires(T, cells, log = () => {}) {
     }
     return null;
   }
-  let prev = null;
-  try { prev = JSON.parse(fs.readFileSync(idxPath, "utf8")); } catch {}
   if (
     prev &&
     prev.version === "stitched-2k-v1" &&
@@ -1044,7 +1065,7 @@ async function main() {
   log(`cores: ${cells.length}, ${written} written, ${cells.length - written} unchanged (${(timings.cores / 1000).toFixed(1)} s)`);
   t = Date.now();
   index.base = await stitchBase(T, OUT, log, { cache, prev: prevCells?.base, force: full });
-  await stitchHires(T, cells, log);
+  await stitchHires(T, order, log);
   timings.base = Date.now() - t;
 
   // previews (1 m/px): per area, Phase 2, and a Phase 2 seam QA view; each only when one

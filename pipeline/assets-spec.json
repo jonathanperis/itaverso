@@ -32,7 +32,7 @@
       "rows": 4,
       "cellPx": 128,
       "resolution": "2K",
-      "maxBytes": 65000,
+      "maxBytes": 100000,
       "palettePng": true,
       "prompt": "Generate ONE crisp 4x4 grid sprite sheet (16 equally spaced props on a completely transparent background, no borders or labels) in the exact #3a2a20 ink-and-watercolor aesthetic of the reference tile, high 45-degree isometric top-down view, ZERO baked shadows: tropical surfboards planted in sand, stand-up paddleboarders on calm shallow water, bright yellow and coral sea kayaks, beach volleyball net with tiny players, beach soccer goalposts and ball, kite-surfer gear on sand, cooler box & beach bags, coastal tidepool rocks with foamy sea stars."
     },

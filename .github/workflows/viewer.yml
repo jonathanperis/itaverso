@@ -149,8 +149,13 @@ jobs:
             echo "hash=$(node pipeline/sourcesync.mjs key --dir tiles-src --only frames,stitched,depth,hires,aux,night,fg)" >> "$GITHUB_OUTPUT"
           else
             echo "::warning::no tiles/objects.json on the tiles branch yet (run Source bucket re-sync); reading the images from the branch"
-            git -C tiles-src sparse-checkout set --no-cone /tiles/coverage.json '/tiles/*/x*_y*.webp' /tiles/stitched/index.json \
-              '/tiles/stitched/*/x*_y*.webp' '/tiles/stitched/base/b*_*.webp'
+            git -C tiles-src sparse-checkout set --no-cone /tiles/coverage.json '/tiles/*/x*_y*.webp' \
+              /tiles/stitched/index.json '/tiles/stitched/*/x*_y*.webp' '/tiles/stitched/base/b*_*.webp' \
+              /tiles/stitched-2k/index.json '/tiles/stitched-2k/*/x*_y*.webp' '/tiles/stitched-2k/base/b*_*.webp' \
+              /tiles/depth/index.json '/tiles/depth/*/x*_y*.webp' \
+              /tiles/aux/index.json '/tiles/aux/*/x*_y*.webp' \
+              /tiles/night/index.json '/tiles/night/*/x*_y*.webp' \
+              /tiles/fg/index.json '/tiles/fg/*/x*_y*.webp'
             echo "mode=git" >> "$GITHUB_OUTPUT"
             echo "hash=$(cd tiles-src && git ls-files -s -- 'tiles/*.webp' | sha256sum | cut -c1-64)" >> "$GITHUB_OUTPUT"
           fi

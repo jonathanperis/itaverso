@@ -109,6 +109,40 @@ class BuildPlacesFallbackTest(unittest.TestCase):
             server.shutdown()
             server.server_close()
 
+    def test_discover_art_and_resolve_only_when_present_on_disk(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            art_dir = pathlib.Path(tmp) / "art"
+            lm_dir = art_dir / "landmarks" / "matriz-santana"
+            cut_dir = art_dir / "cutouts"
+            lm_dir.mkdir(parents=True)
+            cut_dir.mkdir(parents=True)
+            for name in ("L0.webp", "L1.webp", "L2.webp", "thumb.webp"):
+                (lm_dir / name).write_bytes(b"RIFF")
+            for name in ("plane-heli.webp", "plane-heli-thumb.webp"):
+                (cut_dir / name).write_bytes(b"RIFF")
+
+            featured = json.loads((HERE / "featured.json").read_text(encoding="utf-8"))
+            by_key, cutouts = build_places.discover_art(art_dir, featured)
+            self.assertIn("landmarks/matriz-santana", by_key)
+            self.assertEqual(by_key["landmarks/matriz-santana"]["l"], ["L0", "L1", "L2"])
+            self.assertEqual(cutouts, ["plane-heli"])
+
+            resolved = build_places.resolve_art_for_entry("w444654386", ["Igreja Matriz"], featured, by_key)
+            self.assertIsNotNone(resolved)
+            self.assertEqual(resolved["s"], "matriz-santana")
+            self.assertEqual(resolved["t"], "art/landmarks/matriz-santana/thumb.webp")
+
+            missing = build_places.resolve_art_for_entry("w999", ["Lugar Inexistente"], featured, by_key)
+            self.assertIsNone(missing)
+
+            empty_art, empty_cuts = build_places.discover_art(pathlib.Path(tmp) / "absent", featured)
+            self.assertEqual(empty_art, {})
+            self.assertEqual(empty_cuts, [])
+
+
+if __name__ == "__main__":
+    unittest.main()
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -205,7 +205,8 @@ const WORDS = {
   pt: {
     close: 'Fechar', share: 'Compartilhar', address: 'Endereço', area: 'Bairro', levels: 'Andares', osm: 'OpenStreetMap',
     'osm-link': 'Ver ou editar', wiki: 'Ler na Wikipédia', 'wiki-other': 'Ler na Wikipédia (em inglês)',
-    photo: 'Foto', 'osm-credit': '© colaboradores do OpenStreetMap', 'wiki-credit': 'Wikipédia, CC BY-SA', panel: 'Sobre este lugar',
+    photo: 'Foto', illustration: 'Ilustração', 'art-credit': 'Ilustração · Itaverso (Gemini)',
+    'osm-credit': '© colaboradores do OpenStreetMap', 'wiki-credit': 'Wikipédia, CC BY-SA', panel: 'Sobre este lugar',
     her: { IPHAN: 'Tombado pelo IPHAN', CONDEPHAAT: 'Tombado pelo CONDEPHAAT' },
     // live aircraft (#58)
     plane: 'Aeronave', 'plane-type': 'Modelo', altitude: 'Altitude', 'on-ground': 'No solo', 'no-alt': 'Desconhecida',
@@ -229,7 +230,8 @@ const WORDS = {
   en: {
     close: 'Close', share: 'Share', address: 'Address', area: 'Neighbourhood', levels: 'Floors', osm: 'OpenStreetMap',
     'osm-link': 'View or edit', wiki: 'Read on Wikipedia', 'wiki-other': 'Read on Wikipedia (in Portuguese)',
-    photo: 'Photo', 'osm-credit': '© OpenStreetMap contributors', 'wiki-credit': 'Wikipedia, CC BY-SA', panel: 'About this place',
+    photo: 'Photo', illustration: 'Illustration', 'art-credit': 'Illustration · Itaverso (Gemini)',
+    'osm-credit': '© OpenStreetMap contributors', 'wiki-credit': 'Wikipedia, CC BY-SA', panel: 'About this place',
     her: { IPHAN: 'Listed by IPHAN', CONDEPHAAT: 'Listed by CONDEPHAAT' },
     plane: 'Aircraft', 'plane-type': 'Type', altitude: 'Altitude', 'on-ground': 'On the ground', 'no-alt': 'Unknown',
     'plane-credit': 'Aircraft: adsb.fi',
@@ -310,11 +312,18 @@ export function initPlaces(opts) {
   const indexP = fetch(`${base}index.json`)
     .then((r) => (r.ok ? r.json() : null))
     .then((j) => {
-      index = j && j.v === 1 && Array.isArray(j.regions) ? { size: j.region, have: new Set(j.regions) } : { size: 2048, have: new Set() };
+      index = j && j.v === 1 && Array.isArray(j.regions)
+        ? {
+            size: j.region,
+            have: new Set(j.regions),
+            art: j.art && typeof j.art === 'object' ? j.art : {},
+            cutouts: new Set(Array.isArray(j.cutouts) ? j.cutouts : []),
+          }
+        : { size: 2048, have: new Set(), art: {}, cutouts: new Set() };
       if (view) want(...view);
       return index;
     })
-    .catch(() => { index = { size: 2048, have: new Set() }; return index; });
+    .catch(() => { index = { size: 2048, have: new Set(), art: {}, cutouts: new Set() }; return index; });
 
   function region(key) {
     if (!index?.have.has(key)) return Promise.resolve([]);
@@ -414,6 +423,148 @@ export function initPlaces(opts) {
     return e;
   };
   const ext = (href, text) => el('a', { href, target: '_blank', rel: 'noopener' }, text);
+  const HERITAGE_SVG = '<svg class="her-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18"/><path d="M5 21v-8a2 2 0 0 1 2-2h2"/><path d="M19 21v-8a2 2 0 0 0-2-2h-2"/><path d="M9 12V8a3 3 0 0 1 6 0v4"/><path d="M12 2v3"/><path d="M10.5 3.5h3"/></svg>';
+  const reduceMotion = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
+  const stageEl = $('#place-stage');
+  const stageLayers = [$('#place-l0'), $('#place-l1'), $('#place-l2')];
+  const tabsEl = $('#place-photo-tabs');
+  const tabArt = $('#tab-art');
+  const tabPhoto = $('#tab-photo');
+  if (tabArt) tabArt.textContent = w.illustration;
+  if (tabPhoto) tabPhoto.textContent = w.photo;
+
+  let currentMedia = { art: null, cutout: null, photo: null, name: '' };
+
+  function resetParallax() {
+    for (const layer of stageLayers) if (layer) layer.style.transform = '';
+  }
+
+  stageEl?.addEventListener('pointermove', (e) => {
+    if (reduceMotion.matches || stageEl.hidden || stageEl.classList.contains('is-cutout')) return;
+    const rect = stageEl.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const dx = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
+    const dy = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
+    const shifts = [[3, 2, 1.03], [7, 5, 1.04], [12, 8, 1.05]];
+    stageLayers.forEach((layer, i) => {
+      if (!layer || layer.hidden) return;
+      const [sx, sy, sc] = shifts[i];
+      layer.style.transform = `translate3d(${(-dx * sx).toFixed(1)}px, ${(-dy * sy).toFixed(1)}px, 0) scale(${sc})`;
+    });
+  });
+  stageEl?.addEventListener('pointerleave', resetParallax);
+
+  function setPhotoCredit(photo) {
+    const cap = $('#place-photo-credit');
+    if (!cap) return;
+    cap.replaceChildren(`${w.photo}: `);
+    cap.append(photo.page ? ext(photo.page, photo.by || 'Wikimedia Commons') : (photo.by || ''));
+    if (photo.lic) cap.append(' · ', photo.licUrl ? ext(photo.licUrl, photo.lic) : photo.lic);
+    cap.append(' · Wikimedia Commons');
+  }
+
+  function setMediaMode(mode) {
+    const fig = $('#place-photo');
+    const img = $('#place-img');
+    const cap = $('#place-photo-credit');
+    const hasArt = !!(currentMedia.art || currentMedia.cutout);
+    const hasPhoto = !!currentMedia.photo?.src;
+    if (!hasArt && !hasPhoto) {
+      if (stageEl) stageEl.hidden = true;
+      if (tabsEl) tabsEl.hidden = true;
+      img.onerror = null;
+      img.hidden = true;
+      img.removeAttribute('src');
+      for (const layer of stageLayers) {
+        if (layer) {
+          layer.onerror = null;
+          layer.removeAttribute('src');
+          layer.hidden = true;
+        }
+      }
+      fig.hidden = true;
+      return;
+    }
+    const useArt = hasArt && !!stageEl && (mode !== 'photo' || !hasPhoto);
+    if (tabsEl) {
+      tabsEl.hidden = !(hasArt && hasPhoto && !!stageEl);
+      tabArt?.setAttribute('aria-selected', useArt ? 'true' : 'false');
+      tabPhoto?.setAttribute('aria-selected', useArt ? 'false' : 'true');
+    }
+    if (useArt) {
+      resetParallax();
+      if (currentMedia.cutout) {
+        stageEl.classList.add('is-cutout');
+        stageLayers.forEach((layer, i) => {
+          if (!layer) return;
+          if (i === 2) {
+            layer.onerror = () => { layer.hidden = true; fig.hidden = !hasPhoto; };
+            layer.src = `${base}art/cutouts/${currentMedia.cutout}.webp`;
+            layer.alt = currentMedia.name;
+            layer.hidden = false;
+          } else {
+            layer.onerror = null;
+            layer.removeAttribute('src');
+            layer.hidden = true;
+          }
+        });
+      } else {
+        stageEl.classList.remove('is-cutout');
+        const have = new Set(currentMedia.art.l || ['L0', 'L1', 'L2']);
+        ['L0', 'L1', 'L2'].forEach((name, i) => {
+          const layer = stageLayers[i];
+          if (!layer) return;
+          if (have.has(name)) {
+            layer.onerror = () => { layer.hidden = true; };
+            layer.src = `${base}art/landmarks/${currentMedia.art.s}/${name}.webp`;
+            layer.alt = i === 2 ? currentMedia.name : '';
+            layer.hidden = false;
+          } else {
+            layer.onerror = null;
+            layer.removeAttribute('src');
+            layer.hidden = true;
+          }
+        });
+      }
+      stageEl.hidden = false;
+      img.onerror = null;
+      img.hidden = true;
+      img.removeAttribute('src');
+      if (cap) cap.textContent = w['art-credit'];
+    } else {
+      if (stageEl) stageEl.hidden = true;
+      for (const layer of stageLayers) {
+        if (layer) {
+          layer.onerror = null;
+          layer.removeAttribute('src');
+          layer.hidden = true;
+        }
+      }
+      const p = currentMedia.photo;
+      img.onerror = () => {
+        if (currentMedia.art || currentMedia.cutout) setMediaMode('art');
+        else fig.hidden = true;
+      };
+      img.alt = currentMedia.name;
+      if (p.w && p.h) { img.width = p.w; img.height = p.h; }
+      img.src = p.src;
+      img.hidden = false;
+      setPhotoCredit(p);
+    }
+    fig.hidden = false;
+  }
+
+  tabArt?.addEventListener('click', () => setMediaMode('art'));
+  tabPhoto?.addEventListener('click', () => setMediaMode('photo'));
+
+  function renderMedia({ art = null, cutout = null, photo = null, name = '' }) {
+    if (art && art.k === 'cutout') {
+      cutout = art.s;
+      art = null;
+    }
+    currentMedia = { art, cutout, photo, name };
+    setMediaMode((art || cutout) ? 'art' : 'photo');
+  }
 
   function fill(f) {
     const lang = opts.en ? 'en' : 'pt';
@@ -424,26 +575,16 @@ export function initPlaces(opts) {
     $('#place-kind').textContent = name === type ? (f.s ?? '') : type;
     $('#place-kind').hidden = !$('#place-kind').textContent;
 
-    const fig = $('#place-photo');
-    const img = $('#place-img');
-    if (lm?.img?.src) {
-      img.onerror = () => { fig.hidden = true; };
-      img.alt = name;
-      if (lm.img.w && lm.img.h) { img.width = lm.img.w; img.height = lm.img.h; }
-      img.src = lm.img.src;
-      const cap = $('#place-photo-credit');
-      cap.replaceChildren(`${w.photo}: `);
-      cap.append(lm.img.page ? ext(lm.img.page, lm.img.by || 'Wikimedia Commons') : (lm.img.by || ''));
-      if (lm.img.lic) cap.append(' · ', lm.img.licUrl ? ext(lm.img.licUrl, lm.img.lic) : lm.img.lic);
-      cap.append(' · Wikimedia Commons');
-      fig.hidden = false;
-    } else {
-      img.removeAttribute('src');
-      fig.hidden = true;
-    }
+    const art = lm?.art ?? index?.art?.[f.id] ?? null;
+    renderMedia({ art, photo: lm?.img ?? null, name });
 
     const badges = $('#place-badges');
-    badges.replaceChildren(...(lm?.her ?? []).map((h) => el('li', { title: HERITAGE_TITLE[h] ?? h }, w.her[h] ?? h)));
+    badges.replaceChildren(...(lm?.her ?? []).map((h) => {
+      const li = el('li', { title: HERITAGE_TITLE[h] ?? h });
+      li.innerHTML = HERITAGE_SVG;
+      li.append(document.createTextNode(w.her[h] ?? h));
+      return li;
+    }));
     badges.hidden = !badges.children.length;
 
     const wp = lm?.wp?.[lang];
@@ -473,7 +614,7 @@ export function initPlaces(opts) {
 
     const src = $('#place-src');
     src.replaceChildren(ext('https://www.openstreetmap.org/copyright', w['osm-credit']));
-    if (lm) src.append(' · ', ext(`https://www.wikidata.org/wiki/${lm.q}`, 'Wikidata'));
+    if (lm?.q) src.append(' · ', ext(`https://www.wikidata.org/wiki/${lm.q}`, 'Wikidata'));
     if (lm?.img?.src) src.append(' · Wikimedia Commons');
     if (wp?.x) src.append(' · ', ext('https://creativecommons.org/licenses/by-sa/4.0/', w['wiki-credit']));
   }
@@ -536,9 +677,9 @@ export function initPlaces(opts) {
     $('#place-title').textContent = info.callsign || info.type || w.plane;
     $('#place-kind').textContent = group;
     $('#place-kind').hidden = false;
-    const fig = $('#place-photo');
-    $('#place-img').removeAttribute('src');
-    fig.hidden = true;
+    const slug = `plane-${info.group || 'unknown'}`;
+    const cutout = index?.cutouts?.has(slug) ? slug : (index?.cutouts?.has('plane-unknown') ? 'plane-unknown' : null);
+    renderMedia({ cutout, name: group });
     $('#place-badges').hidden = true;
     $('#place-summary').hidden = true;
     $('#place-wiki').hidden = true;
@@ -569,9 +710,9 @@ export function initPlaces(opts) {
     $('#place-title').textContent = info.name || group;
     $('#place-kind').textContent = info.name ? group : '';
     $('#place-kind').hidden = !$('#place-kind').textContent;
-    const fig = $('#place-photo');
-    $('#place-img').removeAttribute('src');
-    fig.hidden = true;
+    const slug = `ship-${info.group || 'other'}`;
+    const cutout = index?.cutouts?.has(slug) ? slug : (index?.cutouts?.has('ship-other') ? 'ship-other' : null);
+    renderMedia({ cutout, name: info.name || group });
     $('#place-badges').hidden = true;
     $('#place-summary').hidden = true;
     $('#place-wiki').hidden = true;

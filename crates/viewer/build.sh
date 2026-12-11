@@ -107,6 +107,11 @@ else
 fi
 # search (#43): an empty index without places data, so the sheet just has nothing to find
 [[ -f "$OUT/assets/places/search.json" ]] || echo '{"v":1,"f":[],"list":[]}' > "$OUT/assets/places/search.json"
+if [[ -d "web/assets/places/art" ]]; then
+  echo "==> landmark & cutout art from web/assets/places/art"
+  mkdir -p "$OUT/assets/places/art"
+  cp -R web/assets/places/art/. "$OUT/assets/places/art/"
+fi
 
 echo "==> benchmark, plane, ship, easter-egg, and beach sprite atlases"
 gen="$(mktemp -d)"

@@ -176,7 +176,21 @@ export function initSearch(opts) {
     li.setAttribute('aria-selected', 'false');
     li.dataset.n = String(n);
     const ico = el('span', 'ico');
-    ico.innerHTML = svg(e.r ? 'place' : e.k === 'highway' ? 'street' : 'area');
+    const fallbackIcon = e.r ? 'place' : e.k === 'highway' ? 'street' : 'area';
+    if (e.img) {
+      const thumb = document.createElement('img');
+      thumb.className = 'thumb';
+      thumb.width = 40;
+      thumb.height = 40;
+      thumb.loading = 'lazy';
+      thumb.decoding = 'async';
+      thumb.alt = '';
+      thumb.src = `${opts.base}${e.img}`;
+      thumb.onerror = () => { ico.innerHTML = svg(fallbackIcon); };
+      ico.append(thumb);
+    } else {
+      ico.innerHTML = svg(fallbackIcon);
+    }
     const txt = el('span', 'txt');
     const name = entryName(e, opts.en);
     const kind = kindLabel(e, opts.en);

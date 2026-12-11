@@ -198,17 +198,15 @@ fn downsample_aux_half(child: &[Option<[u8; 4]>], size: usize) -> Vec<Option<[u8
             let mut sum_ao = 0u32;
             let mut win_n = 0u32;
             let mut puddle_n = 0u32;
-            let mut any_glass = false;
+            let mut win_glass = false;
             for px in &valid[..n] {
                 let cls = ((px[2] >> 5) & 0x07) as usize;
-                if (px[2] & 1) != 0 {
-                    any_glass = true;
-                }
                 if cls == win_cls {
                     sum_nx += u32::from(px[0] >> 1);
                     sum_ny += u32::from(px[1] >> 1);
                     sum_ao += u32::from((px[2] >> 2) & 0x07);
                     puddle_n += u32::from((px[2] >> 1) & 1);
+                    win_glass |= (px[2] & 1) != 0;
                     win_n += 1;
                 }
             }
@@ -217,7 +215,7 @@ fn downsample_aux_half(child: &[Option<[u8; 4]>], size: usize) -> Vec<Option<[u8
             let avg_ny = ((sum_ny + win_n / 2) / win_n).min(127) as u8;
             let avg_ao = ((sum_ao + win_n / 2) / win_n).min(7) as u8;
             let puddle = u8::from(win_cls == 0 && puddle_n * 2 >= win_n);
-            let glass = u8::from(win_cls == 6 || ((4..=7).contains(&win_cls) && any_glass));
+            let glass = u8::from(win_cls == 6 || ((4..=7).contains(&win_cls) && win_glass));
             let b = ((win_cls as u8) << 5) | (avg_ao << 2) | (puddle << 1) | glass;
             out[y * half + x] = Some([avg_nx << 1, avg_ny << 1, b, 255]);
         }
@@ -398,7 +396,7 @@ fn sample_bilinear_rgb(img: &Rgb, fx: f64, fy: f64) -> [u8; 3] {
 }
 
 fn is_black_rgb(data: &[u8]) -> bool {
-    data.iter().all(|&c| c <= 1)
+    data.iter().all(|&c| c <= 3)
 }
 
 fn build_night(
@@ -493,7 +491,12 @@ fn build_fg(
                 for (qx, qy, child) in kids {
                     rgba.paste(&child.half_premul(), qx * TILE_PX / 2, qy * TILE_PX / 2);
                 }
-                fg_opaque_ok(&rgba.data).then_some((pid, rgba.data))
+                rgba.data
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .any(|p| p[3] > 8)
+                    .then_some((pid, rgba.data))
             })
             .collect();
         out.insert(
@@ -744,6 +747,19 @@ mod tests {
             rerun.total_written, 0,
             "second run must skip unchanged aux tiles"
         );
+
+        // Verify foreign class-6 glass does not bleed into winning roof class 4
+        let block = [
+            Some([100, 100, (4 << 5) | (3 << 2), 255]),
+            Some([100, 100, (4 << 5) | (3 << 2), 255]),
+            Some([100, 100, (4 << 5) | (3 << 2), 255]),
+            Some([120, 120, (6 << 5) | (1 << 2) | 1, 255]),
+        ];
+        let halved = downsample_aux_half(&block, 2);
+        let px = halved[0].expect("halved pixel");
+        assert_eq!((px[2] >> 5) & 7, 4);
+        assert_eq!(px[2] & 1, 0, "foreign glass bit must not leak onto class 4");
+
         let _ = std::fs::remove_dir_all(&root);
     }
 

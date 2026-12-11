@@ -219,15 +219,23 @@ jobs:
           cargo run --release --quiet -p itaverso-tiler -- build --tiles tiles-src/tiles --out site-data/tiles
           if [ -f tiles-src/tiles/depth/index.json ]; then
             cargo run --release --quiet -p itaverso-tiler -- depth --tiles tiles-src/tiles --places places-data --out site-data/tiles/depth
+          else
+            rm -rf site-data/tiles/depth
           fi
           if [ -f tiles-src/tiles/aux/index.json ]; then
             cargo run --release --quiet -p itaverso-tiler -- layers --layer aux --tiles tiles-src/tiles --out site-data/tiles/aux
+          else
+            rm -rf site-data/tiles/aux
           fi
           if [ -f tiles-src/tiles/night/index.json ]; then
             cargo run --release --quiet -p itaverso-tiler -- layers --layer night --tiles tiles-src/tiles --out site-data/tiles/e
+          else
+            rm -rf site-data/tiles/e
           fi
           if [ -f tiles-src/tiles/fg/index.json ]; then
             cargo run --release --quiet -p itaverso-tiler -- layers --layer fg --tiles tiles-src/tiles --out site-data/tiles/fg
+          else
+            rm -rf site-data/tiles/fg
           fi
           cargo run --release --quiet -p itaverso-tiler -- progress --cells pipeline/cells.json \
             --coverage tiles-src/tiles/coverage.json --out site-data/progress

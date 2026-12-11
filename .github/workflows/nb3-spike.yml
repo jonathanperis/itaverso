@@ -43,10 +43,11 @@ jobs:
       INCLUDE_RENDER: ${{ inputs.include_render && '1' || '0' }}
       TILES_DIR: ${{ github.workspace }}/tiles-out
       TILES_GIT: ${{ github.workspace }}/tiles-git
-      OUT_DIR: ${{ runner.temp }}/nb3-spike-results
     steps:
       - name: Work dir for transient renders (runner temp, never uploaded)
-        run: echo "WORK_DIR=$RUNNER_TEMP/work" >> "$GITHUB_ENV"
+        run: |
+          echo "WORK_DIR=$RUNNER_TEMP/work" >> "$GITHUB_ENV"
+          echo "OUT_DIR=$RUNNER_TEMP/nb3-spike-results" >> "$GITHUB_ENV"
 
       - uses: actions/checkout@v7
 
@@ -93,7 +94,7 @@ jobs:
           fi
 
       - name: Cache Playwright Chromium
-        if: ${{ inputs.include_render }}
+        if: inputs.include_render
         id: pw-cache
         uses: actions/cache@v4
         with:
@@ -101,7 +102,7 @@ jobs:
           key: playwright-${{ runner.os }}-${{ hashFiles('pipeline/package-lock.json') }}
 
       - name: Install Chromium
-        if: ${{ inputs.include_render }}
+        if: inputs.include_render
         working-directory: pipeline
         run: |
           if [ "${{ steps.pw-cache.outputs.cache-hit }}" = "true" ]; then

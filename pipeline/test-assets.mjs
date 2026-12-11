@@ -97,6 +97,9 @@ const here = path.dirname(fileURLToPath(import.meta.url));
       MAX_CALLS: "140",
       MAX_USD: "25",
     };
+    for (const k of ["SUITE", "ITEMS", "OFFSET", "LIMIT", "WORK_DIR", "GEMINI_API_KEY", "GEMINI_BASE_URL"]) {
+      delete envBase[k];
+    }
 
     // --plan must exit non-zero when caps are exceeded and exit 0 when SUITE=all fits defaults
     assert.throws(

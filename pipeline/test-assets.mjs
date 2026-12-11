@@ -6,7 +6,8 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
-import { normalizeSvg, finalizeSpriteSheet, buildShadowRowFromHeadings, ensureCompassIds } from "./generate-assets.mjs";
+import { buildOrder, loadCells } from "./order.mjs";
+import { normalizeSvg, finalizeSpriteSheet, buildShadowRowFromHeadings, ensureCompassIds, extractSvgFromParts } from "./generate-assets.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -26,7 +27,18 @@ const here = path.dirname(fileURLToPath(import.meta.url));
     label: "compass",
   });
   assert.ok(comp.bytes < 3072);
-  console.log("assets SVG hygiene & compass ID enforcement: OK");
+
+  // Inline SVG data part and multi-part SVG text extraction (Bugbot #3)
+  const rawSvg = `<svg viewBox="0 0 24 24"><path d="M2 2L22 22"/></svg>`;
+  assert.equal(
+    extractSvgFromParts([{ inline_data: { mimeType: "image/svg+xml", data: Buffer.from(rawSvg, "utf8").toString("base64") } }]),
+    rawSvg,
+  );
+  assert.equal(
+    extractSvgFromParts([{ text: "Here is the markup:\n" }, { text: rawSvg }]),
+    `Here is the markup:\n\n${rawSvg}`,
+  );
+  console.log("assets SVG hygiene, extraction & compass ID enforcement: OK");
 }
 
 // 2. Sprite RGBA finalization & Row-8 plane shadow silhouette synthesis (#264)
@@ -38,8 +50,19 @@ const here = path.dirname(fileURLToPath(import.meta.url));
     rgba[k] = 200; rgba[k + 1] = 105; rgba[k + 2] = 61; rgba[k + 3] = 255;
   }
   const pngIn = await sharp(rgba, { raw: { width: w, height: h, channels: 4 } }).png().toBuffer();
-  const sheet = await finalizeSpriteSheet(pngIn, { width: 512, height: 512, palettePng: true });
+  const sheet = await finalizeSpriteSheet(pngIn, { width: 512, height: 512, palettePng: true, maxBytes: 65_000 });
   assert.ok(sheet.bytes <= 65_000, `beach sheet <= 65 KB, got ${sheet.bytes}`);
+  await assert.rejects(
+    finalizeSpriteSheet(pngIn, { width: 512, height: 512, palettePng: true, maxBytes: 100 }),
+    /exceeds maxBytes budget/,
+  );
+
+  // All 20 landmark cells in assets-spec.json must resolve in cells.json grid order
+  const spec = JSON.parse(fs.readFileSync(path.join(here, "assets-spec.json"), "utf8"));
+  const validCells = new Set(buildOrder(loadCells()).map((c) => c.id));
+  for (const lm of spec.landmarks) {
+    assert.ok(validCells.has(lm.cell), `Landmark ${lm.slug} cell '${lm.cell}' must exist in cells.json`);
+  }
 
   const cols = 6, rowsNoShadow = 8, cell = 64;
   const planeRgba = Buffer.alloc(cols * rowsNoShadow * cell * cell * 4);
@@ -71,9 +94,18 @@ const here = path.dirname(fileURLToPath(import.meta.url));
       PIPELINE_MOCK: "1",
       TILES_DIR: tilesDir,
       OUT_DIR: path.join(tmp, "out"),
-      MAX_CALLS: "80",
-      MAX_USD: "15",
+      MAX_CALLS: "140",
+      MAX_USD: "25",
     };
+
+    // --plan must exit non-zero when caps are exceeded and exit 0 when SUITE=all fits defaults
+    assert.throws(
+      () => execFileSync("node", ["generate-assets.mjs", "--plan"], { cwd: here, env: { ...envBase, SUITE: "all", MAX_CALLS: "20" }, stdio: "pipe" }),
+    );
+    assert.throws(
+      () => execFileSync("node", ["generate-assets.mjs", "--plan"], { cwd: here, env: { ...envBase, SUITE: "all", MAX_USD: "1.0" }, stdio: "pipe" }),
+    );
+    execFileSync("node", ["generate-assets.mjs", "--plan"], { cwd: here, env: { ...envBase, SUITE: "all", MAX_CALLS: "130", MAX_USD: "18.0" }, stdio: "pipe" });
 
     // Sprites suite (#264)
     execFileSync("node", ["generate-assets.mjs"], { cwd: here, env: { ...envBase, SUITE: "sprites" }, stdio: "pipe" });
@@ -105,7 +137,12 @@ const here = path.dirname(fileURLToPath(import.meta.url));
     const ogMeta = await sharp(path.join(tmp, "out", "ui", "og-image.jpg")).metadata();
     assert.equal(ogMeta.width, 1200);
     assert.equal(ogMeta.height, 630);
-    assert.ok(fs.existsSync(path.join(tmp, "out", "ui", "icon-maskable-512.png")));
+    const maskPng = path.join(tmp, "out", "ui", "icon-maskable-512.png");
+    const maskMeta = await sharp(maskPng).metadata();
+    assert.equal(maskMeta.width, 512);
+    assert.equal(maskMeta.height, 512);
+    const { data: cornerPx } = await sharp(maskPng).raw().toBuffer({ resolveWithObject: true });
+    assert.deepEqual([cornerPx[0], cornerPx[1], cornerPx[2]], [245, 241, 230], "maskable icon outer safe-zone padding");
 
     // Landmark (LIMIT=1 seeded on x0_y0) & Cutout (LIMIT=1)
     execFileSync("node", ["generate-assets.mjs"], { cwd: here, env: { ...envBase, SUITE: "landmarks", LIMIT: "1" }, stdio: "pipe" });

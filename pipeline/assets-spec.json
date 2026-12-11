@@ -202,7 +202,7 @@
     { "slug": "alameda-emidio", "id": "alameda-emidio", "name": "Orla do Centro", "cell": "x1_y0", "desc": "coastal Portuguese-stone promenade sidewalk along downtown oceanfront with terracotta gazebos, palms, and cyclists" },
     { "slug": "praia-centro", "id": "praia-centro", "name": "Praia do Centro", "cell": "x1_y0", "desc": "broad sunny downtown sandy beach meeting the ocean avenue, beach kiosks, and white foamy surf" },
     { "slug": "praia-cibratel", "id": "praia-cibratel", "name": "Praia do Cibratel", "cell": "x-2_y3", "desc": "long sweeping golden sand beach curving toward stone headlands with green coastal hills and striped umbrellas" },
-    { "slug": "praia-gaivota", "id": "praia-gaivota", "name": "Praia do Balneário Gaivota", "cell": "south-strip", "desc": "quiet southern neighborhood beachfront promenade with wooden fishing canoes resting on warm sand and gentle rollers" },
+    { "slug": "praia-gaivota", "id": "praia-gaivota", "name": "Praia do Balneário Gaivota", "cell": "x-52_y3", "desc": "quiet southern neighborhood beachfront promenade with wooden fishing canoes resting on warm sand and gentle rollers" },
     { "slug": "museu-conceicao", "id": "museu-conceicao", "name": "Pinacoteca & Centro Cultural", "cell": "x0_y0", "desc": "historic whitewashed stucco heritage cultural house in old downtown Itanhaém with terracotta eave tiles and blooming bougainvillea" }
   ],
   "cutouts": [

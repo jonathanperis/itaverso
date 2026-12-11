@@ -4,15 +4,16 @@
 // Env:
 //   SUITE=sprites|ui|landmarks|cutouts|all (default: sprites)
 //   ITEMS=comma/space separated slug/id filter (optional)
-//   MAX_CALLS=30 (clamped <= 40), MAX_USD=4.0 (clamped <= 10.0)
+//   MAX_CALLS=130 (clamped <= 140), MAX_USD=18.0 (clamped <= 25.0)
 //   OUT_DIR=... (artifact staging root)
 //   TILES_DIR=... (optional source-bucket tiles checkout with canonical stitched/ cores)
 //   PIPELINE_MOCK=1 (--plan exits after cost/plan print)
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
-import { loadCells } from "./order.mjs";
+import { buildOrder, loadCells } from "./order.mjs";
 import {
   NB3_MODEL,
   buildGeminiRequest,
@@ -24,15 +25,16 @@ const repo = path.resolve(here, "..");
 const PLAN = process.argv.includes("--plan");
 
 const VALID_SUITES = new Set(["sprites", "ui", "landmarks", "cutouts", "all"]);
+export const COST_HEADROOM = 1.4;
 export const HEADING_NAMES = [
-  "North (0 deg, heading straight up-right toward top edge)",
-  "Northeast (45 deg)",
-  "East (90 deg, heading toward right edge)",
-  "Southeast (135 deg)",
-  "South (180 deg, heading down-left toward bottom edge)",
-  "Southwest (225 deg)",
-  "West (270 deg, heading toward left edge)",
-  "Northwest (315 deg)",
+  "Up (straight UP toward top edge, 0 deg screen)",
+  "Up-Right (45 deg diagonal toward top-right corner)",
+  "Right (straight RIGHT toward right edge, 90 deg screen)",
+  "Down-Right (135 deg diagonal toward bottom-right corner)",
+  "Down (straight DOWN toward bottom edge, 180 deg screen)",
+  "Down-Left (225 deg diagonal toward bottom-left corner)",
+  "Left (straight LEFT toward left edge, 270 deg screen)",
+  "Up-Left (315 deg diagonal toward top-left corner)",
 ];
 
 const numClamp = (name, def, min, max) => {
@@ -117,6 +119,14 @@ export async function finalizeSpriteSheet(rawPngBuf, { width, height, palettePng
       .png({ palette: true, colors: 128, quality: 82, dither: 0.4, compressionLevel: 9 })
       .toBuffer();
   }
+  if (palettePng && maxBytes && out.length > maxBytes) {
+    out = await sharp(px, { raw: { width, height, channels: 4 } })
+      .png({ palette: true, colors: 64, quality: 75, dither: 0.25, effort: 10, compressionLevel: 9 })
+      .toBuffer();
+  }
+  if (maxBytes && out.length > maxBytes) {
+    throw new Error(`Sprite sheet (${width}x${height}) exceeds maxBytes budget (${out.length} > ${maxBytes})`);
+  }
   return { png: out, bytes: out.length, width, height };
 }
 
@@ -148,6 +158,21 @@ export async function buildShadowRowFromHeadings(rgbaBuf, cols, totalRowsNoShado
   return out;
 }
 
+export function extractSvgFromParts(parts) {
+  const list = Array.isArray(parts) ? parts : [];
+  for (const p of list) {
+    const inline = p?.inlineData || p?.inline_data;
+    const mime = String(inline?.mimeType || inline?.mime_type || "").toLowerCase();
+    if (mime.includes("svg") && inline?.data) {
+      return Buffer.from(inline.data, "base64").toString("utf8");
+    }
+  }
+  return list
+    .filter((p) => typeof p?.text === "string" && p.text.length > 0)
+    .map((p) => p.text)
+    .join("\n");
+}
+
 async function callGeminiAsset(geminiBase, apiKey, opts) {
   const body = buildGeminiRequest(opts);
   const url = `${geminiBase.replace(/\/$/, "")}/v1beta/models/${NB3_MODEL}:generateContent`;
@@ -160,30 +185,32 @@ async function callGeminiAsset(geminiBase, apiKey, opts) {
   if (!resp.ok) throw new Error(`Gemini HTTP ${resp.status}: ${text.slice(0, 400)}`);
   const data = JSON.parse(text);
   const parts = data?.candidates?.[0]?.content?.parts || [];
-  const imgPart = parts.find((p) => p.inlineData || p.inline_data);
-  const txtPart = parts.find((p) => typeof p.text === "string");
+  const imgPart = parts.find((p) => {
+    const inline = p?.inlineData || p?.inline_data;
+    const mime = String(inline?.mimeType || inline?.mime_type || "").toLowerCase();
+    return Boolean(inline?.data) && !mime.includes("svg");
+  });
   const inline = imgPart?.inlineData || imgPart?.inline_data;
   const imageBuf = inline?.data ? Buffer.from(inline.data, "base64") : null;
   const est = estimateGeminiUsd(null, { resolution: opts.resolution || "2K" });
   const cost = estimateGeminiUsd(data.usageMetadata, { resolution: opts.resolution || "2K" });
-  return { imageBuf, text: txtPart?.text || "", usageMetadata: data.usageMetadata, costUsd: cost || est };
+  return { imageBuf, text: extractSvgFromParts(parts), usageMetadata: data.usageMetadata, costUsd: cost || est };
 }
 
-function findStitchedCell(T, cellId) {
-  if (!cellId || !fs.existsSync(T)) return null;
+function loadCellAreaMap() {
   try {
-    const cellsDef = loadCells();
-    const cell = cellsDef.cells?.find((c) => c.id === cellId) || null;
-    if (cell) {
-      const p = path.join(T, "stitched", cell.area, `${cell.id}.webp`);
-      if (fs.existsSync(p)) return fs.readFileSync(p);
-    }
-    for (const area of cellsDef.areas || []) {
-      const p = path.join(T, "stitched", area.key, `${cellId}.webp`);
-      if (fs.existsSync(p)) return fs.readFileSync(p);
-    }
-  } catch { /* fallback cleanly when stitched/ is absent */ }
-  return null;
+    return new Map(buildOrder(loadCells()).map((c) => [c.id, c.area]));
+  } catch {
+    return new Map();
+  }
+}
+
+function findStitchedCell(T, cellAreaMap, cellId) {
+  if (!cellId || !fs.existsSync(T)) return null;
+  const area = cellAreaMap.get(cellId);
+  if (!area) return null;
+  const p = path.join(T, "stitched", area, `${cellId}.webp`);
+  return fs.existsSync(p) ? fs.readFileSync(p) : null;
 }
 
 export async function main() {
@@ -192,8 +219,8 @@ export async function main() {
   const ITEMS = new Set((process.env.ITEMS || "").split(/[\s,]+/).filter(Boolean));
   const OFFSET = Math.max(0, Math.floor(Number(process.env.OFFSET ?? 0)));
   const LIMIT = Math.max(0, Math.floor(Number(process.env.LIMIT ?? 0)));
-  const MAX_CALLS = Math.floor(numClamp("MAX_CALLS", 65, 1, 80));
-  const MAX_USD = numClamp("MAX_USD", 6.0, 0.01, 15.0);
+  const MAX_CALLS = Math.floor(numClamp("MAX_CALLS", 130, 1, 140));
+  const MAX_USD = numClamp("MAX_USD", 18.0, 0.01, 25.0);
   const WORK_DIR = path.resolve(process.env.WORK_DIR || path.join(repo, ".work"));
   const OUT_DIR = path.resolve(process.env.OUT_DIR || path.join(WORK_DIR, "nb3-assets"));
   const TILES_DIR = path.resolve(process.env.TILES_DIR || path.join(repo, "tiles-out"));
@@ -208,6 +235,11 @@ export async function main() {
   const spec = JSON.parse(fs.readFileSync(path.join(here, "assets-spec.json"), "utf8"));
   const refPath = path.join(repo, spec.reference.path);
   const refBuf = fs.readFileSync(refPath);
+  const refSha = crypto.createHash("sha256").update(refBuf).digest("hex");
+  if (spec.reference?.sha256 && refSha !== spec.reference.sha256) {
+    throw new Error(`Style reference sha256 mismatch: expected ${spec.reference.sha256}, got ${refSha}`);
+  }
+  const cellAreaMap = loadCellAreaMap();
 
   const wantSuite = (k) => SUITE === "all" || SUITE === k;
   const keepItem = (id) => !ITEMS.size || ITEMS.has(id);
@@ -215,7 +247,7 @@ export async function main() {
   const planned = [];
   if (wantSuite("sprites")) {
     for (const s of spec.sprites) if (keepItem(s.id)) planned.push({ group: "sprite", item: s, calls: s.panels ? s.panels.length : 1, res: s.resolution || "2K" });
-    for (const h of spec.headingSheets) if (keepItem(h.id)) planned.push({ group: "heading", item: h, calls: h.groups.length, res: "2K" });
+    for (const h of spec.headingSheets) if (keepItem(h.id)) planned.push({ group: "heading", item: h, calls: h.groups.length * 2, res: "2K" });
   }
   if (wantSuite("ui")) {
     for (const u of spec.ui) if (keepItem(u.id)) planned.push({ group: "ui", item: u, calls: 1, res: u.resolution || "1K" });
@@ -230,7 +262,14 @@ export async function main() {
 
   const estCalls = sliced.reduce((a, p) => a + p.calls, 0);
   const estUsd = +sliced.reduce((a, p) => a + p.calls * estimateGeminiUsd(null, { resolution: p.res }), 0).toFixed(4);
-  console.log(`NB3 Assets [${SUITE}]: ${sliced.length} items (offset=${OFFSET}${LIMIT ? `, limit=${LIMIT}` : ""}), ${estCalls} planned API calls (cap ${MAX_CALLS}), est ~$${estUsd.toFixed(2)} USD (cap $${MAX_USD.toFixed(2)})`);
+  const estUsdConservative = +(estUsd * COST_HEADROOM).toFixed(4);
+  console.log(`NB3 Assets [${SUITE}]: ${sliced.length} items (offset=${OFFSET}${LIMIT ? `, limit=${LIMIT}` : ""}), ${estCalls} planned API calls (cap ${MAX_CALLS}), est ~$${estUsd.toFixed(2)} nominal / ~$${estUsdConservative.toFixed(2)} buffered (cap $${MAX_USD.toFixed(2)})`);
+  if (estCalls > MAX_CALLS) {
+    throw new Error(`Planned calls (${estCalls}) exceed MAX_CALLS (${MAX_CALLS}); slice with OFFSET/LIMIT or raise MAX_CALLS`);
+  }
+  if (estUsdConservative > MAX_USD) {
+    throw new Error(`Planned buffered USD ($${estUsdConservative.toFixed(2)}) exceeds MAX_USD ($${MAX_USD.toFixed(2)}); slice with OFFSET/LIMIT or raise MAX_USD`);
+  }
   if (PLAN) return;
 
   let renderer = null;
@@ -252,12 +291,18 @@ export async function main() {
 
   const tryCall = async (label, opts) => {
     const nextEst = estimateGeminiUsd(null, { resolution: opts.resolution || "2K" });
+    const reserveEst = +(nextEst * COST_HEADROOM).toFixed(4);
     if (calls + 1 > MAX_CALLS) throw new Error(`MAX_CALLS (${MAX_CALLS}) reached before ${label}`);
-    if (spentUsd + nextEst > MAX_USD) throw new Error(`MAX_USD ($${MAX_USD.toFixed(2)}) reached before ${label}`);
+    if (spentUsd + reserveEst > MAX_USD) {
+      throw new Error(`MAX_USD ($${MAX_USD.toFixed(2)}) reached before ${label} (spent $${spentUsd.toFixed(4)} + reserve $${reserveEst.toFixed(4)})`);
+    }
     const res = await callGeminiAsset(geminiBase, apiKey, opts);
     calls++;
     spentUsd += res.costUsd;
     console.log(`  [${calls}] ${label}: $${res.costUsd.toFixed(4)} (total $${spentUsd.toFixed(4)})`);
+    if (spentUsd > MAX_USD) {
+      throw new Error(`MAX_USD ($${MAX_USD.toFixed(2)}) exceeded after ${label} ($${spentUsd.toFixed(4)})`);
+    }
     return res;
   };
 
@@ -322,23 +367,28 @@ export async function main() {
 
         for (let col = 0; col < cols; col++) {
           const g = h.groups[col];
-          const prompt = `Generate a crisp 4 columns by 2 rows sprite sheet (8 equal tiles in reading order, completely transparent background, no grid lines or labels) in the hand-drawn #3a2a20 ink-and-watercolor aesthetic of the style reference, showing the SAME ${g.desc} viewed from a consistent high 45-degree isometric camera in 8 compass headings, ZERO baked ground shadow: Top row (left to right) = ${HEADING_NAMES.slice(0, 4).join("; ")}; Bottom row (left to right) = ${HEADING_NAMES.slice(4, 8).join("; ")}. Keep silhouette scale, hull/fuselage colors, and terracotta accent consistent across all 8 angles.`;
-          const res = await tryCall(`${h.id}-${g.slug}`, {
-            text: prompt,
-            inputs: [{ mimeType: "image/png", buf: refBuf }],
-            resolution: "2K",
-            background: "TRANSPARENT",
-            mimeType: "image/png",
-            thinkingLevel: "MEDIUM",
-          });
-          const gridW = 4 * h.cellPx, gridH = 2 * h.cellPx;
-          const { data } = await sharp(res.imageBuf).ensureAlpha().resize(gridW, gridH, { fit: "fill" }).raw().toBuffer({ resolveWithObject: true });
-          for (let dir = 0; dir < 8; dir++) {
-            const gx = (dir % 4) * h.cellPx, gy = Math.floor(dir / 4) * h.cellPx;
-            for (let y = 0; y < h.cellPx; y++) {
-              const sOff = ((gy + y) * gridW + gx) * 4;
-              const dOff = ((dir * h.cellPx + y) * fullW + col * h.cellPx) * 4;
-              data.copy(baseRgba, dOff, sOff, sOff + h.cellPx * 4);
+          for (let quad = 0; quad < 2; quad++) {
+            const subNames = HEADING_NAMES.slice(quad * 4, quad * 4 + 4);
+            const prompt = `Generate ONE crisp 2 columns by 2 rows square sprite sheet (4 equal square cells in reading order, completely transparent background, no grid lines or labels) in the hand-drawn #3a2a20 ink-and-watercolor aesthetic of the style reference, showing the SAME ${g.desc} viewed from a consistent high 45-degree isometric camera in 4 screen directions, ZERO baked ground shadow: Top row (left, right) = ${subNames[0]}; ${subNames[1]}. Bottom row (left, right) = ${subNames[2]}; ${subNames[3]}. Keep silhouette scale, hull/fuselage colors, and terracotta accent identical across cells.`;
+            const res = await tryCall(`${h.id}-${g.slug}-q${quad}`, {
+              text: prompt,
+              inputs: [{ mimeType: "image/png", buf: refBuf }],
+              resolution: "2K",
+              aspectRatio: "1:1",
+              background: "TRANSPARENT",
+              mimeType: "image/png",
+              thinkingLevel: "MEDIUM",
+            });
+            const gridW = 2 * h.cellPx, gridH = 2 * h.cellPx;
+            const { data } = await sharp(res.imageBuf).ensureAlpha().resize(gridW, gridH, { fit: "fill" }).raw().toBuffer({ resolveWithObject: true });
+            for (let q = 0; q < 4; q++) {
+              const dir = quad * 4 + q;
+              const gx = (q % 2) * h.cellPx, gy = Math.floor(q / 2) * h.cellPx;
+              for (let y = 0; y < h.cellPx; y++) {
+                const sOff = ((gy + y) * gridW + gx) * 4;
+                const dOff = ((dir * h.cellPx + y) * fullW + col * h.cellPx) * 4;
+                data.copy(baseRgba, dOff, sOff, sOff + h.cellPx * 4);
+              }
             }
           }
         }
@@ -378,9 +428,17 @@ export async function main() {
           fs.writeFileSync(path.join(outDir, u.out), norm.svg, "utf8");
           if (u.kind === "favicon") {
             const svgBuf = Buffer.from(norm.svg, "utf8");
-            for (const [name, px] of [["apple-touch-icon.png", 180], ["icon-192.png", 192], ["icon-512.png", 512], ["icon-maskable-512.png", 512]]) {
-              await sharp(svgBuf).resize(px, px).png({ compressionLevel: 9 }).toFile(path.join(outDir, name));
+            for (const [name, px] of [["apple-touch-icon.png", 180], ["icon-192.png", 192], ["icon-512.png", 512]]) {
+              await sharp(svgBuf, { density: 576 }).resize(px, px).png({ compressionLevel: 9 }).toFile(path.join(outDir, name));
             }
+            const safePx = Math.round(512 * 0.8);
+            const pad = Math.floor((512 - safePx) / 2);
+            const rem = 512 - safePx - pad;
+            await sharp(svgBuf, { density: 576 })
+              .resize(safePx, safePx)
+              .extend({ top: pad, bottom: rem, left: pad, right: rem, background: { r: 245, g: 241, b: 230, alpha: 1 } })
+              .png({ compressionLevel: 9 })
+              .toFile(path.join(outDir, "icon-maskable-512.png"));
           }
           results.push({ id: u.id, file: `ui/${u.out}`, bytes: norm.bytes });
         } else if (u.kind === "og") {
@@ -402,7 +460,7 @@ export async function main() {
         const lm = p.item;
         const outDir = path.join(OUT_DIR, "landmarks", lm.slug);
         fs.mkdirSync(outDir, { recursive: true });
-        const cropWebp = findStitchedCell(T, lm.cell);
+        const cropWebp = findStitchedCell(T, cellAreaMap, lm.cell);
         const inputs = cropWebp
           ? [{ mimeType: "image/png", buf: await sharp(cropWebp).png().toBuffer() }, { mimeType: "image/png", buf: refBuf }]
           : [{ mimeType: "image/png", buf: refBuf }];

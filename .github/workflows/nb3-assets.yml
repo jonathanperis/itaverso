@@ -27,13 +27,13 @@ on:
         required: false
         default: "0"
       max_usd:
-        description: "Hard USD spend cap (clamped <= $15)"
+        description: "Hard USD spend cap including ~40% prompt/thinking headroom (clamped <= $25)"
         required: true
-        default: "6.0"
+        default: "18.0"
       max_calls:
-        description: "Hard API request cap (clamped <= 80)"
+        description: "Hard API request cap (clamped <= 140)"
         required: true
-        default: "65"
+        default: "130"
 
 permissions:
   contents: read
@@ -51,7 +51,6 @@ jobs:
       MAX_CALLS: ${{ inputs.max_calls }}
       TILES_DIR: ${{ github.workspace }}/tiles-out
       TILES_GIT: ${{ github.workspace }}/tiles-git
-      OUT_DIR: ${{ runner.temp }}/nb3-assets
     steps:
       - uses: actions/checkout@v7
 
@@ -89,6 +88,8 @@ jobs:
 
       - name: Self-test & plan (free)
         working-directory: pipeline
+        env:
+          OUT_DIR: ${{ runner.temp }}/nb3-assets
         run: |
           node test-assets.mjs
           node generate-assets.mjs --plan
@@ -102,11 +103,12 @@ jobs:
         working-directory: pipeline
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OUT_DIR: ${{ runner.temp }}/nb3-assets
         run: node generate-assets.mjs
 
       - name: Upload generated assets artifact (7 days)
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: nb3-assets-${{ inputs.suite }}-${{ github.run_id }}
           path: ${{ runner.temp }}/nb3-assets

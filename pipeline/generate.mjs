@@ -57,7 +57,8 @@ const BASE = AREA === "base";
 const CELLS_INPUT = (process.env.CELLS || "").split(/[\s,]+/).filter(Boolean);
 const PROMPT_VERSION = (() => {
   const v = process.env.PROMPT_VERSION || "tile-v1";
-  return BASE && !v.startsWith("tile-base") && !v.startsWith("tile-gemini-") ? "tile-base-v1" : v;
+  const isBasePrompt = v.startsWith("tile-base") || v.startsWith("tile-gemini-base") || v.startsWith("tile-gemini-v2-upscale-base");
+  return BASE && !isBasePrompt ? "tile-base-v1" : v;
 })();
 
 const TILES_DIR = path.resolve(process.env.TILES_DIR || path.join(repo, "tiles-out"));

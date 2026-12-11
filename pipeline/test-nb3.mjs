@@ -478,8 +478,12 @@ const here = path.dirname(fileURLToPath(import.meta.url));
         create: { width: FRAME_PX, height: FRAME_PX, channels: 3, background: { r: 62, g: 122, b: 60 } },
       }).webp({ quality: 90 }).toBuffer();
       fs.writeFileSync(path.join(tilesDir, "base", "b0_0.webp"), baseFrame);
+      fs.writeFileSync(path.join(tilesDir, "base", "b1_0.webp"), baseFrame);
       fs.writeFileSync(path.join(tilesDir, "base", "index.json"), JSON.stringify({
-        cells: { b0_0: { file: "base/b0_0.webp", status: "done", model: "grok", prompt_version: "tile-base-v1" } },
+        cells: {
+          b0_0: { file: "base/b0_0.webp", status: "done", model: "grok", prompt_version: "tile-base-v1" },
+          b1_0: { file: "base/b1_0.webp", status: "done", model: "grok", prompt_version: "tile-base-v1" },
+        },
       }));
 
       // Without stitched-2k/base, stitchBase stays at z5 (896px, 2.0 m/px)
@@ -487,13 +491,19 @@ const here = path.dirname(fileURLToPath(import.meta.url));
       assert.equal(z5Meta.core_px, 896);
       assert.equal(z5Meta.metres_per_px, 2);
 
-      // With stitched-2k/base/b0_0.webp, stitchBase upgrades to z6 (1792px, 1.0 m/px)
+      // Partial stitched-2k/base (only 1 of 2 frames) stays at z5 so seams never diverge
       fs.mkdirSync(path.join(tilesDir, "stitched-2k", "base"), { recursive: true });
       const upscaledBase = await sharp({
         create: { width: 1792, height: 1792, channels: 3, background: { r: 64, g: 125, b: 62 } },
       }).webp({ quality: 90 }).toBuffer();
       fs.writeFileSync(path.join(tilesDir, "stitched-2k", "base", "b0_0.webp"), upscaledBase);
 
+      const partialMeta = await stitchBase(tilesDir, outDir, () => {}, { force: true });
+      assert.equal(partialMeta.core_px, 896);
+      assert.equal(partialMeta.metres_per_px, 2);
+
+      // Once all rendered base frames have stitched-2k/base, stitchBase upgrades to z6 (1792px, 1.0 m/px)
+      fs.writeFileSync(path.join(tilesDir, "stitched-2k", "base", "b1_0.webp"), upscaledBase);
       const z6Meta = await stitchBase(tilesDir, outDir, () => {}, { force: true });
       assert.equal(z6Meta.core_px, 1792);
       assert.equal(z6Meta.metres_per_px, 1);
@@ -501,13 +511,19 @@ const here = path.dirname(fileURLToPath(import.meta.url));
       assert.equal(outImg.width, 1792);
       assert.equal(outImg.height, 1792);
 
-      // Detail z9 hires index
+      // Detail z9 hires index: creation, idempotency, and stale index cleanup when empty
       fs.mkdirSync(path.join(tilesDir, "stitched-2k", "centro"), { recursive: true });
       fs.writeFileSync(path.join(tilesDir, "stitched-2k", "centro", "x0_y0.webp"), upscaledBase);
       const hiresMeta = await stitchHires(tilesDir, [{ id: "x0_y0", i: 0, j: 0, area: "centro" }]);
       assert.equal(hiresMeta.core_px, 1792);
       assert.equal(hiresMeta.metres_per_px, 0.125);
       assert.equal(hiresMeta.cells.x0_y0.file, "centro/x0_y0.webp");
+      const hiresAgain = await stitchHires(tilesDir, [{ id: "x0_y0", i: 0, j: 0, area: "centro" }]);
+      assert.equal(hiresAgain.updated, hiresMeta.updated, "stitchHires preserves updated timestamp when unchanged");
+      fs.rmSync(path.join(tilesDir, "stitched-2k", "centro", "x0_y0.webp"));
+      const hiresCleared = await stitchHires(tilesDir, [{ id: "x0_y0", i: 0, j: 0, area: "centro" }]);
+      assert.equal(hiresCleared, null);
+      assert.ok(!fs.existsSync(path.join(tilesDir, "stitched-2k", "index.json")), "empty hires cleans stale index.json");
       console.log("z6 base stitch & z9 hires index (#260) OK");
     }
   } finally {

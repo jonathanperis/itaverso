@@ -849,7 +849,7 @@ export async function stitchBase(T, OUT, log = () => {}, { cache = new StepCache
     const hf = path.join(T, "stitched-2k", "base", `${c.id}.webp`);
     if (fs.existsSync(hf)) hiresFiles.set(c.id, hf);
   }
-  const useZ6 = hiresFiles.size > 0;
+  const useZ6 = frames.length > 0 && hiresFiles.size === frames.length;
   const outCorePx = useZ6 ? BASE_Z6_PX : CELL_PX;
   const outMpp = useZ6 ? BASE_Z6_MPP : BASE_MPP;
   let written = 0;
@@ -889,7 +889,13 @@ export async function stitchHires(T, cells, log = () => {}) {
     nextCells[c.id] = { i: c.i, j: c.j, area: c.area, file: rel, sha256: sha };
     count++;
   }
-  if (!count) return null;
+  if (!count) {
+    if (fs.existsSync(idxPath)) {
+      fs.rmSync(idxPath, { force: true });
+      log("hires z9 index: removed stale stitched-2k/index.json (0 hires cells)");
+    }
+    return null;
+  }
   let prev = null;
   try { prev = JSON.parse(fs.readFileSync(idxPath, "utf8")); } catch {}
   if (

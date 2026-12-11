@@ -71,7 +71,7 @@ export async function checkFrame(base, out, ref = null) {
     const c = corr(eb, eo, sx, sy);
     if (c > best.c) best = { c, sx, sy };
   }
-  const f = 1024 / S;
+  const f = meta.width / S;
   r.shiftPx = [best.sx * f, best.sy * f];
   r.geometryBest = +best.c.toFixed(3);
   // logged only for now: sea-coloured share of the output (invented-water check needs a

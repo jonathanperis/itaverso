@@ -1,0 +1,14 @@
+{
+  "id": "tile-night",
+  "version": "gemini-v2-night-2x2",
+  "prompt": "tile-gemini-v2-night-2x2.txt",
+  "source": "Nano Banana 3 2x2 stylized night relighting pass on existing stitched day tiles (zero Google 3D calls).",
+  "provider": "gemini",
+  "model": "gemini-nano-banana-3",
+  "endpoint": "/v1beta/models/gemini-nano-banana-3:generateContent",
+  "resolution": "2K",
+  "thinking_level": "MEDIUM",
+  "no_render": true,
+  "macro_2x2": true,
+  "output_subdir": "night"
+}

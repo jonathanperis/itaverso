@@ -1,0 +1,12 @@
+{
+  "id": "tile-upscale",
+  "version": "gemini-v2-upscale-4k",
+  "source": "Nano Banana 3 native 4K UPSCALE on existing stitched/stylized detail tiles (zero text prompt, zero aspectRatio, zero Google 3D calls).",
+  "provider": "gemini",
+  "model": "gemini-nano-banana-3",
+  "endpoint": "/v1beta/models/gemini-nano-banana-3:generateContent",
+  "task": "UPSCALE",
+  "resolution": "4K",
+  "no_render": true,
+  "output_subdir": "stitched-2k"
+}

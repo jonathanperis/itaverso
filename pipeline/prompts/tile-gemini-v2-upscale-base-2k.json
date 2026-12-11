@@ -1,0 +1,12 @@
+{
+  "id": "tile-base-upscale",
+  "version": "gemini-v2-upscale-base-2k",
+  "source": "Nano Banana 3 native 2K UPSCALE on the 42 base-layer tiles (zero text prompt, zero aspectRatio, zero Google 3D calls).",
+  "provider": "gemini",
+  "model": "gemini-nano-banana-3",
+  "endpoint": "/v1beta/models/gemini-nano-banana-3:generateContent",
+  "task": "UPSCALE",
+  "resolution": "2K",
+  "no_render": true,
+  "output_subdir": "stitched-2k"
+}

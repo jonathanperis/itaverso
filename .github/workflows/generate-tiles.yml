@@ -59,6 +59,14 @@ on:
         description: "Redeploy the public map after this run. Off by default: review the stitched result by eye first, then dispatch Viewer"
         type: boolean
         default: false
+      macro_2x2:
+        description: "Render and stylize in 2x2 (2048x2048) macro blocks; raises Google request cap to 25000 and clamps batch_size <= 10"
+        type: boolean
+        default: false
+      no_render:
+        description: "Skip Google 3D Tiles rendering and reuse existing stylized frames as BASE_IMAGE (e.g. upscale, night, or mask-patch)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -136,7 +144,9 @@ jobs:
       MAX_GEMINI_IMAGES: ${{ inputs.max_xai_images || '40' }}
       ATTEMPTS_PER_CELL: ${{ inputs.attempts_per_cell || '3' }}
       RIVER_PROMPT_VERSION: ${{ inputs.river_prompt_version }}
-      MAX_GOOGLE_REQUESTS: "15000"
+      MACRO_2X2: ${{ inputs.macro_2x2 && '1' || '0' }}
+      NO_RENDER: ${{ inputs.no_render && '1' || '0' }}
+      MAX_GOOGLE_REQUESTS: ${{ inputs.macro_2x2 && '25000' || '15000' }}
       GOOGLE_TASK_BUDGET_USD: "325"
       GOOGLE_USD_PER_ROOT: "0.006"
       XAI_ZDR_CONFIRMED: ${{ vars.XAI_ZDR_CONFIRMED || 'false' }}
@@ -202,6 +212,13 @@ jobs:
           '
           echo "Detected provider=$(grep '^provider=' "$GITHUB_OUTPUT" | cut -d= -f2)"
 
+      - name: Clamp 2x2 macro batch size
+        if: inputs.macro_2x2
+        run: |
+          clamped=$(node -e 'const n = Math.max(1, Math.min(10, Math.floor(Number(process.env.BATCH_SIZE || 4)))); console.log(n);')
+          echo "BATCH_SIZE=$clamped" >> "$GITHUB_ENV"
+          echo "macro_2x2=true: clamped BATCH_SIZE=$clamped (<= 10), MAX_GOOGLE_REQUESTS=$MAX_GOOGLE_REQUESTS"
+
       - name: Self-test (free)
         working-directory: pipeline
         run: node test.mjs
@@ -218,7 +235,9 @@ jobs:
           XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
-          test -n "$GOOGLE_MAPS_API_KEY" || { echo "GOOGLE_MAPS_API_KEY is empty"; exit 1; }
+          if [ "${{ inputs.no_render }}" != "true" ]; then
+            test -n "$GOOGLE_MAPS_API_KEY" || { echo "GOOGLE_MAPS_API_KEY is empty"; exit 1; }
+          fi
           if [ "${{ steps.provider.outputs.provider }}" = "gemini" ]; then
             test -n "$GEMINI_API_KEY" || { echo "GEMINI_API_KEY is empty"; exit 1; }
           else
@@ -226,6 +245,7 @@ jobs:
           fi
 
       - name: Cache Playwright Chromium
+        if: ${{ !inputs.no_render }}
         id: pw-cache
         uses: actions/cache@v4
         with:
@@ -233,6 +253,7 @@ jobs:
           key: playwright-${{ runner.os }}-${{ hashFiles('pipeline/package-lock.json') }}
 
       - name: Install Chromium
+        if: ${{ !inputs.no_render }}
         working-directory: pipeline
         run: |
           if [ "${{ steps.pw-cache.outputs.cache-hit }}" = "true" ]; then

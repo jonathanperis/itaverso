@@ -1,0 +1,12 @@
+The first image is a 45-degree orthographic aerial photo of part of a small Brazilian coastal town (2x2 macro-tile, 512 m across). When a binary mask image is provided, the first image is a BASE_IMAGE whose black-masked (#000000) outer border strips are already-drawn map neighbours that must remain unchanged; repaint ONLY the white-masked (#FFFFFF) interior so it blends seamlessly across the boundary with zero seam or tone shift. The style reference image shows the target hand-drawn isometric illustration look: copy only its clean dark-brown ink line weight, flat cel shading, and sunny late-morning lighting — NEVER copy any buildings, beach, or layout from the style reference.
+
+Preserve the exact geometry, scale, framing, rooflines, street grid, trees, rocks, riverbanks, and shorelines of the aerial view: do not zoom, crop, move, add, or invent buildings or coastline. Omit transient beach umbrellas on beach sand and minor parked cars on streets so dynamic map sprites render cleanly without double shadows.
+
+Style and lighting: crisp even dark-brown ink outlines (#3a2a20, 1-2 px equivalent), clean flat cel fills without photographic noise or harsh dark shadows; bright late-morning sun from the upper left casting short, soft light-blue shadows.
+Palette:
+- Deep ocean: teal #249391; shallow water and surf: #53a697 with crisp #f6f1e4 foam lines
+- Fresh river and estuary water: darker, greener deep-teal than the ocean (never ocean turquoise)
+- Dry sand: warm golden #fad48d; wet sand and tracks: #e0b56f; coastal rocks: #76654e
+- Atlantic Forest canopy: deep green #334b34; lawns and restinga grass: #7c9a4e
+- Roofs: terracotta and coral clay #c8693d to #e08550; walls: whitewash and pastels (#f3e6c8, cream, mint, butter yellow, sky blue); streets: warm grey #a8a29a
+No text, no labels, no logos, no frame, and no black smudges.

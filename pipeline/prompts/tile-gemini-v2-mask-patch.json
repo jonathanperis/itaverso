@@ -1,0 +1,17 @@
+{
+  "id": "tile-mask-patch",
+  "version": "gemini-v2-mask-patch",
+  "prompt": "tile-gemini-v2-mask-patch.txt",
+  "source": "Surgical BASE_IMAGE + binary MASK repair pass on existing stylized tiles without consuming manual reroll slots.",
+  "provider": "gemini",
+  "model": "gemini-nano-banana-3",
+  "endpoint": "/v1beta/models/gemini-nano-banana-3:generateContent",
+  "resolution": "1K",
+  "thinking_level": "MINIMAL",
+  "no_render": true,
+  "mask_patch": true,
+  "reference": {
+    "path": "docs/research/style/reference-tile.png",
+    "sha256": "643272c2364ca585116d3ef0fa056fa747c4ea77d8c97b2380f272e4bdf516b6"
+  }
+}

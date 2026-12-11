@@ -1,0 +1,17 @@
+{
+  "id": "tile-base",
+  "version": "gemini-base-v1",
+  "prompt": "tile-gemini-base-v1.txt",
+  "source": "Nano Banana 3 1K unmasked base-layer repair/redraw at 2 m/px (covering 8x8 detail cells) with finished-neighbour context to eliminate coastal framing shifts and seam mismatches (#260).",
+  "provider": "gemini",
+  "model": "gemini-nano-banana-3",
+  "endpoint": "/v1beta/models/gemini-nano-banana-3:generateContent",
+  "resolution": "1K",
+  "neighbour_context": true,
+  "thinking_level": "MEDIUM",
+  "river_teal": true,
+  "reference": {
+    "path": "docs/research/style/reference-tile.png",
+    "sha256": "643272c2364ca585116d3ef0fa056fa747c4ea77d8c97b2380f272e4bdf516b6"
+  }
+}

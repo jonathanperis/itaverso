@@ -823,6 +823,9 @@ export function seamPolylines(i, j, seams) {
  * base canvas (1 px = 8 canvas px), and write one 896 px core per base cell to
  * stitched/base/<id>.webp. Returns the `base` entry of index.json, or null.
  */
+const BASE_Z6_PX = CELL_PX * 2; // 1792 px base core at z 6 (1.0 m/px)
+const BASE_Z6_MPP = BASE_MPP / 2; // 1.0 m/px
+
 export async function stitchBase(T, OUT, log = () => {}, { cache = new StepCache(null), prev = null, force = false } = {}) {
   const p = path.join(T, "base", "index.json");
   if (!fs.existsSync(p)) return null;
@@ -841,20 +844,101 @@ export async function stitchBase(T, OUT, log = () => {}, { cache = new StepCache
   }
   const meta = {};
   const computed = await placeFrames(canvas, frames, meta, { cache, ns: "base" });
+  const hiresFiles = new Map();
+  for (const c of frames) {
+    const hf = path.join(T, "stitched-2k", "base", `${c.id}.webp`);
+    if (fs.existsSync(hf)) hiresFiles.set(c.id, hf);
+  }
+  const useZ6 = frames.length > 0 && hiresFiles.size === frames.length;
+  const outCorePx = useZ6 ? BASE_Z6_PX : CELL_PX;
+  const outMpp = useZ6 ? BASE_Z6_MPP : BASE_MPP;
   let written = 0;
   for (const c of frames) {
     const file = path.join("base", `${c.id}.webp`), m = meta[c.id];
-    const rgb = readCore(canvas, c.i, c.j), core = sha256(rgb);
-    if (await writeCore(rgb, path.join(OUT, file), core, force ? null : prev?.cells?.[c.id])) written++;
+    let rgb = readCore(canvas, c.i, c.j);
+    if (useZ6) {
+      const hf = hiresFiles.get(c.id);
+      rgb = hf
+        ? await sharp(fs.readFileSync(hf)).removeAlpha().resize(BASE_Z6_PX, BASE_Z6_PX, { fit: "fill", kernel: sharp.kernel.lanczos3 }).raw().toBuffer()
+        : await sharp(rgb, { raw: { width: CELL_PX, height: CELL_PX, channels: 3 } }).resize(BASE_Z6_PX, BASE_Z6_PX, { kernel: sharp.kernel.lanczos3 }).raw().toBuffer();
+    }
+    const core = sha256(rgb);
+    if (await writeCore(rgb, path.join(OUT, file), core, force ? null : prev?.cells?.[c.id], outCorePx)) written++;
     cells[c.id] = { I: c.i, J: c.j, file, status: c.s.status, source: c.s.file, source_sha256: c.sha, model: c.s.model, prompt_version: c.s.prompt_version,
+      ...(useZ6 ? { hires_source: hiresFiles.has(c.id) ? `stitched-2k/base/${c.id}.webp` : null } : {}),
       tone: m.tone, seams: Object.fromEntries(Object.entries(m.seams).map(([k, v]) => [k, { cost: v.cost }])), inputs: m.inputs, core_raw_sha256: core };
   }
-  log(`base layer: ${frames.length} frames, ${computed} stitched, ${frames.length - computed} from the cache, ${written} cores written`);
+  log(`base layer${useZ6 ? " (z6 1792px)" : ""}: ${frames.length} frames, ${computed} stitched, ${frames.length - computed} from the cache, ${written} cores written${useZ6 ? `, ${hiresFiles.size} upscaled` : ""}`);
   return frames.length ? {
-    step_cells: BASE_STEP, metres_per_px: BASE_MPP, core_px: CELL_PX, origin_canvas_px: [r.ox, r.oy], span_canvas_px: BASE_STEP * CELL_PX,
-    placement: "core of base cell (I, J) covers canvas px x in [ox + 7168 I, ox + 7168 (I + 1)), y in [oy + 7168 J, oy + 7168 (J + 1)); 1 core px = 8 x 8 canvas px",
+    step_cells: BASE_STEP, metres_per_px: outMpp, core_px: outCorePx, origin_canvas_px: [r.ox, r.oy], span_canvas_px: BASE_STEP * CELL_PX,
+    placement: `core of base cell (I, J) covers canvas px x in [ox + 7168 I, ox + 7168 (I + 1)), y in [oy + 7168 J, oy + 7168 (J + 1)); 1 core px = ${useZ6 ? "4 x 4" : "8 x 8"} canvas px`,
     rect_cells: { i: [r.i0, r.i1], j: [r.j0, r.j1] }, cells,
   } : null;
+}
+
+function hiresAuthoritative(T) {
+  const objectsPath = path.join(T, "objects.json");
+  if (!fs.existsSync(objectsPath)) return true;
+  const statePath = path.join(path.dirname(T), ".sourcesync.json");
+  try {
+    const syncState = JSON.parse(fs.readFileSync(statePath, "utf8"));
+    if (Array.isArray(syncState?.sets) && syncState.sets.includes("hires")) return true;
+  } catch { /* fall through to objects.json check */ }
+  try {
+    const man = JSON.parse(fs.readFileSync(objectsPath, "utf8"));
+    const objects = man?.objects || {};
+    return !Object.keys(objects).some((k) => /^stitched-2k\/(?!base\/)/.test(k));
+  } catch {
+    return false;
+  }
+}
+
+export async function stitchHires(T, cells, log = () => {}) {
+  const dir = path.join(T, "stitched-2k");
+  const idxPath = path.join(dir, "index.json");
+  let prev = null;
+  try { prev = JSON.parse(fs.readFileSync(idxPath, "utf8")); } catch {}
+  if (!hiresAuthoritative(T)) {
+    log("hires z9 index: skipped (hires set not pulled from bucket)");
+    return prev;
+  }
+  const nextCells = {};
+  let count = 0;
+  for (const c of cells) {
+    const rel = `${c.area}/${c.id}.webp`;
+    const p = path.join(dir, rel);
+    if (!fs.existsSync(p)) continue;
+    const sha = sha256(fs.readFileSync(p));
+    nextCells[c.id] = { i: c.i, j: c.j, area: c.area, file: rel, sha256: sha };
+    count++;
+  }
+  if (!count) {
+    if (fs.existsSync(idxPath)) {
+      fs.rmSync(idxPath, { force: true });
+      log("hires z9 index: removed stale stitched-2k/index.json (0 hires cells)");
+    }
+    return null;
+  }
+  if (
+    prev &&
+    prev.version === "stitched-2k-v1" &&
+    prev.core_px === BASE_Z6_PX &&
+    prev.metres_per_px === 0.125 &&
+    JSON.stringify(prev.cells) === JSON.stringify(nextCells)
+  ) {
+    return prev;
+  }
+  const idx = {
+    version: "stitched-2k-v1",
+    updated: new Date().toISOString(),
+    core_px: BASE_Z6_PX,
+    metres_per_px: 0.125,
+    cells: nextCells,
+  };
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(idxPath, JSON.stringify(idx, null, 1) + "\n");
+  log(`hires z9 index: ${count} cell(s) written to stitched-2k/index.json`);
+  return idx;
 }
 
 /**
@@ -862,10 +946,10 @@ export async function stitchBase(T, OUT, log = () => {}, { cache = new StepCache
  * previous index entry, from the same code hash, which covers the encoder version) has the
  * same raw-pixel hash and the file exists. Returns true when it wrote the file.
  */
-export async function writeCore(rgb, file, core, prev) {
+export async function writeCore(rgb, file, core, prev, size = CELL_PX) {
   if (prev && prev.core_raw_sha256 === core && fs.existsSync(file)) return false;
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  await sharp(rgb, { raw: { width: CELL_PX, height: CELL_PX, channels: 3 } }).webp({ quality: 90 }).toFile(file);
+  await sharp(rgb, { raw: { width: size, height: size, channels: 3 } }).webp({ quality: 90 }).toFile(file);
   return true;
 }
 
@@ -950,7 +1034,7 @@ async function main() {
     version: STITCH_VERSION, updated: new Date().toISOString(), format: "docs/stitched-tiles.md",
     core_px: CELL_PX, metres_per_px: 0.25, feather_px: F, sea_model: SEA_MODEL,
     placement: "core of cell (i, j) covers canvas px x in [896 i - 448, 896 i + 448), y in [896 j - 448, 896 j + 448)",
-    attribution: "3D base data: Google. Image model: xAI Grok Imagine. Open sea and OSM water: procedural. Water mask: © OpenStreetMap contributors, ODbL.",
+    attribution: "3D base data: Google. Image model: Google Gemini / xAI Grok Imagine. Open sea and OSM water: procedural. Water mask: © OpenStreetMap contributors, ODbL.",
     osm_water: osmWater ? OSM_WATER_MODEL : null,
     beach: osmWater ? BEACH_MODEL : null,
     even_tone: shifts.size ? EVEN_TONE : null,
@@ -981,6 +1065,7 @@ async function main() {
   log(`cores: ${cells.length}, ${written} written, ${cells.length - written} unchanged (${(timings.cores / 1000).toFixed(1)} s)`);
   t = Date.now();
   index.base = await stitchBase(T, OUT, log, { cache, prev: prevCells?.base, force: full });
+  await stitchHires(T, order, log);
   timings.base = Date.now() - t;
 
   // previews (1 m/px): per area, Phase 2, and a Phase 2 seam QA view; each only when one

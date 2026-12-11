@@ -33,7 +33,7 @@ use itaverso_proto::{
     },
 };
 use itaverso_shared::grid::{self, LonLat};
-use itaverso_shared::pyramid::{MATRIZ_PYRAMID_PX, MAX_LEVEL};
+use itaverso_shared::pyramid::{MATRIZ_PYRAMID_PX, MAX_LEVEL, WORLD_LEVEL};
 use itaverso_shared::vessel;
 
 use crate::camera::CamState;
@@ -448,10 +448,10 @@ fn viewport_canvas(cam: &CamState) -> LiveRect {
     }
 }
 
-/// The pyramid level on screen, fractional (0 = whole map … 8 = 0.25 m/px).
+/// The pyramid level on screen, fractional (0 = whole map ... 8 = 0.25 m/px, 9 = 0.125 m/px).
 fn zoom_level(cam: &CamState) -> f32 {
     let w = cam.world_per_physical_px().max(1e-3);
-    (f32::from(MAX_LEVEL) - w.log2()).clamp(0.0, f32::from(MAX_LEVEL))
+    (f32::from(WORLD_LEVEL) - w.log2()).clamp(0.0, f32::from(MAX_LEVEL))
 }
 
 fn send_subscribe(store: &mut LiveStore, rect: LiveRect, zoom: f32, now: f64) {

@@ -20,7 +20,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
-use itaverso_shared::pyramid::{MAX_LEVEL, TILE_PX, TileId};
+use itaverso_shared::pyramid::{MAX_LEVEL, TILE_PX, TileId, WORLD_LEVEL};
 use rayon::prelude::*;
 
 use crate::hash::Fnv;
@@ -146,9 +146,9 @@ pub fn hash_pyramid(src: &dyn Source, opt: &Options) -> Hashes {
         all.insert(t, h.finish());
     }
     let base_tiles = src.base_tiles();
-    for z in (0..MAX_LEVEL).rev() {
+    for z in (0..WORLD_LEVEL).rev() {
         let mut parents: BTreeMap<TileId, Fnv> = BTreeMap::new();
-        // tiles that exist with or without children: the base layer's z 5 tiles (#137)
+        // tiles that exist with or without children: the base layer's base-level tiles (#137, #260)
         for &t in base_tiles.iter().filter(|t| t.z == z) {
             parents.entry(t).or_insert_with(|| {
                 let mut f = Fnv::new();
@@ -184,6 +184,13 @@ pub fn hash_pyramid(src: &dyn Source, opt: &Options) -> Hashes {
             }
             (t, f.finish())
         }));
+    }
+    // Selective z 9 super-resolution tiles are hashed independently so z 0..=8 stay invariant.
+    for t in src.hires_tiles() {
+        let mut h = Fnv::new();
+        h.u64(settings);
+        h.u64(src.hires_tile_hash(t));
+        all.insert(t, h.finish());
     }
     all
 }
@@ -244,7 +251,7 @@ pub fn build(src: &dyn Source, opt: &Options) -> Result<Vec<LevelReport>, String
     let mut reports = vec![LevelReport::default(); usize::from(MAX_LEVEL) + 1];
     // finished images of the current level's dirty tiles, made from their children
     let mut made: HashMap<TileId, Rgb> = HashMap::new();
-    for z in (0..=MAX_LEVEL).rev() {
+    for z in (0..=WORLD_LEVEL).rev() {
         let level: Vec<TileId> = new
             .range(TileId::new(z, 0, 0)..TileId::new(z + 1, 0, 0))
             .map(|(t, _)| *t)
@@ -286,7 +293,7 @@ pub fn build(src: &dyn Source, opt: &Options) -> Result<Vec<LevelReport>, String
                 }
                 let img = match pre {
                     Some(img) => img,
-                    None if z == MAX_LEVEL => src.render(t, opt.background)?,
+                    None if z == WORLD_LEVEL => src.render(t, opt.background)?,
                     // a dirty tile with no child to make it from: its base, or nothing
                     None => src
                         .render_base(t, opt.background)?
@@ -298,13 +305,13 @@ pub fn build(src: &dyn Source, opt: &Options) -> Result<Vec<LevelReport>, String
                 }
                 // a tile pass 2 reads back from WebP (every z 8 tile) gives its edges from the
                 // same decoded pixels, so both parents along an edge mosaic identical pixels
-                let e = if z == MAX_LEVEL {
+                let e = if z == WORLD_LEVEL {
                     Edges::of(&decode_webp(&bytes).map_err(|e| format!("{}: {e}", path.display()))?)
                 } else {
                     Edges::of(&img)
                 };
                 std::fs::write(&path, bytes).map_err(|e| format!("{}: {e}", path.display()))?;
-                Ok((t, true, e, (z < MAX_LEVEL).then_some(img)))
+                Ok((t, true, e, (z < WORLD_LEVEL).then_some(img)))
             })
             .collect();
         let mut edges: HashMap<TileId, Edges> = HashMap::new();
@@ -357,6 +364,31 @@ pub fn build(src: &dyn Source, opt: &Options) -> Result<Vec<LevelReport>, String
         r.written = written;
         r.tiles = level.len();
         r.bytes = level
+            .iter()
+            .map(|t| std::fs::metadata(file(*t)).map_or(0, |m| m.len()))
+            .sum();
+    }
+    let hires_level: Vec<TileId> = new
+        .range(TileId::new(MAX_LEVEL, 0, 0)..TileId::new(MAX_LEVEL + 1, 0, 0))
+        .map(|(t, _)| *t)
+        .collect();
+    if !hires_level.is_empty() {
+        let dirty_hires: Vec<TileId> = hires_level.iter().copied().filter(|t| dirty[t]).collect();
+        dirty_hires
+            .par_iter()
+            .try_for_each(|&t| -> Result<(), String> {
+                let path = file(t);
+                let img = src.render_hires(t, opt.background)?;
+                let bytes = encode_webp(&img, opt.quality)?;
+                if let Some(dir) = path.parent() {
+                    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+                }
+                std::fs::write(&path, bytes).map_err(|e| format!("{}: {e}", path.display()))
+            })?;
+        let hr = &mut reports[usize::from(MAX_LEVEL)];
+        hr.tiles = hires_level.len();
+        hr.written = dirty_hires.len();
+        hr.bytes = hires_level
             .iter()
             .map(|t| std::fs::metadata(file(*t)).map_or(0, |m| m.len()))
             .sum();
@@ -600,6 +632,97 @@ mod tests {
                 "right parent column {x}: {got}, whole level {want}"
             );
         }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn selective_hires_z9_preserves_z0_to_z8_and_fills_boundary_from_z8() {
+        use crate::source::{Frame, HIRES_CORE_PX, HiResCores, StitchedCores, WithHiRes};
+        use itaverso_shared::grid::Cell;
+
+        let dir = std::env::temp_dir().join(format!("itaverso-tiler-z9-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let p00 = dir.join("c0_0.webp");
+        let p10 = dir.join("c1_0.webp");
+        std::fs::write(
+            &p00,
+            encode_webp(&Rgb::filled(896, [80, 90, 100]), 95.0).unwrap(),
+        )
+        .unwrap();
+        std::fs::write(
+            &p10,
+            encode_webp(&Rgb::filled(896, [120, 130, 140]), 95.0).unwrap(),
+        )
+        .unwrap();
+        let detail = StitchedCores::from_frames(
+            "t".into(),
+            vec![
+                Frame {
+                    cell: Cell::new(0, 0),
+                    path: p00,
+                    hash: 1,
+                },
+                Frame {
+                    cell: Cell::new(1, 0),
+                    path: p10,
+                    hash: 2,
+                },
+            ],
+        );
+
+        let opt = Options {
+            out: dir.join("pyr"),
+            quality: 90.0,
+            ..Options::default()
+        };
+        let rep_base = build(&detail, &opt).unwrap();
+        assert_eq!(rep_base[9].tiles, 0);
+        let hashes_base = hash_pyramid(&detail, &opt);
+        let z8_tile = TileId::new(8, 113, 30);
+        let z8_bytes_before = std::fs::read(opt.out.join(z8_tile.path("webp"))).unwrap();
+
+        // Now attach sparse HiResCores covering only cell (0, 0) (cell (1, 0) stays z8 only).
+        let h00 = dir.join("h0_0.webp");
+        std::fs::write(
+            &h00,
+            encode_webp(&Rgb::filled(HIRES_CORE_PX, [200, 40, 20]), 95.0).unwrap(),
+        )
+        .unwrap();
+        let hires = HiResCores::from_frames(vec![Frame {
+            cell: Cell::new(0, 0),
+            path: h00,
+            hash: 99,
+        }]);
+        let src_hi = WithHiRes::new(Box::new(detail), hires);
+        let hashes_hi = hash_pyramid(&src_hi, &opt);
+        for (t, h) in &hashes_base {
+            assert_eq!(hashes_hi.get(t), Some(h), "hash changed at {t:?}");
+        }
+        let rep_hi = build(&src_hi, &opt).unwrap();
+        assert!(
+            rep_hi[..9].iter().all(|r| r.written == 0),
+            "z0..=8 untouched"
+        );
+        assert!(rep_hi[9].tiles > 0 && rep_hi[9].written == rep_hi[9].tiles);
+        assert_eq!(
+            std::fs::read(opt.out.join(z8_tile.path("webp"))).unwrap(),
+            z8_bytes_before,
+            "sparse z9 must not overwrite z8 parents"
+        );
+
+        // Tile 9/227/60 spans canvas x 320..576: x 320..448 is hires (0, 0) [200,40,20],
+        // x 448..576 is uncovered by hires and falls back to z8 cell (1, 0) [120,130,140].
+        let boundary = decode_webp(&std::fs::read(opt.out.join("9/227/60.webp")).unwrap()).unwrap();
+        let left_px = &boundary.data[(256 * 512 + 32) * 3..][..3];
+        let right_px = &boundary.data[(256 * 512 + 480) * 3..][..3];
+        assert!(left_px[0].abs_diff(200) <= 6, "hires half: {left_px:?}");
+        assert!(
+            right_px[0].abs_diff(120) <= 8,
+            "z8 fallback half: {right_px:?}"
+        );
+
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

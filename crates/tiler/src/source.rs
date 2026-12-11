@@ -9,16 +9,20 @@
 //!   `coverage.json`) stitched with the v0 rule of `pipeline/seams.mjs`: each frame keeps its
 //!   896 px core and neighbours are cross-faded over 14 px on each side of the core edge.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use itaverso_shared::grid::{
     CELL_PX, Cell, FEATHER_PX, FRAME_PX, OVERLAP_PX, PxRect, cell_core_px, cell_frame_px,
 };
-use itaverso_shared::pyramid::{MAX_LEVEL, TILE_PX, TileId, tiles_touching};
+use itaverso_shared::pyramid::{MAX_LEVEL, TILE_PX, TileId, WORLD_LEVEL, tiles_touching};
 
 use crate::hash::Fnv;
 use crate::img::Rgb;
+
+/// High-resolution (`0.125 m/px`, `z 9`) core side length in px (`2 * CELL_PX`).
+pub const HIRES_CORE_PX: u32 = (CELL_PX as u32) * 2;
+const HIRES_VERSION: &str = "hires-v1";
 
 /// Something that can paint deepest-level (z 8) pyramid tiles.
 pub trait Source: Sync {
@@ -62,6 +66,22 @@ pub trait Source: Sync {
     /// written as comment lines at the top of `manifest.txt` (`build.rs`). `None`: no base.
     fn coverage(&self) -> Option<Coverage> {
         None
+    }
+    /// Selective `z 9` tiles (`0.125 m/px`, #260) painted independently without overwriting `z 8`.
+    fn hires_tiles(&self) -> Vec<TileId> {
+        Vec::new()
+    }
+    /// Content hash for selective `z 9` tile `t`.
+    fn hires_tile_hash(&self, _t: TileId) -> u64 {
+        0
+    }
+    /// Paints selective `z 9` tile `t` (`512 x 512` RGB).
+    fn render_hires(&self, _t: TileId, _bg: [u8; 3]) -> Result<Rgb, String> {
+        Err("hires tiles requested without HiResCores source".into())
+    }
+    /// Detail cells painted into selective `z 9` tile `t`.
+    fn hires_tile_cells(&self, _t: TileId) -> Vec<Cell> {
+        Vec::new()
     }
 }
 
@@ -135,11 +155,11 @@ impl CellFrames {
         frames.sort_by_key(|f| f.cell);
         let mut by_tile: BTreeMap<TileId, Vec<usize>> = BTreeMap::new();
         for (k, f) in frames.iter().enumerate() {
-            let (cx, cy) = tiles_touching(MAX_LEVEL, painted_rect(f.cell));
+            let (cx, cy) = tiles_touching(WORLD_LEVEL, painted_rect(f.cell));
             for y in cy {
                 for x in cx.clone() {
                     by_tile
-                        .entry(TileId::new(MAX_LEVEL, x, y))
+                        .entry(TileId::new(WORLD_LEVEL, x, y))
                         .or_default()
                         .push(k);
                 }
@@ -307,11 +327,11 @@ impl StitchedCores {
         frames.sort_by_key(|f| f.cell);
         let mut by_tile: BTreeMap<TileId, Vec<usize>> = BTreeMap::new();
         for (k, f) in frames.iter().enumerate() {
-            let (cx, cy) = tiles_touching(MAX_LEVEL, cell_core_px(f.cell));
+            let (cx, cy) = tiles_touching(WORLD_LEVEL, cell_core_px(f.cell));
             for y in cy {
                 for x in cx.clone() {
                     by_tile
-                        .entry(TileId::new(MAX_LEVEL, x, y))
+                        .entry(TileId::new(WORLD_LEVEL, x, y))
                         .or_default()
                         .push(k);
                 }
@@ -398,14 +418,284 @@ fn decode_frame(path: &Path) -> Result<Vec<u8>, String> {
 fn decode_square(path: &Path, size: u32) -> Result<Vec<u8>, String> {
     let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let img = crate::img::decode_webp(&bytes).map_err(|e| format!("{}: {e}", path.display()))?;
-    if img.size != size {
+    let data = if img.size == size {
+        img.data
+    } else if img.size > size {
+        // Accept an uncropped frame (e.g. `1024` or `2048` with symmetric overlap) by taking
+        // the central `size x size` core, matching `docs/grid.md`.
+        let margin = ((img.size - size) / 2) as usize;
+        let full = img.size as usize;
+        let s = size as usize;
+        let mut out = Vec::with_capacity(s * s * 3);
+        for y in 0..s {
+            let row = ((y + margin) * full + margin) * 3;
+            out.extend_from_slice(&img.data[row..row + s * 3]);
+        }
+        out
+    } else {
         return Err(format!(
             "{}: {} px wide, expected {size}",
             path.display(),
             img.size
         ));
+    };
+    Ok(data)
+}
+
+/// Selective `0.125 m/px` (`1792 x 1792`) high-resolution cores (`stitched-2k/index.json`, #260).
+pub struct HiResCores {
+    frames: Vec<Frame>,
+    cells: BTreeSet<Cell>,
+    by_tile: BTreeMap<TileId, Vec<usize>>,
+}
+
+impl HiResCores {
+    /// `Ok(None)` if `<tiles_dir>/stitched-2k/index.json` does not exist.
+    pub fn load(tiles_dir: &Path) -> Result<Option<Self>, String> {
+        let dir = tiles_dir.join("stitched-2k");
+        let idx_path = dir.join("index.json");
+        let Ok(text) = std::fs::read_to_string(&idx_path) else {
+            return Ok(None);
+        };
+        let idx: serde_json::Value =
+            serde_json::from_str(&text).map_err(|e| format!("{}: {e}", idx_path.display()))?;
+        if idx["core_px"].as_f64() != Some(f64::from(HIRES_CORE_PX)) {
+            return Err(format!(
+                "{}: core_px is not {HIRES_CORE_PX}",
+                idx_path.display()
+            ));
+        }
+        let cells = idx["cells"]
+            .as_object()
+            .ok_or("stitched-2k/index.json has no `cells`")?;
+        let mut frames = Vec::new();
+        for (id, c) in cells {
+            let (Some(i), Some(j), Some(file)) =
+                (c["i"].as_i64(), c["j"].as_i64(), c["file"].as_str())
+            else {
+                return Err(format!("hires cell {id}: no i/j/file"));
+            };
+            let path = dir.join(file);
+            let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+            let mut h = Fnv::new();
+            h.bytes(&bytes);
+            frames.push(Frame {
+                cell: Cell::new(i as i32, j as i32),
+                path,
+                hash: h.finish(),
+            });
+        }
+        Ok(Some(Self::from_frames(frames)))
     }
-    Ok(img.data)
+
+    pub fn from_frames(mut frames: Vec<Frame>) -> Self {
+        frames.sort_by_key(|f| f.cell);
+        let cells = frames.iter().map(|f| f.cell).collect();
+        let mut by_tile: BTreeMap<TileId, Vec<usize>> = BTreeMap::new();
+        for (k, f) in frames.iter().enumerate() {
+            let (cx, cy) = tiles_touching(MAX_LEVEL, cell_core_px(f.cell));
+            for y in cy {
+                for x in cx.clone() {
+                    by_tile
+                        .entry(TileId::new(MAX_LEVEL, x, y))
+                        .or_default()
+                        .push(k);
+                }
+            }
+        }
+        Self {
+            frames,
+            cells,
+            by_tile,
+        }
+    }
+}
+
+/// Attaches optional selective `z 9` [`HiResCores`] without altering any `z 0..=8` output (#260).
+pub struct WithHiRes {
+    pub detail: Box<dyn Source>,
+    pub hires: HiResCores,
+    detail_tiles: BTreeSet<TileId>,
+}
+
+impl WithHiRes {
+    pub fn new(detail: Box<dyn Source>, hires: HiResCores) -> Self {
+        let detail_tiles = detail.tiles().into_iter().collect();
+        Self {
+            detail,
+            hires,
+            detail_tiles,
+        }
+    }
+
+    fn fully_covered(&self, t: TileId) -> bool {
+        let tr = t.canvas_rect();
+        let i0 = ((tr.x0 + CELL_PX / 2.0) / CELL_PX).floor() as i32;
+        let i1 = ((tr.x1 - 1e-6 + CELL_PX / 2.0) / CELL_PX).floor() as i32;
+        let j0 = ((tr.y0 + CELL_PX / 2.0) / CELL_PX).floor() as i32;
+        let j1 = ((tr.y1 - 1e-6 + CELL_PX / 2.0) / CELL_PX).floor() as i32;
+        (j0..=j1).all(|j| (i0..=i1).all(|i| self.hires.cells.contains(&Cell::new(i, j))))
+    }
+
+    fn upsample_parent_quadrant(parent: &Rgb, qx: u32, qy: u32) -> Rgb {
+        let n = TILE_PX as usize;
+        let h = n / 2;
+        let (ox, oy) = (qx as usize * h, qy as usize * h);
+        let mut out = Rgb::filled(TILE_PX, [0, 0, 0]);
+        let at = |sx: usize, sy: usize, c: usize| -> f32 {
+            let (cx, cy) = (sx.min(n - 1), sy.min(n - 1));
+            f32::from(parent.data[(cy * n + cx) * 3 + c])
+        };
+        for y in 0..n {
+            let py = oy as f64 + (y as f64 + 0.5) * 0.5 - 0.5;
+            let y0 = py.floor().max(0.0) as usize;
+            let fy = (py - y0 as f64).max(0.0) as f32;
+            for x in 0..n {
+                let px = ox as f64 + (x as f64 + 0.5) * 0.5 - 0.5;
+                let x0 = px.floor().max(0.0) as usize;
+                let fx = (px - x0 as f64).max(0.0) as f32;
+                let dst = (y * n + x) * 3;
+                for c in 0..3 {
+                    let top = at(x0, y0, c) + (at(x0 + 1, y0, c) - at(x0, y0, c)) * fx;
+                    let bot = at(x0, y0 + 1, c) + (at(x0 + 1, y0 + 1, c) - at(x0, y0 + 1, c)) * fx;
+                    out.data[dst + c] = (top + (bot - top) * fy).round().clamp(0.0, 255.0) as u8;
+                }
+            }
+        }
+        out
+    }
+}
+
+impl Source for WithHiRes {
+    fn name(&self) -> String {
+        format!(
+            "{}; {} hi-res 2x cores (z {MAX_LEVEL})",
+            self.detail.name(),
+            self.hires.frames.len()
+        )
+    }
+
+    fn tiles(&self) -> Vec<TileId> {
+        self.detail.tiles()
+    }
+
+    fn tile_hash(&self, t: TileId) -> u64 {
+        self.detail.tile_hash(t)
+    }
+
+    fn render(&self, t: TileId, bg: [u8; 3]) -> Result<Rgb, String> {
+        self.detail.render(t, bg)
+    }
+
+    fn cells(&self) -> Vec<Cell> {
+        self.detail.cells()
+    }
+
+    fn base_tiles(&self) -> Vec<TileId> {
+        self.detail.base_tiles()
+    }
+
+    fn base_hash(&self, t: TileId) -> u64 {
+        self.detail.base_hash(t)
+    }
+
+    fn render_base(&self, t: TileId, bg: [u8; 3]) -> Result<Option<Rgb>, String> {
+        self.detail.render_base(t, bg)
+    }
+
+    fn cell_hashes(&self) -> Vec<(Cell, u64)> {
+        self.detail.cell_hashes()
+    }
+
+    fn tile_cells(&self, t: TileId) -> Vec<Cell> {
+        self.detail.tile_cells(t)
+    }
+
+    fn tile_base_cells(&self, t: TileId) -> Vec<String> {
+        self.detail.tile_base_cells(t)
+    }
+
+    fn coverage(&self) -> Option<Coverage> {
+        self.detail.coverage()
+    }
+
+    fn hires_tiles(&self) -> Vec<TileId> {
+        self.hires.by_tile.keys().copied().collect()
+    }
+
+    fn hires_tile_hash(&self, t: TileId) -> u64 {
+        let mut h = Fnv::new();
+        h.str(HIRES_VERSION);
+        for &k in self.hires.by_tile.get(&t).map(Vec::as_slice).unwrap_or(&[]) {
+            let f = &self.hires.frames[k];
+            h.i64(f.cell.i.into());
+            h.i64(f.cell.j.into());
+            h.u64(f.hash);
+        }
+        if !self.fully_covered(t)
+            && let Some(parent) = t.parent()
+        {
+            h.u64(1);
+            if self.detail_tiles.contains(&parent) {
+                h.u64(self.detail.tile_hash(parent));
+            } else {
+                h.u64(self.detail.base_hash(parent));
+            }
+        }
+        h.finish()
+    }
+
+    fn render_hires(&self, t: TileId, bg: [u8; 3]) -> Result<Rgb, String> {
+        let mut out = if !self.fully_covered(t)
+            && let Some(parent) = t.parent()
+        {
+            let parent_img = if self.detail_tiles.contains(&parent) {
+                Some(self.detail.render(parent, bg)?)
+            } else {
+                self.detail.render_base(parent, bg)?
+            };
+            match parent_img {
+                Some(img) => Self::upsample_parent_quadrant(&img, t.x % 2, t.y % 2),
+                None => Rgb::filled(TILE_PX, bg),
+            }
+        } else {
+            Rgb::filled(TILE_PX, bg)
+        };
+
+        let n = i64::from(TILE_PX);
+        let c = i64::from(HIRES_CORE_PX);
+        let tr = t.canvas_rect();
+        let tx0 = (tr.x0 * 2.0).round() as i64;
+        let ty0 = (tr.y0 * 2.0).round() as i64;
+        for &k in self.hires.by_tile.get(&t).map(Vec::as_slice).unwrap_or(&[]) {
+            let f = &self.hires.frames[k];
+            let core = decode_square(&f.path, HIRES_CORE_PX)?;
+            let cr = cell_core_px(f.cell);
+            let cx0 = (cr.x0 * 2.0).round() as i64;
+            let cy0 = (cr.y0 * 2.0).round() as i64;
+            let (dx, dy) = (tx0 - cx0, ty0 - cy0);
+            for y in 0..n {
+                let v = y + dy;
+                if !(0..c).contains(&v) {
+                    continue;
+                }
+                let (x0, x1) = ((-dx).clamp(0, n), (c - dx).clamp(0, n));
+                if x0 >= x1 {
+                    continue;
+                }
+                let o = ((y * n + x0) * 3) as usize;
+                let s = ((v * c + x0 + dx) * 3) as usize;
+                let len = ((x1 - x0) * 3) as usize;
+                out.data[o..o + len].copy_from_slice(&core[s..s + len]);
+            }
+        }
+        Ok(out)
+    }
+
+    fn hires_tile_cells(&self, t: TileId) -> Vec<Cell> {
+        let ks = self.hires.by_tile.get(&t).map(Vec::as_slice).unwrap_or(&[]);
+        ks.iter().map(|&k| self.hires.frames[k].cell).collect()
+    }
 }
 
 #[cfg(test)]

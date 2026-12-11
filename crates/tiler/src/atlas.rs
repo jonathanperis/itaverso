@@ -16,7 +16,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
 
 use itaverso_shared::grid::{CELL_PX, Cell, PxRect, cell_core_px, px_to_lonlat};
-use itaverso_shared::pyramid::{MAX_LEVEL, TileId};
+use itaverso_shared::pyramid::{MAX_LEVEL, TileId, WORLD_LEVEL};
 use serde_json::Value;
 
 use crate::build::{self, Hashes};
@@ -278,10 +278,10 @@ const RUN_COLUMNS: [(&str, T); 18] = [
 /// children's cells).
 pub fn tile_cells(src: &dyn Source, hashes: &Hashes) -> BTreeMap<TileId, BTreeSet<Cell>> {
     let mut out: BTreeMap<TileId, BTreeSet<Cell>> = BTreeMap::new();
-    for t in hashes.keys().filter(|t| t.z == MAX_LEVEL) {
+    for t in hashes.keys().filter(|t| t.z == WORLD_LEVEL) {
         out.insert(*t, src.tile_cells(*t).into_iter().collect());
     }
-    for z in (0..MAX_LEVEL).rev() {
+    for z in (0..WORLD_LEVEL).rev() {
         let level: Vec<(TileId, BTreeSet<Cell>)> = out
             .range(TileId::new(z + 1, 0, 0)..TileId::new(z + 2, 0, 0))
             .map(|(t, c)| (*t, c.clone()))
@@ -291,6 +291,9 @@ pub fn tile_cells(src: &dyn Source, hashes: &Hashes) -> BTreeMap<TileId, BTreeSe
                 .or_default()
                 .extend(cells);
         }
+    }
+    for t in hashes.keys().filter(|t| t.z == MAX_LEVEL) {
+        out.insert(*t, src.hires_tile_cells(*t).into_iter().collect());
     }
     out
 }
@@ -416,7 +419,7 @@ pub fn build(inp: &Inputs, src: &dyn Source, opt: &build::Options) -> Result<Atl
             .get(cell)
             .into_iter()
             .flatten()
-            .filter(|t| t.z == MAX_LEVEL)
+            .filter(|t| t.z == WORLD_LEVEL)
             .copied()
             .collect();
         for t in &z8 {
@@ -635,7 +638,7 @@ pub fn build(inp: &Inputs, src: &dyn Source, opt: &build::Options) -> Result<Atl
         },
         Layer {
             name: "tiles",
-            description: "Itaverso deep-zoom pyramid tiles (z 0-8, 512 px): ground footprint, \
+            description: "Itaverso deep-zoom pyramid tiles (z 0-9, 512 px): ground footprint, \
                           input hash (manifest.txt) and R2 key t/z/x/y-<hash>.webp."
                 .into(),
             geometry: true,

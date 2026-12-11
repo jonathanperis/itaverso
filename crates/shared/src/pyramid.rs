@@ -6,11 +6,14 @@
 
 /// Pyramid tile size, px (same as the viewer POC's `TILE`).
 pub const TILE_PX: u32 = 512;
-/// Deepest level; z = [`MAX_LEVEL`] is the full 0.25 m/px canvas, each level up halves it.
-pub const MAX_LEVEL: u8 = 8;
-/// Canvas px of the pyramid's top-left corner (from `tools/grid/count_tiles.py`).
+/// Canonical world-space level; z = [`WORLD_LEVEL`] is the `0.25 m/px` canvas where
+/// [`CANVAS_PX`] and [`ORIGIN_PX`] live, each level above it halves resolution.
+pub const WORLD_LEVEL: u8 = 8;
+/// Deepest supported pyramid level (`z 9` = `0.125 m/px` selective super-resolution).
+pub const MAX_LEVEL: u8 = 9;
+/// Canvas px of the pyramid's top-left corner at [`WORLD_LEVEL`] (from `tools/grid/count_tiles.py`).
 pub const ORIGIN_PX: (i64, i64) = (-57_792, -15_680);
-/// Size of the whole coverage's cell bounding box at the deepest level, px.
+/// Size of the whole coverage's cell bounding box at [`WORLD_LEVEL`], px (`0.25 m/px`).
 pub const CANVAS_PX: (u32, u32) = (94_976, 19_712);
 
 use crate::grid::PxRect;
@@ -48,12 +51,13 @@ impl TileId {
         out
     }
 
-    /// Size of this tile in deepest-level px (512 at z 8, doubling each level up).
+    /// Size of this tile in [`WORLD_LEVEL`] (`0.25 m/px`) canvas px (`512` at z 8, `256` at z 9,
+    /// doubling each level up).
     pub fn span_px(self) -> u64 {
-        u64::from(TILE_PX) << (MAX_LEVEL - self.z)
+        level_span_px(self.z)
     }
 
-    /// The area this tile covers, in deepest-level **canvas** px (see [`crate::grid`]).
+    /// The area this tile covers, in [`WORLD_LEVEL`] (`0.25 m/px`) **canvas** px (see [`crate::grid`]).
     /// Tiles on the right and bottom edge of a level may reach past [`CANVAS_PX`].
     pub fn canvas_rect(self) -> PxRect {
         let s = self.span_px() as f64;
@@ -75,10 +79,20 @@ impl TileId {
     }
 }
 
+/// Width of one level-`z` tile in [`WORLD_LEVEL`] (`0.25 m/px`) canvas px.
+pub fn level_span_px(z: u8) -> u64 {
+    assert!(z <= MAX_LEVEL, "level {z} > {MAX_LEVEL}");
+    if z <= WORLD_LEVEL {
+        u64::from(TILE_PX) << (WORLD_LEVEL - z)
+    } else {
+        u64::from(TILE_PX) >> (z - WORLD_LEVEL)
+    }
+}
+
 /// Tiles of level `z` that a canvas-px rectangle touches (half-open ranges of columns, rows),
 /// clipped to the level. Empty ranges if the rectangle misses the pyramid.
 pub fn tiles_touching(z: u8, r: PxRect) -> (std::ops::Range<u32>, std::ops::Range<u32>) {
-    let s = (u64::from(TILE_PX) << (MAX_LEVEL - z)) as f64;
+    let s = level_span_px(z) as f64;
     let (cols, rows) = level_tiles(z);
     let span = |a: f64, b: f64, o: i64, n: u32| {
         let lo = ((a - o as f64) / s).floor().max(0.0) as u32;
@@ -91,18 +105,23 @@ pub fn tiles_touching(z: u8, r: PxRect) -> (std::ops::Range<u32>, std::ops::Rang
     )
 }
 
-/// Pyramid px (deepest level) of the Igreja Matriz, cell (0, 0)'s centre: where the viewer
-/// starts.
+/// Pyramid px (at [`WORLD_LEVEL`], `0.25 m/px`) of the Igreja Matriz, cell (0, 0)'s centre: where
+/// the viewer starts.
 pub const MATRIZ_PYRAMID_PX: (f64, f64) = (-(ORIGIN_PX.0 as f64), -(ORIGIN_PX.1 as f64));
 
-/// Size in px of level `z` (each level up halves the previous one, rounding up).
+/// Size in px of level `z` (each level up halves [`CANVAS_PX`], levels below double it).
 pub fn level_size(z: u8) -> (u32, u32) {
     assert!(z <= MAX_LEVEL, "level {z} > {MAX_LEVEL}");
-    let shift = u32::from(MAX_LEVEL - z);
-    (
-        CANVAS_PX.0.div_ceil(1 << shift),
-        CANVAS_PX.1.div_ceil(1 << shift),
-    )
+    if z <= WORLD_LEVEL {
+        let shift = u32::from(WORLD_LEVEL - z);
+        (
+            CANVAS_PX.0.div_ceil(1 << shift),
+            CANVAS_PX.1.div_ceil(1 << shift),
+        )
+    } else {
+        let up = u32::from(z - WORLD_LEVEL);
+        (CANVAS_PX.0 << up, CANVAS_PX.1 << up)
+    }
 }
 
 /// Number of tile columns and rows at level `z`.
@@ -113,7 +132,12 @@ pub fn level_tiles(z: u8) -> (u32, u32) {
 
 /// Metres of image plane per px at level `z`.
 pub fn level_metres_per_px(z: u8) -> f64 {
-    crate::grid::METRES_PER_PX * f64::from(1u32 << (MAX_LEVEL - z))
+    assert!(z <= MAX_LEVEL, "level {z} > {MAX_LEVEL}");
+    if z <= WORLD_LEVEL {
+        crate::grid::METRES_PER_PX * f64::from(1u32 << (WORLD_LEVEL - z))
+    } else {
+        crate::grid::METRES_PER_PX / f64::from(1u32 << (z - WORLD_LEVEL))
+    }
 }
 
 /// Deepest-level canvas px → pyramid px at the deepest level.
@@ -146,10 +170,15 @@ mod tests {
             assert_eq!(c * r, tiles, "z{z} tiles");
             assert_eq!(level_metres_per_px(z), mpp, "z{z} m/px");
         }
-        let total: u32 = (0..=MAX_LEVEL)
+        let total: u32 = (0..=WORLD_LEVEL)
             .map(|z| level_tiles(z).0 * level_tiles(z).1)
             .sum();
         assert_eq!(total, 9758);
+        // z 9 selective super-resolution level (0.125 m/px, 256 canvas-px span)
+        assert_eq!(level_size(MAX_LEVEL), (189_952, 39_424));
+        assert_eq!(level_tiles(MAX_LEVEL), (371, 77));
+        assert_eq!(level_metres_per_px(MAX_LEVEL), 0.125);
+        assert_eq!(TileId::new(MAX_LEVEL, 0, 0).span_px(), 256);
     }
 
     #[test]
@@ -164,16 +193,22 @@ mod tests {
     #[test]
     fn tile_canvas_rects() {
         // z 8 tile (0, 0) starts at the pyramid origin; each level up doubles the span.
-        let t = TileId::new(MAX_LEVEL, 0, 0).canvas_rect();
+        let t = TileId::new(WORLD_LEVEL, 0, 0).canvas_rect();
         assert_eq!(
             (t.x0, t.y0, t.x1, t.y1),
             (-57_792.0, -15_680.0, -57_280.0, -15_168.0)
+        );
+        // z 9 covers half of z 8 (256 world canvas px)
+        let t9 = TileId::new(MAX_LEVEL, 0, 0).canvas_rect();
+        assert_eq!(
+            (t9.x0, t9.y0, t9.x1, t9.y1),
+            (-57_792.0, -15_680.0, -57_536.0, -15_424.0)
         );
         let t = TileId::new(0, 0, 0).canvas_rect();
         assert_eq!(t.x1 - t.x0, 512.0 * 256.0);
         // the Matriz (canvas 0, 0) is inside z 8 tile (112, 30): 57 792 / 512 = 112.9
         let (cx, cy) = tiles_touching(
-            MAX_LEVEL,
+            WORLD_LEVEL,
             PxRect {
                 x0: 0.0,
                 y0: 0.0,
@@ -182,6 +217,16 @@ mod tests {
             },
         );
         assert_eq!((cx, cy), (112..113, 30..31));
+        let (hx, hy) = tiles_touching(
+            MAX_LEVEL,
+            PxRect {
+                x0: 0.0,
+                y0: 0.0,
+                x1: 1.0,
+                y1: 1.0,
+            },
+        );
+        assert_eq!((hx, hy), (225..226, 61..62));
         assert_eq!(MATRIZ_PYRAMID_PX, (57_792.0, 15_680.0));
     }
 
@@ -213,9 +258,13 @@ mod tests {
         use crate::grid::{Cell, cell_frame_px};
         // the seed cell's 1024 px frame spans canvas -512..512, i.e. pyramid px 57 280..58 304
         // = z 8 columns 111..113 (57 280 / 512 = 111.9, 58 304 / 512 = 113.9)
-        let (cx, cy) = tiles_touching(MAX_LEVEL, cell_frame_px(Cell::new(0, 0)));
+        let (cx, cy) = tiles_touching(WORLD_LEVEL, cell_frame_px(Cell::new(0, 0)));
         assert_eq!(cx, 111..114);
         assert_eq!(cy, 29..32);
+        // at z 9 each tile is half as wide (256 world px)
+        let (hx, hy) = tiles_touching(MAX_LEVEL, cell_frame_px(Cell::new(0, 0)));
+        assert_eq!(hx, 223..228);
+        assert_eq!(hy, 59..64);
         // every cell of the coverage lands inside the pyramid at every level
         for (i, j) in [(-64, -17), (41, 4)] {
             for z in 0..=MAX_LEVEL {
@@ -230,6 +279,7 @@ mod tests {
             x1: -60_000.0,
             y1: 10.0,
         };
+        assert!(tiles_touching(WORLD_LEVEL, r).0.is_empty());
         assert!(tiles_touching(MAX_LEVEL, r).0.is_empty());
     }
 }

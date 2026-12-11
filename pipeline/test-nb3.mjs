@@ -9,6 +9,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 import { cameraAtPx, cellCamera, cellId, FRAME_PX, MPP } from "./grid.mjs";
+import { stitchBase, stitchHires } from "./stitch.mjs";
 import { checkFrame } from "./checks.mjs";
 import { overlapMad } from "./seams.mjs";
 import {
@@ -77,7 +78,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
   assert.equal(req.generationConfig.imageConfig.imageSize, "2K");
   assert.equal(req.generationConfig.imageConfig.aspectRatio, "1:1");
   assert.equal(req.generationConfig.imageConfig.background, "TRANSPARENT");
-  assert.deepEqual(req.generationConfig.imageConfig.imageOutputOptions, { mimeType: "image/png" });
+  assert.ok(!("imageOutputOptions" in req.generationConfig.imageConfig), "imageOutputOptions omitted for v1beta compatibility");
   assert.deepEqual(req.generationConfig.thinkingConfig, { thinkingLevel: "MEDIUM" });
   assert.deepEqual(req.tools, [{ googleSearch: { searchTypes: { webSearch: {}, imageSearch: {} } } }]);
   assert.deepEqual(req.contents[0].parts[0].imageMetadata, { referenceType: "BASE_IMAGE" });
@@ -256,7 +257,8 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 // 6. Validate all v2 prompt JSON schemas
 {
   const prompts = [
-    ["tile-gemini-v2-day-2x2", { model: "gemini-nano-banana-3", resolution: "2K", macro_2x2: true, mask_border_lock: true, thinking_level: "MEDIUM" }],
+    ["tile-gemini-v2-day-2x2", { model: "gemini-nano-banana-3", resolution: "2K", macro_2x2: true, thinking_level: "MEDIUM" }],
+    ["tile-gemini-base-v1", { model: "gemini-nano-banana-3", resolution: "1K", neighbour_context: true, thinking_level: "MEDIUM" }],
     ["tile-gemini-v2-upscale-4k", { model: "gemini-nano-banana-3", resolution: "4K", task: "UPSCALE", no_render: true }],
     ["tile-gemini-v2-upscale-base-2k", { model: "gemini-nano-banana-3", resolution: "2K", task: "UPSCALE", no_render: true }],
     ["tile-gemini-v2-night-2x2", { model: "gemini-nano-banana-3", resolution: "2K", thinking_level: "MEDIUM", no_render: true }],
@@ -305,7 +307,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
     const f10 = await sharp(path.join(tilesDir, "tiles", "centro", "x1_y0.webp")).removeAlpha().raw().toBuffer();
     assert.ok(overlapMad(f10, [{ di: -1, dj: 0, px: f00 }], 1) < 2.0, "webp q90 internal cross near zero");
 
-    // Pass 2: adjacent right 2x2 block -> verifies mask_border_lock locks against block (0,0)
+    // Pass 2: adjacent right 2x2 block (unmasked full 2x2 redraw)
     execFileSync("node", ["generate.mjs"], {
       cwd: here,
       env: { ...baseEnv, GITHUB_RUN_ID: "e2e2", GITHUB_RUN_ATTEMPT: "1", AREA: "centro", CELLS: "x2_y0 x3_y0 x2_y1 x3_y1", PROMPT_VERSION: "tile-gemini-v2-day-2x2", MACRO_2X2: "1" },
@@ -316,11 +318,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
     assert.equal(cov2.totals.gemini_calls, 2);
     const ledger2 = fs.readFileSync(path.join(tilesDir, "tiles", "ledger.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
     const call2 = ledger2.find((r) => r.kind === "call" && r.call === 1 && r.run_id === "e2e2-1");
-    assert.ok(Array.isArray(call2.mask_border_lock) && call2.mask_border_lock.includes("x1_y0"), "adjacent 2x2 locks onto left neighbour");
-    const sel20 = ledger2.find((r) => r.kind === "selected" && r.cell === "x2_y0" && r.run_id === "e2e2-1");
-    assert.ok(sel20?.seam?.mad_before !== null && sel20.seam.mad_before < 1.0, "pre-toneMatch border lock keeps full 128 px overlap < 1 MAD");
-    const f20 = await sharp(path.join(tilesDir, "tiles", "centro", "x2_y0.webp")).removeAlpha().raw().toBuffer();
-    assert.ok(overlapMad(f20, [{ di: -1, dj: 0, px: f10 }], 1) < 2.0, "saved x2_y0 overlap matches left neighbour within WebP tolerance");
+    assert.equal(call2.mask_border_lock, undefined, "unmasked macro_2x2 redraws full 2048 frame");
 
     // Stitch all 8 cells cleanly
     execFileSync("node", ["stitch.mjs"], { cwd: here, env: baseEnv, stdio: "pipe" });
@@ -341,15 +339,15 @@ const here = path.dirname(fileURLToPath(import.meta.url));
     assert.equal(cov3.cells["x0_y0"].rerolls, 0, "mask_patch does not consume manual rerolls");
     assert.equal(cov3.cells["x0_y0"].prompt_version, "tile-gemini-v2-mask-patch");
 
-    // Pass 4: no_render UPSCALE 4K writes 4096x4096 without overwriting Day cell state
+    // Pass 4: no_render UPSCALE 4K writes 1792x1792 (0.125 m/px z9 target) without overwriting Day cell state
     execFileSync("node", ["generate.mjs"], {
       cwd: here,
       env: { ...baseEnv, GITHUB_RUN_ID: "e2e4", GITHUB_RUN_ATTEMPT: "1", CELLS: "x0_y0", PROMPT_VERSION: "tile-gemini-v2-upscale-4k" },
       stdio: "pipe",
     });
     const up4kMeta = await sharp(path.join(tilesDir, "tiles", "stitched-2k", "centro", "x0_y0.webp")).metadata();
-    assert.equal(up4kMeta.width, 4096);
-    assert.equal(up4kMeta.height, 4096);
+    assert.equal(up4kMeta.width, 1792);
+    assert.equal(up4kMeta.height, 1792);
     const run4 = JSON.parse(fs.readFileSync(path.join(tilesDir, "tiles", "runs", "e2e4-1.json"), "utf8"));
     assert.equal(run4.google.requests, 0);
     const cov4 = JSON.parse(fs.readFileSync(path.join(tilesDir, "tiles", "coverage.json"), "utf8"));
@@ -468,6 +466,77 @@ const here = path.dirname(fileURLToPath(import.meta.url));
         await new Promise((resolve) => srv.close(resolve));
       }
       console.log("nb3-spike.mjs: success & failure report persistence OK");
+    }
+
+    // 7. Base z6 stitch upgrade (1792px, 1.0 m/px) & selective z9 hires index (#260)
+    {
+      const z6Root = path.join(tmp, "z6-stitch");
+      const tilesDir = path.join(z6Root, "tiles");
+      const outDir = path.join(tilesDir, "stitched");
+      fs.mkdirSync(path.join(tilesDir, "base"), { recursive: true });
+      const baseFrame = await sharp({
+        create: { width: FRAME_PX, height: FRAME_PX, channels: 3, background: { r: 62, g: 122, b: 60 } },
+      }).webp({ quality: 90 }).toBuffer();
+      fs.writeFileSync(path.join(tilesDir, "base", "b0_0.webp"), baseFrame);
+      fs.writeFileSync(path.join(tilesDir, "base", "b1_0.webp"), baseFrame);
+      fs.writeFileSync(path.join(tilesDir, "base", "index.json"), JSON.stringify({
+        cells: {
+          b0_0: { file: "base/b0_0.webp", status: "done", model: "grok", prompt_version: "tile-base-v1" },
+          b1_0: { file: "base/b1_0.webp", status: "done", model: "grok", prompt_version: "tile-base-v1" },
+        },
+      }));
+
+      // Without stitched-2k/base, stitchBase stays at z5 (896px, 2.0 m/px)
+      const z5Meta = await stitchBase(tilesDir, outDir);
+      assert.equal(z5Meta.core_px, 896);
+      assert.equal(z5Meta.metres_per_px, 2);
+
+      // Partial stitched-2k/base (only 1 of 2 frames) stays at z5 so seams never diverge
+      fs.mkdirSync(path.join(tilesDir, "stitched-2k", "base"), { recursive: true });
+      const upscaledBase = await sharp({
+        create: { width: 1792, height: 1792, channels: 3, background: { r: 64, g: 125, b: 62 } },
+      }).webp({ quality: 90 }).toBuffer();
+      fs.writeFileSync(path.join(tilesDir, "stitched-2k", "base", "b0_0.webp"), upscaledBase);
+
+      const partialMeta = await stitchBase(tilesDir, outDir, () => {}, { force: true });
+      assert.equal(partialMeta.core_px, 896);
+      assert.equal(partialMeta.metres_per_px, 2);
+
+      // Once all rendered base frames have stitched-2k/base, stitchBase upgrades to z6 (1792px, 1.0 m/px)
+      fs.writeFileSync(path.join(tilesDir, "stitched-2k", "base", "b1_0.webp"), upscaledBase);
+      const z6Meta = await stitchBase(tilesDir, outDir, () => {}, { force: true });
+      assert.equal(z6Meta.core_px, 1792);
+      assert.equal(z6Meta.metres_per_px, 1);
+      const outImg = await sharp(path.join(outDir, "base", "b0_0.webp")).metadata();
+      assert.equal(outImg.width, 1792);
+      assert.equal(outImg.height, 1792);
+
+      // Detail z9 hires index: creation, idempotency, and stale index cleanup when empty
+      fs.mkdirSync(path.join(tilesDir, "stitched-2k", "centro"), { recursive: true });
+      fs.writeFileSync(path.join(tilesDir, "stitched-2k", "centro", "x0_y0.webp"), upscaledBase);
+      const hiresMeta = await stitchHires(tilesDir, [{ id: "x0_y0", i: 0, j: 0, area: "centro" }]);
+      assert.equal(hiresMeta.core_px, 1792);
+      assert.equal(hiresMeta.metres_per_px, 0.125);
+      assert.equal(hiresMeta.cells.x0_y0.file, "centro/x0_y0.webp");
+      const hiresAgain = await stitchHires(tilesDir, [{ id: "x0_y0", i: 0, j: 0, area: "centro" }]);
+      assert.equal(hiresAgain.updated, hiresMeta.updated, "stitchHires preserves updated timestamp when unchanged");
+
+      // Partial pull without "hires" preserves existing stitched-2k/index.json even when local files are absent
+      fs.rmSync(path.join(tilesDir, "stitched-2k", "centro", "x0_y0.webp"));
+      fs.writeFileSync(path.join(tilesDir, "objects.json"), JSON.stringify({
+        objects: { "stitched-2k/centro/x0_y0.webp": { size: 1, sha256: "abc" } },
+      }));
+      fs.writeFileSync(path.join(z6Root, ".sourcesync.json"), JSON.stringify({ sets: ["frames", "stitched"] }));
+      const skippedHires = await stitchHires(tilesDir, [{ id: "x0_y0", i: 0, j: 0, area: "centro" }]);
+      assert.equal(skippedHires.updated, hiresMeta.updated);
+      assert.ok(fs.existsSync(path.join(tilesDir, "stitched-2k", "index.json")), "unpulled hires preserves index.json");
+
+      // Authoritative pull with "hires" cleans stale index.json once local hires files are gone
+      fs.writeFileSync(path.join(z6Root, ".sourcesync.json"), JSON.stringify({ sets: ["frames", "stitched", "hires"] }));
+      const hiresCleared = await stitchHires(tilesDir, [{ id: "x0_y0", i: 0, j: 0, area: "centro" }]);
+      assert.equal(hiresCleared, null);
+      assert.ok(!fs.existsSync(path.join(tilesDir, "stitched-2k", "index.json")), "empty hires cleans stale index.json");
+      console.log("z6 base stitch & z9 hires index (#260) OK");
     }
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });

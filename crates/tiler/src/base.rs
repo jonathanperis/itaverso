@@ -1,8 +1,9 @@
-//! Low-zoom base layer under the whole coverage rectangle (#137).
+//! Low-zoom base layer under the whole coverage rectangle (#137, #260).
 //!
-//! The stitcher writes one 896 px core per *base cell* (8 × 8 detail cells, 2 m/px, which is
-//! exactly one z 5 pixel per base pixel) to `stitched/base/` and describes them in the `base`
-//! entry of `stitched/index.json` (`pipeline/base.mjs`, `pipeline/stitch.mjs`).
+//! Upgraded base layers write one 1792 px core per *base cell* (`8 × 8` detail cells, `1 m/px`,
+//! [`BASE_LEVEL`] = `6`, [`BASE_SCALE`] = `4.0`) to `stitched/base/` and legacy `z 5` base layers
+//! (`896 px`, `2 m/px`) continue to load cleanly via `stitched/index.json` (`metres_per_px`,
+//! `core_px`).
 //!
 //! [`WithBase`] wraps the detail [`Source`]:
 //!
@@ -18,25 +19,34 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use itaverso_shared::grid::{CELL_PX, Cell, PxRect, cell_core_px};
-use itaverso_shared::pyramid::{MAX_LEVEL, ORIGIN_PX, TILE_PX, TileId, tiles_touching};
+use itaverso_shared::pyramid::{ORIGIN_PX, TILE_PX, TileId, WORLD_LEVEL, tiles_touching};
 
 use crate::hash::Fnv;
 use crate::img::Rgb;
 use crate::source::{Coverage, Source};
 
-/// Canvas px per base px.
-pub const BASE_SCALE: f64 = 8.0;
+/// Canvas px per base px (`1 m/px` = `z 6` since #260).
+pub const BASE_SCALE: f64 = 4.0;
 /// The level whose pixels are base pixels; levels at and above it are written everywhere.
-pub const BASE_LEVEL: u8 = 5;
-/// Width of the detail → base fade, canvas px (48 m; 24 px at z 5).
+pub const BASE_LEVEL: u8 = 6;
+/// Upgraded z6 base core width (`2 * CELL_PX`).
+pub const BASE_CORE_PX: u32 = (CELL_PX as u32) * 2;
+/// Legacy `2 m/px` base scale kept in `BaseLayer::load` until all `z 6` cores are stitched.
+const LEGACY_BASE_SCALE: f64 = 8.0;
+const LEGACY_BASE_LEVEL: u8 = 5;
+/// Width of the detail → base fade, canvas px (48 m; 48 px at z 6, 24 px at z 5).
 pub const FEATHER_PX: f64 = 192.0;
-const VERSION: &str = "base-v1";
+const VERSION: &str = "base-v2";
 
 /// The stitched base cores.
 pub struct BaseLayer {
     /// Canvas px of the top-left corner of base cell (0, 0).
     origin: (f64, f64),
-    /// Base cell side, base px (896).
+    /// Canvas px per base texel (`4.0` for `z 6`, `8.0` for legacy `z 5`).
+    scale: f64,
+    /// Level whose pixels match base texels (`6` or legacy `5`).
+    base_level: u8,
+    /// Base cell side, base px (`1792` for `z 6`, `896` for legacy `z 5`).
     core: u32,
     /// (I, J) → (core file, content hash)
     cores: BTreeMap<(u32, u32), (PathBuf, u64)>,
@@ -63,11 +73,19 @@ impl BaseLayer {
             v.as_f64()
                 .ok_or_else(|| format!("index.json base: no {what}"))
         };
-        if num(&b["metres_per_px"], "metres_per_px")? != 2.0
-            || num(&b["core_px"], "core_px")? != CELL_PX
+        let mpp = num(&b["metres_per_px"], "metres_per_px")?;
+        let core_px = num(&b["core_px"], "core_px")?;
+        let (scale, base_level, core) = if (mpp - 1.0).abs() < 1e-6
+            && (core_px - f64::from(BASE_CORE_PX)).abs() < 1e-6
         {
-            return Err("index.json base: expected 2 m/px and 896 px cores".into());
-        }
+            (BASE_SCALE, BASE_LEVEL, BASE_CORE_PX)
+        } else if (mpp - 2.0).abs() < 1e-6 && (core_px - CELL_PX).abs() < 1e-6 {
+            (LEGACY_BASE_SCALE, LEGACY_BASE_LEVEL, CELL_PX as u32)
+        } else {
+            return Err(format!(
+                "index.json base: expected (1 m/px, {BASE_CORE_PX} px) or (2 m/px, {CELL_PX} px) cores, got ({mpp} m/px, {core_px} px)"
+            ));
+        };
         let origin = (
             num(&b["origin_canvas_px"][0], "origin")?,
             num(&b["origin_canvas_px"][1], "origin")?,
@@ -100,17 +118,33 @@ impl BaseLayer {
             h.bytes(&bytes);
             cores.insert((i as u32, j as u32), (path, h.finish()));
         }
-        Ok(Some(Self::new(origin, rect, cores)))
+        Ok(Some(Self::with_spec(
+            origin, rect, cores, scale, base_level, core,
+        )))
     }
 
+    #[cfg(test)]
     pub fn new(
         origin: (f64, f64),
         rect: PxRect,
         cores: BTreeMap<(u32, u32), (PathBuf, u64)>,
     ) -> Self {
+        Self::with_spec(origin, rect, cores, BASE_SCALE, BASE_LEVEL, BASE_CORE_PX)
+    }
+
+    pub fn with_spec(
+        origin: (f64, f64),
+        rect: PxRect,
+        cores: BTreeMap<(u32, u32), (PathBuf, u64)>,
+        scale: f64,
+        base_level: u8,
+        core: u32,
+    ) -> Self {
         Self {
             origin,
-            core: CELL_PX as u32,
+            scale,
+            base_level,
+            core,
             cores,
             rect,
             cache: Mutex::new(HashMap::new()),
@@ -153,7 +187,7 @@ impl BaseLayer {
 
     /// Canvas px span of one base cell.
     fn span(&self) -> f64 {
-        f64::from(self.core) * BASE_SCALE
+        f64::from(self.core) * self.scale
     }
 
     /// Canvas rectangle of base cell (I, J).
@@ -197,7 +231,8 @@ impl BaseLayer {
     pub fn hash(&self, t: TileId) -> u64 {
         let mut h = Fnv::new();
         h.str(VERSION);
-        let r = grow(t.canvas_rect(), BASE_SCALE);
+        h.u64(u64::from(self.base_level));
+        let r = grow(t.canvas_rect(), self.scale);
         for k in self.cells_touching(r) {
             h.u64(u64::from(k.0) << 32 | u64::from(k.1));
             h.u64(self.cores[&k].1);
@@ -205,7 +240,7 @@ impl BaseLayer {
         h.finish()
     }
 
-    /// z 5 tiles inside the rectangle that have base content.
+    /// Base-level tiles inside the rectangle that have base content.
     pub fn tiles(&self) -> Vec<TileId> {
         let mut out = BTreeSet::new();
         for &k in self.cores.keys() {
@@ -219,10 +254,10 @@ impl BaseLayer {
             if r.x1 <= r.x0 || r.y1 <= r.y0 {
                 continue;
             }
-            let (cx, cy) = tiles_touching(BASE_LEVEL, r);
+            let (cx, cy) = tiles_touching(self.base_level, r);
             for y in cy {
                 for x in cx.clone() {
-                    out.insert(TileId::new(BASE_LEVEL, x, y));
+                    out.insert(TileId::new(self.base_level, x, y));
                 }
             }
         }
@@ -245,15 +280,15 @@ impl BaseLayer {
         Ok(d)
     }
 
-    /// Tile `t` (z >= 5) from the base, bilinear, `bg` outside the rectangle or where there
-    /// is no base. `None` for z < 5 (those levels are built from their children) or when the
-    /// tile has no base at all.
+    /// Tile `t` (`z >= base_level`) from the base, bilinear, `bg` outside the rectangle or where
+    /// there is no base. `None` for `z < base_level` (those levels are built from their children)
+    /// or when the tile has no base at all.
     pub fn render(&self, t: TileId, bg: [u8; 3]) -> Result<Option<Rgb>, String> {
-        if t.z < BASE_LEVEL {
+        if t.z < self.base_level {
             return Ok(None);
         }
         let tr = t.canvas_rect();
-        let keys = self.cells_touching(grow(tr, BASE_SCALE));
+        let keys = self.cells_touching(grow(tr, self.scale));
         if keys.is_empty() {
             return Ok(None);
         }
@@ -283,8 +318,8 @@ impl BaseLayer {
                 if !self.covers(cx, cy) {
                     continue;
                 }
-                let u = (cx - self.origin.0) / BASE_SCALE - 0.5;
-                let v = (cy - self.origin.1) / BASE_SCALE - 0.5;
+                let u = (cx - self.origin.0) / self.scale - 0.5;
+                let v = (cy - self.origin.1) / self.scale - 0.5;
                 let (u0, v0) = (u.floor() as i64, v.floor() as i64);
                 let (fx, fy) = ((u - u0 as f64) as f32, (v - v0 as f64) as f32);
                 // clamp to the nearest existing texel at the edges of the base
@@ -485,14 +520,14 @@ impl Source for WithBase {
     }
 
     fn base_hash(&self, t: TileId) -> u64 {
-        if t.z < BASE_LEVEL || t.z >= MAX_LEVEL {
+        if t.z < self.base.base_level || t.z >= WORLD_LEVEL {
             return 0;
         }
         self.base.hash(t)
     }
 
     fn render_base(&self, t: TileId, bg: [u8; 3]) -> Result<Option<Rgb>, String> {
-        if t.z >= MAX_LEVEL {
+        if t.z >= WORLD_LEVEL {
             return Ok(None);
         }
         self.base.render(t, bg)
@@ -500,6 +535,22 @@ impl Source for WithBase {
 
     fn coverage(&self) -> Option<Coverage> {
         Some(self.base.coverage())
+    }
+
+    fn hires_tiles(&self) -> Vec<TileId> {
+        self.detail.hires_tiles()
+    }
+
+    fn hires_tile_hash(&self, t: TileId) -> u64 {
+        self.detail.hires_tile_hash(t)
+    }
+
+    fn render_hires(&self, t: TileId, bg: [u8; 3]) -> Result<Rgb, String> {
+        self.detail.render_hires(t, bg)
+    }
+
+    fn hires_tile_cells(&self, t: TileId) -> Vec<Cell> {
+        self.detail.hires_tile_cells(t)
     }
 }
 
@@ -509,8 +560,8 @@ mod tests {
     use crate::build::{Options, build};
     use crate::source::{Frame, StitchedCores};
 
-    /// A synthetic base: 2 × 1 base cells of flat colour (left 60, right 180) whose origin is
-    /// the pyramid origin, so base cell (0, 0) covers detail cells i −64..−57, j −17..−10.
+    /// A synthetic z6 (1 m/px, 1792 px) base: 2 x 1 base cells of flat colour (left 60, right 180)
+    /// whose origin is the pyramid origin.
     fn synthetic(dir: &Path) -> BaseLayer {
         std::fs::create_dir_all(dir).unwrap();
         let mut cores = BTreeMap::new();
@@ -518,7 +569,7 @@ mod tests {
             let path = dir.join(format!("b{i}_0.webp"));
             std::fs::write(
                 &path,
-                crate::img::encode_webp(&Rgb::filled(896, [v, v, v]), 95.0).unwrap(),
+                crate::img::encode_webp(&Rgb::filled(BASE_CORE_PX, [v, v, v]), 95.0).unwrap(),
             )
             .unwrap();
             cores.insert((i, 0), (path, u64::from(v)));
@@ -537,13 +588,13 @@ mod tests {
     fn base_alone_is_upsampled_and_bounded() {
         let dir = std::env::temp_dir().join(format!("itaverso-base-a-{}", std::process::id()));
         let b = synthetic(&dir);
-        // z 5 tile (0, 0) is base px 0..512 of base cell (0, 0): flat 60
-        let t = b.render(TileId::new(5, 0, 0), [1, 2, 3]).unwrap().unwrap();
+        // z 6 tile (0, 0) is base px 0..512 of base cell (0, 0): flat 60
+        let t = b.render(TileId::new(6, 0, 0), [1, 2, 3]).unwrap().unwrap();
         assert!(t.data[(100 * 512 + 100) * 3].abs_diff(60) <= 3);
-        // z 5 tiles cover both base cells, 896 * 2 / 512 → 4 columns, 896 / 512 → 2 rows
-        assert_eq!(b.tiles().len(), 8);
+        // z 6 tiles cover both base cells: 1792 * 2 / 512 = 7 columns, 1792 / 512 -> 4 rows (28 tiles)
+        assert_eq!(b.tiles().len(), 28);
         // the boundary between base cells is blended over one base px only (bilinear)
-        let t8 = TileId::new(8, 13, 0); // canvas x 6656..7168+: right edge at base x 896
+        let t8 = TileId::new(8, 13, 0); // canvas x 6656..7168: right edge at canvas x 7168
         let img = b.render(t8, [0, 0, 0]).unwrap().unwrap();
         let px = |x: usize| img.data[(10 * 512 + x) * 3];
         assert!(px(0).abs_diff(60) <= 3, "left of the boundary: {}", px(0));
@@ -554,10 +605,38 @@ mod tests {
         );
         // outside the rectangle: background
         assert!(
-            b.render(TileId::new(5, 10, 0), [1, 2, 3])
+            b.render(TileId::new(6, 20, 0), [1, 2, 3])
                 .unwrap()
                 .is_none()
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn legacy_z5_base_still_loads_and_renders() {
+        let dir = std::env::temp_dir().join(format!("itaverso-base-legacy-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("stitched/base")).unwrap();
+        std::fs::write(
+            dir.join("stitched/base/b0_0.webp"),
+            crate::img::encode_webp(&Rgb::filled(896, [90, 90, 90]), 95.0).unwrap(),
+        )
+        .unwrap();
+        let idx = serde_json::json!({
+            "cells": {},
+            "base": {
+                "metres_per_px": 2.0,
+                "core_px": 896,
+                "origin_canvas_px": [-57792.0, -15680.0],
+                "rect_cells": {"i": [-64, -57], "j": [-17, -10]},
+                "cells": {"b0_0": {"I": 0, "J": 0, "file": "base/b0_0.webp", "status": "done"}}
+            }
+        });
+        std::fs::write(dir.join("stitched/index.json"), idx.to_string()).unwrap();
+        let loaded = BaseLayer::load(&dir).unwrap().unwrap();
+        assert_eq!(loaded.base_level, 5);
+        assert_eq!(loaded.scale, 8.0);
+        assert_eq!(loaded.tiles().len(), 4);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -663,7 +742,7 @@ mod tests {
         let mid = src.detail_weight(c, core.x0 + FEATHER_PX / 2.0, my);
         assert!(mid > 0.3 && mid < 0.7, "ramp {mid}");
 
-        // build: z 8..6 only around the detail; z 5 and up over the whole base
+        // build: z 8..7 only around the detail; z 6 and up over the whole base
         let out = dir.join("pyr");
         let rep = build(
             &src,
@@ -674,7 +753,7 @@ mod tests {
             },
         )
         .unwrap();
-        assert_eq!(rep[5].tiles, 8, "z 5 everywhere in the rectangle");
+        assert_eq!(rep[6].tiles, 28, "z 6 everywhere in the rectangle");
         // the manifest tells the viewer the rectangle and the base cover, as comment lines
         // that the tile readers skip
         let man = std::fs::read_to_string(out.join("manifest.txt")).unwrap();
@@ -684,15 +763,15 @@ mod tests {
             crate::build::read_manifest(&out.join("manifest.txt")).len(),
             n
         );
-        assert!(rep[8].tiles <= 9 && rep[6].tiles <= 4);
-        // a z 5 tile with no detail below it is the plain base (right base cell: 180)
-        let z5 = crate::img::decode_webp(&std::fs::read(out.join("5/3/0.webp")).unwrap()).unwrap();
-        assert!(z5.data[(100 * 512 + 100) * 3].abs_diff(180) <= 4);
-        // z 6 parent of the detail: base where no child exists
-        let p6 = TileId::new(8, t.x, t.y).parent().unwrap().parent().unwrap();
-        let z6 =
-            crate::img::decode_webp(&std::fs::read(out.join(p6.path("webp"))).unwrap()).unwrap();
-        let dark = z6.data.chunks(3).filter(|p| p[0].abs_diff(60) <= 6).count();
+        assert!(rep[8].tiles <= 9 && rep[7].tiles <= 4);
+        // a z 6 tile with no detail below it is the plain base (right base cell: 180)
+        let z6 = crate::img::decode_webp(&std::fs::read(out.join("6/6/0.webp")).unwrap()).unwrap();
+        assert!(z6.data[(100 * 512 + 100) * 3].abs_diff(180) <= 4);
+        // z 7 parent of the detail: base where no child exists
+        let p7 = TileId::new(8, t.x, t.y).parent().unwrap();
+        let z7 =
+            crate::img::decode_webp(&std::fs::read(out.join(p7.path("webp"))).unwrap()).unwrap();
+        let dark = z7.data.chunks(3).filter(|p| p[0].abs_diff(60) <= 6).count();
         assert!(dark > 0, "base under the detail's parent");
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -727,9 +806,9 @@ mod tests {
         let a = crate::atlas::build(&inp, &src, &opt).unwrap();
         let hashes = crate::build::hash_pyramid(&src, &opt);
         let tiles = a.layer("tiles");
-        // base-only z 5 tiles are in the atlas too, with their base cells and no detail cells
+        // base-only z 6 tiles are in the atlas too, with their base cells and no detail cells
         assert_eq!(tiles.rows.len(), hashes.len());
-        assert!(hashes.keys().filter(|t| t.z == BASE_LEVEL).count() == 8);
+        assert!(hashes.keys().filter(|t| t.z == BASE_LEVEL).count() == 28);
         use crate::gpkg::Val;
         let mut base_only = 0;
         for r in &tiles.rows {

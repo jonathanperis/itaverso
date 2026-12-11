@@ -12,7 +12,17 @@ use bevy::math::{Rect, Vec2};
 use itaverso_shared::pyramid;
 
 pub const TILE: u32 = pyramid::TILE_PX;
+pub const WORLD_Z: u32 = pyramid::WORLD_LEVEL as u32;
 pub const MAX_Z: u32 = pyramid::MAX_LEVEL as u32;
+
+/// World px width of one tile at pyramid level `z` (`512.0` at `z 8`, `256.0` at `z 9`).
+pub fn tile_world_size(z: u32) -> f32 {
+    if z <= WORLD_Z {
+        (TILE << (WORLD_Z - z)) as f32
+    } else {
+        (TILE >> (z - WORLD_Z)) as f32
+    }
+}
 /// Grid cell size at the deepest level, px (224 m at 0.25 m/px, `docs/grid.md`); the pyramid
 /// origin sits on a cell corner.
 pub const CELL_PX: f32 = 896.0;

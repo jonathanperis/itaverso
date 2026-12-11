@@ -1,0 +1,14 @@
+{
+  "_comment": "Curated 45 hero 2x2 macro-blocks in populated Itanhaém for foreground cutout layers (fg/, #262): Igreja Matriz, Praça Narciso de Andrade, Convento/Convento hill, Ponte/Boca da Barra, Ilha das Cabras (x-4_y3), Praia dos Sonhos boardwalk, Orla palms, and SDIM (x6_y-5).",
+  "blocks": [
+    "m0_0", "m-1_0", "m0_-1", "m1_0", "m-1_-1",
+    "m-2_0", "m1_-1", "m0_-2", "m2_0", "m-2_-1",
+    "m-1_1", "m-1_-2", "m-3_0", "m2_-1", "m-2_1",
+    "m1_-2", "m3_0", "m-3_-1", "m0_-3", "m-4_0",
+    "m3_-1", "m-3_1", "m-2_-2", "m2_-2", "m1_-3",
+    "m4_0", "m-4_-1", "m-3_-2", "m-5_0", "m4_-1",
+    "m-4_1", "m3_-2", "m2_-3", "m1_-4", "m5_0",
+    "m-5_-1", "m-4_-2", "m-6_0", "m5_-1", "m-5_1",
+    "m4_-2", "m3_-3", "m2_-4", "m6_0", "m-6_-1"
+  ]
+}

@@ -130,6 +130,7 @@ for (const p of [FALLBACK, RIVER_P, RIVER_FB].filter(Boolean)) {
 const MACRO_2X2 = process.env.MACRO_2X2 === "1" || PRIMARY.meta.macro_2x2 === true;
 if (BASE && MACRO_2X2) throw new Error("AREA=base cannot run in MACRO_2X2 mode");
 const NO_RENDER = process.env.NO_RENDER === "1" || PRIMARY.meta.no_render === true;
+const REMASTER = !NO_RENDER && process.env.REMASTER === "1";
 const MASK_PATCH = process.env.MASK_PATCH === "1" || PRIMARY.meta.mask_patch === true;
 const OUTPUT_SUBDIR = (process.env.OUTPUT_SUBDIR || PRIMARY.meta.output_subdir || "").trim() || null;
 const RENDER_FRAME_PX = MACRO_2X2 ? 2048 : FRAME_PX;
@@ -204,7 +205,7 @@ const outSubdirPath = (c) => path.join(T, OUTPUT_SUBDIR, BASE ? "base" : c.area,
 const keys = BASE ? ["base"] : areaKeys(cellsDef, AREA);
 const rerollCount = rerollCounts(readLedger(T));
 const isReroll = (c) => CELLS_INPUT.length > 0 && Boolean(state.cells[c.id]?.file);
-const bypassRerollCap = MASK_PATCH || (NO_RENDER && Boolean(OUTPUT_SUBDIR));
+const bypassRerollCap = MASK_PATCH || REMASTER || (NO_RENDER && Boolean(OUTPUT_SUBDIR));
 
 let batch = [];
 let macroBlocks = []; // [{ bi, bj, id, key, cells: [], modelCells: [] }]
@@ -229,12 +230,19 @@ function groupMacroBlocks(cellList, maxBlocks) {
   return list;
 }
 
+const targetPromptForCell = (c) => (!BASE && RIVER_P && RIVER_IDS.has(c.id)) ? RIVER_PROMPT_VERSION : PROMPT_VERSION;
 const eligibleCell = (c) => {
   if (NO_RENDER) {
     if (PROCEDURAL_SEA && SEA_IDS.has(c.id)) return false;
     if (!findExistingTilePath(c)) return false;
     if (OUTPUT_SUBDIR) return !fs.existsSync(outSubdirPath(c));
-    return state.cells[c.id]?.prompt_version !== PROMPT_VERSION;
+    return state.cells[c.id]?.prompt_version !== targetPromptForCell(c);
+  }
+  if (REMASTER) {
+    const st = state.cells[c.id];
+    if (!st || st.status !== "done") return false;
+    if (PROCEDURAL_SEA && SEA_IDS.has(c.id)) return false;
+    return st.prompt_version !== targetPromptForCell(c);
   }
   return !["done", "flagged"].includes(state.cells[c.id]?.status);
 };
@@ -274,7 +282,7 @@ if (CELLS_INPUT.length) {
 
 log(`Prompt ${PROMPT_VERSION} (sha256 ${promptSha.slice(0, 12)}), reference ${refSha ? refSha.slice(0, 12) : "none"}${PRIMARY.refs.length > 1 ? ` (+${PRIMARY.refs.length - 1} refs)` : ""}, ` +
   `fallback ${FALLBACK ? FALLBACK.version : "none"}, provider ${PROVIDER}, model ${promptMeta.model}, ZDR confirmed: ${ZDR}`);
-log(`Mode: macro_2x2=${MACRO_2X2}, no_render=${NO_RENDER}, mask_patch=${MASK_PATCH}, output_subdir=${OUTPUT_SUBDIR || "canonical"}, frame_px=${RENDER_FRAME_PX}`);
+log(`Mode: macro_2x2=${MACRO_2X2}, no_render=${NO_RENDER}, remaster=${REMASTER}, mask_patch=${MASK_PATCH}, output_subdir=${OUTPUT_SUBDIR || "canonical"}, frame_px=${RENDER_FRAME_PX}`);
 log(`River prompt: ${RIVER_P ? `${RIVER_PROMPT_VERSION} for ${batch.filter((c) => RIVER_IDS.has(c.id)).map((c) => c.id).join(" ") || "no cell of this batch"}` : "off"}`);
 log(`Area ${AREA} -> ${keys.join(", ")}; batch (${batch.length} cells${MACRO_2X2 ? `, ${macroBlocks.length} 2x2 blocks` : ""}/${BATCH_SIZE}): ${batch.map((c) => c.id).join(" ") || "(none)"}`);
 log(`Manual re-rolls in this batch: ${(!bypassRerollCap && batch.filter(isReroll).map((c) => `${c.id} (#${(rerollCount.get(`${c.id}|${c.phase}`) || 0) + 1} of ${maxRerolls(c)})`).join(" ")) || "none"}; ${ATTEMPTS_PER_CELL} attempt(s) per cell`);
@@ -310,7 +318,7 @@ function startReroll(c) {
     });
     return;
   }
-  if (OUTPUT_SUBDIR || rerollStarted.has(c.id)) return;
+  if (OUTPUT_SUBDIR || REMASTER || rerollStarted.has(c.id)) return;
   rerollStarted.add(c.id);
   const n = (rerollCount.get(`${c.id}|${c.phase}`) || 0) + 1;
   ledgerAppend({
@@ -1107,7 +1115,7 @@ async function finalizeCell(c, t) {
   const file = path.relative(T, tilePath(c));
   fs.mkdirSync(path.dirname(tilePath(c)), { recursive: true });
   const prev = state.cells[c.id];
-  if (prev?.file && fs.existsSync(path.join(T, prev.file))) {
+  if (!REMASTER && prev?.file && fs.existsSync(path.join(T, prev.file))) {
     let hist = path.join(T, c.area, "history", `${c.id}__${prev.prompt_version}__${prev.run_id}${prev.attempt ? `__a${prev.attempt}` : ""}.webp`);
     if (fs.existsSync(hist)) hist = hist.replace(/\.webp$/, `__dup${Date.now()}.webp`);
     fs.mkdirSync(path.dirname(hist), { recursive: true });
@@ -1115,7 +1123,7 @@ async function finalizeCell(c, t) {
   }
   await sharp(best.px, { raw: { width: FRAME_PX, height: FRAME_PX, channels: 3 } }).webp({ quality: 90 }).toFile(tilePath(c));
   const kept = [];
-  if (reroll) {
+  if (reroll && !REMASTER) {
     fs.mkdirSync(path.join(T, c.area, "history"), { recursive: true });
     for (const e of evaluated.slice(1)) {
       const name = `${c.id}__${e.cand.row.prompt_version}__${RUN_ID}__a${e.cand.row.attempt}.webp`;

@@ -29,131 +29,248 @@ export function pattern(i, j) {
   return patternRect(i * CELL_PX, j * CELL_PX, W, 1);
 }
 
+async function handleGeminiGenerateContent(reqBody) {
+  const genCfg = reqBody.generationConfig || {};
+  const imgCfg = genCfg.imageConfig || {};
+  const parts = reqBody.contents?.[0]?.parts || [];
+
+  for (const f of FORBIDDEN_GEN_FIELDS) {
+    if (f in genCfg || f in reqBody) return { status: 400, msg: `Forbidden field ${f}` };
+  }
+  if (genCfg.thinkingConfig?.thinkingLevel && !["MINIMAL", "MEDIUM", "HIGH"].includes(genCfg.thinkingConfig.thinkingLevel)) {
+    return { status: 400, msg: `Unsupported thinkingLevel ${genCfg.thinkingConfig.thinkingLevel}` };
+  }
+
+  const task = imgCfg.task || null;
+  const resName = String(imgCfg.imageSize || "1K").toUpperCase();
+  const targetW = SIZE_MAP[resName];
+  if (!targetW) return { status: 400, msg: `Invalid imageSize ${imgCfg.imageSize}` };
+
+  if (task === "UPSCALE") {
+    if (parts.some((p) => typeof p.text === "string")) return { status: 400, msg: "UPSCALE must omit text prompt part" };
+    if ("aspectRatio" in imgCfg) return { status: 400, msg: "UPSCALE must omit aspectRatio" };
+    if (!["2K", "4K", "8K"].includes(resName)) return { status: 400, msg: `UPSCALE requires 2K/4K/8K, got ${resName}` };
+  }
+
+  const promptText = parts.map((p) => (typeof p.text === "string" ? p.text : "")).join(" ");
+  const imgParts = parts.map((p) => p.inlineData || p.inline_data).filter((x) => x?.data);
+  const maskIdx = parts.findIndex((p) => (p.imageMetadata || p.image_metadata)?.referenceType === "MASK");
+  const baseIdx = parts.findIndex((p) => (p.imageMetadata || p.image_metadata)?.referenceType === "BASE_IMAGE");
+
+  if (task === "SVG_LAYERING") {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${targetW} ${targetW}"><g id="base"><circle cx="${targetW / 2}" cy="${targetW / 2}" r="${Math.round(targetW / 4)}" fill="#249391" stroke="#3a2a20" stroke-width="6"/></g></svg>`;
+    const thoughts = genCfg.thinkingConfig?.thinkingLevel ? 240 : 0;
+    const promptTokens = imgParts.length * 1120 + 60;
+    return {
+      status: 200,
+      payload: {
+        candidates: [{ finishReason: "STOP", content: { parts: [{ text: svg }] } }],
+        usageMetadata: { promptTokenCount: promptTokens, candidatesTokenCount: 180, ...(thoughts ? { thoughtsTokenCount: thoughts } : {}), totalTokenCount: promptTokens + 180 + thoughts },
+      },
+    };
+  }
+
+  const bg = imgCfg.background || null;
+  if ("imageOutputOptions" in imgCfg) {
+    return { status: 400, msg: "Unknown name \"imageOutputOptions\" at generation_config.image_config" };
+  }
+
+  const chosenIdx = process.env.MOCK_COPY_REF === "1" && imgParts[1] && task !== "UPSCALE" && maskIdx < 0 ? 1 : Math.max(0, baseIdx);
+  const srcImg = imgParts[chosenIdx]?.data;
+  if (!srcImg && task === "UPSCALE") return { status: 400, msg: "Missing input image" };
+
+  const outDim = task === "UPSCALE" && resName === "4K" && srcImg
+    ? await (async () => {
+      const m = await sharp(Buffer.from(srcImg, "base64")).metadata();
+      return m.width === 1792 && m.height === 1792 ? 3584 : targetW;
+    })()
+    : targetW;
+
+  const { data, info } = srcImg
+    ? await sharp(Buffer.from(srcImg, "base64")).removeAlpha().resize(outDim, outDim, { fit: "fill" }).raw().toBuffer({ resolveWithObject: true })
+    : { data: patternRect(0, 0, outDim, 1), info: { width: outDim, height: outDim, channels: 3 } };
+
+  if (maskIdx >= 0) {
+    const maskData = (parts[maskIdx].inlineData || parts[maskIdx].inline_data).data;
+    const mRaw = await sharp(Buffer.from(maskData, "base64")).removeAlpha().resize(outDim, outDim, { fit: "fill", kernel: "nearest" }).greyscale().raw().toBuffer();
+    const cast = [0, 1, 2].map(() => 0.85 + Math.random() * 0.3);
+    for (let p = 0, k = 0; p < mRaw.length; p++, k += 3) {
+      if (mRaw[p] > 127) {
+        data[k] = Math.min(255, Math.round(data[k] * cast[0]));
+        data[k + 1] = Math.min(255, Math.round(data[k + 1] * cast[1]));
+        data[k + 2] = Math.min(255, Math.round(data[k + 2] * cast[2]));
+      } else {
+        data[k] = data[k] > 2 ? data[k] - 2 : data[k] + 2;
+      }
+    }
+  } else if (/surface normal map/i.test(promptText)) {
+    for (let y = 0; y < outDim; y++) for (let x = 0; x < outDim; x++) {
+      const k = (y * outDim + x) * 3;
+      const onRoof = x >= outDim / 4 && x < (outDim * 3) / 4 && y >= outDim / 4 && y < outDim / 2;
+      data[k] = onRoof ? 186 : 128;
+      data[k + 1] = onRoof ? 96 : 128;
+      data[k + 2] = 248;
+    }
+  } else if (/semantic segmentation|8-class/i.test(promptText)) {
+    for (let y = 0; y < outDim; y++) for (let x = 0; x < outDim; x++) {
+      const k = (y * outDim + x) * 3;
+      if (x >= outDim / 4 && x < (outDim * 3) / 4 && y >= outDim / 4 && y < outDim / 2) {
+        // Class 4 (TerracottaRoof) with moderate roughness, glass strip near center
+        data[k] = 148; data[k + 1] = 160; data[k + 2] = x % 32 < 4 ? 220 : 20;
+      } else if (x < outDim / 8) {
+        // Class 3 (Forest vegetation)
+        data[k] = 108; data[k + 1] = 200; data[k + 2] = 0;
+      } else {
+        // Class 0 (Ground / Street) with puddle band along y == outDim*0.75
+        data[k] = 12; data[k + 1] = 90; data[k + 2] = Math.abs(y - outDim * 0.75) < 16 ? 210 : 10;
+      }
+    }
+  } else if (/night scene|moonlit indigo/i.test(promptText)) {
+    for (let y = 0; y < outDim; y++) for (let x = 0; x < outDim; x++) {
+      const k = (y * outDim + x) * 3;
+      const inLamp = Math.hypot(x - outDim * 0.35, y - outDim * 0.65) < outDim * 0.08;
+      if (inLamp) {
+        data[k] = 250; data[k + 1] = 186; data[k + 2] = 74;
+      } else {
+        // Dark shadow / moonlit ambient so shadow-safe extractor yields <= 2/255 residual outside lamps
+        data[k] = Math.round(data[k] * 0.14);
+        data[k + 1] = Math.round(data[k + 1] * 0.16);
+        data[k + 2] = Math.min(255, Math.round(data[k + 2] * 0.24 + 8));
+      }
+    }
+  } else if (task !== "UPSCALE") {
+    const cast = [0, 1, 2].map(() => 0.85 + Math.random() * 0.3);
+    for (let k = 0; k < data.length; k++) data[k] = Math.min(255, Math.round(data[k] * cast[k % 3]));
+  }
+
+  if (process.env.MOCK_FAIL_GEOMETRY === "1") {
+    for (let k = 0; k < data.length; k += 3) {
+      const p = k / 3, x = p % outDim, y = Math.floor(p / outDim);
+      const v = ((x >> 5) * 7 + (y >> 5) * 13 + Math.floor(Math.random() * 2)) % 5 * 50;
+      data[k] = v; data[k + 1] = 255 - v; data[k + 2] = 128;
+    }
+  }
+
+  let outBuf;
+  let outMime = "image/jpeg";
+  if (bg === "TRANSPARENT" || /foreground layer/i.test(promptText)) {
+    const rgba = Buffer.alloc(outDim * outDim * 4);
+    for (let y = 0; y < outDim; y++) for (let x = 0; x < outDim; x++) {
+      const p = y * outDim + x, k = p * 3;
+      const isSpire = Math.hypot(x - outDim * 0.3, y - outDim * 0.3) < outDim * 0.12;
+      rgba[p * 4] = isSpire ? 200 : data[k];
+      rgba[p * 4 + 1] = isSpire ? 105 : data[k + 1];
+      rgba[p * 4 + 2] = isSpire ? 61 : data[k + 2];
+      rgba[p * 4 + 3] = isSpire ? 255 : 0;
+    }
+    outBuf = await sharp(rgba, { raw: { width: outDim, height: outDim, channels: 4 } }).png().toBuffer();
+    outMime = "image/png";
+  } else if (task === "UPSCALE") {
+    outBuf = await sharp(data, { raw: { width: info.width, height: info.height, channels: 3 } }).png().toBuffer();
+    outMime = "image/png";
+  } else {
+    outBuf = await sharp(data, { raw: { width: info.width, height: info.height, channels: 3 } }).jpeg().toBuffer();
+  }
+
+  const imgTokens = IMAGE_TOKENS[resName] || 1120;
+  const lvl = genCfg.thinkingConfig?.thinkingLevel;
+  const thoughts = task === "UPSCALE" ? 0 : (lvl === "HIGH" ? 900 : lvl === "MEDIUM" ? 450 : lvl === "MINIMAL" ? 120 : 0);
+  const promptTokens = imgParts.length * 1120 + (parts.some((p) => p.text) ? 100 : 0);
+  return {
+    status: 200,
+    payload: {
+      candidates: [{ finishReason: "STOP", content: { parts: [{ inlineData: { mimeType: outMime, data: outBuf.toString("base64") } }] } }],
+      usageMetadata: {
+        promptTokenCount: promptTokens,
+        candidatesTokenCount: imgTokens,
+        ...(thoughts ? { thoughtsTokenCount: thoughts } : {}),
+        totalTokenCount: promptTokens + imgTokens + thoughts,
+      },
+    },
+  };
+}
+
 export async function startRenderer({ requestCap, framePx = FRAME_PX }) {
   const counts = { requests: 0, rootRequests: 1, aborted: 0 };
+  const filesStore = new Map();
+  const jobsStore = new Map();
+  let fileSeq = 0, jobSeq = 0;
+
   const server = http.createServer(async (req, res) => {
+    const reqUrl = req.url || "/";
+    if (reqUrl.startsWith("/upload/v1beta/files")) {
+      const chunks = [];
+      for await (const ch of req) chunks.push(ch);
+      const raw = Buffer.concat(chunks).toString("utf8");
+      const jsonlIdx = raw.indexOf("Content-Type: application/jsonl");
+      let payload = raw;
+      if (jsonlIdx >= 0) {
+        const afterHdr = raw.slice(raw.indexOf("\r\n\r\n", jsonlIdx) + 4);
+        const end = afterHdr.lastIndexOf("\r\n--");
+        payload = (end >= 0 ? afterHdr.slice(0, end) : afterHdr).trim();
+      }
+      const name = `files/mock-in-${++fileSeq}`;
+      filesStore.set(name, payload);
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ file: { name, uri: `https://mock/${name}`, mimeType: "application/jsonl", state: "ACTIVE" } }));
+      return;
+    }
+    if (reqUrl.includes(":batchGenerateContent")) {
+      let body = "";
+      for await (const ch of req) body += ch;
+      const reqBody = JSON.parse(body || "{}");
+      const srcFile = reqBody.batch?.inputConfig?.fileName;
+      const name = `batches/mock-job-${++jobSeq}`;
+      jobsStore.set(name, { name, srcFile, polls: 0 });
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ name, state: "JOB_STATE_PENDING" }));
+      return;
+    }
+    if (req.method === "GET" && reqUrl.startsWith("/v1beta/batches/")) {
+      const name = reqUrl.slice("/v1beta/".length).split("?")[0];
+      const job = jobsStore.get(name);
+      if (!job) { res.writeHead(404); res.end("{}"); return; }
+      job.polls++;
+      if (job.polls < 2) {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify({ name, state: "JOB_STATE_RUNNING" }));
+        return;
+      }
+      const lines = (filesStore.get(job.srcFile) || "").split(/\r?\n/).filter(Boolean);
+      const outLines = [];
+      for (const l of lines) {
+        const item = JSON.parse(l);
+        const r = await handleGeminiGenerateContent(item.request);
+        if (r.status === 200) outLines.push(JSON.stringify({ key: item.key, response: r.payload }));
+        else outLines.push(JSON.stringify({ key: item.key, error: { code: r.status, message: r.msg } }));
+      }
+      const outFile = `files/mock-out-${jobSeq}`;
+      filesStore.set(outFile, outLines.join("\n") + "\n");
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ name, state: "JOB_STATE_SUCCEEDED", dest: { fileName: outFile } }));
+      return;
+    }
+    if (req.method === "GET" && reqUrl.startsWith("/download/v1beta/")) {
+      const filePart = reqUrl.slice("/download/v1beta/".length).split(":download")[0];
+      const txt = filesStore.get(filePart);
+      if (txt == null) { res.writeHead(404); res.end(""); return; }
+      res.writeHead(200, { "content-type": "application/jsonl" });
+      res.end(txt);
+      return;
+    }
+
     let body = "";
     for await (const ch of req) body += ch;
     const reqBody = JSON.parse(body);
-    const isGemini = (req.url || "").includes(":generateContent");
-
-    if (isGemini) {
-      const genCfg = reqBody.generationConfig || {};
-      const imgCfg = genCfg.imageConfig || {};
-      const parts = reqBody.contents?.[0]?.parts || [];
-
-      const err = (status, msg) => {
-        res.writeHead(status, { "content-type": "application/json" });
-        res.end(JSON.stringify({ error: { code: status, message: msg } }));
-      };
-
-      for (const f of FORBIDDEN_GEN_FIELDS) {
-        if (f in genCfg || f in reqBody) return err(400, `Forbidden field ${f}`);
-      }
-      if (genCfg.thinkingConfig?.thinkingLevel && !["MINIMAL", "MEDIUM", "HIGH"].includes(genCfg.thinkingConfig.thinkingLevel)) {
-        return err(400, `Unsupported thinkingLevel ${genCfg.thinkingConfig.thinkingLevel}`);
-      }
-
-      const task = imgCfg.task || null;
-      const resName = String(imgCfg.imageSize || "1K").toUpperCase();
-      const targetW = SIZE_MAP[resName];
-      if (!targetW) return err(400, `Invalid imageSize ${imgCfg.imageSize}`);
-
-      if (task === "UPSCALE") {
-        if (parts.some((p) => typeof p.text === "string")) return err(400, "UPSCALE must omit text prompt part");
-        if ("aspectRatio" in imgCfg) return err(400, "UPSCALE must omit aspectRatio");
-        if (!["2K", "4K", "8K"].includes(resName)) return err(400, `UPSCALE requires 2K/4K/8K, got ${resName}`);
-      }
-
-      const imgParts = parts.map((p) => p.inlineData || p.inline_data).filter((x) => x?.data);
-      const maskIdx = parts.findIndex((p) => (p.imageMetadata || p.image_metadata)?.referenceType === "MASK");
-      const baseIdx = parts.findIndex((p) => (p.imageMetadata || p.image_metadata)?.referenceType === "BASE_IMAGE");
-
-      if (task === "SVG_LAYERING") {
-        const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${targetW} ${targetW}"><g id="base"><circle cx="${targetW / 2}" cy="${targetW / 2}" r="${Math.round(targetW / 4)}" fill="#249391" stroke="#3a2a20" stroke-width="6"/></g></svg>`;
-        const thoughts = genCfg.thinkingConfig?.thinkingLevel ? 240 : 0;
-        const promptTokens = imgParts.length * 1120 + 60;
-        res.writeHead(200, { "content-type": "application/json", "x-request-id": `mock-gemini-${Date.now()}` });
-        res.end(JSON.stringify({
-          candidates: [{ finishReason: "STOP", content: { parts: [{ text: svg }] } }],
-          usageMetadata: { promptTokenCount: promptTokens, candidatesTokenCount: 180, ...(thoughts ? { thoughtsTokenCount: thoughts } : {}), totalTokenCount: promptTokens + 180 + thoughts },
-        }));
+    if (reqUrl.includes(":generateContent")) {
+      const r = await handleGeminiGenerateContent(reqBody);
+      if (r.status !== 200) {
+        res.writeHead(r.status, { "content-type": "application/json" });
+        res.end(JSON.stringify({ error: { code: r.status, message: r.msg } }));
         return;
       }
-
-      const bg = imgCfg.background || null;
-      if ("imageOutputOptions" in imgCfg) {
-        return err(400, "Unknown name \"imageOutputOptions\" at generation_config.image_config");
-      }
-
-      const chosenIdx = process.env.MOCK_COPY_REF === "1" && imgParts[1] && task !== "UPSCALE" && maskIdx < 0 ? 1 : Math.max(0, baseIdx);
-      const srcImg = imgParts[chosenIdx]?.data;
-      if (!srcImg && task === "UPSCALE") return err(400, "Missing input image");
-
-      const { data, info } = srcImg
-        ? await sharp(Buffer.from(srcImg, "base64")).removeAlpha().resize(targetW, targetW, { fit: "fill" }).raw().toBuffer({ resolveWithObject: true })
-        : { data: patternRect(0, 0, targetW, 1), info: { width: targetW, height: targetW, channels: 3 } };
-
-      if (maskIdx >= 0) {
-        const maskData = (parts[maskIdx].inlineData || parts[maskIdx].inline_data).data;
-        const mRaw = await sharp(Buffer.from(maskData, "base64")).removeAlpha().resize(targetW, targetW, { fit: "fill", kernel: "nearest" }).greyscale().raw().toBuffer();
-        const cast = [0, 1, 2].map(() => 0.85 + Math.random() * 0.3);
-        for (let p = 0, k = 0; p < mRaw.length; p++, k += 3) {
-          if (mRaw[p] > 127) {
-            data[k] = Math.min(255, Math.round(data[k] * cast[0]));
-            data[k + 1] = Math.min(255, Math.round(data[k + 1] * cast[1]));
-            data[k + 2] = Math.min(255, Math.round(data[k + 2] * cast[2]));
-          } else {
-            // Simulate SynthID +-2 LSB drift on unmasked border pixels so compositeMask is verified.
-            data[k] = data[k] > 2 ? data[k] - 2 : data[k] + 2;
-          }
-        }
-      } else if (task !== "UPSCALE") {
-        const cast = [0, 1, 2].map(() => 0.85 + Math.random() * 0.3);
-        for (let k = 0; k < data.length; k++) data[k] = Math.min(255, Math.round(data[k] * cast[k % 3]));
-      }
-
-      if (process.env.MOCK_FAIL_GEOMETRY === "1") {
-        for (let k = 0; k < data.length; k += 3) {
-          const p = k / 3, x = p % targetW, y = Math.floor(p / targetW);
-          const v = ((x >> 5) * 7 + (y >> 5) * 13 + Math.floor(Math.random() * 2)) % 5 * 50;
-          data[k] = v; data[k + 1] = 255 - v; data[k + 2] = 128;
-        }
-      }
-
-      let outBuf;
-      let outMime = "image/jpeg";
-      if (bg === "TRANSPARENT") {
-        const rgba = Buffer.alloc(targetW * targetW * 4);
-        for (let p = 0; p < targetW * targetW; p++) {
-          rgba[p * 4] = data[p * 3];
-          rgba[p * 4 + 1] = data[p * 3 + 1];
-          rgba[p * 4 + 2] = data[p * 3 + 2];
-          rgba[p * 4 + 3] = (p % targetW < 16 || Math.floor(p / targetW) < 16) ? 0 : 255;
-        }
-        outBuf = await sharp(rgba, { raw: { width: targetW, height: targetW, channels: 4 } }).png().toBuffer();
-        outMime = "image/png";
-      } else if (task === "UPSCALE") {
-        outBuf = await sharp(data, { raw: { width: info.width, height: info.height, channels: 3 } }).png().toBuffer();
-        outMime = "image/png";
-      } else {
-        outBuf = await sharp(data, { raw: { width: info.width, height: info.height, channels: 3 } }).jpeg().toBuffer();
-      }
-
-      const imgTokens = IMAGE_TOKENS[resName] || 1120;
-      const lvl = genCfg.thinkingConfig?.thinkingLevel;
-      const thoughts = task === "UPSCALE" ? 0 : (lvl === "HIGH" ? 900 : lvl === "MEDIUM" ? 450 : lvl === "MINIMAL" ? 120 : 0);
-      const promptTokens = imgParts.length * 1120 + (parts.some((p) => p.text) ? 100 : 0);
       res.writeHead(200, { "content-type": "application/json", "x-request-id": `mock-gemini-${Date.now()}` });
-      res.end(JSON.stringify({
-        candidates: [{ finishReason: "STOP", content: { parts: [{ inlineData: { mimeType: outMime, data: outBuf.toString("base64") } }] } }],
-        usageMetadata: {
-          promptTokenCount: promptTokens,
-          candidatesTokenCount: imgTokens,
-          ...(thoughts ? { thoughtsTokenCount: thoughts } : {}),
-          totalTokenCount: promptTokens + imgTokens + thoughts,
-        },
-      }));
+      res.end(JSON.stringify(r.payload));
       return;
     }
 

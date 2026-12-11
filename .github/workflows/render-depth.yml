@@ -16,7 +16,7 @@ on:
   workflow_dispatch:
     inputs:
       area:
-        description: "Area to render depth for: centro, sonhos-boca, inner-ring, south-strip, river-forest, base, or all"
+        description: "Area to render depth for: centro, sonhos-boca, inner-ring, south-strip, river-forest, populated, base, or all"
         required: true
         default: centro
       cells:
@@ -59,7 +59,7 @@ jobs:
           clear=0
           while :; do
             ahead=""
-            for wf in generate-tiles.yml stitch-tiles.yml photo-audit.yml source-resync.yml render-depth.yml; do
+            for wf in generate-tiles.yml stitch-tiles.yml photo-audit.yml source-resync.yml render-depth.yml nb3-batch.yml; do
               for st in queued in_progress waiting requested pending; do
                 ids=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows/$wf/runs?status=$st&per_page=100" \
                   --jq ".workflow_runs[] | select(.id < $me) | .id") || { echo "API error; retrying"; ids="?"; }

@@ -892,12 +892,10 @@ fn write_easter_egg_atlas_sized(path: &Path, cell_px: usize) {
 /// One cell of `beach.png`, px.
 const BEACH_CELL: usize = 64;
 
-/// `beach.png`: 8 x 64 px cells in the map's illustrated palette:
-/// 0..2 umbrellas (terracotta/cream, coastal blue/cream, ochre/teal),
-/// 3 beach kiosk (striped canopy, wooden counter, café tables),
-/// 4 sunbather on beach towel,
-/// 5 seated/standing beachgoer,
-/// 6..7 shoreline walkers (two stride poses).
+/// `beach.png`: 4 x 4 grid of 128 px cells (`64 px` on low tier) in the illustrated palette:
+/// 0..2 umbrellas, 3 beach kiosk, 4 shade pavilion, 5 sunbather on towel, 6 chair sitter,
+/// 7..8 shoreline walkers, 9 sandcastle, 10 chair+cooler, 11 beach shower, 12 coconut cart,
+/// 13 lifeguard stand, 14 chair pair, 15 palm shades.
 const BEACH_HD_CELL: usize = 128;
 
 fn write_beach_atlas(path: &Path) {
@@ -972,7 +970,7 @@ fn write_beach_atlas_sized(path: &Path, cell_px: usize) {
         None
     }
 
-    let shapes: [Shape; 8] = [
+    let shapes: [Shape; 16] = [
         // 0: terracotta & cream umbrella
         |x, y| umbrella(x, y, TERRACOTTA, CREAM),
         // 1: coastal blue & cream umbrella
@@ -1006,7 +1004,21 @@ fn write_beach_atlas_sized(path: &Path, cell_px: usize) {
             }
             None
         },
-        // 4: beach towel + reclining sunbather
+        // 4: beach gazebo / shade pavilion
+        |x, y| {
+            if rbox_hit(x, y, 18.0, 13.0, 3.0) {
+                let seam = x.abs() < 1.5 || y.abs() < 1.5;
+                return Some(if seam { TEAL } else { CREAM });
+            }
+            if ell_hit(x - 16.0, y - 11.0, 2.2, 2.2) || ell_hit(x + 16.0, y - 11.0, 2.2, 2.2) {
+                return Some(WOOD);
+            }
+            if rbox_hit(x - 2.0, y - 3.0, 19.0, 14.0, 3.0) {
+                return Some(SHADOW);
+            }
+            None
+        },
+        // 5: beach towel + reclining sunbather
         |x, y| {
             let a = 0.34f32;
             let (u, v) = (x * a.cos() + y * a.sin(), -x * a.sin() + y * a.cos());
@@ -1033,12 +1045,104 @@ fn write_beach_atlas_sized(path: &Path, cell_px: usize) {
             }
             None
         },
-        // 5: seated / standing beachgoer
+        // 6: seated beachgoer on lounger
         |x, y| person(x, y, HAIR, 0.0),
-        // 6: shoreline walker stride A (straw sunhat)
+        // 7: shoreline walker stride A (straw sunhat)
         |x, y| person(x, y, STRAW, 2.2),
-        // 7: shoreline walker stride B (dark hair)
+        // 8: shoreline walker stride B (dark hair)
         |x, y| person(x, y, HAIR, -2.2),
+        // 9: sandcastle with central turret and flag
+        |x, y| {
+            if rbox_hit(x - 0.5, y + 9.0, 1.2, 4.5, 0.5) {
+                return Some(WOOD);
+            }
+            if rbox_hit(x + 3.0, y + 11.5, 3.5, 2.0, 0.5) {
+                return Some(TERRACOTTA);
+            }
+            if rbox_hit(x, y + 3.0, 6.5, 5.5, 2.0) || rbox_hit(x, y - 5.0, 13.0, 6.5, 2.5) {
+                return Some(STRAW);
+            }
+            if ell_hit(x - 2.0, y - 9.0, 14.0, 6.5) {
+                return Some(SHADOW);
+            }
+            None
+        },
+        // 10: beach chair + insulated cooler
+        |x, y| {
+            if rbox_hit(x - 8.0, y - 3.0, 5.5, 4.5, 1.2) {
+                return Some(TERRACOTTA);
+            }
+            if rbox_hit(x - 8.0, y + 2.0, 5.8, 1.6, 0.8) {
+                return Some(CREAM);
+            }
+            if rbox_hit(x + 6.0, y, 7.0, 9.5, 2.2) {
+                return Some(if y > 0.0 { BLUE } else { CREAM });
+            }
+            None
+        },
+        // 11: wooden-deck beach shower
+        |x, y| {
+            if ell_hit(x + 3.0, y + 9.0, 3.2, 2.4) {
+                return Some(BLUE);
+            }
+            if rbox_hit(x, y + 2.0, 1.8, 11.0, 0.8) {
+                return Some(CREAM);
+            }
+            if rbox_hit(x, y - 9.0, 10.5, 6.5, 1.5) {
+                return Some(WOOD);
+            }
+            None
+        },
+        // 12: coconut / street vendor cart
+        |x, y| {
+            if rbox_hit(x, y + 6.0, 16.0, 7.5, 2.5) {
+                let stripe = ((x + 20.0) / 5.0).floor() as i32;
+                return Some(if stripe % 2 == 0 { TEAL } else { CREAM });
+            }
+            if rbox_hit(x - 2.0, y - 4.0, 13.0, 5.0, 1.5) {
+                return Some(WOOD);
+            }
+            if ell_hit(x + 12.0, y - 8.0, 3.4, 3.4) || ell_hit(x - 10.0, y - 8.0, 3.4, 3.4) {
+                return Some(HAIR);
+            }
+            None
+        },
+        // 13: elevated lifeguard watchtower
+        |x, y| {
+            if rbox_hit(x, y + 9.0, 15.0, 6.5, 2.0) {
+                return Some(TERRACOTTA);
+            }
+            if rbox_hit(x, y + 1.0, 11.5, 5.5, 1.5) {
+                return Some(CREAM);
+            }
+            if rbox_hit(x - 7.5, y - 9.5, 1.8, 6.5, 0.5)
+                || rbox_hit(x + 7.5, y - 9.5, 1.8, 6.5, 0.5)
+            {
+                return Some(WOOD);
+            }
+            None
+        },
+        // 14: pair of beach lounge chairs
+        |x, y| {
+            if rbox_hit(x - 8.0, y, 5.5, 11.5, 2.0) {
+                return Some(BLUE);
+            }
+            if rbox_hit(x + 8.0, y, 5.5, 11.5, 2.0) {
+                return Some(OCHRE);
+            }
+            None
+        },
+        // 15: thatched palm-frond shade parasol
+        |x, y| {
+            if ell_hit(x, y + 1.0, 18.0, 13.5) {
+                let rad = (x / 18.0).hypot((y + 1.0) / 13.5);
+                return Some(if rad < 0.25 { WOOD } else { STRAW });
+            }
+            if ell_hit(x - 3.0, y - 8.0, 16.0, 10.0) {
+                return Some(SHADOW);
+            }
+            None
+        },
     ];
 
     let img = render_tiled_grid(cell_px, BEACH_CELL, 4, 4, 1.8, &shapes);
@@ -1112,7 +1216,7 @@ mod tests {
         let mut buf = vec![0; reader.output_buffer_size().unwrap()];
         let info = reader.next_frame(&mut buf).unwrap();
         assert_eq!((info.width, info.height), (4 * 128, 4 * 128));
-        for cell in 0..8 {
+        for cell in 0..16 {
             let col = cell % 4;
             let row = cell / 4;
             let mut opaque = 0;

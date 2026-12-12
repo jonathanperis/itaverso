@@ -275,17 +275,25 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 
 // 7. Full PIPELINE_MOCK=1 E2E: macro_2x2 + mask_border_lock + stitch + mask_patch + upscale-4k + night-2x2
 {
+  const WF_ENV_KEYS = [
+    "MODE", "AREA", "BLOCKS", "RESUME_JOBS", "MAX_BLOCKS", "MAX_USD", "CHUNK_MAX_REQUESTS", "REBUILD",
+    "CELLS", "PROMPT_VERSION", "RIVER_PROMPT_VERSION", "BATCH_SIZE", "MACRO_2X2", "REMASTER", "ATTEMPTS_PER_CELL",
+  ];
+  const cleanEnv = (extra = {}) => {
+    const out = { ...process.env };
+    for (const k of WF_ENV_KEYS) delete out[k];
+    return { ...out, ...extra };
+  };
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "itaverso-nb3-e2e-"));
   const tilesDir = path.join(tmp, "tiles-out");
   const workDir = path.join(tmp, "work");
-  const baseEnv = {
-    ...process.env,
+  const baseEnv = cleanEnv({
     PIPELINE_MOCK: "1",
     TILES_DIR: tilesDir,
     WORK_DIR: workDir,
     ATTEMPTS_PER_CELL: "1",
     OPEN_SEA: "0",
-  };
+  });
   try {
     // Pass 1: initial 2x2 macro block (0, 0) in centro -> 4 cells generated from 1 Gemini 2K call
     execFileSync("node", ["generate.mjs"], {
@@ -375,15 +383,14 @@ const here = path.dirname(fileURLToPath(import.meta.url));
       const spikeOkOut = path.join(tmp, "spike-ok-out");
       execFileSync("node", ["nb3-spike.mjs"], {
         cwd: here,
-        env: {
-          ...process.env,
+        env: cleanEnv({
           PIPELINE_MOCK: "1",
           SPIKES: "upscale,mask,perception,assets",
           INCLUDE_RENDER: "1",
           TILES_DIR: tilesDir,
           WORK_DIR: spikeOkWork,
           OUT_DIR: spikeOkOut,
-        },
+        }),
         stdio: "pipe",
       });
       const okJson = JSON.parse(fs.readFileSync(path.join(spikeOkOut, "report.json"), "utf8"));
@@ -428,8 +435,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
         const exitCode = await new Promise((resolve, reject) => {
           const child = spawn("node", ["nb3-spike.mjs"], {
             cwd: here,
-            env: {
-              ...process.env,
+            env: cleanEnv({
               PIPELINE_MOCK: "0",
               INCLUDE_RENDER: "0",
               SPIKES: "upscale",
@@ -438,7 +444,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
               TILES_DIR: tilesDir,
               WORK_DIR: spikeFailWork,
               OUT_DIR: spikeFailOut,
-            },
+            }),
             stdio: "pipe",
           });
           child.on("error", reject);

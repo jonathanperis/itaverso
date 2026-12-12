@@ -142,6 +142,7 @@ jobs:
       - name: Self-test (free)
         working-directory: pipeline
         run: |
+          unset MODE AREA BLOCKS RESUME_JOBS MAX_BLOCKS MAX_USD CHUNK_MAX_REQUESTS REBUILD
           node test-nb3.mjs
           node test-batch-gemini.mjs
           node test-batch-jobs.mjs

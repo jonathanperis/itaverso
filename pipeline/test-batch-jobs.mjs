@@ -154,14 +154,18 @@ const here = path.dirname(fileURLToPath(import.meta.url));
       fs.writeFileSync(path.join(T, "centro", `${id}.webp`), dummyFrame);
     }
 
+    const WF_ENV_KEYS = [
+      "MODE", "AREA", "BLOCKS", "RESUME_JOBS", "MAX_BLOCKS", "MAX_USD", "CHUNK_MAX_REQUESTS", "REBUILD",
+      "CELLS", "PROMPT_VERSION", "RIVER_PROMPT_VERSION", "BATCH_SIZE", "MACRO_2X2", "REMASTER", "ATTEMPTS_PER_CELL",
+    ];
+    const cleanEnv = { ...process.env };
+    for (const k of WF_ENV_KEYS) delete cleanEnv[k];
     const baseEnv = {
-      ...process.env,
+      ...cleanEnv,
       PIPELINE_MOCK: "1",
       TILES_DIR: tilesDir,
       WORK_DIR: workDir,
       OPEN_SEA: "0",
-      RESUME_JOBS: "",
-      BLOCKS: "",
     };
 
     // Without REMASTER=1, 0 eligible cells exist; with REMASTER=1, m0_0 upgrades cleanly without archiving history

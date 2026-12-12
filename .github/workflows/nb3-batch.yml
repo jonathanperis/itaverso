@@ -100,7 +100,6 @@ jobs:
       MODE: ${{ inputs.mode }}
       AREA: ${{ inputs.area }}
       BLOCKS: ${{ inputs.blocks }}
-      RESUME_JOBS: ${{ inputs.resume_jobs }}
       MAX_BLOCKS: ${{ inputs.max_blocks }}
       MAX_USD: ${{ inputs.max_usd }}
       CHUNK_MAX_REQUESTS: ${{ inputs.chunk_requests }}
@@ -140,13 +139,18 @@ jobs:
           R2_SOURCE_BUCKET: ${{ vars.R2_SOURCE_BUCKET }}
         run: node pipeline/sourcesync.mjs pull --git "$TILES_GIT" --dir "$TILES_DIR" --only stitched,hires,aux,night,fg
 
-      - name: Self-test & plan (free)
+      - name: Self-test (free)
         working-directory: pipeline
         run: |
           node test-nb3.mjs
           node test-batch-gemini.mjs
           node test-batch-jobs.mjs
-          node batch-jobs.mjs --plan
+
+      - name: Plan (free)
+        working-directory: pipeline
+        env:
+          RESUME_JOBS: ${{ inputs.resume_jobs }}
+        run: node batch-jobs.mjs --plan
 
       - name: Check Gemini API key
         env:
@@ -158,6 +162,7 @@ jobs:
         working-directory: pipeline
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          RESUME_JOBS: ${{ inputs.resume_jobs }}
         run: node batch-jobs.mjs
 
       - name: Push new outputs to R2 source bucket and metadata to tiles branch

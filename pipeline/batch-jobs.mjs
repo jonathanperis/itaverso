@@ -393,6 +393,9 @@ export async function main() {
     const pendingAux = new Map();
     const touchedBlocks = new Set();
     let writtenCells = 0;
+    let streamedSucceeded = 0;
+    let streamedFailed = 0;
+    let streamedCostUsd = 0;
 
     const extractImg = (respObj) => {
       const parts = respObj?.candidates?.[0]?.content?.parts || [];
@@ -401,7 +404,11 @@ export async function main() {
       return inline?.data ? Buffer.from(inline.data, "base64") : null;
     };
 
-    const handleRow = async (row) => {
+    const handleRow = async (row, meta = {}) => {
+      if (meta.ok) streamedSucceeded++;
+      else if (row) streamedFailed++;
+      if (Number.isFinite(meta.costUsd)) streamedCostUsd += meta.costUsd;
+
       const imgBuf = extractImg(row?.response);
       if (!imgBuf) return;
 
@@ -512,156 +519,163 @@ export async function main() {
       }
     };
 
-    let batchOut;
-    if (RESUME_JOBS.length) {
-      batchOut = await resumeBatchJobs({
-        jobNames: RESUME_JOBS,
-        baseUrl: geminiBase,
-        apiKey,
-        intervalMs: MOCK ? 10 : 15_000,
-        resolution: resForMode,
-        onRow: handleRow,
-        storeResponses: false,
-        log,
-      });
-    } else {
-      const items = [];
-      for (const blk of selected) {
-        const { png } = await composeStitched2x2(T, blk, { sizePerCell: CELL_PX });
-        if (MODE === "night") mosaics.set(blk.id, png);
-        if (MODE === "upscale-z9") {
-          items.push({
-            key: blk.id,
-            request: buildGeminiRequest({
-              inputs: [{ mimeType: "image/png", buf: png }],
-              task: "UPSCALE",
-              resolution: "4K",
-            }),
-          });
-        } else if (MODE === "aux") {
-          const level = blk.high ? "HIGH" : "MEDIUM";
-          items.push({
-            key: `${blk.id}::norm`,
-            request: buildGeminiRequest({
-              text: AUX_NORMAL_PROMPT,
-              inputs: [{ mimeType: "image/png", buf: png }],
-              resolution: "2K",
-              thinkingLevel: level,
-            }),
-          });
-          items.push({
-            key: `${blk.id}::seg`,
-            request: buildGeminiRequest({
-              text: AUX_SEG_PROMPT,
-              inputs: [{ mimeType: "image/png", buf: png }],
-              resolution: "2K",
-              thinkingLevel: level,
-            }),
-          });
-        } else if (MODE === "night") {
-          items.push({
-            key: blk.id,
-            request: buildGeminiRequest({
-              text: NIGHT_PROMPT,
-              inputs: [{ mimeType: "image/png", buf: png }],
-              resolution: "2K",
-              thinkingLevel: "MEDIUM",
-            }),
-          });
-        } else if (MODE === "fg") {
-          items.push({
-            key: blk.id,
-            request: buildGeminiRequest({
-              text: FG_PROMPT,
-              inputs: [{ mimeType: "image/png", buf: png }],
-              resolution: "2K",
-              background: "TRANSPARENT",
-              thinkingLevel: "MEDIUM",
-            }),
-          });
-        }
+    const syncLayerIndex = async () => {
+      if (MODE === "upscale-z9") {
+        await stitchHires(T, order, log);
+        return;
       }
+      const entries = {};
+      for (const c of order) {
+        const rel = `${c.area}/${c.id}.webp`;
+        const p = path.join(T, targetDirForMode, rel);
+        if (!fs.existsSync(p)) continue;
+        entries[c.id] = { i: c.i, j: c.j, area: c.area, file: rel, sha256: sha256(fs.readFileSync(p)) };
+      }
+      if (MODE === "aux") {
+        writeLayerIndexIdempotent(T, "aux", { version: "aux-v1", core_px: AUX_SIZE }, entries);
+      } else if (MODE === "night") {
+        writeLayerIndexIdempotent(T, "night", { version: "night-v1", core_px: NIGHT_SIZE }, entries);
+      } else if (MODE === "fg") {
+        writeLayerIndexIdempotent(
+          T,
+          "fg",
+          {
+            version: "fg-v1",
+            core_px: CELL_PX,
+            extra: { blocks: [...fgDoneBlocks].sort(), processed_cells: [...fgProcessedCells].sort() },
+          },
+          entries,
+        );
+      }
+    };
 
-      batchOut = await runBatchChunked({
-        items,
-        model: NB3_MODEL,
-        baseUrl: geminiBase,
-        apiKey,
-        displayName: `${RUN_ID}-${MODE}`,
-        maxRequests: CHUNK_MAX_REQUESTS,
-        intervalMs: MOCK ? 10 : 15_000,
-        resolution: resForMode,
-        onRow: handleRow,
-        storeResponses: false,
-        log,
-      });
+    let batchOut = null;
+    let batchErr = null;
+    try {
+      if (RESUME_JOBS.length) {
+        batchOut = await resumeBatchJobs({
+          jobNames: RESUME_JOBS,
+          baseUrl: geminiBase,
+          apiKey,
+          intervalMs: MOCK ? 10 : 15_000,
+          resolution: resForMode,
+          onRow: handleRow,
+          storeResponses: false,
+          log,
+        });
+      } else {
+        const items = [];
+        for (const blk of selected) {
+          const { png } = await composeStitched2x2(T, blk, { sizePerCell: CELL_PX });
+          if (MODE === "night") mosaics.set(blk.id, png);
+          if (MODE === "upscale-z9") {
+            items.push({
+              key: blk.id,
+              request: buildGeminiRequest({
+                inputs: [{ mimeType: "image/png", buf: png }],
+                task: "UPSCALE",
+                resolution: "4K",
+              }),
+            });
+          } else if (MODE === "aux") {
+            const level = blk.high ? "HIGH" : "MEDIUM";
+            items.push({
+              key: `${blk.id}::norm`,
+              request: buildGeminiRequest({
+                text: AUX_NORMAL_PROMPT,
+                inputs: [{ mimeType: "image/png", buf: png }],
+                resolution: "2K",
+                thinkingLevel: level,
+              }),
+            });
+            items.push({
+              key: `${blk.id}::seg`,
+              request: buildGeminiRequest({
+                text: AUX_SEG_PROMPT,
+                inputs: [{ mimeType: "image/png", buf: png }],
+                resolution: "2K",
+                thinkingLevel: level,
+              }),
+            });
+          } else if (MODE === "night") {
+            items.push({
+              key: blk.id,
+              request: buildGeminiRequest({
+                text: NIGHT_PROMPT,
+                inputs: [{ mimeType: "image/png", buf: png }],
+                resolution: "2K",
+                thinkingLevel: "MEDIUM",
+              }),
+            });
+          } else if (MODE === "fg") {
+            items.push({
+              key: blk.id,
+              request: buildGeminiRequest({
+                text: FG_PROMPT,
+                inputs: [{ mimeType: "image/png", buf: png }],
+                resolution: "2K",
+                background: "TRANSPARENT",
+                thinkingLevel: "MEDIUM",
+              }),
+            });
+          }
+        }
+
+        batchOut = await runBatchChunked({
+          items,
+          model: NB3_MODEL,
+          baseUrl: geminiBase,
+          apiKey,
+          displayName: `${RUN_ID}-${MODE}`,
+          maxRequests: CHUNK_MAX_REQUESTS,
+          intervalMs: MOCK ? 10 : 15_000,
+          resolution: resForMode,
+          onRow: handleRow,
+          storeResponses: false,
+          log,
+        });
+      }
+    } catch (e) {
+      batchErr = e;
     }
 
     if (pendingAux.size > 0) {
       log(`warning: ${pendingAux.size} aux block(s) incomplete (missing norm or seg pair): ${[...pendingAux.keys()].slice(0, 10).join(", ")}`);
     }
 
+    const hasWrittenOutputs = writtenCells > 0 || touchedBlocks.size > 0;
+    if (hasWrittenOutputs) {
+      await syncLayerIndex();
+      const runsDir = path.join(T, "runs");
+      fs.mkdirSync(runsDir, { recursive: true });
+      fs.writeFileSync(path.join(runsDir, `${RUN_ID}.json`), JSON.stringify({
+        run_id: RUN_ID,
+        kind: `batch-${MODE}`,
+        url: RUN_URL,
+        ts: new Date().toISOString(),
+        area: AREA,
+        mode: MODE,
+        ...(RESUME_JOBS.length ? { resumed_jobs: RESUME_JOBS } : {}),
+        ...(batchErr ? { partial: true, error: maskSecretLocal(batchErr?.message || String(batchErr)).slice(0, 300) } : {}),
+        blocks: touchedBlocks.size ? [...touchedBlocks] : selected.map((b) => b.id),
+        written_cells: writtenCells,
+        gemini: {
+          calls: batchOut?.totals?.succeeded ?? streamedSucceeded,
+          failed: batchOut?.totals?.failed ?? streamedFailed,
+          cost_usd: batchOut?.totals?.cost_usd ?? +streamedCostUsd.toFixed(6),
+          batch: true,
+        },
+        google: { requests: 0, root_requests: 0, est_usd: 0 },
+      }, null, 1) + "\n");
+    }
+
+    if (batchErr) throw batchErr;
+
     if (batchOut.totals.succeeded === 0 || (MODE !== "fg" && writtenCells === 0)) {
       throw new Error(
         `NB3 Batch [${MODE}] produced no usable outputs (${batchOut.totals.succeeded} succeeded, ${batchOut.totals.failed} failed, ${writtenCells} cell outputs written)`,
       );
     }
-
-    if (MODE === "upscale-z9") {
-      await stitchHires(T, order, log);
-    } else if (MODE === "aux") {
-      const entries = {};
-      for (const c of order) {
-        const rel = `${c.area}/${c.id}.webp`;
-        const p = path.join(T, "aux", rel);
-        if (!fs.existsSync(p)) continue;
-        entries[c.id] = { i: c.i, j: c.j, area: c.area, file: rel, sha256: sha256(fs.readFileSync(p)) };
-      }
-      writeLayerIndexIdempotent(T, "aux", { version: "aux-v1", core_px: AUX_SIZE }, entries);
-    } else if (MODE === "night") {
-      const entries = {};
-      for (const c of order) {
-        const rel = `${c.area}/${c.id}.webp`;
-        const p = path.join(T, "night", rel);
-        if (!fs.existsSync(p)) continue;
-        entries[c.id] = { i: c.i, j: c.j, area: c.area, file: rel, sha256: sha256(fs.readFileSync(p)) };
-      }
-      writeLayerIndexIdempotent(T, "night", { version: "night-v1", core_px: NIGHT_SIZE }, entries);
-    } else if (MODE === "fg") {
-      const entries = {};
-      for (const c of order) {
-        const rel = `${c.area}/${c.id}.webp`;
-        const p = path.join(T, "fg", rel);
-        if (!fs.existsSync(p)) continue;
-        entries[c.id] = { i: c.i, j: c.j, area: c.area, file: rel, sha256: sha256(fs.readFileSync(p)) };
-      }
-      writeLayerIndexIdempotent(
-        T,
-        "fg",
-        {
-          version: "fg-v1",
-          core_px: CELL_PX,
-          extra: { blocks: [...fgDoneBlocks].sort(), processed_cells: [...fgProcessedCells].sort() },
-        },
-        entries,
-      );
-    }
-
-    const runsDir = path.join(T, "runs");
-    fs.mkdirSync(runsDir, { recursive: true });
-    fs.writeFileSync(path.join(runsDir, `${RUN_ID}.json`), JSON.stringify({
-      run_id: RUN_ID,
-      kind: `batch-${MODE}`,
-      url: RUN_URL,
-      ts: new Date().toISOString(),
-      area: AREA,
-      mode: MODE,
-      ...(RESUME_JOBS.length ? { resumed_jobs: RESUME_JOBS } : {}),
-      blocks: touchedBlocks.size ? [...touchedBlocks] : selected.map((b) => b.id),
-      written_cells: writtenCells,
-      gemini: { calls: batchOut.totals.succeeded, failed: batchOut.totals.failed, cost_usd: batchOut.totals.cost_usd, batch: true },
-      google: { requests: 0, root_requests: 0, est_usd: 0 },
-    }, null, 1) + "\n");
 
     const processedBlocks = touchedBlocks.size || selected.length;
     log(`NB3 Batch [${MODE}] complete: ${processedBlocks} blocks, ${writtenCells} cell outputs written, ` +

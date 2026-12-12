@@ -387,6 +387,30 @@ try {
     (err) => err.message.includes("403") && !err.message.includes(SECRET_KEY) && err.message.includes("***"),
   );
 
+  // Slow onRow processing must not consume network read timeout (Bugbot fix)
+  forceMode = null;
+  chunkStreamQueues.set(
+    polled.outputFileName,
+    Array.from({ length: 24 }, (_, k) => Buffer.from(JSON.stringify({
+      key: `slow-${k}`,
+      response: { candidates: [{ finishReason: "STOP", content: { parts: [{ text: "ok" }] } }] },
+    }) + "\n", "utf8")),
+  );
+  let slowRows = 0;
+  const slowStats = await downloadBatchResults({
+    baseUrl,
+    apiKey: SECRET_KEY,
+    outputFileName: polled.outputFileName,
+    timeoutMs: 1000,
+    onRow: async () => {
+      slowRows++;
+      await new Promise((r) => setTimeout(r, 55));
+    },
+  });
+  chunkStreamQueues.delete(polled.outputFileName);
+  assert.equal(slowStats.rowCount, 24);
+  assert.equal(slowRows, 24);
+
   // HTTP 500 during download throws and masks API key
   forceMode = "dl-500";
   await assert.rejects(

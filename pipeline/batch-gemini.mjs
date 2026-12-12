@@ -383,21 +383,44 @@ export async function downloadBatchResults({
   const { url, key } = resolveEndpoint({ baseUrl, apiKey });
   if (!outputFileName) throw new Error("downloadBatchResults: outputFileName is required");
   const cleanFile = String(outputFileName).replace(/^\/+/, "");
+  const readTimeoutMs = Math.max(1000, Number(timeoutMs) || 600_000);
+  const ac = new AbortController();
+
+  const withReadTimeout = async (promise, label) => {
+    let timer;
+    try {
+      return await Promise.race([
+        promise,
+        new Promise((_, reject) => {
+          timer = setTimeout(() => {
+            const err = new Error(`Batch download ${cleanFile} ${label} timed out after ${readTimeoutMs} ms`);
+            ac.abort(err);
+            reject(err);
+          }, readTimeoutMs);
+        }),
+      ]);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  };
 
   let resp;
   try {
-    resp = await fetchImpl(`${url}/download/v1beta/${cleanFile}:download?alt=media`, {
-      method: "GET",
-      headers: { "x-goog-api-key": key },
-      signal: AbortSignal.timeout(Math.max(1000, Number(timeoutMs) || 600_000)),
-    });
+    resp = await withReadTimeout(
+      fetchImpl(`${url}/download/v1beta/${cleanFile}:download?alt=media`, {
+        method: "GET",
+        headers: { "x-goog-api-key": key },
+        signal: ac.signal,
+      }),
+      "headers",
+    );
   } catch (e) {
     throw new Error(maskSecret(`Batch download ${cleanFile} network error: ${e.message}`, key));
   }
 
   const contentType = resp.headers?.get?.("content-type") || "";
   if (!resp.ok) {
-    const snippet = await readErrorSnippet(resp, 1024);
+    const snippet = await withReadTimeout(readErrorSnippet(resp, 1024), "error body").catch(() => "");
     throw new Error(maskSecret(`Batch download ${cleanFile} failed (${resp.status}): ${snippet.slice(0, 300)}`, key));
   }
 
@@ -437,30 +460,42 @@ export async function downloadBatchResults({
     }
   };
 
+  const flushTail = async () => {
+    if (!lineParts.length) return;
+    const tailBuf = lineParts.length === 1 ? lineParts[0] : Buffer.concat(lineParts);
+    lineParts.length = 0;
+    await processLineStr(tailBuf.toString("utf8"));
+  };
+
   try {
     if (resp.body && typeof resp.body[Symbol.asyncIterator] === "function") {
-      for await (const chunk of resp.body) {
-        await feedChunk(chunk);
-      }
-      if (lineParts.length) {
-        const tailBuf = lineParts.length === 1 ? lineParts[0] : Buffer.concat(lineParts);
-        lineParts.length = 0;
-        await processLineStr(tailBuf.toString("utf8"));
+      const iter = resp.body[Symbol.asyncIterator]();
+      try {
+        for (;;) {
+          const { done, value } = await withReadTimeout(iter.next(), "stream read");
+          if (done) break;
+          if (value) await feedChunk(value);
+        }
+        await flushTail();
+      } catch (e) {
+        await iter.return?.().catch(() => {});
+        throw e;
       }
     } else if (resp.body && typeof resp.body.getReader === "function") {
       const reader = resp.body.getReader();
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        if (value) await feedChunk(value);
-      }
-      if (lineParts.length) {
-        const tailBuf = lineParts.length === 1 ? lineParts[0] : Buffer.concat(lineParts);
-        lineParts.length = 0;
-        await processLineStr(tailBuf.toString("utf8"));
+      try {
+        for (;;) {
+          const { done, value } = await withReadTimeout(reader.read(), "stream read");
+          if (done) break;
+          if (value) await feedChunk(value);
+        }
+        await flushTail();
+      } catch (e) {
+        await reader.cancel().catch(() => {});
+        throw e;
       }
     } else {
-      const text = await resp.text();
+      const text = await withReadTimeout(resp.text(), "body");
       downloadedBytes = Buffer.byteLength(text, "utf8");
       for (const line of String(text || "").split(/\r?\n/)) {
         await processLineStr(line);
@@ -468,7 +503,9 @@ export async function downloadBatchResults({
     }
   } catch (e) {
     const msg = String(e?.message || e);
-    if (msg.startsWith("Invalid batch JSONL")) throw e;
+    if (msg.startsWith("Invalid batch JSONL") || msg.startsWith(`Batch download ${cleanFile}`)) {
+      throw new Error(maskSecret(msg, key));
+    }
     throw new Error(maskSecret(`Batch download ${cleanFile} failed: ${msg}`, key));
   }
 

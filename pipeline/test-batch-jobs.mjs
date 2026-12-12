@@ -160,6 +160,8 @@ const here = path.dirname(fileURLToPath(import.meta.url));
       TILES_DIR: tilesDir,
       WORK_DIR: workDir,
       OPEN_SEA: "0",
+      RESUME_JOBS: "",
+      BLOCKS: "",
     };
 
     // Without REMASTER=1, 0 eligible cells exist; with REMASTER=1, m0_0 upgrades cleanly without archiving history
@@ -240,9 +242,19 @@ const here = path.dirname(fileURLToPath(import.meta.url));
         return;
       }
       if (req.method === "GET" && u.pathname.startsWith("/v1beta/batches/")) {
+        const jobName = u.pathname.slice("/v1beta/".length);
+        if (batchMode === "dl-fail" && jobName === "batches/fail-2") {
+          res.writeHead(200, { "content-type": "application/json" });
+          res.end(JSON.stringify({
+            name: jobName,
+            state: "JOB_STATE_FAILED",
+            error: { code: 13, message: "job 2 failed" },
+          }));
+          return;
+        }
         res.writeHead(200, { "content-type": "application/json" });
         res.end(JSON.stringify({
-          name: u.pathname.slice("/v1beta/".length),
+          name: jobName,
           state: "JOB_STATE_SUCCEEDED",
           dest: { fileName: "files/mock-resume-out" },
           batchStats: { requestCount: 1 },
@@ -304,7 +316,30 @@ const here = path.dirname(fileURLToPath(import.meta.url));
       }
       assert.ok(threwOnEmpty, "batch-jobs.mjs must exit non-zero when batch returns 0 rows");
       assert.ok(!fs.existsSync(path.join(T, "runs", "batch-empty-fail-1.json")), "empty failed batch must not write run ledger");
-      console.log("batch-jobs RESUME_JOBS + empty-output non-zero guard: PASS");
+
+      // Partial failure after chunk 1 wrote tiles must still sync index.json & write partial run ledger
+      for (const id of ["x0_y0", "x1_y0", "x0_y1", "x1_y1"]) {
+        fs.rmSync(path.join(T, "stitched-2k", "centro", `${id}.webp`), { force: true });
+      }
+      fs.rmSync(path.join(T, "stitched-2k", "index.json"), { force: true });
+      batchMode = "dl-fail";
+      let threwOnPartial = false;
+      try {
+        await execFileAsync("node", ["batch-jobs.mjs"], {
+          cwd: here,
+          env: { ...baseEnv, PIPELINE_MOCK: "0", GITHUB_RUN_ID: "partial-fail", GEMINI_BASE_URL: mockBase, GEMINI_API_KEY: "test-key", MODE: "upscale-z9", AREA: "populated", RESUME_JOBS: "batches/already-done-1 batches/fail-2" },
+        });
+      } catch (e) {
+        threwOnPartial = e.code !== 0;
+      }
+      assert.ok(threwOnPartial, "partial failure still exits non-zero");
+      assert.ok(fs.existsSync(path.join(T, "stitched-2k", "index.json")), "partial outputs still rebuild stitched-2k/index.json");
+      const partRun = JSON.parse(fs.readFileSync(path.join(T, "runs", "batch-partial-fail-1.json"), "utf8"));
+      assert.equal(partRun.partial, true);
+      assert.equal(partRun.written_cells, 4);
+      assert.equal(partRun.gemini.calls, 1);
+      assert.ok(partRun.gemini.cost_usd > 0, `partial ledger preserves streamed USD cost (got ${partRun.gemini.cost_usd})`);
+      console.log("batch-jobs RESUME_JOBS + empty-output & partial-sync guards: PASS");
     } finally {
       mockSrv.close();
     }

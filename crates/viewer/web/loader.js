@@ -125,6 +125,10 @@ const EN = {
   results: 'Results',
   'list-text': 'Places in Itanhaém on Itaverso',
   privacy: 'Anonymous stats, no cookies',
+  'media-mode': 'Image mode',
+  'panel-1': 'Parish Church',
+  'panel-2': 'Boca da Barra',
+  'panel-3': 'Praia dos Sonhos',
 };
 const LANG_KEY = 'itaverso.lang';
 const langParam = new URLSearchParams(location.search).get('lang');
@@ -1029,7 +1033,7 @@ function loadProgress() {
 function setCompass(deg) {
   if (!Number.isFinite(deg)) return;
   $('compass-rose').setAttribute('transform', `rotate(${deg} 16 16)`);
-  $('compass-n').setAttribute('transform', `rotate(${-deg} 16 3.5)`);
+  $('compass-n').setAttribute('transform', `rotate(${-deg} 16 2.5)`);
   const label = compassLabel(Math.round(deg));
   $('compass').setAttribute('aria-label', label);
   $('compass').title = label;

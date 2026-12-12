@@ -242,11 +242,27 @@
   .place [hidden] { display: none !important; }
   .place h2 { font-size: 23px; }
   .place .photo { margin: 0 0 var(--s-4); }
-  .place .photo img { display: block; width: 100%; height: auto; max-height: 210px; object-fit: cover; border-radius: var(--r-2); background: var(--paper); }
+  .place .photo-tabs { display: inline-flex; gap: 2px; margin-bottom: 8px; padding: 2px; border-radius: 999px; background: rgba(59, 42, 30, .07); }
+  .place .photo-tabs button { border: 0; border-radius: 999px; padding: 4px 10px; background: transparent; color: var(--ink-2); font: 600 12px/1.2 var(--sans); cursor: pointer; }
+  .place .photo-tabs button[aria-selected="true"] { background: var(--panel-solid); color: var(--ink); box-shadow: 0 1px 2px rgba(59, 42, 30, .18); }
+  .place .photo-tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .place .photo-stage { position: relative; aspect-ratio: 4 / 3; max-height: 210px; width: 100%; overflow: hidden; border-radius: var(--r-2); background: var(--paper); border: 1px solid var(--hair); }
+  .place .photo-stage.is-cutout { aspect-ratio: 1 / 1; max-width: 210px; margin: 0 auto; background: radial-gradient(circle at 50% 60%, rgba(250, 246, 238, .96), rgba(232, 228, 220, .45)); }
+  .place .photo-stage .layer { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform 180ms var(--ease); will-change: transform; pointer-events: none; }
+  .place .photo-stage.is-cutout .layer { object-fit: contain; padding: 6px; }
+  @media (prefers-reduced-motion: reduce) { .place .photo-stage .layer { transform: none !important; transition: none; } }
+  .place .photo > img { display: block; width: 100%; height: auto; max-height: 210px; object-fit: cover; border-radius: var(--r-2); background: var(--paper); }
   .place .photo figcaption { margin-top: 6px; font-size: 11.5px; line-height: 1.35; color: var(--ink-2); }
   .place .photo figcaption a { color: inherit; }
   .place .badges { display: flex; flex-wrap: wrap; gap: 6px; margin: var(--s-3) 0 0; }
-  .place .badges li { display: block; padding: 3px 9px; border: 1px solid rgba(180, 83, 46, .45); border-radius: 999px; border-bottom: 1px solid rgba(180, 83, 46, .45); color: var(--accent-ink); font-size: 12px; font-weight: 600; line-height: 1.4; }
+  .place .badges li { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border: 1px solid rgba(180, 83, 46, .45); border-radius: 999px; border-bottom: 1px solid rgba(180, 83, 46, .45); color: var(--accent-ink); font-size: 12px; font-weight: 600; line-height: 1.4; }
+  .place .badges .her-ico { width: 13px; height: 13px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+  .about-art { margin: var(--s-4) 0 0; }
+  .about-art svg { display: block; width: 100%; height: auto; border-radius: var(--r-2); border: 1px solid var(--hair); }
+  .about-art .outline { stroke: #3a2a20; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .about-art .thin-line { stroke: #3a2a20; stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; }
+  .about-art .caption { font-family: Georgia, serif; font-size: 9.5px; font-weight: 600; fill: #3a2a20; letter-spacing: 0.4px; }
+  .cred-ico { width: 14px; height: 14px; vertical-align: -2px; margin-right: 4px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; opacity: .75; }
   .place .summary { margin-top: var(--s-3); }
   .place .wiki { display: inline-block; margin-top: 6px; font-size: 14px; }
   .place .facts { margin-top: var(--s-3); }
@@ -302,6 +318,8 @@
   .sheet .results .opt { min-height: 52px; padding: 6px var(--s-3); border-radius: var(--r-1); cursor: pointer; }
   .results .opt[aria-selected="true"] { background: rgba(59, 42, 30, .07); }
   .results .opt .ico { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: rgba(180, 83, 46, .1); }
+  .results .opt .ico:has(.thumb) { width: 40px; height: 40px; border-radius: var(--r-1); overflow: hidden; background: var(--paper); border: 1px solid var(--hair); }
+  .results .opt .ico img.thumb { width: 100%; height: 100%; object-fit: cover; display: block; }
   .results .opt .ico svg { width: 18px; height: 18px; fill: none; stroke: var(--accent-ink); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
   .results .opt .txt { min-width: 0; }
   .results .opt .nm, .results .opt .sub { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -380,15 +398,15 @@
 
 <h1 class="chrome panel wordmark"><b>Itaverso</b><small>Itanhaém · SP</small></h1>
 
-<div class="pin" id="pin" hidden aria-hidden="true"><svg viewBox="0 0 28 36"><path d="M14 35s-12-11-12-21a12 12 0 0 1 24 0c0 10-12 21-12 21z" fill="#b4532e" stroke="#faf6ee" stroke-width="2"/><circle cx="14" cy="14" r="4.5" fill="#faf6ee"/></svg></div>
+<div class="pin" id="pin" hidden aria-hidden="true"><svg viewBox="0 0 28 36"><g id="map-location-pin"><path d="M 14 33.5 C 14 33.5 2.5 21.5 2.5 14 A 11.5 11.5 0 1 1 25.5 14 C 25.5 21.5 14 33.5 14 33.5 Z" fill="#c8693d" stroke="#3a2a20" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"/><circle cx="14" cy="14" r="4.5" fill="#f5f1e6" stroke="#3a2a20" stroke-width="1.75"/></g></svg></div>
 
 <div class="chrome ctl">
 <button class="panel btn search-btn" id="search-btn" type="button" aria-label="Buscar no mapa" data-i18n-aria="search" title="Buscar no mapa (/)" aria-haspopup="dialog" aria-controls="search" aria-keyshortcuts="/">
-  <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/></svg>
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.4 3.8c3.7-.1 6.8 2.8 6.9 6.5.1 3.8-2.9 6.9-6.7 7-3.7.1-6.8-2.9-6.9-6.6-.1-3.8 2.9-6.8 6.7-6.9z"/><path d="M15.4 15.4c1.7 1.6 3.5 3.4 5.1 5.1"/><path d="M7.3 8.2c.6-1.1 1.7-1.9 3-2.1"/></svg>
 </button>
 <div class="panel zoom" role="group" aria-label="Zoom" data-i18n-aria="zoom">
   <div class="compass" id="compass" role="img" aria-label="Bússola" data-i18n-aria="compass">
-    <svg viewBox="0 0 32 32" aria-hidden="true"><g id="compass-rose"><path class="n" d="M16 7.5 19 16h-6z"/><path class="s" d="M16 24.5 13 16h6z"/><text id="compass-n" x="16" y="3.5" text-anchor="middle" dominant-baseline="central">N</text></g></svg>
+    <svg viewBox="0 0 32 32" aria-hidden="true"><g id="compass-rose"><circle cx="16" cy="16" r="11" fill="none" stroke="#3a2a20" stroke-width="0.85"/><path d="M5 16h2M25 16h2M16 25v2" stroke="#3a2a20" stroke-width="0.75" stroke-linecap="round"/><path class="n" d="M16 5L18.6 10.5L16 16L13.4 10.5Z" fill="#c8693d"/><path class="s" d="M16 27L18.6 21.5L16 16L13.4 21.5Z" fill="none" stroke="#6e5c4f" stroke-width="0.85" stroke-linejoin="round"/><circle cx="16" cy="16" r="1.1" fill="#3a2a20"/><text id="compass-n" x="16" y="5" text-anchor="middle" font-size="7" font-weight="700" fill="#3a2a20">N</text></g></svg>
   </div>
   <button class="btn" id="zoom-in" type="button" aria-label="Aproximar" data-i18n-aria="in" title="Aproximar (+)">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
@@ -421,6 +439,9 @@
         </button>
       </div>
     </header>
+    <figure class="about-art" aria-hidden="true">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 180"><defs><clipPath id="clip-p1"><rect x="16" y="12" width="172" height="142" rx="6" /></clipPath><clipPath id="clip-p2"><rect x="208" y="12" width="184" height="142" rx="6" /></clipPath><clipPath id="clip-p3"><rect x="412" y="12" width="172" height="142" rx="6" /></clipPath></defs><rect x="0" y="0" width="600" height="180" fill="#ebe4d5" /><g id="panel-1"><rect x="16" y="12" width="172" height="142" rx="6" fill="#f5f1e6" /><g clip-path="url(#clip-p1)"><path d="M 30 38 Q 42 30 56 36 Q 66 28 78 36 Q 88 38 82 44 L 30 44 Z" fill="#ffffff" opacity="0.65" /><path d="M 122 28 Q 134 22 146 28 Q 158 24 166 32 L 120 32 Z" fill="#ffffff" opacity="0.65" /><path d="M 12 114 Q 52 94 95 108 Q 140 92 192 110 L 192 126 L 12 126 Z" fill="#dce5d5" class="thin-line" /><path d="M 12 120 Q 90 114 192 122 L 192 158 L 12 158 Z" fill="#fad48d" class="outline" /><rect x="46" y="76" width="58" height="46" fill="#f5f1e6" class="outline" /><polygon points="42,76 75,54 108,76" fill="#c8693d" class="outline" /><rect x="96" y="50" width="24" height="72" fill="#f5f1e6" class="outline" /><line x1="94" y1="68" x2="122" y2="68" class="outline" /><polygon points="94,50 108,34 122,50" fill="#c8693d" class="outline" /><line x1="108" y1="34" x2="108" y2="24" class="outline" /><line x1="104" y1="28" x2="112" y2="28" class="outline" /><path d="M 103 63 L 103 56 A 5 5 0 0 1 113 56 L 113 63 Z" fill="#3a2a20" /><path d="M 67 122 L 67 104 A 8 8 0 0 1 83 104 L 83 122 Z" fill="#c8693d" class="outline" /><line x1="75" y1="96" x2="75" y2="122" class="thin-line" /><circle cx="75" cy="84" r="5" fill="#249391" class="thin-line" /><path d="M 53 104 L 53 96 A 3.5 3.5 0 0 1 60 96 L 60 104 Z" fill="#249391" class="thin-line" /><path d="M 104 94 L 104 86 A 4 4 0 0 1 112 86 L 112 94 Z" fill="#249391" class="thin-line" /><path d="M 156 126 Q 148 96 154 64 L 160 64 Q 155 96 164 126 Z" fill="#c8693d" class="outline" /><path d="M 157 64 Q 134 50 124 62 Q 138 60 157 64 Z" fill="#249391" class="outline" /><path d="M 157 64 Q 138 38 128 46 Q 144 50 157 64 Z" fill="#249391" class="outline" /><path d="M 157 64 Q 160 36 174 44 Q 164 52 157 64 Z" fill="#249391" class="outline" /><path d="M 157 64 Q 178 48 186 60 Q 170 58 157 64 Z" fill="#249391" class="outline" /><path d="M 157 64 Q 176 66 182 78 Q 168 70 157 64 Z" fill="#249391" class="outline" /><circle cx="155" cy="67" r="2.5" fill="#3a2a20" /><circle cx="160" cy="67" r="2.5" fill="#3a2a20" /><path d="M 34 52 Q 37 49 40 52 Q 43 49 46 52" fill="none" class="thin-line" /><path d="M 48 44 Q 50 42 52 44 Q 54 42 56 44" fill="none" class="thin-line" /></g><rect x="16" y="12" width="172" height="142" rx="6" fill="none" class="outline" /></g><text id="about-panel-1" data-i18n="panel-1" x="102" y="170" text-anchor="middle" class="caption">Igreja Matriz</text><g id="panel-2"><rect x="208" y="12" width="184" height="142" rx="6" fill="#f5f1e6" /><g clip-path="url(#clip-p2)"><path d="M 204 88 Q 250 70 302 82 Q 350 68 396 86 L 396 98 L 204 98 Z" fill="#dce5d5" class="thin-line" /><rect x="204" y="92" width="192" height="66" fill="#249391" class="outline" /><path d="M 204 94 L 396 94 L 396 86 L 204 86 Z" fill="#f5f1e6" class="outline" /><path d="M 232 94 A 16 10 0 0 1 264 94 Z" fill="#249391" class="outline" /><path d="M 284 94 A 16 10 0 0 1 316 94 Z" fill="#249391" class="outline" /><path d="M 336 94 A 16 10 0 0 1 368 94 Z" fill="#249391" class="outline" /><line x1="204" y1="82" x2="396" y2="82" class="thin-line" /><path d="M 230 112 Q 242 109 254 112" fill="none" stroke="#f5f1e6" stroke-width="1.3" stroke-linecap="round" /><path d="M 332 132 Q 346 129 360 132" fill="none" stroke="#f5f1e6" stroke-width="1.3" stroke-linecap="round" /><path d="M 262 142 Q 274 139 286 142" fill="none" stroke="#f5f1e6" stroke-width="1.3" stroke-linecap="round" /><path d="M 204 128 L 272 128 L 278 136 L 204 136 Z" fill="#fad48d" class="outline" /><line x1="224" y1="128" x2="224" y2="144" class="outline" /><line x1="246" y1="128" x2="246" y2="144" class="outline" /><line x1="268" y1="128" x2="268" y2="144" class="outline" /><g id="sailboat-1"><path d="M 304 116 L 348 116 L 340 125 L 312 125 Z" fill="#c8693d" class="outline" /><line x1="326" y1="116" x2="326" y2="66" class="outline" /><polygon points="326,69 348,112 326,112" fill="#f5f1e6" class="outline" /><polygon points="323,76 306,112 323,112" fill="#fad48d" class="outline" /></g><g id="sailboat-2"><path d="M 244 106 L 274 106 L 269 112 L 249 112 Z" fill="#f5f1e6" class="outline" /><line x1="259" y1="106" x2="259" y2="76" class="outline" /><polygon points="259,78 274,103 259,103" fill="#c8693d" class="outline" /></g></g><rect x="208" y="12" width="184" height="142" rx="6" fill="none" class="outline" /></g><text id="about-panel-2" data-i18n="panel-2" x="300" y="170" text-anchor="middle" class="caption">Boca da Barra</text><g id="panel-3"><rect x="412" y="12" width="172" height="142" rx="6" fill="#f5f1e6" /><g clip-path="url(#clip-p3)"><circle cx="548" cy="38" r="13" fill="#fad48d" class="outline" /><rect x="408" y="78" width="180" height="44" fill="#249391" class="outline" /><path d="M 412 92 Q 430 87 448 92 Q 466 97 484 92 Q 502 87 520 92 Q 538 97 556 92 Q 574 87 588 92" fill="none" stroke="#f5f1e6" stroke-width="1.6" stroke-linecap="round" /><path d="M 412 104 Q 432 99 452 104 Q 472 109 492 104 Q 512 99 532 104 Q 552 109 572 104" fill="none" stroke="#f5f1e6" stroke-width="1.6" stroke-linecap="round" /><path d="M 408 116 Q 484 106 588 122 L 588 158 L 408 158 Z" fill="#fad48d" class="outline" /><g id="umbrella-1"><line x1="464" y1="90" x2="460" y2="132" class="outline" /><path d="M 438 92 A 28 20 0 0 1 490 92 Z" fill="#c8693d" class="outline" /><path d="M 452 92 Q 464 74 476 92 Z" fill="#f5f1e6" class="outline" /></g><g id="umbrella-2"><line x1="532" y1="98" x2="536" y2="136" class="outline" /><path d="M 508 100 A 26 18 0 0 1 556 100 Z" fill="#f5f1e6" class="outline" /><path d="M 521 100 Q 532 84 543 100 Z" fill="#c8693d" class="outline" /></g><polygon points="434,136 456,132 464,142 442,146" fill="#249391" class="outline" /></g><rect x="412" y="12" width="172" height="142" rx="6" fill="none" class="outline" /></g><text id="about-panel-3" data-i18n="panel-3" x="498" y="170" text-anchor="middle" class="caption">Praia dos Sonhos</text></svg>
+    </figure>
     <p class="lede" data-i18n="lede">Um mapa ilustrado de Itanhaém, desenhado célula por célula. Ainda em construção.</p>
     <button class="share" id="share" type="button">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="m7.5 8.5 4.5-4.5 4.5 4.5"/><path d="M6 12v7h12v-7"/></svg>
@@ -441,8 +462,8 @@
       <li><span data-i18n="c-map">Mapa</span><span><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" data-i18n="c-osm">© colaboradores do OpenStreetMap</a></span></li>
       <li><span data-i18n="c-planes">Aviões</span><span><a href="https://adsb.fi/" target="_blank" rel="noopener">adsb.fi</a> · <a href="https://www.adsb.lol/" target="_blank" rel="noopener">adsb.lol</a> (ODbL)</span></li>
       <li><span data-i18n="c-ships">Navios</span><span><a href="https://aisstream.io/" target="_blank" rel="noopener">aisstream.io</a></span></li>
-      <li><span data-i18n="c-weather">Tempo</span><span><a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0)</span></li>
-      <li><span data-i18n="c-tide">Maré e ondas</span><span><a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0) · <span data-i18n="c-copernicus">gerado com informações do</span> <a href="https://marine.copernicus.eu/" target="_blank" rel="noopener">E.U. Copernicus Marine Service</a><small id="tide-note" data-i18n="tide-note">Maré: modelo Open-Meteo, não serve para navegação</small><small id="tide-now" hidden></small></span></li>
+      <li><span><svg class="cred-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 2.5V3.5M19.9 4.1L19.2 4.8M21.5 8H20.5M12.1 4.1L12.8 4.8"/><path d="M13.2 9.5A3.2 3.2 0 1 1 18.8 11.2"/><path d="M6.5 17H16.5A3.2 3.2 0 0 0 14.3 11.2A4.2 4.2 0 0 0 6.2 11.5A3 3 0 0 0 6.5 17Z"/><path d="M4.5 20Q7 18.5 9.5 20T14.5 20T19.5 20"/></svg><span data-i18n="c-weather">Tempo</span></span><span><a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0)</span></li>
+      <li><span><svg class="cred-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9.5c1.5-3 3.5-3 5 0s3.5 3 5 0 3.5-3 5 0 3.5 3 5 0"/><path d="M2 15c1.5-2.5 3.5-2.5 5 0s3.5 2.5 5 0 3.5-2.5 5 0 3.5 2.5 5 0"/></svg><span data-i18n="c-tide">Maré e ondas</span></span><span><a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0) · <span data-i18n="c-copernicus">gerado com informações do</span> <a href="https://marine.copernicus.eu/" target="_blank" rel="noopener">E.U. Copernicus Marine Service</a><small id="tide-note" data-i18n="tide-note">Maré: modelo Open-Meteo, não serve para navegação</small><small id="tide-now" hidden></small></span></li>
       <li><span data-i18n="c-clouds">Nuvens</span><span><a href="https://www.earthdata.nasa.gov/engage/open-data-services-software/earthdata-developer-portal/gibs-api" target="_blank" rel="noopener">NASA GIBS</a> / NOAA GOES-19 (GeoColor: NOAA/NESDIS/STAR)<small id="sat-time" hidden></small></span></li>
     </ul>
     <h3 data-i18n="support-h">Apoie o Itaverso</h3>
@@ -469,7 +490,19 @@
 <dialog class="sheet place" id="place" aria-labelledby="place-title">
   <div class="scroll" tabindex="-1" autofocus>
     <span class="grab" aria-hidden="true"></span>
-    <figure class="photo" id="place-photo" hidden><img id="place-img" alt="" decoding="async" referrerpolicy="no-referrer"><figcaption id="place-photo-credit"></figcaption></figure>
+    <figure class="photo" id="place-photo" hidden>
+      <div class="photo-tabs" id="place-photo-tabs" role="tablist" aria-label="Modo de imagem" data-i18n-aria="media-mode" hidden>
+        <button type="button" role="tab" id="tab-art" aria-selected="true" data-mode="art"></button>
+        <button type="button" role="tab" id="tab-photo" aria-selected="false" data-mode="photo"></button>
+      </div>
+      <div class="photo-stage" id="place-stage" hidden>
+        <img class="layer l0" id="place-l0" alt="" decoding="async">
+        <img class="layer l1" id="place-l1" alt="" decoding="async">
+        <img class="layer l2" id="place-l2" alt="" decoding="async">
+      </div>
+      <img id="place-img" alt="" decoding="async" referrerpolicy="no-referrer">
+      <figcaption id="place-photo-credit"></figcaption>
+    </figure>
     <header>
       <div><h2 id="place-title"></h2><small id="place-kind"></small></div>
       <div class="tools">
@@ -493,7 +526,7 @@
   <span class="grab" aria-hidden="true"></span>
   <form class="bar" role="search">
     <label class="field">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/></svg>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.4 3.8c3.7-.1 6.8 2.8 6.9 6.5.1 3.8-2.9 6.9-6.7 7-3.7.1-6.8-2.9-6.9-6.6-.1-3.8 2.9-6.8 6.7-6.9z"/><path d="M15.4 15.4c1.7 1.6 3.5 3.4 5.1 5.1"/><path d="M7.3 8.2c.6-1.1 1.7-1.9 3-2.1"/></svg>
       <input id="search-input" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="search-results"
         autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"
         placeholder="Lugares, ruas, bairros" data-i18n-ph="search-ph" aria-label="Buscar lugares, ruas e bairros" data-i18n-aria="search-input">

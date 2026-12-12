@@ -32,10 +32,12 @@ import pathlib
 import re
 import sys
 import time
+import unicodedata
 import urllib.parse
 import urllib.request
 
 HERE = pathlib.Path(__file__).resolve().parent
+DEFAULT_ART_DIR = HERE.parent.parent / "crates" / "viewer" / "web" / "assets" / "places" / "art"
 sys.path.insert(0, str(HERE.parent / "grid"))
 import itaverso_grid as grid  # noqa: E402
 
@@ -362,17 +364,83 @@ def in_canvas(x, y):
     return 0 <= x < CANVAS_PX[0] and 0 <= y < CANVAS_PX[1]
 
 
-def search_index(feats, ids, kw):
+def _fold_name(s):
+    """Lowercase ASCII-folded search string matching search.js fold()."""
+    if not s:
+        return ""
+    decomposed = unicodedata.normalize("NFD", str(s))
+    no_marks = "".join(c for c in decomposed if unicodedata.category(c) != "Mn")
+    cleaned = re.sub(r"['’`´]", "", no_marks.lower())
+    return re.sub(r"[^a-z0-9]+", " ", cleaned).strip()
+
+
+def discover_art(art_dir, featured):
+    """Discover illustrated landmarks and cutouts actually present under `art_dir`.
+
+    Only assets whose `.webp` files exist on disk are returned so builds never emit 404 URLs.
+    Returns `(by_key, cutouts)` where `by_key` maps `"landmarks/<slug>"` or `"cutouts/<slug>"`
+    to metadata dicts, and `cutouts` is a sorted list of available cutout slugs.
+    """
+    art_dir = pathlib.Path(art_dir) if art_dir else None
+    if not art_dir or not art_dir.is_dir():
+        return {}, []
+    by_key = {}
+    lm_root = art_dir / "landmarks"
+    if lm_root.is_dir():
+        for d in sorted(lm_root.iterdir()):
+            if not d.is_dir():
+                continue
+            layers = [l for l in ("L0", "L1", "L2") if (d / f"{l}.webp").is_file()]
+            if not layers:
+                continue
+            entry = {"k": "landmark", "s": d.name, "l": layers}
+            if (d / "thumb.webp").is_file():
+                entry["t"] = f"art/landmarks/{d.name}/thumb.webp"
+            by_key[f"landmarks/{d.name}"] = entry
+    cutouts = []
+    cut_root = art_dir / "cutouts"
+    if cut_root.is_dir():
+        for p in sorted(cut_root.glob("*.webp")):
+            stem = p.stem
+            if stem.endswith("-thumb"):
+                continue
+            cutouts.append(stem)
+            entry = {"k": "cutout", "s": stem}
+            if (cut_root / f"{stem}-thumb.webp").is_file():
+                entry["t"] = f"art/cutouts/{stem}-thumb.webp"
+            by_key[f"cutouts/{stem}"] = entry
+    return by_key, cutouts
+
+
+def resolve_art_for_entry(entry_id, names, featured, available_art):
+    """Find matching verified art metadata for an OSM id or folded display name."""
+    if not available_art:
+        return None
+    art_by_id = featured.get("art") or {}
+    key = art_by_id.get(entry_id)
+    if key and key in available_art:
+        return available_art[key]
+    by_name = featured.get("artByName") or {}
+    for raw in names:
+        key = by_name.get(_fold_name(raw))
+        if key and key in available_art:
+            return available_art[key]
+    return None
+
+
+def search_index(feats, ids, kw, art_dir=None):
     """The search index: one small entry per findable thing, and the curated list.
 
     Entry keys: i id (OSM, like ?b=), n name (PT), e English name when it differs, o other
     names (aliases, the OSM name under a landmark label), t POI tag, b building tag, a address,
     s bairro, r region of its card (clickable features only), p [x, y] pyramid px to move the
     camera to (things without a card), k "key=value" of a non-clickable thing ("highway" for
-    any street), l landmark.
+    any street), l landmark, img relative 40x40 thumbnail path when on disk.
     """
     cur = json.loads((HERE / "featured.json").read_text(encoding="utf-8"))
     extra_names = {k: v for k, v in cur.get("places", {}).items() if not k.startswith("_")}
+    available_art, available_cutouts = discover_art(art_dir, cur)
+    art_map = {}
     entries = []
     have = set()
     for f in feats:
@@ -396,6 +464,13 @@ def search_index(feats, ids, kw):
                 e[k] = f[k]
         if f.get("lm"):
             e["l"] = 1
+        matched = resolve_art_for_entry(
+            f["id"], [name, f.get("n"), lm.get("en"), *other], cur, available_art
+        )
+        if matched:
+            art_map[f["id"]] = {k: v for k, v in matched.items() if k != "t"}
+            if "t" in matched:
+                e["img"] = matched["t"]
         entries.append(e)
         have.add(f["id"])
 
@@ -435,8 +510,12 @@ def search_index(feats, ids, kw):
         else:
             i, x, y, kv = min(els, key=lambda q: (EXTRA_KEYS.index(q[3].split("=")[0]), q[0]))
         e = {"i": i, "n": name, "p": [x, y], "k": kv}
-        if extra_names.get(i, {}).get("alias"):
-            e["o"] = extra_names[i]["alias"]
+        aliases = extra_names.get(i, {}).get("alias", [])
+        if aliases:
+            e["o"] = aliases
+        matched = resolve_art_for_entry(i, [name, *aliases], cur, available_art)
+        if matched and "t" in matched:
+            e["img"] = matched["t"]
         entries.append(e)
         have.add(i)
 
@@ -448,10 +527,21 @@ def search_index(feats, ids, kw):
         e = {"i": i, "n": v["pt"], "p": [round(x), round(y)], "k": v.get("k", "place=locality")}
         if v.get("en") and v["en"] != v["pt"]:
             e["e"] = v["en"]
-        if v.get("alias"):
-            e["o"] = v["alias"]
+        aliases = v.get("alias", [])
+        if aliases:
+            e["o"] = aliases
+        matched = resolve_art_for_entry(i, [v["pt"], v.get("en"), *aliases], cur, available_art)
+        if matched:
+            art_map[i] = {k: v for k, v in matched.items() if k != "t"}
+            if "t" in matched:
+                e["img"] = matched["t"]
         entries.append(e)
         have.add(i)
+
+    # Attach direct ID entries present on disk (e.g. landmark easter eggs) even if not in Overpass.
+    for oid, key in (cur.get("art") or {}).items():
+        if oid not in art_map and key in available_art:
+            art_map[oid] = {k: v for k, v in available_art[key].items() if k != "t"}
 
     lst = []
     for i in cur["list"]:
@@ -460,7 +550,7 @@ def search_index(feats, ids, kw):
         else:
             print(f"warning: featured.json: {i} is not in the search index; left out of the list", file=sys.stderr)
     entries.sort(key=lambda e: e["i"])
-    return {"v": SEARCH_FORMAT, "f": entries, "list": lst}
+    return {"v": SEARCH_FORMAT, "f": entries, "list": lst}, art_map, available_cutouts
 
 
 # ---------------------------------------------------------------- build
@@ -573,7 +663,7 @@ def build(args):
         for i in [f["id"], *f.get("m", [])]:
             ids[i] = keys[0]
 
-    search = search_index(feats, ids, kw)
+    search, art_map, cutouts = search_index(feats, ids, kw, getattr(args, "art_dir", DEFAULT_ART_DIR))
 
     out = pathlib.Path(args.out)
     (out / "c").mkdir(parents=True, exist_ok=True)
@@ -591,6 +681,10 @@ def build(args):
         "osm": osm.get("osm3s", {}).get("timestamp_osm_base"),
         "license": "ODbL 1.0 (OpenStreetMap); Wikidata CC0; photos per file (Wikimedia Commons); extracts CC BY-SA 4.0 (Wikipedia)",
     }
+    if art_map:
+        index["art"] = art_map
+    if cutouts:
+        index["cutouts"] = cutouts
     (out / "index.json").write_text(dump(index) + "\n", encoding="utf-8")
     (out / "search.json").write_text(dump(search) + "\n", encoding="utf-8")
 
@@ -661,6 +755,7 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--max-age-days", type=float, default=30.0)
     ap.add_argument("--offline", action="store_true", help="only use cached responses")
+    ap.add_argument("--art-dir", default=str(DEFAULT_ART_DIR), help="directory with landmarks/ and cutouts/ art")
     ap.add_argument("--fallback-url", default=None, help="reuse published places bundle from this base URL if live build fails")
     args = ap.parse_args()
     try:

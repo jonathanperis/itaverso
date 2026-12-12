@@ -1,6 +1,6 @@
 # Manual QA (#38)
 
-Updated 2026-12-11T23:54:13.223Z. Stylized tiles, stitched cores and OpenStreetMap only (ADR-003 section 5); raw renders are never shown.
+Updated 2026-12-12T11:36:55.195Z. Stylized tiles, stitched cores and OpenStreetMap only (ADR-003 section 5); raw renders are never shown.
 
 Each sheet lists the cells that need review first (rejected, flagged, or re-rolled and not reviewed yet): the stitched cell with 40 m of its neighbours (dashed square = the cell), the same with an OSM overlay (cyan coastline, blue river, orange main road, pink dashed residential areas), and the kept candidates. All other cells follow as small thumbnails.
 
@@ -18,10 +18,24 @@ Contact sheet: `qa/sonhos-boca.jpg` (a tall area continues in `qa/sonhos-boca-2.
 
 | Cell | Status | Reasons | Prompt | Re-rolls | Review | Candidates kept |
 |---|---|---|---|---|---|---|
-| x-5_y-1 | done | - | tile-v7-inland | 1 of 3 | not reviewed | - |
-| x-4_y-2 | done | - | tile-gemini-v1-inland-nb | 1 of 3 | not reviewed | - |
-| x-5_y-2 | done | - | tile-gemini-v1-inland-nb | 1 of 3 | not reviewed | - |
-| x-6_y2 | done | - | tile-v6-noref | 2 of 3 | not reviewed | - |
+| x-6_y0 | done | - | tile-gemini-v2-day-2x2 | 1 of 3 | not reviewed | - |
+| x-5_y-1 | done | - | tile-gemini-v2-day-2x2 | 1 of 3 | not reviewed | - |
+| x-4_y-2 | done | - | tile-gemini-v2-day-2x2 | 1 of 3 | not reviewed | - |
+| x-7_y0 | done | - | tile-gemini-v2-day-2x2 | 1 of 3 | not reviewed | - |
+| x-5_y-2 | done | - | tile-gemini-v2-day-2x2 | 1 of 3 | not reviewed | - |
+| x-4_y-3 | done | - | tile-gemini-v2-day-2x2 | 2 of 3 | not reviewed | - |
+| x-4_y3 | done | - | tile-gemini-v2-day-2x2 | 1 of 3 | not reviewed | - |
+| x-8_y0 | done | - | tile-gemini-v2-day-2x2 | 1 of 3 | not reviewed | - |
+| x-7_y-1 | done | - | tile-gemini-v2-day-2x2 | 1 of 3 | not reviewed | - |
+| x-6_y2 | done | - | tile-gemini-v2-day-2x2 | 2 of 3 | not reviewed | - |
+| x-5_y-3 | done | - | tile-gemini-v2-day-2x2 | 2 of 3 | not reviewed | - |
+| x-5_y3 | done | - | tile-gemini-v2-day-2x2 | 1 of 3 | not reviewed | - |
+| x-8_y-1 | done | - | tile-gemini-v2-day-2x2 | 1 of 3 | not reviewed | - |
+| x-6_y-3 | done | - | tile-gemini-v2-day-2x2 | 3 of 3 | not reviewed | - |
+| x-9_y-1 | done | - | tile-gemini-v2-day-2x2 | 1 of 3 | not reviewed | - |
+| x-10_y-1 | done | - | tile-gemini-v2-day-2x2 | 1 of 3 | not reviewed | - |
+| x-7_y-4 | done | - | tile-gemini-v2-day-2x2 | 1 of 3 | not reviewed | - |
+| x-10_y3 | done | - | tile-gemini-v2-day-2x2 | 1 of 3 | not reviewed | - |
 
 ## Cibratel, Jardim Suarão, Belas Artes (`inner-ring`)
 
@@ -29,14 +43,21 @@ Contact sheet: `qa/inner-ring.jpg` (a tall area continues in `qa/inner-ring-2.jp
 
 | Cell | Status | Reasons | Prompt | Re-rolls | Review | Candidates kept |
 |---|---|---|---|---|---|---|
-| x-35_y2 | flagged | seam | tile-v6 | 1 of 3 | not reviewed | `x-35_y2__tile-v6__46818383530-1__a2.webp`<br>`x-35_y2__tile-v3__46134994239-1__a1.webp` |
-| x-14_y-6 | done | - | tile-gemini-v1-urban-nb | 3 of 3 | not reviewed | - |
-| x22_y-2 | done | - | tile-v10-inland-noref | 4 of 4 | not reviewed | - |
-| x-32_y2 | done | - | tile-gemini-v1-coast-nb | 2 of 3 | not reviewed | - |
-| x-33_y2 | done | - | tile-gemini-v1-coast-nb | 4 of 4 | not reviewed | - |
-| x-34_y2 | done | - | tile-v6-noref | 3 of 3 | not reviewed | - |
-| x-38_y-1 | done | - | tile-v7-inland-noref | 2 of 3 | not reviewed | - |
-| x40_y1 | done | - | tile-gemini-v1-coast-nb | 2 of 3 | not reviewed | - |
+| x-1_y-3 | done | - | tile-gemini-v2-day-2x2 | 4 of 4 | not reviewed | - |
+| x2_y-4 | done | - | tile-gemini-v2-day-2x2 | 1 of 3 | not reviewed | - |
+| x11_y-4 | done | - | tile-gemini-v2-day-2x2 | 3 of 3 | not reviewed | - |
+| x-14_y-6 | done | - | tile-gemini-v2-day-2x2 | 3 of 3 | not reviewed | - |
+| x22_y-2 | done | - | tile-gemini-v2-day-2x2 | 4 of 4 | not reviewed | - |
+| x-32_y2 | done | - | tile-gemini-v2-day-2x2 | 2 of 3 | not reviewed | - |
+| x-33_y2 | done | - | tile-gemini-v2-day-2x2 | 4 of 4 | not reviewed | - |
+| x-34_y2 | done | - | tile-gemini-v2-day-2x2 | 3 of 3 | not reviewed | - |
+| x-35_y2 | done | - | tile-gemini-v2-day-2x2 | 1 of 3 | not reviewed | `x-35_y2__tile-v6__46818383530-1__a2.webp`<br>`x-35_y2__tile-v3__46134994239-1__a1.webp` |
+| x-36_y2 | done | - | tile-gemini-v2-day-2x2 | 3 of 4 | not reviewed | - |
+| x-38_y-1 | done | - | tile-gemini-v2-day-2x2 | 2 of 3 | not reviewed | - |
+| x-37_y2 | done | - | tile-gemini-v2-day-2x2 | 4 of 5 | not reviewed | - |
+| x-38_y2 | done | - | tile-gemini-v2-day-2x2 | 1 of 3 | not reviewed | - |
+| x40_y1 | done | - | tile-gemini-v2-day-2x2 | 2 of 3 | not reviewed | - |
+| x41_y1 | done | - | tile-gemini-v2-day-2x2 | 2 of 3 | not reviewed | - |
 
 ## Gaivota, Loty, Jardim Coronel and the south strip (`south-strip`)
 
@@ -44,17 +65,28 @@ Contact sheet: `qa/south-strip.jpg` (a tall area continues in `qa/south-strip-2.
 
 | Cell | Status | Reasons | Prompt | Re-rolls | Review | Candidates kept |
 |---|---|---|---|---|---|---|
-| x-49_y3 | flagged | seam | tile-v6-noref | 1 of 3 | not reviewed | `x-49_y3__tile-v6-noref__47028759240-1__a1.webp`<br>`x-49_y3__tile-v3-noref__46145920548-1__a2.webp` |
-| x-58_y4 | flagged | geometry, seam | tile-v6-noref | 2 of 3 | not reviewed | `x-58_y4__tile-v6__46818383530-1__a1.webp`<br>`x-58_y4__tile-v6__46706203276-1__a1.webp`<br>`x-58_y4__tile-v6-noref__46706203276-1__a2.webp`<br>`x-58_y4__tile-v3__46150868468-1__a1.webp` |
-| x-59_y4 | flagged | geometry, seam | tile-v6-noref | 2 of 3 | not reviewed | `x-59_y4__tile-v6__46818383530-1__a1.webp`<br>`x-59_y4__tile-v6__46706203276-1__a1.webp`<br>`x-59_y4__tile-v6-noref__46706203276-1__a2.webp`<br>`x-59_y4__tile-v3-noref__46150868468-1__a2.webp` |
-| x-60_y4 | flagged | geometry, framing, seam | tile-v6-noref | 2 of 3 | not reviewed | `x-60_y4__tile-v6__46818383530-1__a1.webp`<br>`x-60_y4__tile-v6__46706203276-1__a1.webp`<br>`x-60_y4__tile-v6-noref__46706203276-1__a2.webp`<br>`x-60_y4__tile-v3-noref__46150868468-1__a3.webp` |
-| x-61_y4 | flagged | geometry, framing, seam | tile-v6-noref | 1 of 3 | not reviewed | `x-61_y4__tile-v6__46706203276-1__a1.webp`<br>`x-61_y4__tile-v6-noref__46215961043-1__a2.webp` |
-| x-62_y4 | flagged | seam | tile-v6-noref | 1 of 3 | not reviewed | `x-62_y4__tile-v6__46706203276-1__a1.webp`<br>`x-62_y4__tile-v6-noref__46215961043-1__a2.webp` |
-| x-64_y4 | flagged | geometry, seam | tile-v6-noref | 1 of 3 | not reviewed | `x-64_y4__tile-v6__46706203276-1__a1.webp`<br>`x-64_y4__tile-v6__46215961043-1__a2.webp` |
-| x-48_y1 | done | - | tile-gemini-v1-urban-nb | 1 of 3 | not reviewed | - |
-| x-53_y3 | done | - | tile-v6 | 1 of 3 | not reviewed | - |
-| x-62_y2 | done | - | tile-gemini-v1-urban-nb | 1 of 3 | not reviewed | - |
-| x-63_y4 | done | - | tile-v6 | 1 of 3 | not reviewed | - |
+| x-57_y4 | flagged | seam | tile-gemini-v2-day-2x2 | 0 of 3 | not reviewed | - |
+| x-59_y4 | flagged | seam | tile-gemini-v2-day-2x2 | 2 of 3 | not reviewed | `x-59_y4__tile-v6__46818383530-1__a1.webp`<br>`x-59_y4__tile-v6__46706203276-1__a1.webp`<br>`x-59_y4__tile-v6-noref__46706203276-1__a2.webp`<br>`x-59_y4__tile-v3-noref__46150868468-1__a2.webp` |
+| x-60_y4 | flagged | seam | tile-gemini-v2-day-2x2 | 2 of 3 | not reviewed | `x-60_y4__tile-v6__46818383530-1__a1.webp`<br>`x-60_y4__tile-v6__46706203276-1__a1.webp`<br>`x-60_y4__tile-v6-noref__46706203276-1__a2.webp`<br>`x-60_y4__tile-v3-noref__46150868468-1__a3.webp` |
+| x-63_y4 | flagged | seam | tile-gemini-v2-day-2x2 | 1 of 3 | not reviewed | - |
+| x-48_y1 | done | - | tile-gemini-v2-day-2x2 | 1 of 3 | not reviewed | - |
+| x-49_y3 | done | - | tile-gemini-v2-day-2x2 | 1 of 3 | not reviewed | `x-49_y3__tile-v6-noref__47028759240-1__a1.webp`<br>`x-49_y3__tile-v3-noref__46145920548-1__a2.webp` |
+| x-53_y3 | done | - | tile-gemini-v2-day-2x2 | 1 of 3 | not reviewed | - |
+| x-59_y0 | done | - | tile-gemini-v2-day-2x2 | 1 of 3 | not reviewed | - |
+| x-58_y2 | done | - | tile-gemini-v2-day-2x2 | 1 of 3 | not reviewed | - |
+| x-60_y1 | done | - | tile-gemini-v2-day-2x2 | 1 of 3 | not reviewed | - |
+| x-59_y3 | done | - | tile-gemini-v2-day-2x2 | 2 of 3 | not reviewed | - |
+| x-58_y4 | done | - | tile-gemini-v2-day-2x2 | 2 of 3 | not reviewed | `x-58_y4__tile-v6__46818383530-1__a1.webp`<br>`x-58_y4__tile-v6__46706203276-1__a1.webp`<br>`x-58_y4__tile-v6-noref__46706203276-1__a2.webp`<br>`x-58_y4__tile-v3__46150868468-1__a1.webp` |
+| x-60_y3 | done | - | tile-gemini-v2-day-2x2 | 2 of 3 | not reviewed | - |
+| x-64_y0 | done | - | tile-gemini-v2-day-2x2 | 2 of 3 | not reviewed | - |
+| x-62_y2 | done | - | tile-gemini-v2-day-2x2 | 1 of 3 | not reviewed | - |
+| x-64_y-1 | done | - | tile-gemini-v2-day-2x2 | 1 of 3 | not reviewed | - |
+| x-64_y1 | done | - | tile-gemini-v2-day-2x2 | 3 of 3 | not reviewed | - |
+| x-63_y2 | done | - | tile-gemini-v2-day-2x2 | 1 of 3 | not reviewed | - |
+| x-61_y4 | done | - | tile-gemini-v2-day-2x2 | 1 of 3 | not reviewed | `x-61_y4__tile-v6__46706203276-1__a1.webp`<br>`x-61_y4__tile-v6-noref__46215961043-1__a2.webp` |
+| x-62_y4 | done | - | tile-gemini-v2-day-2x2 | 1 of 3 | not reviewed | `x-62_y4__tile-v6__46706203276-1__a1.webp`<br>`x-62_y4__tile-v6-noref__46215961043-1__a2.webp` |
+| x-64_y-3 | done | - | tile-gemini-v2-day-2x2 | 1 of 3 | not reviewed | - |
+| x-64_y4 | done | - | tile-gemini-v2-day-2x2 | 1 of 3 | not reviewed | `x-64_y4__tile-v6__46706203276-1__a1.webp`<br>`x-64_y4__tile-v6__46215961043-1__a2.webp` |
 
 ## River and Atlantic Forest edge (`river-forest`)
 

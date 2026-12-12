@@ -1,0 +1,1287 @@
+{
+ "version": "fg-v1",
+ "updated": "2026-12-12T21:30:46.664Z",
+ "core_px": 896,
+ "blocks": [
+  "m-1_-1",
+  "m-1_0",
+  "m-1_1",
+  "m-2_-1",
+  "m-2_0",
+  "m-2_1",
+  "m-3_-1",
+  "m-3_0",
+  "m-3_1",
+  "m-4_-1",
+  "m-4_-2",
+  "m-4_0",
+  "m-4_1",
+  "m-5_-1",
+  "m-5_0",
+  "m-5_1",
+  "m-6_-1",
+  "m-6_0",
+  "m0_-1",
+  "m0_0",
+  "m1_-1",
+  "m1_-2",
+  "m1_-3",
+  "m1_-4",
+  "m1_0",
+  "m2_-1",
+  "m2_-2",
+  "m2_-3",
+  "m2_-4",
+  "m2_0",
+  "m3_-1",
+  "m3_-2",
+  "m3_0",
+  "m4_-1",
+  "m4_-2",
+  "m4_0",
+  "m5_-1",
+  "m5_0",
+  "m6_0"
+ ],
+ "processed_cells": [
+  "x-10_y-1",
+  "x-10_y-2",
+  "x-10_y0",
+  "x-10_y1",
+  "x-10_y2",
+  "x-10_y3",
+  "x-11_y-1",
+  "x-11_y-2",
+  "x-11_y0",
+  "x-11_y1",
+  "x-12_y-1",
+  "x-12_y-2",
+  "x-12_y0",
+  "x-12_y1",
+  "x-1_y-1",
+  "x-1_y-2",
+  "x-1_y-3",
+  "x-1_y0",
+  "x-1_y1",
+  "x-2_y-1",
+  "x-2_y-2",
+  "x-2_y0",
+  "x-2_y1",
+  "x-2_y2",
+  "x-3_y-1",
+  "x-3_y-2",
+  "x-3_y0",
+  "x-3_y1",
+  "x-3_y2",
+  "x-4_y-1",
+  "x-4_y-2",
+  "x-4_y-3",
+  "x-4_y0",
+  "x-4_y1",
+  "x-4_y2",
+  "x-4_y3",
+  "x-5_y-1",
+  "x-5_y-2",
+  "x-5_y-3",
+  "x-5_y0",
+  "x-5_y1",
+  "x-5_y2",
+  "x-5_y3",
+  "x-6_y-1",
+  "x-6_y-2",
+  "x-6_y-3",
+  "x-6_y-4",
+  "x-6_y0",
+  "x-6_y1",
+  "x-6_y2",
+  "x-7_y-1",
+  "x-7_y-2",
+  "x-7_y-3",
+  "x-7_y-4",
+  "x-7_y0",
+  "x-7_y1",
+  "x-7_y2",
+  "x-8_y-1",
+  "x-8_y-2",
+  "x-8_y-3",
+  "x-8_y-4",
+  "x-8_y0",
+  "x-8_y1",
+  "x-8_y2",
+  "x-9_y-1",
+  "x-9_y-2",
+  "x-9_y0",
+  "x-9_y1",
+  "x-9_y2",
+  "x0_y-1",
+  "x0_y-2",
+  "x0_y-3",
+  "x0_y0",
+  "x0_y1",
+  "x10_y-1",
+  "x10_y-2",
+  "x10_y0",
+  "x10_y1",
+  "x11_y-1",
+  "x11_y-2",
+  "x11_y0",
+  "x11_y1",
+  "x12_y0",
+  "x12_y1",
+  "x13_y0",
+  "x13_y1",
+  "x1_y-1",
+  "x1_y-2",
+  "x1_y-3",
+  "x1_y-4",
+  "x1_y-5",
+  "x1_y-6",
+  "x1_y0",
+  "x1_y1",
+  "x2_y-1",
+  "x2_y-2",
+  "x2_y-3",
+  "x2_y-4",
+  "x2_y-5",
+  "x2_y-6",
+  "x2_y-7",
+  "x2_y-8",
+  "x2_y0",
+  "x2_y1",
+  "x3_y-1",
+  "x3_y-2",
+  "x3_y-3",
+  "x3_y-4",
+  "x3_y-5",
+  "x3_y-6",
+  "x3_y-7",
+  "x3_y-8",
+  "x3_y0",
+  "x3_y1",
+  "x4_y-1",
+  "x4_y-2",
+  "x4_y-3",
+  "x4_y-4",
+  "x4_y-5",
+  "x4_y-6",
+  "x4_y-7",
+  "x4_y-8",
+  "x4_y0",
+  "x4_y1",
+  "x5_y-1",
+  "x5_y-2",
+  "x5_y-3",
+  "x5_y-4",
+  "x5_y-5",
+  "x5_y-6",
+  "x5_y-7",
+  "x5_y-8",
+  "x5_y0",
+  "x5_y1",
+  "x6_y-1",
+  "x6_y-2",
+  "x6_y-3",
+  "x6_y-4",
+  "x6_y-5",
+  "x6_y0",
+  "x6_y1",
+  "x7_y-1",
+  "x7_y-2",
+  "x7_y-3",
+  "x7_y-4",
+  "x7_y0",
+  "x7_y1",
+  "x8_y-1",
+  "x8_y-2",
+  "x8_y-3",
+  "x8_y-4",
+  "x8_y0",
+  "x8_y1",
+  "x9_y-1",
+  "x9_y-2",
+  "x9_y-3",
+  "x9_y-4",
+  "x9_y0",
+  "x9_y1"
+ ],
+ "cells": {
+  "x0_y0": {
+   "i": 0,
+   "j": 0,
+   "area": "centro",
+   "file": "centro/x0_y0.webp",
+   "sha256": "f756ce306171fa24ed2bbf5bd08855cbcc3e2fe0cebd90c047346b06dd5ee474"
+  },
+  "x-1_y0": {
+   "i": -1,
+   "j": 0,
+   "area": "centro",
+   "file": "centro/x-1_y0.webp",
+   "sha256": "4131d32899cacbebac0ec22fd519d69ae55e7942e14427a9737518cad0f9df7a"
+  },
+  "x1_y0": {
+   "i": 1,
+   "j": 0,
+   "area": "centro",
+   "file": "centro/x1_y0.webp",
+   "sha256": "7ea158662ffb8d8bd39d2be7da72d3ba4a3fe4a86270e40b4d04cf29bceeb407"
+  },
+  "x0_y-1": {
+   "i": 0,
+   "j": -1,
+   "area": "centro",
+   "file": "centro/x0_y-1.webp",
+   "sha256": "5c6b27973287bf0f3b4afbf15abe888e2a27aa3a08a68debf9d111f3d36dcc9d"
+  },
+  "x0_y1": {
+   "i": 0,
+   "j": 1,
+   "area": "centro",
+   "file": "centro/x0_y1.webp",
+   "sha256": "094cce50bf00601843e5d7d04c2389caed3bcf34b7faf52c8a623eac2e1051c3"
+  },
+  "x-2_y0": {
+   "i": -2,
+   "j": 0,
+   "area": "centro",
+   "file": "centro/x-2_y0.webp",
+   "sha256": "b263469028e9879370bf3714e030aa9aac1c159a88ee46e4c29ca7782c952564"
+  },
+  "x2_y0": {
+   "i": 2,
+   "j": 0,
+   "area": "centro",
+   "file": "centro/x2_y0.webp",
+   "sha256": "7df2ec6522b353355d0f44618e08e32b7a54e1a4b9a820baf58e46bf634ce8fc"
+  },
+  "x-1_y-1": {
+   "i": -1,
+   "j": -1,
+   "area": "centro",
+   "file": "centro/x-1_y-1.webp",
+   "sha256": "c751f2114f3b9bc4e64c98f26ebe24c3d5f1f3824b069fbd442fd661f98712a0"
+  },
+  "x-1_y1": {
+   "i": -1,
+   "j": 1,
+   "area": "centro",
+   "file": "centro/x-1_y1.webp",
+   "sha256": "0d0e5ac29d518da6a6c78050197f5f020db93925ebeb25d3de451dcf357d5326"
+  },
+  "x1_y-1": {
+   "i": 1,
+   "j": -1,
+   "area": "centro",
+   "file": "centro/x1_y-1.webp",
+   "sha256": "6093964a17c97a5ce635c71dbc656f67b212446b86cce8aa7f2c000eca8f2e9a"
+  },
+  "x1_y1": {
+   "i": 1,
+   "j": 1,
+   "area": "centro",
+   "file": "centro/x1_y1.webp",
+   "sha256": "50b02996758da55a47a71c5323256e4935e5cfbd815b3b31b706178069c375b9"
+  },
+  "x0_y-2": {
+   "i": 0,
+   "j": -2,
+   "area": "centro",
+   "file": "centro/x0_y-2.webp",
+   "sha256": "07b162a207d28add8f67a64130ff843677447d50ff700cc971c0a7a6c1ebcbc5"
+  },
+  "x-3_y0": {
+   "i": -3,
+   "j": 0,
+   "area": "centro",
+   "file": "centro/x-3_y0.webp",
+   "sha256": "e7046d7967499f93ff79a667b7532bbd5bcc639a66317f99439131d73c4ad1eb"
+  },
+  "x3_y0": {
+   "i": 3,
+   "j": 0,
+   "area": "centro",
+   "file": "centro/x3_y0.webp",
+   "sha256": "25b007dfa1c60c3e0a8baad7d8a4f8d6cf18d4b1886d05a2b84da13fa06d192a"
+  },
+  "x-2_y-1": {
+   "i": -2,
+   "j": -1,
+   "area": "centro",
+   "file": "centro/x-2_y-1.webp",
+   "sha256": "c085dfb75f7940f8e82889261b48cf2b5f8510e8f7046f7789102abbf16b8cfd"
+  },
+  "x-2_y1": {
+   "i": -2,
+   "j": 1,
+   "area": "centro",
+   "file": "centro/x-2_y1.webp",
+   "sha256": "9cf235b503ef751b0cbf5e62507cdf2feefeb7ce9dca495fbdf74ae8d4881e7f"
+  },
+  "x2_y-1": {
+   "i": 2,
+   "j": -1,
+   "area": "centro",
+   "file": "centro/x2_y-1.webp",
+   "sha256": "7bded7e11cd2da4ecd92e33d2e38a07acd958aed0dac391ffd307b7e840fe15e"
+  },
+  "x2_y1": {
+   "i": 2,
+   "j": 1,
+   "area": "centro",
+   "file": "centro/x2_y1.webp",
+   "sha256": "09bd62a4cffb04626ee6a9f22d146fe6b7a9f8f5e5989fce087b13836895b9db"
+  },
+  "x-1_y-2": {
+   "i": -1,
+   "j": -2,
+   "area": "centro",
+   "file": "centro/x-1_y-2.webp",
+   "sha256": "ddb713053f70a99bade3c89d355648812e4551987515a0aba31df3e3bb994cc8"
+  },
+  "x1_y-2": {
+   "i": 1,
+   "j": -2,
+   "area": "centro",
+   "file": "centro/x1_y-2.webp",
+   "sha256": "635b05e6e373261eac0bd37efd5068f47f86066feecc782836ba1278902d36b1"
+  },
+  "x0_y-3": {
+   "i": 0,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "inner-ring/x0_y-3.webp",
+   "sha256": "1bd5819d34bce62fc8275ed1acbd05ba95e699723e85da690e86715e71083ffc"
+  },
+  "x-4_y0": {
+   "i": -4,
+   "j": 0,
+   "area": "centro",
+   "file": "centro/x-4_y0.webp",
+   "sha256": "febec25895290c46aae92b73aa7ffe0a418fc53f2b9bcf8b7252076db873a750"
+  },
+  "x4_y0": {
+   "i": 4,
+   "j": 0,
+   "area": "centro",
+   "file": "centro/x4_y0.webp",
+   "sha256": "f4119d61498fcae6aa53154e78b87da5574d6fa59f5308a57fe9a3c8e0352b0d"
+  },
+  "x-3_y-1": {
+   "i": -3,
+   "j": -1,
+   "area": "centro",
+   "file": "centro/x-3_y-1.webp",
+   "sha256": "ad60f68b2342dff8a97c925adaed115b133160c975a684f27fd635d8c41e25e3"
+  },
+  "x-3_y1": {
+   "i": -3,
+   "j": 1,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-3_y1.webp",
+   "sha256": "59ba575a6b78596fee45ad1c07842644a0969f8a29c9d1b67310d16621b2e9ab"
+  },
+  "x3_y-1": {
+   "i": 3,
+   "j": -1,
+   "area": "centro",
+   "file": "centro/x3_y-1.webp",
+   "sha256": "ffbc5c32f4cf0b9fa6e7c06d44c9f5212a665d096fad303f5963bb14ec04d842"
+  },
+  "x3_y1": {
+   "i": 3,
+   "j": 1,
+   "area": "centro",
+   "file": "centro/x3_y1.webp",
+   "sha256": "489b31a2ab4149f086bc47d30f4b6cb02f498a21b19137f6637262c522b580bb"
+  },
+  "x-2_y-2": {
+   "i": -2,
+   "j": -2,
+   "area": "centro",
+   "file": "centro/x-2_y-2.webp",
+   "sha256": "78d8cbebea855f88b42b1600f4ff963ba8f8a8a720bb1ea036dff99aa534a954"
+  },
+  "x-2_y2": {
+   "i": -2,
+   "j": 2,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-2_y2.webp",
+   "sha256": "645eccc930b3032f5d1907ae1c1d99cd56242bc8b6c85e4de365f82725329176"
+  },
+  "x2_y-2": {
+   "i": 2,
+   "j": -2,
+   "area": "centro",
+   "file": "centro/x2_y-2.webp",
+   "sha256": "02917eacad9720062ff997590b0cac33a8e174f4adaa9cbbedeaf1c40fd5ab72"
+  },
+  "x-1_y-3": {
+   "i": -1,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "inner-ring/x-1_y-3.webp",
+   "sha256": "447d6d78b4b57aa8f26aadf905d3e706074f0359e286a5a78baf14e810c63baf"
+  },
+  "x1_y-3": {
+   "i": 1,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "inner-ring/x1_y-3.webp",
+   "sha256": "9edad5be9388b978b8d3e98136db77484d566110e9476fa5631ca2591a52fd0f"
+  },
+  "x-5_y0": {
+   "i": -5,
+   "j": 0,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-5_y0.webp",
+   "sha256": "ddf750e2c50bf25b30e4759ff44e394fdd1b6de0bf46a9976e97435b307f3129"
+  },
+  "x5_y0": {
+   "i": 5,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "inner-ring/x5_y0.webp",
+   "sha256": "b71419f315e2dd6a1f701cdd27e53390f27b41a5a272ac6b3d0be815b9bdacfe"
+  },
+  "x-4_y-1": {
+   "i": -4,
+   "j": -1,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-4_y-1.webp",
+   "sha256": "2cc66cd7ca9dc8b6887b899919acb12a5822be0a77bce8b9c804285d6408ff35"
+  },
+  "x-4_y1": {
+   "i": -4,
+   "j": 1,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-4_y1.webp",
+   "sha256": "545e0804de28957c20209027c7d56763becace275577ccf0c74dd85af6372e3d"
+  },
+  "x4_y-1": {
+   "i": 4,
+   "j": -1,
+   "area": "centro",
+   "file": "centro/x4_y-1.webp",
+   "sha256": "199ffe7c95bbe2e2edb36acdffca1ba6f2ab051454bab493b3e4b34ace4e2ad0"
+  },
+  "x4_y1": {
+   "i": 4,
+   "j": 1,
+   "area": "centro",
+   "file": "centro/x4_y1.webp",
+   "sha256": "0d75f1cb0074bd4a38d3bafdc18a196cb56130bcb9e360500e7f4126b4c7b8a8"
+  },
+  "x-3_y-2": {
+   "i": -3,
+   "j": -2,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-3_y-2.webp",
+   "sha256": "9c020812c9e078b8b7ade80d95253e38d9bbcd73d92a873fdd0daab5aecca3b3"
+  },
+  "x3_y-2": {
+   "i": 3,
+   "j": -2,
+   "area": "centro",
+   "file": "centro/x3_y-2.webp",
+   "sha256": "024795cfc4f5ee98df85963cb6e87ea7a6d7c362956b3926ad998e3ef649b536"
+  },
+  "x2_y-3": {
+   "i": 2,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "inner-ring/x2_y-3.webp",
+   "sha256": "1fe312ab8a313f164ea6ea2fe6cdff850708ee790eb3bb55e721b44b2a94f53b"
+  },
+  "x1_y-4": {
+   "i": 1,
+   "j": -4,
+   "area": "inner-ring",
+   "file": "inner-ring/x1_y-4.webp",
+   "sha256": "684b771f4db1b6d4f0d592a95094b79a42076d0e8aa8cbcf537dfe8468f97fd2"
+  },
+  "x-6_y0": {
+   "i": -6,
+   "j": 0,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-6_y0.webp",
+   "sha256": "25c2274622f26db0d98d1daa155966593e98477f2eef90e215c6fe2ab5d61888"
+  },
+  "x6_y0": {
+   "i": 6,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "inner-ring/x6_y0.webp",
+   "sha256": "7564c6486034bc6b51a9af2385c0f162b97cca2be12299fa351a68ef9f1d7338"
+  },
+  "x-5_y-1": {
+   "i": -5,
+   "j": -1,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-5_y-1.webp",
+   "sha256": "b575a345eaa4886098c2cf2db263417f452e23236eaf5be5d56d73770506cc5d"
+  },
+  "x-5_y1": {
+   "i": -5,
+   "j": 1,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-5_y1.webp",
+   "sha256": "e01d20d93834bd92d19c9b07aed9bf650f71b94f91c11ce0c302e8233d525bd7"
+  },
+  "x5_y-1": {
+   "i": 5,
+   "j": -1,
+   "area": "inner-ring",
+   "file": "inner-ring/x5_y-1.webp",
+   "sha256": "5ba5043be86755d959edee3eb9bcec4c581253906480c3c9529e4f83333385a0"
+  },
+  "x5_y1": {
+   "i": 5,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "inner-ring/x5_y1.webp",
+   "sha256": "396bda5872e08095c01e0dfaa18a2a9e9673c141e9a3b8cd0a6ea836a0494d45"
+  },
+  "x-4_y-2": {
+   "i": -4,
+   "j": -2,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-4_y-2.webp",
+   "sha256": "1f99bfc731f1c8bb53f3e573fbd60076e2125fdb40e9f30aef74e34b5ba22c1f"
+  },
+  "x-4_y2": {
+   "i": -4,
+   "j": 2,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-4_y2.webp",
+   "sha256": "bcced466cd28ce843cf279cacc43f4d4dc9f3357b3ff8de6b89caa2d295db86a"
+  },
+  "x4_y-2": {
+   "i": 4,
+   "j": -2,
+   "area": "centro",
+   "file": "centro/x4_y-2.webp",
+   "sha256": "e1c0230994451a1fe713a6e93e3c61cf3feeb5ad331d70e3c9e0b4f78728eb02"
+  },
+  "x3_y-3": {
+   "i": 3,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "inner-ring/x3_y-3.webp",
+   "sha256": "b577eacaa52917480b0c6b2298e4db719a92352cb351554207a6c67b261d3d86"
+  },
+  "x2_y-4": {
+   "i": 2,
+   "j": -4,
+   "area": "inner-ring",
+   "file": "inner-ring/x2_y-4.webp",
+   "sha256": "174d11c669280659c5136c6e06411b583dacfb38e57e1bdc96ac59d28cd9d520"
+  },
+  "x1_y-5": {
+   "i": 1,
+   "j": -5,
+   "area": "inner-ring",
+   "file": "inner-ring/x1_y-5.webp",
+   "sha256": "467d6705d4c6d1f39bf66919cebd3334f4382f289b37b4c11f1e493f449f7332"
+  },
+  "x-7_y0": {
+   "i": -7,
+   "j": 0,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-7_y0.webp",
+   "sha256": "af93329cfcb3d3ad29657788fdaf8ab3ca86ae399fb002a04c76eee63a7c6b86"
+  },
+  "x7_y0": {
+   "i": 7,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "inner-ring/x7_y0.webp",
+   "sha256": "587dd2edd733d226be37c47baef8c8807db149b0b7a03d573fde1ffd027ec0f4"
+  },
+  "x-6_y-1": {
+   "i": -6,
+   "j": -1,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-6_y-1.webp",
+   "sha256": "38812f5bfc24191d8eb337a5ba73843f5dcf1fa7dd3c55916e0ce5f112b8bdcd"
+  },
+  "x-6_y1": {
+   "i": -6,
+   "j": 1,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-6_y1.webp",
+   "sha256": "3894b32b488c611fdf37dc3fd74db17cf2d889e60643cfcf27c74eff6dcd1c41"
+  },
+  "x6_y-1": {
+   "i": 6,
+   "j": -1,
+   "area": "inner-ring",
+   "file": "inner-ring/x6_y-1.webp",
+   "sha256": "c533c9646643f0ad6322823e12551af89c12416cc2683aa111e831f5805aaf45"
+  },
+  "x6_y1": {
+   "i": 6,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "inner-ring/x6_y1.webp",
+   "sha256": "f6f75de8c63a99d9f95aacf02fd74b54237258def1cab8d908fbf60bf706b291"
+  },
+  "x-5_y-2": {
+   "i": -5,
+   "j": -2,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-5_y-2.webp",
+   "sha256": "8dc98869ea943640f13f118ea7b0b28318b716faf636c590d8b02fad3ae703f7"
+  },
+  "x-5_y2": {
+   "i": -5,
+   "j": 2,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-5_y2.webp",
+   "sha256": "e0a5120ee37d8ad58b4c97311ac73e440618b6cd77515211cdb0cb75b7cef283"
+  },
+  "x5_y-2": {
+   "i": 5,
+   "j": -2,
+   "area": "inner-ring",
+   "file": "inner-ring/x5_y-2.webp",
+   "sha256": "87014760df60f477e1f6a9a40c04da61c4b1b7a2d8df4478776bcdf41372c3ea"
+  },
+  "x-4_y-3": {
+   "i": -4,
+   "j": -3,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-4_y-3.webp",
+   "sha256": "148cb39af8a9ab628d2d7018c9eee89cae491ee699028bdc1e843f1eab5eb6b4"
+  },
+  "x4_y-3": {
+   "i": 4,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "inner-ring/x4_y-3.webp",
+   "sha256": "1d5201225d6b5fd86d0facd64a3975e7ca871cbc5ed79e0d1a61f1f791522380"
+  },
+  "x3_y-4": {
+   "i": 3,
+   "j": -4,
+   "area": "inner-ring",
+   "file": "inner-ring/x3_y-4.webp",
+   "sha256": "d26329e6abbd8c8a739f0ba6fbe38b6989470bbb68052a3d8948d8a877e6f3af"
+  },
+  "x2_y-5": {
+   "i": 2,
+   "j": -5,
+   "area": "inner-ring",
+   "file": "inner-ring/x2_y-5.webp",
+   "sha256": "79c3061c74bbbe9d61d53cf4465d67c4016b75198d8a19e46b6f4bedeb3c15b0"
+  },
+  "x1_y-6": {
+   "i": 1,
+   "j": -6,
+   "area": "inner-ring",
+   "file": "inner-ring/x1_y-6.webp",
+   "sha256": "ebbe4fe5bd4bb604860aadcc7ba604da19ca31ecaebeca2cda8725ce753f6d0b"
+  },
+  "x-8_y0": {
+   "i": -8,
+   "j": 0,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-8_y0.webp",
+   "sha256": "80a946fccbe10d4e0601480bea077eed216622b66cdd7abb68855c65734a96db"
+  },
+  "x8_y0": {
+   "i": 8,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "inner-ring/x8_y0.webp",
+   "sha256": "5718092417b28099d2f75a84b17fb2cb35af1828b5828e287c608dd7be93eece"
+  },
+  "x-7_y-1": {
+   "i": -7,
+   "j": -1,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-7_y-1.webp",
+   "sha256": "5ed1aae7ca198fb14c87b2a01c4f05453b21032de9875a7dd1f100ef38abbfc4"
+  },
+  "x-7_y1": {
+   "i": -7,
+   "j": 1,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-7_y1.webp",
+   "sha256": "e56949da2a8943af7b5f60a52c496a66200d266f410756d80fa6682ff2fec80d"
+  },
+  "x7_y-1": {
+   "i": 7,
+   "j": -1,
+   "area": "inner-ring",
+   "file": "inner-ring/x7_y-1.webp",
+   "sha256": "9d18a6c8dd541cdfbf97f694c97d01391d3d18f1d1d09b60dbfffd0416af5ce3"
+  },
+  "x7_y1": {
+   "i": 7,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "inner-ring/x7_y1.webp",
+   "sha256": "ba1060b3a4c747f143c3ae5453ef271822202bf9a27438be23f883771e51ed4a"
+  },
+  "x-6_y-2": {
+   "i": -6,
+   "j": -2,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-6_y-2.webp",
+   "sha256": "13634dd4867470fe1781fd17f324259e5f7050c778931b3dcee5715834e961d6"
+  },
+  "x-6_y2": {
+   "i": -6,
+   "j": 2,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-6_y2.webp",
+   "sha256": "34931f0478baaa46b75db043cb972a90addbdef1e2975d8756cc9d6238498fa2"
+  },
+  "x6_y-2": {
+   "i": 6,
+   "j": -2,
+   "area": "inner-ring",
+   "file": "inner-ring/x6_y-2.webp",
+   "sha256": "4e0481ce882a32bcf31567ad4f8ca760bee3258e1c2903797a69ba259eb30007"
+  },
+  "x-5_y-3": {
+   "i": -5,
+   "j": -3,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-5_y-3.webp",
+   "sha256": "60636a90b02a9d3555499bb0fc1cdb58c5b5fd17a72558874b4811868e7cde29"
+  },
+  "x5_y-3": {
+   "i": 5,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "inner-ring/x5_y-3.webp",
+   "sha256": "12ce569a78aed3c28107460d3ddba0f542b067352e0847229a14b23a7c5e59b2"
+  },
+  "x4_y-4": {
+   "i": 4,
+   "j": -4,
+   "area": "inner-ring",
+   "file": "inner-ring/x4_y-4.webp",
+   "sha256": "09c926c8d2d22ab79fd0cdafff89807662260c804464ddb51fda9d90c9b51811"
+  },
+  "x3_y-5": {
+   "i": 3,
+   "j": -5,
+   "area": "inner-ring",
+   "file": "inner-ring/x3_y-5.webp",
+   "sha256": "c2cc57bf942be6af42b6d04ae395c1fe821ef888ffe410dfe4e77a0d96567f41"
+  },
+  "x2_y-6": {
+   "i": 2,
+   "j": -6,
+   "area": "inner-ring",
+   "file": "inner-ring/x2_y-6.webp",
+   "sha256": "d6c66446400caf9933b23a5753ef624b6e3be4fabdc9d21385b4d5a61448c5aa"
+  },
+  "x-9_y0": {
+   "i": -9,
+   "j": 0,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-9_y0.webp",
+   "sha256": "ffa40544345e966fd1088eb37993748c22a4abaacdc817897a9ab92568c26c95"
+  },
+  "x9_y0": {
+   "i": 9,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "inner-ring/x9_y0.webp",
+   "sha256": "ae35e41d6aa8917cd8d35f7ea5d6dd98b1016b18e2dccb7ecf5b13be22439998"
+  },
+  "x-8_y-1": {
+   "i": -8,
+   "j": -1,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-8_y-1.webp",
+   "sha256": "41d3846c088967306e19cce65c432b2e7e73d54ea52eafee409c31aaea9e40e0"
+  },
+  "x-8_y1": {
+   "i": -8,
+   "j": 1,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-8_y1.webp",
+   "sha256": "6b7d7312d6e32c1578857820c1253b99ec96ff68db50218a94b7f6cf4e166fd0"
+  },
+  "x8_y-1": {
+   "i": 8,
+   "j": -1,
+   "area": "inner-ring",
+   "file": "inner-ring/x8_y-1.webp",
+   "sha256": "2059985c7d60c49a7bf21359afcb1b9d8e350c166e0874d9e6d1ba3fe46fbafa"
+  },
+  "x8_y1": {
+   "i": 8,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "inner-ring/x8_y1.webp",
+   "sha256": "f166593567548eeb23fa19bb3e8db3d6e90487e6762627a27e34da1cf6864167"
+  },
+  "x-7_y-2": {
+   "i": -7,
+   "j": -2,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-7_y-2.webp",
+   "sha256": "6f5325445e8a053465fe2397797e992fd1f7e79bfddbf4185ffb6b702844e07a"
+  },
+  "x7_y-2": {
+   "i": 7,
+   "j": -2,
+   "area": "inner-ring",
+   "file": "inner-ring/x7_y-2.webp",
+   "sha256": "f99ecd63da7acb3bdbdf55a3bafb2999e8769346deaf8b871b99e7886404713e"
+  },
+  "x-6_y-3": {
+   "i": -6,
+   "j": -3,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-6_y-3.webp",
+   "sha256": "3e4b4d4c65e4395c8e7bc10e2486c1a5bdd700ffdaac77404c1dd22050a682ed"
+  },
+  "x6_y-3": {
+   "i": 6,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "inner-ring/x6_y-3.webp",
+   "sha256": "4c7b71b64142b9f329a5650166f6e639ab3e22530355c7a1330833700892225c"
+  },
+  "x5_y-4": {
+   "i": 5,
+   "j": -4,
+   "area": "inner-ring",
+   "file": "inner-ring/x5_y-4.webp",
+   "sha256": "8cb2642ea2ebe30fc4f21dd0a42cd9198ec15ade831cd21ac994e2ced4a42471"
+  },
+  "x4_y-5": {
+   "i": 4,
+   "j": -5,
+   "area": "inner-ring",
+   "file": "inner-ring/x4_y-5.webp",
+   "sha256": "e1893b2d8414218d17853ba9ba66b9b6b2c3c77bad90cd4f2ad2ee2e6e24b199"
+  },
+  "x3_y-6": {
+   "i": 3,
+   "j": -6,
+   "area": "inner-ring",
+   "file": "inner-ring/x3_y-6.webp",
+   "sha256": "3cf7420692b038a2f1f9d9c0273db3e8da3f3a8496f217b2ce65cc7a84326bde"
+  },
+  "x2_y-7": {
+   "i": 2,
+   "j": -7,
+   "area": "inner-ring",
+   "file": "inner-ring/x2_y-7.webp",
+   "sha256": "f53d0857d5d09beca9fe516102d22c5dd0d61b451cfc335fff393f035c27c705"
+  },
+  "x-10_y0": {
+   "i": -10,
+   "j": 0,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-10_y0.webp",
+   "sha256": "b366f9348b692a1089d229a5eae9adbeaf798618976964a42956065b06badb1e"
+  },
+  "x10_y0": {
+   "i": 10,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "inner-ring/x10_y0.webp",
+   "sha256": "2395195fbfda8fbc2b40b6ea75272066e948d482aebd3459ff6877c61e710462"
+  },
+  "x-9_y-1": {
+   "i": -9,
+   "j": -1,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-9_y-1.webp",
+   "sha256": "e9487e29c60b7ba561d2315ae78efc1f3834be104e9c46d74bbe959d1e1cddd4"
+  },
+  "x-9_y1": {
+   "i": -9,
+   "j": 1,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-9_y1.webp",
+   "sha256": "938d88ca99ea43edf3f2961eeef6d18448088ccf87507eafc26bd049d862fd21"
+  },
+  "x9_y-1": {
+   "i": 9,
+   "j": -1,
+   "area": "inner-ring",
+   "file": "inner-ring/x9_y-1.webp",
+   "sha256": "c3a4b0def5502c84924b4e6fcd7084e0e74e5169e225754efcc5c2ea96796a4d"
+  },
+  "x9_y1": {
+   "i": 9,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "inner-ring/x9_y1.webp",
+   "sha256": "0d92bf1fcba1f75a441b86969be3758e60b4e4f1da1a9f9e766f266287d4d6b0"
+  },
+  "x-8_y-2": {
+   "i": -8,
+   "j": -2,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-8_y-2.webp",
+   "sha256": "0cfcc2824367383c5ee79cfc4cef7bf87851a04037edf7adfe91fb502acf61c3"
+  },
+  "x-8_y2": {
+   "i": -8,
+   "j": 2,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-8_y2.webp",
+   "sha256": "5a81e4f179acfc47a6bb7d0f0c99e8ac9a2e8ed1e5e7c9b1ea05a99cb669ebea"
+  },
+  "x8_y-2": {
+   "i": 8,
+   "j": -2,
+   "area": "inner-ring",
+   "file": "inner-ring/x8_y-2.webp",
+   "sha256": "fd129c706da81ac8b390abb8d74bd505781644ad2ec6f07c612c493c81f41302"
+  },
+  "x-7_y-3": {
+   "i": -7,
+   "j": -3,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-7_y-3.webp",
+   "sha256": "dd0ce2a7f773466d643c861721789e8ada10e55e8005c0cf8d98844df91d5101"
+  },
+  "x7_y-3": {
+   "i": 7,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "inner-ring/x7_y-3.webp",
+   "sha256": "117fb33df6a37b5f3f539cd757ea0e001f085f882c8fd504358f367f69778f8e"
+  },
+  "x-6_y-4": {
+   "i": -6,
+   "j": -4,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-6_y-4.webp",
+   "sha256": "cef4e86a43388825a4e75fa3ba0df907a0e77df7e80b603ef9f426aecb2685c1"
+  },
+  "x6_y-4": {
+   "i": 6,
+   "j": -4,
+   "area": "inner-ring",
+   "file": "inner-ring/x6_y-4.webp",
+   "sha256": "2bc0a49e12aca61032ccc0950771d6ff432e012ee8869b00ecf14f4e1ab32a97"
+  },
+  "x5_y-5": {
+   "i": 5,
+   "j": -5,
+   "area": "inner-ring",
+   "file": "inner-ring/x5_y-5.webp",
+   "sha256": "c4fa4c5125be0c66cfd34b31767372b6bd0aae32f875b6df2d50e52583fc8f6b"
+  },
+  "x4_y-6": {
+   "i": 4,
+   "j": -6,
+   "area": "inner-ring",
+   "file": "inner-ring/x4_y-6.webp",
+   "sha256": "9bc6d07c0e44b04faf09495d869ec24ba4f6246d89769bf399e2c5e6c99c92ad"
+  },
+  "x3_y-7": {
+   "i": 3,
+   "j": -7,
+   "area": "inner-ring",
+   "file": "inner-ring/x3_y-7.webp",
+   "sha256": "425e9a940b2c5b434c830bd0b1b677d7480f77745e6511ac32525103709408a3"
+  },
+  "x2_y-8": {
+   "i": 2,
+   "j": -8,
+   "area": "inner-ring",
+   "file": "inner-ring/x2_y-8.webp",
+   "sha256": "f376850644243cb2d97c4daaa7a844ebbb32524824720f5b3dac91202b4dd022"
+  },
+  "x-11_y0": {
+   "i": -11,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "inner-ring/x-11_y0.webp",
+   "sha256": "c672d0ea308903e1a186b1072e4e3dbc4e0616b5fc3c4e494fdbffe24c6b3a80"
+  },
+  "x11_y0": {
+   "i": 11,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "inner-ring/x11_y0.webp",
+   "sha256": "f57bf735658cb043da13b8a23f0b565ce2b722dec242b22587824a47a5238c89"
+  },
+  "x-10_y-1": {
+   "i": -10,
+   "j": -1,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-10_y-1.webp",
+   "sha256": "51acb9b94f519839718789f1dbb2d111417389a5721b3291438e9ebaeb61383b"
+  },
+  "x-10_y1": {
+   "i": -10,
+   "j": 1,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-10_y1.webp",
+   "sha256": "f0d8a67d6549e6805bc276d378bbeba750573bc5bad41f3efd2a3fb293358a9c"
+  },
+  "x10_y-1": {
+   "i": 10,
+   "j": -1,
+   "area": "inner-ring",
+   "file": "inner-ring/x10_y-1.webp",
+   "sha256": "fe243c5864bd5a8903bf4819365f2a82e1cc4048ba3913d69b692696f0657e26"
+  },
+  "x10_y1": {
+   "i": 10,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "inner-ring/x10_y1.webp",
+   "sha256": "9b2ad189cab40369c32a156f6d60f1571b969236c3494925451bf2a81f9d8743"
+  },
+  "x-9_y-2": {
+   "i": -9,
+   "j": -2,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-9_y-2.webp",
+   "sha256": "75ce0a9113e62c087cfc74bd5b5b357a19dfa5923684a4982b0a863c2b1e9749"
+  },
+  "x-9_y2": {
+   "i": -9,
+   "j": 2,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-9_y2.webp",
+   "sha256": "a17122978c2156d1c101cc4e081f8f98cf64d04125e7ebb3e77a59af80d46081"
+  },
+  "x9_y-2": {
+   "i": 9,
+   "j": -2,
+   "area": "inner-ring",
+   "file": "inner-ring/x9_y-2.webp",
+   "sha256": "244458f3349adb711bc7ec7dddf552ec7bfc65ce4ebc580112c5576b0b531afa"
+  },
+  "x-8_y-3": {
+   "i": -8,
+   "j": -3,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-8_y-3.webp",
+   "sha256": "73ec1619c2c829efbfabb8ed3b36688e49d2fd697fe677db2fef5b5493dc6848"
+  },
+  "x8_y-3": {
+   "i": 8,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "inner-ring/x8_y-3.webp",
+   "sha256": "a89e1719b78d7964b38f5e45ea5dd2cf0f8d31cefb92b15212054652e1cd0814"
+  },
+  "x-7_y-4": {
+   "i": -7,
+   "j": -4,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-7_y-4.webp",
+   "sha256": "2f55b38401de4a02071fa2672d4d40c9715fa5ac90dbc9e9c2e38e82318ee0e6"
+  },
+  "x7_y-4": {
+   "i": 7,
+   "j": -4,
+   "area": "inner-ring",
+   "file": "inner-ring/x7_y-4.webp",
+   "sha256": "6614e0d878af48cba20a85c9892b38ae34542f80bb6734e5f740fa51538cf55b"
+  },
+  "x6_y-5": {
+   "i": 6,
+   "j": -5,
+   "area": "inner-ring",
+   "file": "inner-ring/x6_y-5.webp",
+   "sha256": "917f294c45dbe24905300a96c7e46ee67d8cf18fe78941e9bd5935c7d00bf35c"
+  },
+  "x5_y-6": {
+   "i": 5,
+   "j": -6,
+   "area": "inner-ring",
+   "file": "inner-ring/x5_y-6.webp",
+   "sha256": "fc4381476d67d76184ffe1ee1c99f3feb505c546fcd405b49e284accc1314d86"
+  },
+  "x4_y-7": {
+   "i": 4,
+   "j": -7,
+   "area": "inner-ring",
+   "file": "inner-ring/x4_y-7.webp",
+   "sha256": "bd67c54b80a8833cea306b7e4f29f8022938f37f4d9c48814c028ebfd9f992f5"
+  },
+  "x3_y-8": {
+   "i": 3,
+   "j": -8,
+   "area": "inner-ring",
+   "file": "inner-ring/x3_y-8.webp",
+   "sha256": "996dbfde2d72cd2d4d2bed8dbeec3ff2444ea54712b45388ec142a78e95fceb7"
+  },
+  "x-12_y0": {
+   "i": -12,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "inner-ring/x-12_y0.webp",
+   "sha256": "c6e49caf4910146daf58904377830678df24411868ba4dc7a253c9a1dd1b7485"
+  },
+  "x12_y0": {
+   "i": 12,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "inner-ring/x12_y0.webp",
+   "sha256": "20484ef953db8cf1819b18c209b1110b1a8bd099a13c879faf846f94c3dbee7b"
+  },
+  "x-11_y-1": {
+   "i": -11,
+   "j": -1,
+   "area": "inner-ring",
+   "file": "inner-ring/x-11_y-1.webp",
+   "sha256": "c8867cef8585296a4d70ecad5ef6a06e158b2d9a4cfd71f1af05187c4810b0cc"
+  },
+  "x-11_y1": {
+   "i": -11,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "inner-ring/x-11_y1.webp",
+   "sha256": "e0fcc2bf2308cecbf28b4c752672014290b49c1abc47dbb1fadd02637a2f8675"
+  },
+  "x11_y-1": {
+   "i": 11,
+   "j": -1,
+   "area": "inner-ring",
+   "file": "inner-ring/x11_y-1.webp",
+   "sha256": "6ba18add7f639afd84905971cd24c84a3eef467f9353e10c8cfc6d3f22c51d9f"
+  },
+  "x11_y1": {
+   "i": 11,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "inner-ring/x11_y1.webp",
+   "sha256": "7144c53f2e7554bf7f66c964a76256cd9f8829b1f69c0e35b49f36e7615bf208"
+  },
+  "x-10_y-2": {
+   "i": -10,
+   "j": -2,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-10_y-2.webp",
+   "sha256": "e086f4ed96ec848ac511764814054112ebd541a48dcad4d9441c74b42b351ebb"
+  },
+  "x-10_y2": {
+   "i": -10,
+   "j": 2,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-10_y2.webp",
+   "sha256": "26ebcff85d9e039899319e0ec46c1a486457c53fc82b6041fb9c935a340129c9"
+  },
+  "x10_y-2": {
+   "i": 10,
+   "j": -2,
+   "area": "inner-ring",
+   "file": "inner-ring/x10_y-2.webp",
+   "sha256": "abfd138abb6b36edfce26be9d403f8a445e4039ce851364c3b19a83fc52c24fb"
+  },
+  "x9_y-3": {
+   "i": 9,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "inner-ring/x9_y-3.webp",
+   "sha256": "816804fb34fe936ca28ef182bd711c15d7447eefbab70e04c113ae81519e683b"
+  },
+  "x-8_y-4": {
+   "i": -8,
+   "j": -4,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-8_y-4.webp",
+   "sha256": "e88a7a2c1563214aae3785546ac231d18156535a456b247fb20d8d9a3babfcf4"
+  },
+  "x8_y-4": {
+   "i": 8,
+   "j": -4,
+   "area": "inner-ring",
+   "file": "inner-ring/x8_y-4.webp",
+   "sha256": "2bb1c47b9f211ece451b7e713c7b41b8656bad29d7e6467168167aceb5b56c1f"
+  },
+  "x5_y-7": {
+   "i": 5,
+   "j": -7,
+   "area": "inner-ring",
+   "file": "inner-ring/x5_y-7.webp",
+   "sha256": "2a8300f8c692e03e619a1935069c1e1cc6ded1a5149f1c3e50de019241585e93"
+  },
+  "x4_y-8": {
+   "i": 4,
+   "j": -8,
+   "area": "inner-ring",
+   "file": "inner-ring/x4_y-8.webp",
+   "sha256": "2068cb5128f9670ad04ffc857123f77b95d0218697e043af0cc010c5fac9ae52"
+  },
+  "x13_y0": {
+   "i": 13,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "inner-ring/x13_y0.webp",
+   "sha256": "864e9267e321d3a4398dde124bbe2c67caafcf7581796962f2a44613c04c9546"
+  },
+  "x-12_y-1": {
+   "i": -12,
+   "j": -1,
+   "area": "inner-ring",
+   "file": "inner-ring/x-12_y-1.webp",
+   "sha256": "fffd118a3a88982303f8e6472d47d0a8c04dc26642d2c6819d0b7d313ed97644"
+  },
+  "x-12_y1": {
+   "i": -12,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "inner-ring/x-12_y1.webp",
+   "sha256": "c3f2eec0c23db724f1a1cbca7c335df6a976132a5bf141f7031736f15dbea84f"
+  },
+  "x12_y1": {
+   "i": 12,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "inner-ring/x12_y1.webp",
+   "sha256": "a087b0ed5809b05b0e1859e023b7d337d6d8dbdc08011f9fe58782341ad5c097"
+  },
+  "x-11_y-2": {
+   "i": -11,
+   "j": -2,
+   "area": "inner-ring",
+   "file": "inner-ring/x-11_y-2.webp",
+   "sha256": "a29da3f76bf33e126384545fcb56408ce579df714c5aeede5ff43ca657bd90dd"
+  },
+  "x11_y-2": {
+   "i": 11,
+   "j": -2,
+   "area": "inner-ring",
+   "file": "inner-ring/x11_y-2.webp",
+   "sha256": "760cf1fe5d7da693dd039a49d469d8db97c36404a54e812ec34ea3950517a5a3"
+  },
+  "x9_y-4": {
+   "i": 9,
+   "j": -4,
+   "area": "inner-ring",
+   "file": "inner-ring/x9_y-4.webp",
+   "sha256": "aef98033cba4439757e653d3df057ddb2ba037d0987070bae01921efcc292fa1"
+  },
+  "x5_y-8": {
+   "i": 5,
+   "j": -8,
+   "area": "inner-ring",
+   "file": "inner-ring/x5_y-8.webp",
+   "sha256": "ce7886198d36228f8f291945d8a94443f03e53d92684df2db880062d1dee787f"
+  },
+  "x13_y1": {
+   "i": 13,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "inner-ring/x13_y1.webp",
+   "sha256": "a92fc1eb7600ab84ebac4f3c0c6bc13acb620ba1ca8fed43ed15d67f0bfcc226"
+  },
+  "x-12_y-2": {
+   "i": -12,
+   "j": -2,
+   "area": "inner-ring",
+   "file": "inner-ring/x-12_y-2.webp",
+   "sha256": "31c0167b7b720587158364c967f8c7c2410f5b2f645b7f724d05693f932c294b"
+  }
+ }
+}

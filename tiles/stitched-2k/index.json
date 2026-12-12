@@ -1,0 +1,2528 @@
+{
+ "version": "stitched-2k-v1",
+ "updated": "2026-12-12T16:49:12.187Z",
+ "core_px": 1792,
+ "metres_per_px": 0.125,
+ "cells": {
+  "x0_y0": {
+   "i": 0,
+   "j": 0,
+   "area": "centro",
+   "file": "centro/x0_y0.webp",
+   "sha256": "2e702c5d2b8fbb17ebf3293445fd7a9ec2ae263ca61dd09efa118c6603653c0f"
+  },
+  "x-1_y0": {
+   "i": -1,
+   "j": 0,
+   "area": "centro",
+   "file": "centro/x-1_y0.webp",
+   "sha256": "e483f2c4052a9645cda1cc17faf8639d476ececcad31d697860347e1268a2a77"
+  },
+  "x1_y0": {
+   "i": 1,
+   "j": 0,
+   "area": "centro",
+   "file": "centro/x1_y0.webp",
+   "sha256": "a4b0261ff2dc5ff248ab80cd48dd8ade79bf799f937a6cd368a8f6ff2a95835c"
+  },
+  "x0_y-1": {
+   "i": 0,
+   "j": -1,
+   "area": "centro",
+   "file": "centro/x0_y-1.webp",
+   "sha256": "7085c90b3cf9a98d64ea994b4385e658775051de8cb0621cbb6a501847e30268"
+  },
+  "x0_y1": {
+   "i": 0,
+   "j": 1,
+   "area": "centro",
+   "file": "centro/x0_y1.webp",
+   "sha256": "83ba12fee74464202672b8b2f7542551d4b5a2f239e6d4fc0b0750b51dd1be0c"
+  },
+  "x-2_y0": {
+   "i": -2,
+   "j": 0,
+   "area": "centro",
+   "file": "centro/x-2_y0.webp",
+   "sha256": "4b2a2d173127cb203e93441260d5e2837ce3834421a37a33c3690219f41339df"
+  },
+  "x2_y0": {
+   "i": 2,
+   "j": 0,
+   "area": "centro",
+   "file": "centro/x2_y0.webp",
+   "sha256": "bb34b2cb28f54783534c4272c0197a9446b6517ec0e79144800975eb4416a4ea"
+  },
+  "x-1_y-1": {
+   "i": -1,
+   "j": -1,
+   "area": "centro",
+   "file": "centro/x-1_y-1.webp",
+   "sha256": "e7280244d77fd15d9f75eaab19d1b906e5f8be4a776e89afedd710724c754926"
+  },
+  "x-1_y1": {
+   "i": -1,
+   "j": 1,
+   "area": "centro",
+   "file": "centro/x-1_y1.webp",
+   "sha256": "460ef92d9ac4ff5ea49aad2513590a32a7431e4daefce3fd8b3c80fef050fd60"
+  },
+  "x1_y-1": {
+   "i": 1,
+   "j": -1,
+   "area": "centro",
+   "file": "centro/x1_y-1.webp",
+   "sha256": "159f79ea376d3bfbdeae89540b80549be1d194900ee1d72a0bb1b8e70a1973d9"
+  },
+  "x1_y1": {
+   "i": 1,
+   "j": 1,
+   "area": "centro",
+   "file": "centro/x1_y1.webp",
+   "sha256": "1b7c9c69257e938f6ee818a922e642a9f3879fddbd6095e7e929523d0f2b17eb"
+  },
+  "x0_y-2": {
+   "i": 0,
+   "j": -2,
+   "area": "centro",
+   "file": "centro/x0_y-2.webp",
+   "sha256": "8936be0557832f7249814bd0d58ba49d449413d2bcd2cf47b06e64e78c3cd207"
+  },
+  "x-3_y0": {
+   "i": -3,
+   "j": 0,
+   "area": "centro",
+   "file": "centro/x-3_y0.webp",
+   "sha256": "bca5c930d9ffc03f12706882342ad4c155a694f402bdc6cf17f5db9ebe1f2e9c"
+  },
+  "x3_y0": {
+   "i": 3,
+   "j": 0,
+   "area": "centro",
+   "file": "centro/x3_y0.webp",
+   "sha256": "90314b1b14661acc69c61c86d053f284bef8662cfcb69ff850dd6eb9d2df2b06"
+  },
+  "x-2_y-1": {
+   "i": -2,
+   "j": -1,
+   "area": "centro",
+   "file": "centro/x-2_y-1.webp",
+   "sha256": "27803b1cffb529822af1b3a9aee04dae14280997f72152a4886d721e6fb16aeb"
+  },
+  "x-2_y1": {
+   "i": -2,
+   "j": 1,
+   "area": "centro",
+   "file": "centro/x-2_y1.webp",
+   "sha256": "e30ada8bb9eeeea3822ffb56e3b0a2bf7d18cb69b59c51eb850ca7c32879f44a"
+  },
+  "x2_y-1": {
+   "i": 2,
+   "j": -1,
+   "area": "centro",
+   "file": "centro/x2_y-1.webp",
+   "sha256": "a9081f241f7980f5dd672a35c414073e51ffb006fe61b82cba231ea3fc927009"
+  },
+  "x2_y1": {
+   "i": 2,
+   "j": 1,
+   "area": "centro",
+   "file": "centro/x2_y1.webp",
+   "sha256": "c6878177f7eca5637de065be4caef80941d47ba4f41095abab64c62343ce89f6"
+  },
+  "x-1_y-2": {
+   "i": -1,
+   "j": -2,
+   "area": "centro",
+   "file": "centro/x-1_y-2.webp",
+   "sha256": "85ebb73084f1a8243d23999b614f7d34b0108d75c06ec3278eb90f92f02d4cc0"
+  },
+  "x1_y-2": {
+   "i": 1,
+   "j": -2,
+   "area": "centro",
+   "file": "centro/x1_y-2.webp",
+   "sha256": "05db8b39ff3ebe55dfa6d61c8bb0c20c04ac482f48e5547d81dfacf8b5387b36"
+  },
+  "x0_y-3": {
+   "i": 0,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "inner-ring/x0_y-3.webp",
+   "sha256": "e7d9d44bcd21dfcebb5e8a627b214a6359748e8aed50d4ec4dab7f7d4999e9f8"
+  },
+  "x-4_y0": {
+   "i": -4,
+   "j": 0,
+   "area": "centro",
+   "file": "centro/x-4_y0.webp",
+   "sha256": "6b979b365eae2698a3847e7f3d2e4b42021d9368b0103ffafcbec9396706d306"
+  },
+  "x4_y0": {
+   "i": 4,
+   "j": 0,
+   "area": "centro",
+   "file": "centro/x4_y0.webp",
+   "sha256": "679ab0ca2b59de73680475e677b5d6659ccf6fc2fdf09f30286422aa0cb3c517"
+  },
+  "x-3_y-1": {
+   "i": -3,
+   "j": -1,
+   "area": "centro",
+   "file": "centro/x-3_y-1.webp",
+   "sha256": "8c237a8f6d352a17ebdb694bfe932f65b3cf24ec9fa590133eba02670ec534cf"
+  },
+  "x-3_y1": {
+   "i": -3,
+   "j": 1,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-3_y1.webp",
+   "sha256": "717fa3f4722f42a57eb4e59786497799d0948fcb3959360b2af398d6c2b70c49"
+  },
+  "x3_y-1": {
+   "i": 3,
+   "j": -1,
+   "area": "centro",
+   "file": "centro/x3_y-1.webp",
+   "sha256": "35c120bd0b831183e816d2e2e9f80f5e9d46c9261eff53539fbf680a8d5c9353"
+  },
+  "x3_y1": {
+   "i": 3,
+   "j": 1,
+   "area": "centro",
+   "file": "centro/x3_y1.webp",
+   "sha256": "fe90605871343610c5b8de37c9f8627dce78561da19376ee088bf13ec286dc08"
+  },
+  "x-2_y-2": {
+   "i": -2,
+   "j": -2,
+   "area": "centro",
+   "file": "centro/x-2_y-2.webp",
+   "sha256": "3b291b61360240bb2bfaa278254bedd9077dd73b49b02ed09149c853907a3b6a"
+  },
+  "x-2_y2": {
+   "i": -2,
+   "j": 2,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-2_y2.webp",
+   "sha256": "bf3a1713b2155cf5a2f74e0c478c2b591c37e80a628b0d680099cf897e005b48"
+  },
+  "x2_y-2": {
+   "i": 2,
+   "j": -2,
+   "area": "centro",
+   "file": "centro/x2_y-2.webp",
+   "sha256": "137d2064903a0ac43d9a6cde8d9ca481b630e19a275f07773b16815caa14bbf3"
+  },
+  "x-1_y-3": {
+   "i": -1,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "inner-ring/x-1_y-3.webp",
+   "sha256": "ad52833b73bb232b748511e7f5695c7c6977c30a522fe9203777a76e6169c754"
+  },
+  "x1_y-3": {
+   "i": 1,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "inner-ring/x1_y-3.webp",
+   "sha256": "887c91faa21f17f0a3170f6a9f40daeb716709099a88d8b3d6e782cc101a942c"
+  },
+  "x-5_y0": {
+   "i": -5,
+   "j": 0,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-5_y0.webp",
+   "sha256": "c142f0c0b4ff66a7c899b118df74ec7d8f3c25a71a0c3ede654695da9c4f5c55"
+  },
+  "x5_y0": {
+   "i": 5,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "inner-ring/x5_y0.webp",
+   "sha256": "01181d5ad47abde0561eb5ed253111cc4b8a0d3cac82d212e3e9780a9f88612d"
+  },
+  "x-4_y-1": {
+   "i": -4,
+   "j": -1,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-4_y-1.webp",
+   "sha256": "2f838787f98bd6d8b4bf13033f29ee9e2428cb40b42c77f9e1fdd95b1f0e6e29"
+  },
+  "x-4_y1": {
+   "i": -4,
+   "j": 1,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-4_y1.webp",
+   "sha256": "a1322cafa217976915d6e004b75f5d23ead6a9f2ec32273a38d3e68bce7cc528"
+  },
+  "x4_y-1": {
+   "i": 4,
+   "j": -1,
+   "area": "centro",
+   "file": "centro/x4_y-1.webp",
+   "sha256": "f0ff9e8cd3274a04045ea6879bb16d913efd91ef1d6e9ead78d759bc2a7d1750"
+  },
+  "x4_y1": {
+   "i": 4,
+   "j": 1,
+   "area": "centro",
+   "file": "centro/x4_y1.webp",
+   "sha256": "cf7f9e82423d22bb5bf46a6f1b1b6be3ef1ff6630a4926e5ba45b682d566b753"
+  },
+  "x-3_y-2": {
+   "i": -3,
+   "j": -2,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-3_y-2.webp",
+   "sha256": "3b02b54604c966f1e31a9a0c5d7fb97b8f254a43244108ec82f56d1e68391a3c"
+  },
+  "x-3_y2": {
+   "i": -3,
+   "j": 2,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-3_y2.webp",
+   "sha256": "79a6aa5134eb1e709f720918d727272d048c703d8eb8286fcede52e6ccf4e009"
+  },
+  "x3_y-2": {
+   "i": 3,
+   "j": -2,
+   "area": "centro",
+   "file": "centro/x3_y-2.webp",
+   "sha256": "14e23c047bc0c7f69545e5954237f511a93f05507eda2c75e6871347d8a14508"
+  },
+  "x2_y-3": {
+   "i": 2,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "inner-ring/x2_y-3.webp",
+   "sha256": "df53ec3c9cfa26b523a7ac69c43e0b5b2bc4ab149d0ab326d13778b200a90526"
+  },
+  "x1_y-4": {
+   "i": 1,
+   "j": -4,
+   "area": "inner-ring",
+   "file": "inner-ring/x1_y-4.webp",
+   "sha256": "5c79c539efc4979ed43affc629f31e108492c1fdbdb1fe3284e4a280d5514897"
+  },
+  "x-6_y0": {
+   "i": -6,
+   "j": 0,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-6_y0.webp",
+   "sha256": "c260c9157e6c104a10f9b9ef57d88e416c05b7c399a6005f1e3dbc890ebfdb11"
+  },
+  "x6_y0": {
+   "i": 6,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "inner-ring/x6_y0.webp",
+   "sha256": "8d8c5c47a8fea758c0f6206b9c8ebdc0a37c63620ecc9f5d2fd07be6ad011b4a"
+  },
+  "x-5_y-1": {
+   "i": -5,
+   "j": -1,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-5_y-1.webp",
+   "sha256": "0837cbaad94e35648881696182130932605ad58dcc9009f759823680a5d0cdb4"
+  },
+  "x-5_y1": {
+   "i": -5,
+   "j": 1,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-5_y1.webp",
+   "sha256": "994ecd1b68587de0f3b0d655a9eeee951ac404f9708e594946ce02322fe00f72"
+  },
+  "x5_y-1": {
+   "i": 5,
+   "j": -1,
+   "area": "inner-ring",
+   "file": "inner-ring/x5_y-1.webp",
+   "sha256": "0d77082b176d8c1798a93f8fe5187c240f0f524619ad884a9c4631531035d1dc"
+  },
+  "x5_y1": {
+   "i": 5,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "inner-ring/x5_y1.webp",
+   "sha256": "3bc29843be7d19b969d84701981df1a643a195afb56f1e78ebb609f2185b320f"
+  },
+  "x-4_y-2": {
+   "i": -4,
+   "j": -2,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-4_y-2.webp",
+   "sha256": "246a65ce64381068484780c0afd546f339a9868d25e8fd7c54ef3b305946fe9e"
+  },
+  "x-4_y2": {
+   "i": -4,
+   "j": 2,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-4_y2.webp",
+   "sha256": "1c2b1ff9573ddf1c79f4391678398730d3a7101a095c0bec2a772e6c305107cb"
+  },
+  "x4_y-2": {
+   "i": 4,
+   "j": -2,
+   "area": "centro",
+   "file": "centro/x4_y-2.webp",
+   "sha256": "58c87c10b3a9faecaccfccf3c820bda5455cfa005ae38374a2e186988b012256"
+  },
+  "x3_y-3": {
+   "i": 3,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "inner-ring/x3_y-3.webp",
+   "sha256": "b5ab6f6109f0124ffe7a6906ab0dceed90a37cb8a3a05d75a111d7bd6837b3fd"
+  },
+  "x2_y-4": {
+   "i": 2,
+   "j": -4,
+   "area": "inner-ring",
+   "file": "inner-ring/x2_y-4.webp",
+   "sha256": "0aef91ff6eacdf78a6e6937e34817b70c00443eff87c5fcfe0a7fd04ed38ea02"
+  },
+  "x1_y-5": {
+   "i": 1,
+   "j": -5,
+   "area": "inner-ring",
+   "file": "inner-ring/x1_y-5.webp",
+   "sha256": "b50030b3d3a3be836322dcc21cb05f09dce55365d56f9c6e4dfae42dce33939a"
+  },
+  "x-7_y0": {
+   "i": -7,
+   "j": 0,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-7_y0.webp",
+   "sha256": "cc4ba9945785ef97f2505450b93e0c0e9a871ee49acf68d08d86fe647fd44257"
+  },
+  "x7_y0": {
+   "i": 7,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "inner-ring/x7_y0.webp",
+   "sha256": "e50aaff970fe2d0a6d50c4095ab2521e457739682fada483ee1c63ff85c8d2a3"
+  },
+  "x-6_y-1": {
+   "i": -6,
+   "j": -1,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-6_y-1.webp",
+   "sha256": "cac756e92a435ff2e7f49784cc450d596008826fb24e8ce99875150dbea80fd6"
+  },
+  "x-6_y1": {
+   "i": -6,
+   "j": 1,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-6_y1.webp",
+   "sha256": "d6d40dbea31422cbce41189f7a3fc079dd6ca8af624e6f6f0650e7a06c3a7935"
+  },
+  "x6_y-1": {
+   "i": 6,
+   "j": -1,
+   "area": "inner-ring",
+   "file": "inner-ring/x6_y-1.webp",
+   "sha256": "77d188f557552446ab227e760e737a6c6fafc724cfb5ccbb62c788e0879ab104"
+  },
+  "x6_y1": {
+   "i": 6,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "inner-ring/x6_y1.webp",
+   "sha256": "cb8aa5366f5bc9f58a8b24b2a7b66f2493a5ea31b005f38da29a4bc3c2c71d14"
+  },
+  "x-5_y-2": {
+   "i": -5,
+   "j": -2,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-5_y-2.webp",
+   "sha256": "a5e81c1531e01d55f043a9f7e8604719f587b27fbd14558f5e7ec707036c80d6"
+  },
+  "x-5_y2": {
+   "i": -5,
+   "j": 2,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-5_y2.webp",
+   "sha256": "1080a5786685dbda543eeb4fc27dc51497eb53cbcdf328ac1988ec9a530becc2"
+  },
+  "x5_y-2": {
+   "i": 5,
+   "j": -2,
+   "area": "inner-ring",
+   "file": "inner-ring/x5_y-2.webp",
+   "sha256": "ba7e083c1c78751088635e2d3533e30fe849cf6ebea2c6d35cb2790cc43904f9"
+  },
+  "x-4_y-3": {
+   "i": -4,
+   "j": -3,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-4_y-3.webp",
+   "sha256": "3f30bc41fc6e24fe15ddc8259532a4ef3b05a0fb5e24bd06ffc9e12ad777bb7f"
+  },
+  "x-4_y3": {
+   "i": -4,
+   "j": 3,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-4_y3.webp",
+   "sha256": "eae54974512a720c46f3e02b9c8330b7887f0fab6c0a7dfd7f8140ebcf01e00a"
+  },
+  "x4_y-3": {
+   "i": 4,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "inner-ring/x4_y-3.webp",
+   "sha256": "fa254bee0c81cc135ae02a3c076b179904755eafeef45999341d8946e8cb14a3"
+  },
+  "x3_y-4": {
+   "i": 3,
+   "j": -4,
+   "area": "inner-ring",
+   "file": "inner-ring/x3_y-4.webp",
+   "sha256": "5b1ab828f6e2ce676b42f89a570b78a1d0d87bf965f53fe5633900e1a14f7c71"
+  },
+  "x2_y-5": {
+   "i": 2,
+   "j": -5,
+   "area": "inner-ring",
+   "file": "inner-ring/x2_y-5.webp",
+   "sha256": "44cb6f288d80d36bd22afe13b7fb2388590c6693fba3dcefe48125f1866806f2"
+  },
+  "x1_y-6": {
+   "i": 1,
+   "j": -6,
+   "area": "inner-ring",
+   "file": "inner-ring/x1_y-6.webp",
+   "sha256": "dc4102bd632e4b6e5e6b8469dbb8f58e54657710857c56d19166cc66d353c9e5"
+  },
+  "x-8_y0": {
+   "i": -8,
+   "j": 0,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-8_y0.webp",
+   "sha256": "0573852a8f394bd9aa5eb261eb7bc07fb042fbdb68a14c5625265a498d5894db"
+  },
+  "x8_y0": {
+   "i": 8,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "inner-ring/x8_y0.webp",
+   "sha256": "75d1418747d2af60afe389383c42283a4178abdb83ba9097ea76e83480277471"
+  },
+  "x-7_y-1": {
+   "i": -7,
+   "j": -1,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-7_y-1.webp",
+   "sha256": "e30a96dd2011d4db701245af8bd2a83f1fe5f3f62258222c2ae9ebe48949ea81"
+  },
+  "x-7_y1": {
+   "i": -7,
+   "j": 1,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-7_y1.webp",
+   "sha256": "6c9f7d36949d262c1afb47e0b01619c662e92cc5d33887fd5c7e8e3b5d3ff0c2"
+  },
+  "x7_y-1": {
+   "i": 7,
+   "j": -1,
+   "area": "inner-ring",
+   "file": "inner-ring/x7_y-1.webp",
+   "sha256": "927398c01a51fb236982b0dd0978c0f6a20172c6e0878f89044f06404c072eef"
+  },
+  "x7_y1": {
+   "i": 7,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "inner-ring/x7_y1.webp",
+   "sha256": "ca5d2bcdd470b0083f622a377e751d1d6f8f07e4b22381aa3903117afa5d19ce"
+  },
+  "x-6_y-2": {
+   "i": -6,
+   "j": -2,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-6_y-2.webp",
+   "sha256": "323a4cd7b3db837797cbc7a109a9bc71a747fdf5d1a3a4abd5bf4688a8ed1be3"
+  },
+  "x-6_y2": {
+   "i": -6,
+   "j": 2,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-6_y2.webp",
+   "sha256": "0b1c4324acf2869b75f5dcb552c6eea9db205d253cd3aa00cc85b34fe336e84c"
+  },
+  "x6_y-2": {
+   "i": 6,
+   "j": -2,
+   "area": "inner-ring",
+   "file": "inner-ring/x6_y-2.webp",
+   "sha256": "e76fcea0a2e0667599762ba1e163605e296cd56c92f67f3c39da5afda96b5aaa"
+  },
+  "x-5_y-3": {
+   "i": -5,
+   "j": -3,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-5_y-3.webp",
+   "sha256": "fc98b0b10e4afdb693c1bf1a0b48a41379dcca1c66a7317031493ecb9bd64f12"
+  },
+  "x-5_y3": {
+   "i": -5,
+   "j": 3,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-5_y3.webp",
+   "sha256": "2a0a7ee6ac31bb5f3d963b20fa5a588b95dfe4778bf4c3d56813e8aa1f9b0304"
+  },
+  "x5_y-3": {
+   "i": 5,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "inner-ring/x5_y-3.webp",
+   "sha256": "f1413d7001f03b194c9909e987ef2aa8a5db582ed153231805a6a1d060fbf293"
+  },
+  "x4_y-4": {
+   "i": 4,
+   "j": -4,
+   "area": "inner-ring",
+   "file": "inner-ring/x4_y-4.webp",
+   "sha256": "5e5c75d74d71587fa950c2300f8fdd9903db22db33b1b7fdd9ad40f203378c8f"
+  },
+  "x3_y-5": {
+   "i": 3,
+   "j": -5,
+   "area": "inner-ring",
+   "file": "inner-ring/x3_y-5.webp",
+   "sha256": "f11eeb9b892d05af9069819f2f523254983f91cea2cc05a85081706761eb7711"
+  },
+  "x2_y-6": {
+   "i": 2,
+   "j": -6,
+   "area": "inner-ring",
+   "file": "inner-ring/x2_y-6.webp",
+   "sha256": "bc8262a1bc2bb34f8f0e4af2805cf016dae784a7cee2fc51308d2f5e23fcf582"
+  },
+  "x-9_y0": {
+   "i": -9,
+   "j": 0,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-9_y0.webp",
+   "sha256": "a97d1b818f463003d0e4008895dbec74bed88aa359381d5ca69aa9c8b59bbc65"
+  },
+  "x9_y0": {
+   "i": 9,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "inner-ring/x9_y0.webp",
+   "sha256": "4fbb2f2c41bd783131b28f425283d25f54953d1a4521dce646849460a97f34cb"
+  },
+  "x-8_y-1": {
+   "i": -8,
+   "j": -1,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-8_y-1.webp",
+   "sha256": "7af1775b3f748c03a05c580d04d5b3676394b657b1199b2f81664e4cbcf52ebe"
+  },
+  "x-8_y1": {
+   "i": -8,
+   "j": 1,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-8_y1.webp",
+   "sha256": "277f50ba03f4849713e606dc17382190b12dff0e7d9773b8b102d27178350d6c"
+  },
+  "x8_y-1": {
+   "i": 8,
+   "j": -1,
+   "area": "inner-ring",
+   "file": "inner-ring/x8_y-1.webp",
+   "sha256": "e90951269594e122fd7e676f4121e56626bc51d4a6e61da006f8c21a0c3f5a50"
+  },
+  "x8_y1": {
+   "i": 8,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "inner-ring/x8_y1.webp",
+   "sha256": "6fdbf95cc9dcef1f7f2ae038a5fb30ec192b92f1176eebd5a0ee4cf5bf0ad294"
+  },
+  "x-7_y-2": {
+   "i": -7,
+   "j": -2,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-7_y-2.webp",
+   "sha256": "509cbf10a5303fc79a69e9477647c310dc1a7c8b321fd8a88cd96f546563dab8"
+  },
+  "x-7_y2": {
+   "i": -7,
+   "j": 2,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-7_y2.webp",
+   "sha256": "26fcacdfa24fc90575161a49330e32be731fea827c8763655e5e55ac0ff5a985"
+  },
+  "x7_y-2": {
+   "i": 7,
+   "j": -2,
+   "area": "inner-ring",
+   "file": "inner-ring/x7_y-2.webp",
+   "sha256": "83088d640d7e68c4f2d2194ed1c19b85c7f21fea1c40e950039832b28a92631a"
+  },
+  "x-6_y-3": {
+   "i": -6,
+   "j": -3,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-6_y-3.webp",
+   "sha256": "48087dc4ffca52efd2d1fce5e1669a22eeb96058d49b9fd0198a2f2dce09cd92"
+  },
+  "x6_y-3": {
+   "i": 6,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "inner-ring/x6_y-3.webp",
+   "sha256": "0ed25f671fe6869b2830047dcdbd409702cdd2793d431969c45c30889fa69f46"
+  },
+  "x5_y-4": {
+   "i": 5,
+   "j": -4,
+   "area": "inner-ring",
+   "file": "inner-ring/x5_y-4.webp",
+   "sha256": "bcccc20c85a4df8884585635d451e0d339576108813ef267fda6f4813b7e92f8"
+  },
+  "x4_y-5": {
+   "i": 4,
+   "j": -5,
+   "area": "inner-ring",
+   "file": "inner-ring/x4_y-5.webp",
+   "sha256": "82d68c928e78911348e8057a504d37e72b6b496568b050f581fae12afd706af2"
+  },
+  "x3_y-6": {
+   "i": 3,
+   "j": -6,
+   "area": "inner-ring",
+   "file": "inner-ring/x3_y-6.webp",
+   "sha256": "b4f55549281241e12f959f1d67d52c9c6447981cf4297952639948ae0f1383a1"
+  },
+  "x2_y-7": {
+   "i": 2,
+   "j": -7,
+   "area": "inner-ring",
+   "file": "inner-ring/x2_y-7.webp",
+   "sha256": "2e2dff60ebb675cf97ef08d41e0ac6d636f39d2907eee88fb48ae4a1b16230da"
+  },
+  "x-10_y0": {
+   "i": -10,
+   "j": 0,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-10_y0.webp",
+   "sha256": "50cc21b90743da6bb007daaac80f694067c111f132a6640df463c55f9fe68e10"
+  },
+  "x10_y0": {
+   "i": 10,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "inner-ring/x10_y0.webp",
+   "sha256": "8bc9c8e273485bb06899b9caa24c5c60fdde2ab8a05ac3b29d2d757d358abb8b"
+  },
+  "x-9_y-1": {
+   "i": -9,
+   "j": -1,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-9_y-1.webp",
+   "sha256": "03b47ffee5e386992c665dca0470cf8add18cc4305e39aa35e8a4a4b1b2bb0cb"
+  },
+  "x-9_y1": {
+   "i": -9,
+   "j": 1,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-9_y1.webp",
+   "sha256": "d9b9a62f9da51461e2d136e411cef488af417447a492e9dc0ee4cafa42904adb"
+  },
+  "x9_y-1": {
+   "i": 9,
+   "j": -1,
+   "area": "inner-ring",
+   "file": "inner-ring/x9_y-1.webp",
+   "sha256": "15c4e2f628570fb70a9d7578362cf7f4bdde40f5c6c6ad8ff1dc7e618f735a16"
+  },
+  "x9_y1": {
+   "i": 9,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "inner-ring/x9_y1.webp",
+   "sha256": "0921cba7d6ea0259126ddf5dfe819accaeb70b544da3461f742713c5cb463fc0"
+  },
+  "x-8_y-2": {
+   "i": -8,
+   "j": -2,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-8_y-2.webp",
+   "sha256": "9ec7c9ed412c6d27812c1d627f487f90ae5c432d498cc6f6f9c5e59a2c3b64c7"
+  },
+  "x-8_y2": {
+   "i": -8,
+   "j": 2,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-8_y2.webp",
+   "sha256": "c198ea1ba554969c809fbb78387a78395c968e255077c45f9dbd31efc3501fc2"
+  },
+  "x8_y-2": {
+   "i": 8,
+   "j": -2,
+   "area": "inner-ring",
+   "file": "inner-ring/x8_y-2.webp",
+   "sha256": "4dd43ea17033fe908653b38a40a85b6fbf168a9dbb7cc008221442da77a60fb9"
+  },
+  "x-7_y-3": {
+   "i": -7,
+   "j": -3,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-7_y-3.webp",
+   "sha256": "30666af589dbfbb9961462fbe8b70560277868a27bc3269ddfc95505a0e41d16"
+  },
+  "x7_y-3": {
+   "i": 7,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "inner-ring/x7_y-3.webp",
+   "sha256": "372d7256fb064b00e8ff8b76579e24916e6c56d43bb454ccea3d7b2d7aabd32d"
+  },
+  "x-6_y-4": {
+   "i": -6,
+   "j": -4,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-6_y-4.webp",
+   "sha256": "0cc7d0cf6ca66cd4ce534563343a5df743797b1767b424db85fc91bf9a6fedf4"
+  },
+  "x6_y-4": {
+   "i": 6,
+   "j": -4,
+   "area": "inner-ring",
+   "file": "inner-ring/x6_y-4.webp",
+   "sha256": "a53ae7576ac0ff7512e154025a86e581918b73f6d48fb4801b54c72edbf95566"
+  },
+  "x5_y-5": {
+   "i": 5,
+   "j": -5,
+   "area": "inner-ring",
+   "file": "inner-ring/x5_y-5.webp",
+   "sha256": "750d012eba2c12c4a0dac6256f1ddcc5cca303d734f6df17e71ed048bdb38f34"
+  },
+  "x4_y-6": {
+   "i": 4,
+   "j": -6,
+   "area": "inner-ring",
+   "file": "inner-ring/x4_y-6.webp",
+   "sha256": "6bbaa48174674ae3030f0598c317139209a3404fa63ade1124a15b1a1981e9e3"
+  },
+  "x3_y-7": {
+   "i": 3,
+   "j": -7,
+   "area": "inner-ring",
+   "file": "inner-ring/x3_y-7.webp",
+   "sha256": "514677d306cfa0df570c7980362b95ce4de19160afd2765661494af31c589154"
+  },
+  "x2_y-8": {
+   "i": 2,
+   "j": -8,
+   "area": "inner-ring",
+   "file": "inner-ring/x2_y-8.webp",
+   "sha256": "3840b72575fe241ea1b9ad8657b28c34c0a1ab3506e5ae1c44e5f184c1b58288"
+  },
+  "x-11_y0": {
+   "i": -11,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "inner-ring/x-11_y0.webp",
+   "sha256": "1e21b6a4a322cc5f54d0d20d822d118bee95bdc74b09fc8e49b03bae78642362"
+  },
+  "x11_y0": {
+   "i": 11,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "inner-ring/x11_y0.webp",
+   "sha256": "f6d2c9625d9bcc1c5f2702412e7ad63454c0ac1e912ce39f08d19edb48237bb6"
+  },
+  "x-10_y-1": {
+   "i": -10,
+   "j": -1,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-10_y-1.webp",
+   "sha256": "a42e110b69234c8ee1d85e1e573e2f8524b44df81c15dd92ce3af454f772b0fa"
+  },
+  "x-10_y1": {
+   "i": -10,
+   "j": 1,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-10_y1.webp",
+   "sha256": "899ebd3e5466c272062c96db1a9fae1b6da49b17de949fd2e193263157db6cad"
+  },
+  "x10_y-1": {
+   "i": 10,
+   "j": -1,
+   "area": "inner-ring",
+   "file": "inner-ring/x10_y-1.webp",
+   "sha256": "f4497bc7ec2001cbf38d0e0a4968fa3542ba0f52560c85f0120a4afa80d02b38"
+  },
+  "x10_y1": {
+   "i": 10,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "inner-ring/x10_y1.webp",
+   "sha256": "e79f40323879baa7e56554283a434ca9d8792a64b25d45a1cc55600a9686f690"
+  },
+  "x-9_y-2": {
+   "i": -9,
+   "j": -2,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-9_y-2.webp",
+   "sha256": "798d68c8931cc5bd17ec42bb940776029e454447b3ef221afd12b9ec8be744ba"
+  },
+  "x-9_y2": {
+   "i": -9,
+   "j": 2,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-9_y2.webp",
+   "sha256": "922c9d28abbf21ee254d9a4e234027149a4d2e8180214b37654115af33f2e860"
+  },
+  "x9_y-2": {
+   "i": 9,
+   "j": -2,
+   "area": "inner-ring",
+   "file": "inner-ring/x9_y-2.webp",
+   "sha256": "09fdb12a42d94bd09cc9a4e55107873db6ce542e8538fcd442f89666e3887433"
+  },
+  "x-8_y-3": {
+   "i": -8,
+   "j": -3,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-8_y-3.webp",
+   "sha256": "7dd57143d8e0ec0ae8fdabf5520c736dcfe681d69f98be241edf81582a5c5b5d"
+  },
+  "x8_y-3": {
+   "i": 8,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "inner-ring/x8_y-3.webp",
+   "sha256": "2446de27033cb95a9feb391a651acc70eb44ba261c85d74c01b5b36f5d388e61"
+  },
+  "x-7_y-4": {
+   "i": -7,
+   "j": -4,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-7_y-4.webp",
+   "sha256": "d13a849b932314a1e87f0c26a80d33ce04608753fe62a53e27cb0c858f63dffa"
+  },
+  "x7_y-4": {
+   "i": 7,
+   "j": -4,
+   "area": "inner-ring",
+   "file": "inner-ring/x7_y-4.webp",
+   "sha256": "e52f8bd359194a255bf59781945530d9b274f5021be791a9dfb6167351c4ff2d"
+  },
+  "x6_y-5": {
+   "i": 6,
+   "j": -5,
+   "area": "inner-ring",
+   "file": "inner-ring/x6_y-5.webp",
+   "sha256": "3116e1c5c2bc7c9dd002d0eeeee1c91e33fad5398e15eb8aed2469995c778d48"
+  },
+  "x5_y-6": {
+   "i": 5,
+   "j": -6,
+   "area": "inner-ring",
+   "file": "inner-ring/x5_y-6.webp",
+   "sha256": "3e976a90a14eb432691ad2a976415cb3f578a150b3e53fab272c440a695c179a"
+  },
+  "x4_y-7": {
+   "i": 4,
+   "j": -7,
+   "area": "inner-ring",
+   "file": "inner-ring/x4_y-7.webp",
+   "sha256": "b5fc8d846d2997644be218c1874fa7e72f49831f1f64bbddc7418629603f976a"
+  },
+  "x3_y-8": {
+   "i": 3,
+   "j": -8,
+   "area": "inner-ring",
+   "file": "inner-ring/x3_y-8.webp",
+   "sha256": "ba8ed1ce8a78c306d20a000b4627bfd1c7ef01c4181943eb4c6c30a2f998b7b9"
+  },
+  "x-12_y0": {
+   "i": -12,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "inner-ring/x-12_y0.webp",
+   "sha256": "137891c227232fc5485daa0cb26f214ea48163e12a894b7a631f4c8af01c437f"
+  },
+  "x12_y0": {
+   "i": 12,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "inner-ring/x12_y0.webp",
+   "sha256": "2c4a2af50ff8d9bfc22bf490cc6a219c5e92f404dcac877d87aa4e00182b02b6"
+  },
+  "x-11_y-1": {
+   "i": -11,
+   "j": -1,
+   "area": "inner-ring",
+   "file": "inner-ring/x-11_y-1.webp",
+   "sha256": "83a04643c1b499e889df23b402448d94e857c460b82a426f1619d965750450d3"
+  },
+  "x-11_y1": {
+   "i": -11,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "inner-ring/x-11_y1.webp",
+   "sha256": "e7fd5783913a06c755505f9a07db16486eb0039b456970510fadf0b9eb1d41b1"
+  },
+  "x11_y-1": {
+   "i": 11,
+   "j": -1,
+   "area": "inner-ring",
+   "file": "inner-ring/x11_y-1.webp",
+   "sha256": "a3bc34c4b4c0302ce3f4cd7e78d4cc7c54bfd05cc5086ae698d51777cbf5489c"
+  },
+  "x11_y1": {
+   "i": 11,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "inner-ring/x11_y1.webp",
+   "sha256": "a81f2f01d08733d3e5d4101011701ca3995b5302ae4dea79a13afb67d5b435fc"
+  },
+  "x-10_y-2": {
+   "i": -10,
+   "j": -2,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-10_y-2.webp",
+   "sha256": "2604770ad2077123b6d02c4ef7326b9e06d80870d14c8ca89470156dfe5132b7"
+  },
+  "x-10_y2": {
+   "i": -10,
+   "j": 2,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-10_y2.webp",
+   "sha256": "ccabc5f6c55efe4f818050a73c1cf07995108a995456f0b58070d0c4731ff100"
+  },
+  "x10_y-2": {
+   "i": 10,
+   "j": -2,
+   "area": "inner-ring",
+   "file": "inner-ring/x10_y-2.webp",
+   "sha256": "de237c5fc4fb141e67eb4728a4a29a8853f68f023d3e62a530e31cf2d3642c4c"
+  },
+  "x-9_y-3": {
+   "i": -9,
+   "j": -3,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-9_y-3.webp",
+   "sha256": "8b5200844afad891626030e8feabea01ce333198d199ba1be59d9d2e537c18a7"
+  },
+  "x9_y-3": {
+   "i": 9,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "inner-ring/x9_y-3.webp",
+   "sha256": "20f3840ccf582b9eccdf36f1c33d445eb2dfd76b9bd65745c9b37a94ee246103"
+  },
+  "x-8_y-4": {
+   "i": -8,
+   "j": -4,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-8_y-4.webp",
+   "sha256": "d581060fe769e9c4c54fca57a002eaf2ff63f5899174e0882cbdc1798c3eab26"
+  },
+  "x8_y-4": {
+   "i": 8,
+   "j": -4,
+   "area": "inner-ring",
+   "file": "inner-ring/x8_y-4.webp",
+   "sha256": "b47e8cd24654b78ea7fe8bfd97a46cbc2f1b0c5964273c2815ae52853a475160"
+  },
+  "x-7_y-5": {
+   "i": -7,
+   "j": -5,
+   "area": "inner-ring",
+   "file": "inner-ring/x-7_y-5.webp",
+   "sha256": "b2e04afe4b56454068b2c47a44f4a3bb84670d4ed6e808ebc33a6496e72fd54e"
+  },
+  "x5_y-7": {
+   "i": 5,
+   "j": -7,
+   "area": "inner-ring",
+   "file": "inner-ring/x5_y-7.webp",
+   "sha256": "876b1b88aa557c27558eec45de229577fcbfb00e33c85c60b4055b24bff39a2d"
+  },
+  "x4_y-8": {
+   "i": 4,
+   "j": -8,
+   "area": "inner-ring",
+   "file": "inner-ring/x4_y-8.webp",
+   "sha256": "9b1c825cf434bddd81f93f96924a852bbc0bffd43dadb89e85ce8567becde8ec"
+  },
+  "x-13_y0": {
+   "i": -13,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "inner-ring/x-13_y0.webp",
+   "sha256": "1c54e9eaaafbc385fd4475385861ecd38b52eb559a9b524454504af74eea44aa"
+  },
+  "x13_y0": {
+   "i": 13,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "inner-ring/x13_y0.webp",
+   "sha256": "65f696ecd7758ecc947301f43d5143bfd53b6a9cf450bec7023e505f0d3d7b7b"
+  },
+  "x-12_y-1": {
+   "i": -12,
+   "j": -1,
+   "area": "inner-ring",
+   "file": "inner-ring/x-12_y-1.webp",
+   "sha256": "857cd712cf5700cd8298c7572b187cc7c77ec3e25e09eec967375f470f97c3f3"
+  },
+  "x-12_y1": {
+   "i": -12,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "inner-ring/x-12_y1.webp",
+   "sha256": "9e14f9e031b64996fa10eb7e4ef5aea9b2eb656c38d2f01c8867c2d46a25d36d"
+  },
+  "x12_y-1": {
+   "i": 12,
+   "j": -1,
+   "area": "inner-ring",
+   "file": "inner-ring/x12_y-1.webp",
+   "sha256": "c8895da77fd20b76938b2789ab023a3d2f98ef045349c88f3f647120f8c41560"
+  },
+  "x12_y1": {
+   "i": 12,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "inner-ring/x12_y1.webp",
+   "sha256": "51841a2d4c33cb054b883e8c1a2c3e93eccbfa4cca2e32245ec7163cc05773d6"
+  },
+  "x-11_y-2": {
+   "i": -11,
+   "j": -2,
+   "area": "inner-ring",
+   "file": "inner-ring/x-11_y-2.webp",
+   "sha256": "d2b111ed019edd91756e8cf9790881646d23a138e8aed939504b1fcd051fd024"
+  },
+  "x-11_y2": {
+   "i": -11,
+   "j": 2,
+   "area": "inner-ring",
+   "file": "inner-ring/x-11_y2.webp",
+   "sha256": "84ebfd1aab5e7e58443b6981d9a954320a6b8c8557ac279459624a3bec45ec8d"
+  },
+  "x11_y-2": {
+   "i": 11,
+   "j": -2,
+   "area": "inner-ring",
+   "file": "inner-ring/x11_y-2.webp",
+   "sha256": "fa0e67dcd19dea2d2b7ef277aa3a56f5ebb3788d92014ca68ef87b320e2cbff9"
+  },
+  "x-10_y-3": {
+   "i": -10,
+   "j": -3,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-10_y-3.webp",
+   "sha256": "4aaf5dac46a8dec32c5ec85037f9e3384cc6b72234b85dd8759c0d2b3055ab9a"
+  },
+  "x-10_y3": {
+   "i": -10,
+   "j": 3,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-10_y3.webp",
+   "sha256": "f41cea22315216de51b94291978c5761b9783d16db094bd51c4ee061ff035c5d"
+  },
+  "x10_y-3": {
+   "i": 10,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "inner-ring/x10_y-3.webp",
+   "sha256": "c6a22f01a39606d11870588fc58d5fec9c84d6282b912caf38a5089a075267c8"
+  },
+  "x-9_y-4": {
+   "i": -9,
+   "j": -4,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-9_y-4.webp",
+   "sha256": "220c194c46e34d0e22d0e46d47b15a49513b74b168dc5853a418f39156299c82"
+  },
+  "x9_y-4": {
+   "i": 9,
+   "j": -4,
+   "area": "inner-ring",
+   "file": "inner-ring/x9_y-4.webp",
+   "sha256": "195e7ccbcdd799aa044935e3cc4be3f70d36c99188440ade9bb32c4d4aed847e"
+  },
+  "x-8_y-5": {
+   "i": -8,
+   "j": -5,
+   "area": "inner-ring",
+   "file": "inner-ring/x-8_y-5.webp",
+   "sha256": "e1fe9f62172d487a8056167e9658891e8a556aa70b3aed1845432f0aeb793e34"
+  },
+  "x5_y-8": {
+   "i": 5,
+   "j": -8,
+   "area": "inner-ring",
+   "file": "inner-ring/x5_y-8.webp",
+   "sha256": "4a47770ec97a507fa77c18b289aef4dd8aac7dae1caf21515cd520953be1315d"
+  },
+  "x-14_y0": {
+   "i": -14,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "inner-ring/x-14_y0.webp",
+   "sha256": "3a1631ad764a1094ca81c393f24e7a2ae8714deb2fe296af6f4babd8cbbca5c2"
+  },
+  "x14_y0": {
+   "i": 14,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "inner-ring/x14_y0.webp",
+   "sha256": "055349667234f2fbdb6432db939b5cd27a68db5b25f993dbe2d40255266443d8"
+  },
+  "x-13_y-1": {
+   "i": -13,
+   "j": -1,
+   "area": "inner-ring",
+   "file": "inner-ring/x-13_y-1.webp",
+   "sha256": "979cc83620bd0d3310e705a3d1e46ff4ef2356ceefa1c7ff4441e30b338cd311"
+  },
+  "x-13_y1": {
+   "i": -13,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "inner-ring/x-13_y1.webp",
+   "sha256": "00f5dffa05ff7677bb31ba9fdf44fdd601db869c958a32887a17b0df52a40b54"
+  },
+  "x13_y-1": {
+   "i": 13,
+   "j": -1,
+   "area": "inner-ring",
+   "file": "inner-ring/x13_y-1.webp",
+   "sha256": "e3453224f1e8475441dd17935b02cf856a186648b5f667a1eb0067d59be2d911"
+  },
+  "x13_y1": {
+   "i": 13,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "inner-ring/x13_y1.webp",
+   "sha256": "2ae77ada96295b105f01416f5c053ba020810ba9204739d6cf9179f808d67334"
+  },
+  "x-12_y-2": {
+   "i": -12,
+   "j": -2,
+   "area": "inner-ring",
+   "file": "inner-ring/x-12_y-2.webp",
+   "sha256": "41c1ad43d768f0bc84985e3a6c721fa67afe147804055188f60bd4e6dc081544"
+  },
+  "x-12_y2": {
+   "i": -12,
+   "j": 2,
+   "area": "inner-ring",
+   "file": "inner-ring/x-12_y2.webp",
+   "sha256": "cefd501a96d20b593e4afe80d88a6626e6691451640b6d3db8d7b39d0f37e827"
+  },
+  "x12_y-2": {
+   "i": 12,
+   "j": -2,
+   "area": "inner-ring",
+   "file": "inner-ring/x12_y-2.webp",
+   "sha256": "60b0b1f9ed0af2f16c46a98a7a2cad7f9b2d138f91e8d4de2e204509be0c25c3"
+  },
+  "x-11_y-3": {
+   "i": -11,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "inner-ring/x-11_y-3.webp",
+   "sha256": "84d142484bd8f208e5b26dcd6824d58da53e636f832bce15198e437089a7672b"
+  },
+  "x-11_y3": {
+   "i": -11,
+   "j": 3,
+   "area": "inner-ring",
+   "file": "inner-ring/x-11_y3.webp",
+   "sha256": "eda2e16820fa21d683b985265a6b562ac83109b030347f24aaaac384b9559318"
+  },
+  "x11_y-3": {
+   "i": 11,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "inner-ring/x11_y-3.webp",
+   "sha256": "012d3121d6de1dd38993cbf6e1872b0aec06526a3215aec4cc5be49410d31ae0"
+  },
+  "x-10_y-4": {
+   "i": -10,
+   "j": -4,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-10_y-4.webp",
+   "sha256": "3576d300f0d90dce85580ec932cd3100c5175b3d6e470616948cbccd68220b2d"
+  },
+  "x10_y-4": {
+   "i": 10,
+   "j": -4,
+   "area": "inner-ring",
+   "file": "inner-ring/x10_y-4.webp",
+   "sha256": "891e9540ea5148a861ee39ad4355d50c77950b1500d2a6d4e6af01abb14c0ade"
+  },
+  "x-9_y-5": {
+   "i": -9,
+   "j": -5,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-9_y-5.webp",
+   "sha256": "9f65d055ef585ca295f9a4d8feba5c5bdb8c7a15f5420a0777f2041495e67225"
+  },
+  "x-8_y-6": {
+   "i": -8,
+   "j": -6,
+   "area": "inner-ring",
+   "file": "inner-ring/x-8_y-6.webp",
+   "sha256": "0d9f20bd4eadba616f711beff0f9ac1d49cdcc6a2a14ca6da79ed54fcc77b589"
+  },
+  "x-15_y0": {
+   "i": -15,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "inner-ring/x-15_y0.webp",
+   "sha256": "76ffeecef9c5e1f3d752eba0b17c7ed3efa6065cee001d1b2f5059bd62966a43"
+  },
+  "x15_y0": {
+   "i": 15,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "inner-ring/x15_y0.webp",
+   "sha256": "c2705d58148b01366f1cfe31113e86ddee1d396f8e57dbcc5ae920fffa692de4"
+  },
+  "x-14_y-1": {
+   "i": -14,
+   "j": -1,
+   "area": "inner-ring",
+   "file": "inner-ring/x-14_y-1.webp",
+   "sha256": "5e85454e3a7b7f3a969bed251f616b40a06a3169a0227ceb7bd246c18f23c81d"
+  },
+  "x-14_y1": {
+   "i": -14,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "inner-ring/x-14_y1.webp",
+   "sha256": "c68184b100402c272acf8cd0c6b9b931c365fb4077ff219a5e324bbdba9f3a06"
+  },
+  "x14_y-1": {
+   "i": 14,
+   "j": -1,
+   "area": "inner-ring",
+   "file": "inner-ring/x14_y-1.webp",
+   "sha256": "54748bd499215bdd2531b2bd5ca403bb3f20fff01acdf4d5162ce993607c33f8"
+  },
+  "x14_y1": {
+   "i": 14,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "inner-ring/x14_y1.webp",
+   "sha256": "b31d2f40981d18deebdfec3f59532b24a18d39364ea431466043d7f5204d3081"
+  },
+  "x-13_y-2": {
+   "i": -13,
+   "j": -2,
+   "area": "inner-ring",
+   "file": "inner-ring/x-13_y-2.webp",
+   "sha256": "8dc655607501ad447efc420f9319b2d3ed3ae1e20cefa51e6a33ae9f7f299081"
+  },
+  "x-13_y2": {
+   "i": -13,
+   "j": 2,
+   "area": "inner-ring",
+   "file": "inner-ring/x-13_y2.webp",
+   "sha256": "733bd922aaf7dc18ba3158c482670a7a92fa5d84101f3d3065ec1a72675e3909"
+  },
+  "x13_y-2": {
+   "i": 13,
+   "j": -2,
+   "area": "inner-ring",
+   "file": "inner-ring/x13_y-2.webp",
+   "sha256": "58775f58f8011de84b9bc1bdfb729c4e63d33952df1a5bcf05633a98987845d1"
+  },
+  "x-12_y-3": {
+   "i": -12,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "inner-ring/x-12_y-3.webp",
+   "sha256": "96926e6ccbab0d21f5ea16f2e1001d1b4bed0a7ffb6ffbeaba376b26b9b83a3c"
+  },
+  "x12_y-3": {
+   "i": 12,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "inner-ring/x12_y-3.webp",
+   "sha256": "c6d1b6d3ed4a10b8ec889871e27256a5b7875189b8e2a3a6005302fcbec71679"
+  },
+  "x-11_y-4": {
+   "i": -11,
+   "j": -4,
+   "area": "inner-ring",
+   "file": "inner-ring/x-11_y-4.webp",
+   "sha256": "cea28ddbd6b6756530658342e234fec41d83b93dc3cf2aae2fa4280a31eed230"
+  },
+  "x11_y-4": {
+   "i": 11,
+   "j": -4,
+   "area": "inner-ring",
+   "file": "inner-ring/x11_y-4.webp",
+   "sha256": "fdfbeb44d4dfb057d096abbc466bcb6ed187eb854d087bd6ea1e2c75193064e8"
+  },
+  "x-10_y-5": {
+   "i": -10,
+   "j": -5,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-10_y-5.webp",
+   "sha256": "2014697e8cbeebf1d8dab62b91d8c651e6d48b3099470624354026bad0653381"
+  },
+  "x-9_y-6": {
+   "i": -9,
+   "j": -6,
+   "area": "inner-ring",
+   "file": "inner-ring/x-9_y-6.webp",
+   "sha256": "16dee3879ddb5e722c3225882d55276fc1eb7ea12b04a45a86bca9285ac43ef8"
+  },
+  "x-16_y0": {
+   "i": -16,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "inner-ring/x-16_y0.webp",
+   "sha256": "8caf55a7517a2aeaa5b7a56c4763722f51fe7e43259dc9080661d231e1c3e8e2"
+  },
+  "x16_y0": {
+   "i": 16,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "inner-ring/x16_y0.webp",
+   "sha256": "18e9ca4843a89ca7acff1125a9aa405152016d8616e5ea10707e1a8c5d31007d"
+  },
+  "x-15_y-1": {
+   "i": -15,
+   "j": -1,
+   "area": "inner-ring",
+   "file": "inner-ring/x-15_y-1.webp",
+   "sha256": "798828a8487b42910bc40fb191e5aade3305d2456de649cbb7d31777ed4885d1"
+  },
+  "x-15_y1": {
+   "i": -15,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "inner-ring/x-15_y1.webp",
+   "sha256": "a130c9e15d69400bdcdffaab80e0e45da782c8e4c0da35adb8832b96c7f69cd2"
+  },
+  "x15_y-1": {
+   "i": 15,
+   "j": -1,
+   "area": "inner-ring",
+   "file": "inner-ring/x15_y-1.webp",
+   "sha256": "2661265933b3454d02d3191ca8d1ebfbf9e78311619b82a42b7cee743af20521"
+  },
+  "x15_y1": {
+   "i": 15,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "inner-ring/x15_y1.webp",
+   "sha256": "9a7bc60265873132afa3748c16ea834841c0bb42c78e7d1b0220abff1cfebbdf"
+  },
+  "x-14_y-2": {
+   "i": -14,
+   "j": -2,
+   "area": "inner-ring",
+   "file": "inner-ring/x-14_y-2.webp",
+   "sha256": "e57cdbb087b6fdfcc0e6d89e0da74220ddc33d9891c71822a4af2aab055f9db4"
+  },
+  "x-14_y2": {
+   "i": -14,
+   "j": 2,
+   "area": "inner-ring",
+   "file": "inner-ring/x-14_y2.webp",
+   "sha256": "0d0fc59df9a8ea13b282d67e41a226d63e39f7bcd34a4e2ca0cfbcc2c5c21f0d"
+  },
+  "x14_y-2": {
+   "i": 14,
+   "j": -2,
+   "area": "inner-ring",
+   "file": "inner-ring/x14_y-2.webp",
+   "sha256": "087241c1ec9f76b2099cfbb183f1d282ee49c4cae46beb5056d7aaca8a4dabfb"
+  },
+  "x-13_y-3": {
+   "i": -13,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "inner-ring/x-13_y-3.webp",
+   "sha256": "cf21395616cad510128076c7451fa61180d4f4564c1c1f2eabd6387e1adb8edc"
+  },
+  "x13_y-3": {
+   "i": 13,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "inner-ring/x13_y-3.webp",
+   "sha256": "b9bd0c5aac89dd3d9a7dd911de2d936e0810d5f767ad83361ecd8494bdbc97e3"
+  },
+  "x-12_y-4": {
+   "i": -12,
+   "j": -4,
+   "area": "inner-ring",
+   "file": "inner-ring/x-12_y-4.webp",
+   "sha256": "3da533d46dc184053f1469c5134e9da2f4634900d099982bd4be78e99a45883f"
+  },
+  "x-11_y-5": {
+   "i": -11,
+   "j": -5,
+   "area": "inner-ring",
+   "file": "inner-ring/x-11_y-5.webp",
+   "sha256": "8103501f785905989b670bcb14212bb658c54e858fd90a976ff727cafc2ad041"
+  },
+  "x-10_y-6": {
+   "i": -10,
+   "j": -6,
+   "area": "inner-ring",
+   "file": "inner-ring/x-10_y-6.webp",
+   "sha256": "23f60502feac565930cc75caa26a5707e71aeb8e3b34443e949bea32c6678a8a"
+  },
+  "x-17_y0": {
+   "i": -17,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "inner-ring/x-17_y0.webp",
+   "sha256": "384293d088285565a5b7136a60d833568c9f324f6a48bf04c2c667a851b1a0ca"
+  },
+  "x17_y0": {
+   "i": 17,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "inner-ring/x17_y0.webp",
+   "sha256": "431fddb36281ca323edd69d212ecb339f4bc8aaaee1627c095bb01e7bd29c2a2"
+  },
+  "x-16_y-1": {
+   "i": -16,
+   "j": -1,
+   "area": "inner-ring",
+   "file": "inner-ring/x-16_y-1.webp",
+   "sha256": "e0921ec10c51d6ee47e193f9060d0eb85e33b6a59ae36597523b161e246f6c3d"
+  },
+  "x-16_y1": {
+   "i": -16,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "inner-ring/x-16_y1.webp",
+   "sha256": "0ab6c7a121e7345ae30564d17267a6d52d5ac75e95cba620a188154509dea181"
+  },
+  "x16_y-1": {
+   "i": 16,
+   "j": -1,
+   "area": "inner-ring",
+   "file": "inner-ring/x16_y-1.webp",
+   "sha256": "9f2b398275b935ced4f16676fac20a5fa4243f0ec11eeb740c1959d85489c5a7"
+  },
+  "x16_y1": {
+   "i": 16,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "inner-ring/x16_y1.webp",
+   "sha256": "5d654bc6a9a20272dcc9b5aaa9423c58995d7d84fd4c1590074bec487d07c54f"
+  },
+  "x-15_y-2": {
+   "i": -15,
+   "j": -2,
+   "area": "inner-ring",
+   "file": "inner-ring/x-15_y-2.webp",
+   "sha256": "4a4ae36c1329519a68d456f06a2242a763153b170d7e9ef9a75c7ca9ef67ba5d"
+  },
+  "x15_y-2": {
+   "i": 15,
+   "j": -2,
+   "area": "inner-ring",
+   "file": "inner-ring/x15_y-2.webp",
+   "sha256": "a92f03482f6869070b7bea4b684c33fd7e231d71c241ce9a2563db53156c7c64"
+  },
+  "x-14_y-3": {
+   "i": -14,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "inner-ring/x-14_y-3.webp",
+   "sha256": "02074bd9cbe5d574cafb9546751ef507b4679c2024e028da097f06950889c277"
+  },
+  "x14_y-3": {
+   "i": 14,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "inner-ring/x14_y-3.webp",
+   "sha256": "de4ac114f899ff4fafc9f238d612afd17b44ee32a2f894c20ccc8351b6f16a53"
+  },
+  "x-13_y-4": {
+   "i": -13,
+   "j": -4,
+   "area": "inner-ring",
+   "file": "inner-ring/x-13_y-4.webp",
+   "sha256": "b6704004c8a7f456d3833a203b00f2a39b6bd66ff7304ce5acb0518e74701369"
+  },
+  "x13_y-4": {
+   "i": 13,
+   "j": -4,
+   "area": "inner-ring",
+   "file": "inner-ring/x13_y-4.webp",
+   "sha256": "389f4a73ab278e8abda391de52c38302adf2d1b0cac0baf0c3edf8f4bd824db2"
+  },
+  "x-12_y-5": {
+   "i": -12,
+   "j": -5,
+   "area": "inner-ring",
+   "file": "inner-ring/x-12_y-5.webp",
+   "sha256": "b933a0acd574be53e755f93f24f9c7550659dc31bc7d3dbfe911360b4b29e7b3"
+  },
+  "x-11_y-6": {
+   "i": -11,
+   "j": -6,
+   "area": "inner-ring",
+   "file": "inner-ring/x-11_y-6.webp",
+   "sha256": "81ffb211d73bc86c471f7a9cf7240316efdda71c586b2d426033bdae70cd8ed5"
+  },
+  "x-18_y0": {
+   "i": -18,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "inner-ring/x-18_y0.webp",
+   "sha256": "86ec329c9032ae02cc7912d229ca4e45e494177a916cc887974425270eb26998"
+  },
+  "x18_y0": {
+   "i": 18,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "inner-ring/x18_y0.webp",
+   "sha256": "71d4fd0e82133a21c11b2b9b3e200b854d25201e4ec62e2548a9b07ef50522c2"
+  },
+  "x-17_y-1": {
+   "i": -17,
+   "j": -1,
+   "area": "inner-ring",
+   "file": "inner-ring/x-17_y-1.webp",
+   "sha256": "5ac61817a2d956cbc149410f4ffbf6200c5f5289f3844afc505a72ae7d066f82"
+  },
+  "x-17_y1": {
+   "i": -17,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "inner-ring/x-17_y1.webp",
+   "sha256": "c9017541e4ff5efc27e19981d5a9b8c8440316ae0ad6aef88936cbd780656563"
+  },
+  "x17_y-1": {
+   "i": 17,
+   "j": -1,
+   "area": "inner-ring",
+   "file": "inner-ring/x17_y-1.webp",
+   "sha256": "e56b0dd80e537b873373253857b4aec2ce1eb7173f5f6d3c5369d8b96a670e16"
+  },
+  "x17_y1": {
+   "i": 17,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "inner-ring/x17_y1.webp",
+   "sha256": "86d5d71bc4046840c4594ada62ce258f8f27da87a294fefa8154e71b4fa09a4e"
+  },
+  "x-16_y-2": {
+   "i": -16,
+   "j": -2,
+   "area": "inner-ring",
+   "file": "inner-ring/x-16_y-2.webp",
+   "sha256": "4f1bd4404b333efb57c9f85adfb7bc4d2b630efb2b10951a802e2e6a0a1518af"
+  },
+  "x16_y-2": {
+   "i": 16,
+   "j": -2,
+   "area": "inner-ring",
+   "file": "inner-ring/x16_y-2.webp",
+   "sha256": "f1d521d04460fc07887db886f6a3acd7c129772946fb5d7eba12483442c6a4de"
+  },
+  "x-15_y-3": {
+   "i": -15,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "inner-ring/x-15_y-3.webp",
+   "sha256": "bebfc3b44b6b240745ae1062ff9a7e89a45cead6118b9454eafc2e6b34304f41"
+  },
+  "x15_y-3": {
+   "i": 15,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "inner-ring/x15_y-3.webp",
+   "sha256": "f9306e63e8563e839d2ab73e1020bc5c9f352c16cb784457823f448627675924"
+  },
+  "x-14_y-4": {
+   "i": -14,
+   "j": -4,
+   "area": "inner-ring",
+   "file": "inner-ring/x-14_y-4.webp",
+   "sha256": "509946dd53f95a398f33d3d2cbf39c625949d4a547807b20063e2689ea905e35"
+  },
+  "x14_y-4": {
+   "i": 14,
+   "j": -4,
+   "area": "inner-ring",
+   "file": "inner-ring/x14_y-4.webp",
+   "sha256": "071e9d6e49586092798e46354a87cb7e7bfa75f7def8a8cde31b314926f6d91d"
+  },
+  "x-13_y-5": {
+   "i": -13,
+   "j": -5,
+   "area": "inner-ring",
+   "file": "inner-ring/x-13_y-5.webp",
+   "sha256": "d08209ae897155fb1d6549bace743e73f9e645f445d8665937529695bd65c2d5"
+  },
+  "x-12_y-6": {
+   "i": -12,
+   "j": -6,
+   "area": "inner-ring",
+   "file": "inner-ring/x-12_y-6.webp",
+   "sha256": "ea4e8eefef158938e01ae1debceb573ccd59115f182560e2591745aa54f381c8"
+  },
+  "x-11_y-7": {
+   "i": -11,
+   "j": -7,
+   "area": "inner-ring",
+   "file": "inner-ring/x-11_y-7.webp",
+   "sha256": "d4089acf9ebfd0fd8fd6be6a78542e4ec57f0cd5405c52edddf133d2187e74ed"
+  },
+  "x-19_y0": {
+   "i": -19,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "inner-ring/x-19_y0.webp",
+   "sha256": "2bc3e7a347c08af77b683ff054090dae211f8a62bd7b052d46f8c5744300e79d"
+  },
+  "x19_y0": {
+   "i": 19,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "inner-ring/x19_y0.webp",
+   "sha256": "fd5ad7dfe46d2973e791cfd94f0fefa8d13502ae2b1e2a1d6945e27a24d67d98"
+  },
+  "x-18_y-1": {
+   "i": -18,
+   "j": -1,
+   "area": "inner-ring",
+   "file": "inner-ring/x-18_y-1.webp",
+   "sha256": "057682bbaf3106f1d9f6599884f073c75f8af85143bb3e4419b804140f539db9"
+  },
+  "x-18_y1": {
+   "i": -18,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "inner-ring/x-18_y1.webp",
+   "sha256": "97b4927aa70bab0c6dd0237981fceba900d24e48fe6dd182a72c1c49ca41817e"
+  },
+  "x18_y-1": {
+   "i": 18,
+   "j": -1,
+   "area": "inner-ring",
+   "file": "inner-ring/x18_y-1.webp",
+   "sha256": "4be7c938dc5999817df0b87f1eb91a8671bee408c98ac30a800c782c4ffb8d41"
+  },
+  "x18_y1": {
+   "i": 18,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "inner-ring/x18_y1.webp",
+   "sha256": "4b367bcf6af6dda34f94a6853dcb6b8f09fb0d1250903b89a14538005a26dd12"
+  },
+  "x-17_y-2": {
+   "i": -17,
+   "j": -2,
+   "area": "inner-ring",
+   "file": "inner-ring/x-17_y-2.webp",
+   "sha256": "b04b50082280f8bb514f985e7e26f723557c7255b328df5a9d2c7b27406990ab"
+  },
+  "x17_y-2": {
+   "i": 17,
+   "j": -2,
+   "area": "inner-ring",
+   "file": "inner-ring/x17_y-2.webp",
+   "sha256": "d2b8378c5ae5f11735eb90563273c81fda4754d459f8d709e0a3ba0a5ce110c0"
+  },
+  "x-16_y-3": {
+   "i": -16,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "inner-ring/x-16_y-3.webp",
+   "sha256": "605144e9990c886b0899ab1857aa1f5fad97cc08c2f47948a46626080df61e75"
+  },
+  "x16_y-3": {
+   "i": 16,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "inner-ring/x16_y-3.webp",
+   "sha256": "6e42dde2089806dc136d96425f654e6d829c86ca7b41d82605487fe79ebc8546"
+  },
+  "x-15_y-4": {
+   "i": -15,
+   "j": -4,
+   "area": "inner-ring",
+   "file": "inner-ring/x-15_y-4.webp",
+   "sha256": "b6c11138c14a124e146ccd13afbcb75a9b41f54385718999fc1d791dd9c1d201"
+  },
+  "x15_y-4": {
+   "i": 15,
+   "j": -4,
+   "area": "inner-ring",
+   "file": "inner-ring/x15_y-4.webp",
+   "sha256": "6ae77c35966461e725040bc5d307682adf09849c3b14a268181843ae3c458dbe"
+  },
+  "x-14_y-5": {
+   "i": -14,
+   "j": -5,
+   "area": "inner-ring",
+   "file": "inner-ring/x-14_y-5.webp",
+   "sha256": "cbcf441d694ca92206cb31b81080ed08018f86f2438ffc7d43fcfba116403149"
+  },
+  "x-13_y-6": {
+   "i": -13,
+   "j": -6,
+   "area": "inner-ring",
+   "file": "inner-ring/x-13_y-6.webp",
+   "sha256": "662282571cd51c4d2d4b93e98b6955e3f367b7538b99dae702fb4c1976eb6294"
+  },
+  "x-12_y-7": {
+   "i": -12,
+   "j": -7,
+   "area": "inner-ring",
+   "file": "inner-ring/x-12_y-7.webp",
+   "sha256": "8a609774e1536684a42d6a2b16b1fbfe6037f9eb8c77084f1970a7f9aeed9ae1"
+  },
+  "x-20_y0": {
+   "i": -20,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "inner-ring/x-20_y0.webp",
+   "sha256": "870c9ef45a193b73e2c0ec420f438bad3adb7c1d3052599f34d243be66ed7231"
+  },
+  "x20_y0": {
+   "i": 20,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "inner-ring/x20_y0.webp",
+   "sha256": "b2201cd3758eaba1500b25a8954fe3a540a0083a525bb43aa5f10e17bd38d12c"
+  },
+  "x-19_y-1": {
+   "i": -19,
+   "j": -1,
+   "area": "inner-ring",
+   "file": "inner-ring/x-19_y-1.webp",
+   "sha256": "f9b2da3a00d9698dd4ecedfda65cd3fd45b095f15d670ea89fc2b01d8954b773"
+  },
+  "x-19_y1": {
+   "i": -19,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "inner-ring/x-19_y1.webp",
+   "sha256": "fe9fe12f930a0c7ab88cc4edf4bda90f7a0b5e72bccd17e56a208400e2a35fd9"
+  },
+  "x19_y-1": {
+   "i": 19,
+   "j": -1,
+   "area": "inner-ring",
+   "file": "inner-ring/x19_y-1.webp",
+   "sha256": "3c8702880baeb14c0ede56ac5f0cc561044c07be3ead3b586f0dfba4cf859f78"
+  },
+  "x19_y1": {
+   "i": 19,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "inner-ring/x19_y1.webp",
+   "sha256": "b6c3a6059d0f6f9ece0403096f7a88c3a181ebb3394347f29691ef1942466264"
+  },
+  "x-18_y-2": {
+   "i": -18,
+   "j": -2,
+   "area": "inner-ring",
+   "file": "inner-ring/x-18_y-2.webp",
+   "sha256": "8b159f2a80190017b357cb8b74c58d9a37e5102df37e08914632f07341e31184"
+  },
+  "x18_y-2": {
+   "i": 18,
+   "j": -2,
+   "area": "inner-ring",
+   "file": "inner-ring/x18_y-2.webp",
+   "sha256": "a9c431636d33fce1bdbec3aa9ea03eb8527a09e93a6d1de1089dca5d6bbc874a"
+  },
+  "x-17_y-3": {
+   "i": -17,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "inner-ring/x-17_y-3.webp",
+   "sha256": "055d68a1e1269cec318840f722117564d85dde95c3ce5de95697f046838ae60a"
+  },
+  "x17_y-3": {
+   "i": 17,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "inner-ring/x17_y-3.webp",
+   "sha256": "2221eeebef9dc9bab0dded06f899c4cf1f8eedb02f282014a9aa2fcc7da93d23"
+  },
+  "x-16_y-4": {
+   "i": -16,
+   "j": -4,
+   "area": "inner-ring",
+   "file": "inner-ring/x-16_y-4.webp",
+   "sha256": "ef5664785f3a0420a9c0636f724a1e317da561a5cc2be9f3423860dfbc6ce337"
+  },
+  "x16_y-4": {
+   "i": 16,
+   "j": -4,
+   "area": "inner-ring",
+   "file": "inner-ring/x16_y-4.webp",
+   "sha256": "e902e4dc27675525f86390540106fd06a2d80299afacb2530a7b809a04cec012"
+  },
+  "x-15_y-5": {
+   "i": -15,
+   "j": -5,
+   "area": "inner-ring",
+   "file": "inner-ring/x-15_y-5.webp",
+   "sha256": "d64f329416f32e4f09c2ab211db0820fb3aa6edbbe4998d40b8a3f5c9ecadf0a"
+  },
+  "x-14_y-6": {
+   "i": -14,
+   "j": -6,
+   "area": "inner-ring",
+   "file": "inner-ring/x-14_y-6.webp",
+   "sha256": "e2e23dea33197d7280c9b4eba795a44457ae4354b6570c61791ef5de9880b252"
+  },
+  "x-13_y-7": {
+   "i": -13,
+   "j": -7,
+   "area": "inner-ring",
+   "file": "inner-ring/x-13_y-7.webp",
+   "sha256": "530f0fc4a3e0c86a7f715d27494cdeb66342455f97bdfc98535876b7b34c1dfe"
+  },
+  "x-12_y-8": {
+   "i": -12,
+   "j": -8,
+   "area": "inner-ring",
+   "file": "inner-ring/x-12_y-8.webp",
+   "sha256": "65d866eecafebb374b4ceb2ceb0260a8f3afdb922e10920709479aea445efafb"
+  },
+  "x-21_y0": {
+   "i": -21,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "inner-ring/x-21_y0.webp",
+   "sha256": "f163c626f3caacc58b06ddfa163afe6fbe26704837593040fdc0fe573c8764fa"
+  },
+  "x21_y0": {
+   "i": 21,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "inner-ring/x21_y0.webp",
+   "sha256": "1c1d9a6d38a9685e2dd9ca475e0dd769912fb22cdd13e08ca23ba0f22bc2315d"
+  },
+  "x-20_y-1": {
+   "i": -20,
+   "j": -1,
+   "area": "inner-ring",
+   "file": "inner-ring/x-20_y-1.webp",
+   "sha256": "732ff3a00fb8dac4a96b42454ad8e4c4e0b9825e0f335087529da8849c184eb5"
+  },
+  "x-20_y1": {
+   "i": -20,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "inner-ring/x-20_y1.webp",
+   "sha256": "ed7fa9ffbd272390cf4cfc8ed1ba36ab7abed7e40ae9868d9c1d27ae7837e9c9"
+  },
+  "x20_y-1": {
+   "i": 20,
+   "j": -1,
+   "area": "inner-ring",
+   "file": "inner-ring/x20_y-1.webp",
+   "sha256": "eba68fb70787cd4786f056290f6382eb01ed3d53392402c1650cbd808bc41ae6"
+  },
+  "x20_y1": {
+   "i": 20,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "inner-ring/x20_y1.webp",
+   "sha256": "7f0d134d4a13cba56457d7016539e1115846c135bf9d901ff0d8b922bb365026"
+  },
+  "x-19_y-2": {
+   "i": -19,
+   "j": -2,
+   "area": "inner-ring",
+   "file": "inner-ring/x-19_y-2.webp",
+   "sha256": "56761092e0830ce21cba155d2050cb8650dac7ab3209c3a9782eca1a32711d46"
+  },
+  "x19_y-2": {
+   "i": 19,
+   "j": -2,
+   "area": "inner-ring",
+   "file": "inner-ring/x19_y-2.webp",
+   "sha256": "63c1bb9829a26449011ea1251606964c83997bacaeec52697ac76eafaf6c9538"
+  },
+  "x-18_y-3": {
+   "i": -18,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "inner-ring/x-18_y-3.webp",
+   "sha256": "6fffb3b19af12076e5663e1a94ce29b6da162b5db2da4c3d3d98988d7e2a112e"
+  },
+  "x18_y-3": {
+   "i": 18,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "inner-ring/x18_y-3.webp",
+   "sha256": "c6544b7c796cfaac535d8202ef75f3d7ed7ae1f41bbe0d0d7009ab6646940bb4"
+  },
+  "x-17_y-4": {
+   "i": -17,
+   "j": -4,
+   "area": "inner-ring",
+   "file": "inner-ring/x-17_y-4.webp",
+   "sha256": "a0e93a47bc33bd2e052c56585d18ee3b23c7d2eb6258a516ac2cbacc8b7b55e3"
+  },
+  "x17_y-4": {
+   "i": 17,
+   "j": -4,
+   "area": "inner-ring",
+   "file": "inner-ring/x17_y-4.webp",
+   "sha256": "7e16f096c38de3993d273989a593a2a455cb5cf314cf55dcac6a1f55e558be62"
+  },
+  "x-16_y-5": {
+   "i": -16,
+   "j": -5,
+   "area": "inner-ring",
+   "file": "inner-ring/x-16_y-5.webp",
+   "sha256": "265ae363a1472c36ead034d364de6b68524497a3f25fd944e827a6cd2d156756"
+  },
+  "x-15_y-6": {
+   "i": -15,
+   "j": -6,
+   "area": "inner-ring",
+   "file": "inner-ring/x-15_y-6.webp",
+   "sha256": "7acb4c4192c80a8edaa9704124e53a028efc9e94cbf238a4377c49e860198a12"
+  },
+  "x-14_y-7": {
+   "i": -14,
+   "j": -7,
+   "area": "inner-ring",
+   "file": "inner-ring/x-14_y-7.webp",
+   "sha256": "cdf4923faf6d03b5f34bc69b129c6df81f52be6cceebbfe5536a7aa28184780a"
+  },
+  "x-13_y-8": {
+   "i": -13,
+   "j": -8,
+   "area": "inner-ring",
+   "file": "inner-ring/x-13_y-8.webp",
+   "sha256": "57580aaaabcaf91e7daeadf805ea1247d5595f8f9f9ecb11956b040782041e9c"
+  },
+  "x-22_y0": {
+   "i": -22,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "inner-ring/x-22_y0.webp",
+   "sha256": "c27069ad4dd3c8694c317b781e237b392e8f710a9983afa49055673fa0ba46ed"
+  },
+  "x22_y0": {
+   "i": 22,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "inner-ring/x22_y0.webp",
+   "sha256": "1f3c33915ccb00925b983c9a8fb25425a3817daf1af8a1a6332092a5ca3fc42d"
+  },
+  "x-21_y-1": {
+   "i": -21,
+   "j": -1,
+   "area": "inner-ring",
+   "file": "inner-ring/x-21_y-1.webp",
+   "sha256": "1404fdf1eaf4c68a19b418e305a223f8ce6de1451d3913b16f2e6fe32a5e2f52"
+  },
+  "x-21_y1": {
+   "i": -21,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "inner-ring/x-21_y1.webp",
+   "sha256": "433b384f6ae5800603b96df3e08644a8ee9d3d30e3185cf5eea5d24be22d8340"
+  },
+  "x21_y-1": {
+   "i": 21,
+   "j": -1,
+   "area": "inner-ring",
+   "file": "inner-ring/x21_y-1.webp",
+   "sha256": "16e9758ff9dab17b6694216194761c7d5a48bb6f3fade2781d598adc3afc67b0"
+  },
+  "x21_y1": {
+   "i": 21,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "inner-ring/x21_y1.webp",
+   "sha256": "2b68580728cbcb61103d56bce95d4165f66b034da3efbae0216fdf8d54226a3a"
+  },
+  "x-20_y-2": {
+   "i": -20,
+   "j": -2,
+   "area": "inner-ring",
+   "file": "inner-ring/x-20_y-2.webp",
+   "sha256": "ddb38eaacc286f034de326505cab10609ae0bf1ba6469d61d975c68459901439"
+  },
+  "x20_y-2": {
+   "i": 20,
+   "j": -2,
+   "area": "inner-ring",
+   "file": "inner-ring/x20_y-2.webp",
+   "sha256": "fe66aec0be1e64697cacddc31ec9b8f099a178a659ed4112482db90618ff733b"
+  },
+  "x-19_y-3": {
+   "i": -19,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "inner-ring/x-19_y-3.webp",
+   "sha256": "1604313a03677ca845fc62d3c7bc1472f29a8bc44a63b5cd62677c5bc568d9b8"
+  },
+  "x19_y-3": {
+   "i": 19,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "inner-ring/x19_y-3.webp",
+   "sha256": "c2836f05b5ec11cef14f8537ec8c7ce9e5373115cb1e8a9784562e5413de348f"
+  },
+  "x-18_y-4": {
+   "i": -18,
+   "j": -4,
+   "area": "inner-ring",
+   "file": "inner-ring/x-18_y-4.webp",
+   "sha256": "29c760ac42d8a5277db7604efe8c42a02319401b2310357d63df5b113c214155"
+  },
+  "x-17_y-5": {
+   "i": -17,
+   "j": -5,
+   "area": "inner-ring",
+   "file": "inner-ring/x-17_y-5.webp",
+   "sha256": "ec4ddaa0f3d5c9afab4b1dc7d2fef8f69427738004377b86314a3d2a457c0a23"
+  },
+  "x-16_y-6": {
+   "i": -16,
+   "j": -6,
+   "area": "inner-ring",
+   "file": "inner-ring/x-16_y-6.webp",
+   "sha256": "00b22cee66220475177106be97c7e04dd398d155576092c495c4c7b0943aadb4"
+  },
+  "x-15_y-7": {
+   "i": -15,
+   "j": -7,
+   "area": "inner-ring",
+   "file": "inner-ring/x-15_y-7.webp",
+   "sha256": "483764ea6cace6d79d7b2b2a95e6c6c4eb7463ccdeb123fd8234d83efa7f82a3"
+  },
+  "x-14_y-8": {
+   "i": -14,
+   "j": -8,
+   "area": "inner-ring",
+   "file": "inner-ring/x-14_y-8.webp",
+   "sha256": "3f9e90820c6423b58d38a33ee351a284386efe28d4db1e4889db294cb3c5d871"
+  },
+  "x-23_y0": {
+   "i": -23,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "inner-ring/x-23_y0.webp",
+   "sha256": "12ea948b19b7c3cb60ac425c1f9bed94a3efab2833c13fdaa32702a6337026aa"
+  },
+  "x23_y0": {
+   "i": 23,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "inner-ring/x23_y0.webp",
+   "sha256": "82ae03849a5e2962a4ba581e93841e589e0f6d7bfe3ce012b20cbc89aac88f6e"
+  },
+  "x-22_y-1": {
+   "i": -22,
+   "j": -1,
+   "area": "inner-ring",
+   "file": "inner-ring/x-22_y-1.webp",
+   "sha256": "b019c84e08437fa4f222093ddfc717cc5971a9089c035259bf2042bc8fb54271"
+  },
+  "x-22_y1": {
+   "i": -22,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "inner-ring/x-22_y1.webp",
+   "sha256": "195bc9087e11eb3d27a9fcf8f9a9c3c1219a55e87a330cebdc720df03cc62045"
+  },
+  "x22_y-1": {
+   "i": 22,
+   "j": -1,
+   "area": "inner-ring",
+   "file": "inner-ring/x22_y-1.webp",
+   "sha256": "a93d670d823340f5b01755035c5452b65827056c5ab70f3e104df7f7bc546be4"
+  },
+  "x22_y1": {
+   "i": 22,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "inner-ring/x22_y1.webp",
+   "sha256": "4f825154a9686b915bcd7aabd925c8256f10ffd3d0009273dae37d47fa44502d"
+  },
+  "x-21_y-2": {
+   "i": -21,
+   "j": -2,
+   "area": "inner-ring",
+   "file": "inner-ring/x-21_y-2.webp",
+   "sha256": "3bedb232a2f09c1b0b6ecd764940cf7ffc7d59729b4e3dea7c0bed27585216a0"
+  },
+  "x21_y-2": {
+   "i": 21,
+   "j": -2,
+   "area": "inner-ring",
+   "file": "inner-ring/x21_y-2.webp",
+   "sha256": "bc02bf243901cf913ca7b52846ad56e76a53ad848f31e5e91172f5b675573936"
+  },
+  "x-20_y-3": {
+   "i": -20,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "inner-ring/x-20_y-3.webp",
+   "sha256": "37a2a55ec9a3e8c34bb19224194b0e8657ac1ef7dc7f6b41867b07a866f32002"
+  },
+  "x20_y-3": {
+   "i": 20,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "inner-ring/x20_y-3.webp",
+   "sha256": "44e0e66a254e226e95199865c508c3b5bd0d721e1e83136517284539f47f16ae"
+  },
+  "x-19_y-4": {
+   "i": -19,
+   "j": -4,
+   "area": "inner-ring",
+   "file": "inner-ring/x-19_y-4.webp",
+   "sha256": "b199acc3f8a494b5fc2fe6b8d0fbc3937081dded3799cdfa56228a13cb492150"
+  },
+  "x-18_y-5": {
+   "i": -18,
+   "j": -5,
+   "area": "inner-ring",
+   "file": "inner-ring/x-18_y-5.webp",
+   "sha256": "77a6e2ffa393b786c31be19d7b43b3d36983dfbaec0d9111b8a7f81d6beac152"
+  },
+  "x-17_y-6": {
+   "i": -17,
+   "j": -6,
+   "area": "inner-ring",
+   "file": "inner-ring/x-17_y-6.webp",
+   "sha256": "bdca7c9991766ea651d71bbf53ef9733051d974d723d73e9eea8671914bbbf3a"
+  },
+  "x-16_y-7": {
+   "i": -16,
+   "j": -7,
+   "area": "inner-ring",
+   "file": "inner-ring/x-16_y-7.webp",
+   "sha256": "b9649ba3cba08cb5a5fd01b680b8bf8be3407442b17e07e96b6d31d37cfab5e1"
+  },
+  "x-15_y-8": {
+   "i": -15,
+   "j": -8,
+   "area": "inner-ring",
+   "file": "inner-ring/x-15_y-8.webp",
+   "sha256": "3c311e26a54f01a1046131445efc9cf2f4f3aaba1fb3190802396741cde79c26"
+  },
+  "x-24_y0": {
+   "i": -24,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "inner-ring/x-24_y0.webp",
+   "sha256": "fa0aeed380416d57d0cae8487a146cd7314633bf05f5bfeb8a8da67aa90331ef"
+  },
+  "x24_y0": {
+   "i": 24,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "inner-ring/x24_y0.webp",
+   "sha256": "db09b4c0891ac355140b85673dd899e4123a7f23c4fb77eb3ee05a74d28c7dc3"
+  },
+  "x-23_y-1": {
+   "i": -23,
+   "j": -1,
+   "area": "inner-ring",
+   "file": "inner-ring/x-23_y-1.webp",
+   "sha256": "019511461e9feb75de4adbc5d7e9a1b2e3773e1c819091120eb2d32336a249d4"
+  },
+  "x-23_y1": {
+   "i": -23,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "inner-ring/x-23_y1.webp",
+   "sha256": "4d6934989976c03fc1c0e20e65934fa5e535c40758fae2e0d5123a2c5add6aed"
+  },
+  "x23_y-1": {
+   "i": 23,
+   "j": -1,
+   "area": "inner-ring",
+   "file": "inner-ring/x23_y-1.webp",
+   "sha256": "2e6129dcfc571478336365b4cae1b5b693b21a7709ad1c7bef3a2ad57db0714e"
+  },
+  "x23_y1": {
+   "i": 23,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "inner-ring/x23_y1.webp",
+   "sha256": "a50eaabdf859d119290067fc3d8a079b930362a127955a854ac0fe7ef39859f6"
+  },
+  "x-22_y-2": {
+   "i": -22,
+   "j": -2,
+   "area": "inner-ring",
+   "file": "inner-ring/x-22_y-2.webp",
+   "sha256": "8b95213c50581b742ad9db4a7663f9fd4fdef9701df0692c765be73fe1d95f00"
+  },
+  "x22_y-2": {
+   "i": 22,
+   "j": -2,
+   "area": "inner-ring",
+   "file": "inner-ring/x22_y-2.webp",
+   "sha256": "2bcc4eec4532bef5ec3d54956ecf2b7f511e6ad228dbcac921974949abecfa7e"
+  },
+  "x-21_y-3": {
+   "i": -21,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "inner-ring/x-21_y-3.webp",
+   "sha256": "766b7880a0f8d779625c145b84449d57077ba509e3801366c7aa6a0503d7f277"
+  },
+  "x21_y-3": {
+   "i": 21,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "inner-ring/x21_y-3.webp",
+   "sha256": "c06a300862fe3d3e28f4dd0ef0fdae31e948b025dae4ec08bf1a1a7024380ac0"
+  },
+  "x-20_y-4": {
+   "i": -20,
+   "j": -4,
+   "area": "inner-ring",
+   "file": "inner-ring/x-20_y-4.webp",
+   "sha256": "cae0d8f8df2cd23f97bf5a87348642512d8530c0049af6e2c76ae99cf4bba837"
+  },
+  "x-19_y-5": {
+   "i": -19,
+   "j": -5,
+   "area": "inner-ring",
+   "file": "inner-ring/x-19_y-5.webp",
+   "sha256": "d5a2498448a8317973038374ebcbd32808a0440175de7abc3bf5074543032b12"
+  },
+  "x-16_y-8": {
+   "i": -16,
+   "j": -8,
+   "area": "inner-ring",
+   "file": "inner-ring/x-16_y-8.webp",
+   "sha256": "4e1ab9456c90876b22b7d0b3129b5810a5faab5d4f619eb0be0e4c43f524102b"
+  },
+  "x-25_y0": {
+   "i": -25,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "inner-ring/x-25_y0.webp",
+   "sha256": "816183aee8dbf9682cb115eef86ab8dcab85f96733788283d9e922671d2dfbb5"
+  },
+  "x25_y0": {
+   "i": 25,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "inner-ring/x25_y0.webp",
+   "sha256": "9454b80a9e0b5153fc1ece03cdb96903d99cfc6a179363fa614cc9538639a7f2"
+  },
+  "x-24_y-1": {
+   "i": -24,
+   "j": -1,
+   "area": "inner-ring",
+   "file": "inner-ring/x-24_y-1.webp",
+   "sha256": "d5fe3bd406fb669cd81eda42ec6006989218ea4afa9f98d169d80b697d9ba96e"
+  },
+  "x-24_y1": {
+   "i": -24,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "inner-ring/x-24_y1.webp",
+   "sha256": "3d6192faa2e7f8f528a14a6990346c79d3fafb3b449fbcd05bc0fdecc63bdc27"
+  },
+  "x24_y-1": {
+   "i": 24,
+   "j": -1,
+   "area": "inner-ring",
+   "file": "inner-ring/x24_y-1.webp",
+   "sha256": "3215533b7ccc7c3d0d7222f05d1da6729d589576b57ae54b5ed2225ec69b31b7"
+  },
+  "x24_y1": {
+   "i": 24,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "inner-ring/x24_y1.webp",
+   "sha256": "3b16c2b2cfd58c61f9c1fe45e2c1c197bd71488c71d4ac1f1b8e90c4d93302f6"
+  },
+  "x-23_y-2": {
+   "i": -23,
+   "j": -2,
+   "area": "inner-ring",
+   "file": "inner-ring/x-23_y-2.webp",
+   "sha256": "6da44bb8ecc05d2ee984d13e5ae2eb30f667d39afa75f91233fb8368b2901f9f"
+  },
+  "x-22_y-3": {
+   "i": -22,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "inner-ring/x-22_y-3.webp",
+   "sha256": "c4efd14375f62b53d19ec74761f1efb61689d7d718d14fb9f12a48eca1b36435"
+  },
+  "x-21_y-4": {
+   "i": -21,
+   "j": -4,
+   "area": "inner-ring",
+   "file": "inner-ring/x-21_y-4.webp",
+   "sha256": "2a09a7cc4e13d66e828dce18d25c977d07482982c48b9cbbeb9f7314b6896f43"
+  },
+  "x-20_y-5": {
+   "i": -20,
+   "j": -5,
+   "area": "inner-ring",
+   "file": "inner-ring/x-20_y-5.webp",
+   "sha256": "dcb222881ffadc8bb16e8b55a6cfd23a3b5ae6f518361b84e3d0fa18e50079d0"
+  },
+  "x-26_y0": {
+   "i": -26,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "inner-ring/x-26_y0.webp",
+   "sha256": "55d2a03729127a7320e0e0364f5cf2902dab64a3c7c0b98e86645c5e4ecb1c57"
+  },
+  "x26_y0": {
+   "i": 26,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "inner-ring/x26_y0.webp",
+   "sha256": "ac362f9e95c4d7122ab3ba44fc731745de1481718fb6d3acc35e5bed335a37bd"
+  },
+  "x-25_y-1": {
+   "i": -25,
+   "j": -1,
+   "area": "inner-ring",
+   "file": "inner-ring/x-25_y-1.webp",
+   "sha256": "8dafa05ed9e259d8195dcde2d997ada1cd97b06bd4ba37835503c0a19a8f180c"
+  },
+  "x-25_y1": {
+   "i": -25,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "inner-ring/x-25_y1.webp",
+   "sha256": "4813a4103b59bdf304d2b5d5709d34a5f5e19b88737f1894acf04a9dc4fd8156"
+  },
+  "x25_y-1": {
+   "i": 25,
+   "j": -1,
+   "area": "inner-ring",
+   "file": "inner-ring/x25_y-1.webp",
+   "sha256": "1b97e8d32c8d9f25a5a555e1d890e7daebf6c9e05e13f1c69343dd9a7354db13"
+  },
+  "x25_y1": {
+   "i": 25,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "inner-ring/x25_y1.webp",
+   "sha256": "ab06d77c3115c2a7bb7992c733e1836a55bf109d33285aa2e3f931d9f0cc5440"
+  },
+  "x-24_y-2": {
+   "i": -24,
+   "j": -2,
+   "area": "inner-ring",
+   "file": "inner-ring/x-24_y-2.webp",
+   "sha256": "a2353154751e4fafca91a1b17fb1355ed3e44249ddd0a59b3f404cb1ae91e2e8"
+  },
+  "x-23_y-3": {
+   "i": -23,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "inner-ring/x-23_y-3.webp",
+   "sha256": "30d5a53d16f776b222026faecc1f0921938b7e35c1ef0c7955f27eed1359376d"
+  },
+  "x-22_y-4": {
+   "i": -22,
+   "j": -4,
+   "area": "inner-ring",
+   "file": "inner-ring/x-22_y-4.webp",
+   "sha256": "a37294f9fe35042c9453e29245daa292204d800819172616ce6b39c4ae3f83eb"
+  },
+  "x-21_y-5": {
+   "i": -21,
+   "j": -5,
+   "area": "inner-ring",
+   "file": "inner-ring/x-21_y-5.webp",
+   "sha256": "db51141f7ea2ed6403fabc0ca09d6e62ba99c62b32689045869323f667988a80"
+  },
+  "x27_y0": {
+   "i": 27,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "inner-ring/x27_y0.webp",
+   "sha256": "49e4dcdd87f72bc0647a2a71fb891540b06d2f4fb2a0a0f3e92c04a1d2f73322"
+  },
+  "x-26_y-1": {
+   "i": -26,
+   "j": -1,
+   "area": "inner-ring",
+   "file": "inner-ring/x-26_y-1.webp",
+   "sha256": "b8142577f4e48d6e025911a2504857797c3dee505753c11d23e0e30d21118a91"
+  },
+  "x-26_y1": {
+   "i": -26,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "inner-ring/x-26_y1.webp",
+   "sha256": "c87065aa9839acf68c4d062125b4369a3f83a1232c1b9b3aaf203ee65cddd80c"
+  },
+  "x26_y1": {
+   "i": 26,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "inner-ring/x26_y1.webp",
+   "sha256": "36be7d010d5b9a98dfd6a7475511eb9008b318bab5dc9abcf59555a5ce5795a7"
+  },
+  "x-25_y-2": {
+   "i": -25,
+   "j": -2,
+   "area": "inner-ring",
+   "file": "inner-ring/x-25_y-2.webp",
+   "sha256": "6f7d81a262f935d5cba7825c105eb8431a289f970cbf7a5d36b147c237a1a194"
+  },
+  "x-24_y-3": {
+   "i": -24,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "inner-ring/x-24_y-3.webp",
+   "sha256": "4e481749c08d87b7f5923270c053a714315549c7e457c4766921fa91826f3597"
+  },
+  "x-23_y-4": {
+   "i": -23,
+   "j": -4,
+   "area": "inner-ring",
+   "file": "inner-ring/x-23_y-4.webp",
+   "sha256": "7a10cffe00878db673193a72cf26a5fe2aab8b83547453c0ca9deb62bd6a4d29"
+  },
+  "x27_y1": {
+   "i": 27,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "inner-ring/x27_y1.webp",
+   "sha256": "5a8fe434b78bdcea6b6c327f526938d3716867c20b0d16d0063da8010a3874b2"
+  },
+  "x-26_y-2": {
+   "i": -26,
+   "j": -2,
+   "area": "inner-ring",
+   "file": "inner-ring/x-26_y-2.webp",
+   "sha256": "fc791e3e2d41b3da42aae27813090ee31106b5917c6010b44f69af06bb63cccb"
+  },
+  "x-24_y-4": {
+   "i": -24,
+   "j": -4,
+   "area": "inner-ring",
+   "file": "inner-ring/x-24_y-4.webp",
+   "sha256": "a5c79a36a8376fecabb6c1e0226c5a878e1cce2bd07f1984182cd62ed577f97c"
+  }
+ }
+}

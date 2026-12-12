@@ -2379,6 +2379,16 @@
    "run_id": "depth-48952872328-1",
    "updated": "2026-12-12T09:33:19.395Z"
   },
+  "x-39_y-4": {
+   "i": -39,
+   "j": -4,
+   "area": "inner-ring",
+   "file": "depth/inner-ring/x-39_y-4.webp",
+   "google_requests": 312,
+   "background_share": 0,
+   "run_id": "depth-48955183776-1",
+   "updated": "2026-12-12T09:37:37.275Z"
+  },
   "x-39_y0": {
    "i": -39,
    "j": 0,
@@ -2479,6 +2489,26 @@
    "run_id": "depth-48952872328-1",
    "updated": "2026-12-12T09:33:05.474Z"
   },
+  "x-40_y-3": {
+   "i": -40,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "depth/inner-ring/x-40_y-3.webp",
+   "google_requests": 348,
+   "background_share": 0,
+   "run_id": "depth-48955183776-1",
+   "updated": "2026-12-12T09:37:28.211Z"
+  },
+  "x-40_y-4": {
+   "i": -40,
+   "j": -4,
+   "area": "inner-ring",
+   "file": "depth/inner-ring/x-40_y-4.webp",
+   "google_requests": 250,
+   "background_share": 0,
+   "run_id": "depth-48955183776-1",
+   "updated": "2026-12-12T09:38:43.620Z"
+  },
   "x-40_y0": {
    "i": -40,
    "j": 0,
@@ -2529,6 +2559,26 @@
    "run_id": "depth-48952872328-1",
    "updated": "2026-12-12T09:33:53.143Z"
   },
+  "x-41_y-3": {
+   "i": -41,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "depth/inner-ring/x-41_y-3.webp",
+   "google_requests": 310,
+   "background_share": 0,
+   "run_id": "depth-48955183776-1",
+   "updated": "2026-12-12T09:38:34.705Z"
+  },
+  "x-41_y-4": {
+   "i": -41,
+   "j": -4,
+   "area": "inner-ring",
+   "file": "depth/inner-ring/x-41_y-4.webp",
+   "google_requests": 252,
+   "background_share": 0,
+   "run_id": "depth-48955183776-1",
+   "updated": "2026-12-12T09:39:44.977Z"
+  },
   "x-41_y0": {
    "i": -41,
    "j": 0,
@@ -2549,6 +2599,16 @@
    "run_id": "depth-48952872328-1",
    "updated": "2026-12-12T09:32:44.271Z"
   },
+  "x-41_y2": {
+   "i": -41,
+   "j": 2,
+   "area": "inner-ring",
+   "file": "depth/inner-ring/x-41_y2.webp",
+   "google_requests": 466,
+   "background_share": 0,
+   "run_id": "depth-48955183776-1",
+   "updated": "2026-12-12T09:37:18.556Z"
+  },
   "x-42_y-1": {
    "i": -42,
    "j": -1,
@@ -2558,6 +2618,36 @@
    "background_share": 0,
    "run_id": "depth-48952872328-1",
    "updated": "2026-12-12T09:33:39.874Z"
+  },
+  "x-42_y-2": {
+   "i": -42,
+   "j": -2,
+   "area": "inner-ring",
+   "file": "depth/inner-ring/x-42_y-2.webp",
+   "google_requests": 308,
+   "background_share": 0,
+   "run_id": "depth-48955183776-1",
+   "updated": "2026-12-12T09:38:15.346Z"
+  },
+  "x-42_y-3": {
+   "i": -42,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "depth/inner-ring/x-42_y-3.webp",
+   "google_requests": 335,
+   "background_share": 0,
+   "run_id": "depth-48955183776-1",
+   "updated": "2026-12-12T09:39:36.216Z"
+  },
+  "x-42_y-4": {
+   "i": -42,
+   "j": -4,
+   "area": "inner-ring",
+   "file": "depth/inner-ring/x-42_y-4.webp",
+   "google_requests": 313,
+   "background_share": 0,
+   "run_id": "depth-48955183776-1",
+   "updated": "2026-12-12T09:40:48.259Z"
   },
   "x-42_y0": {
    "i": -42,
@@ -2579,6 +2669,46 @@
    "run_id": "depth-48952872328-1",
    "updated": "2026-12-12T09:33:46.408Z"
   },
+  "x-42_y2": {
+   "i": -42,
+   "j": 2,
+   "area": "inner-ring",
+   "file": "depth/inner-ring/x-42_y2.webp",
+   "google_requests": 284,
+   "background_share": 0,
+   "run_id": "depth-48955183776-1",
+   "updated": "2026-12-12T09:38:24.982Z"
+  },
+  "x-43_y-1": {
+   "i": -43,
+   "j": -1,
+   "area": "south-strip",
+   "file": "depth/south-strip/x-43_y-1.webp",
+   "google_requests": 308,
+   "background_share": 0,
+   "run_id": "depth-48955183776-1",
+   "updated": "2026-12-12T09:37:57.363Z"
+  },
+  "x-43_y-2": {
+   "i": -43,
+   "j": -2,
+   "area": "south-strip",
+   "file": "depth/south-strip/x-43_y-2.webp",
+   "google_requests": 244,
+   "background_share": 0,
+   "run_id": "depth-48955183776-1",
+   "updated": "2026-12-12T09:39:18.599Z"
+  },
+  "x-43_y-3": {
+   "i": -43,
+   "j": -3,
+   "area": "south-strip",
+   "file": "depth/south-strip/x-43_y-3.webp",
+   "google_requests": 330,
+   "background_share": 0,
+   "run_id": "depth-48955183776-1",
+   "updated": "2026-12-12T09:40:38.570Z"
+  },
   "x-43_y0": {
    "i": -43,
    "j": 0,
@@ -2588,6 +2718,176 @@
    "background_share": 0,
    "run_id": "depth-48952872328-1",
    "updated": "2026-12-12T09:33:33.364Z"
+  },
+  "x-43_y1": {
+   "i": -43,
+   "j": 1,
+   "area": "south-strip",
+   "file": "depth/south-strip/x-43_y1.webp",
+   "google_requests": 344,
+   "background_share": 0,
+   "run_id": "depth-48955183776-1",
+   "updated": "2026-12-12T09:38:06.670Z"
+  },
+  "x-43_y2": {
+   "i": -43,
+   "j": 2,
+   "area": "south-strip",
+   "file": "depth/south-strip/x-43_y2.webp",
+   "google_requests": 276,
+   "background_share": 0,
+   "run_id": "depth-48955183776-1",
+   "updated": "2026-12-12T09:39:27.151Z"
+  },
+  "x-44_y-1": {
+   "i": -44,
+   "j": -1,
+   "area": "south-strip",
+   "file": "depth/south-strip/x-44_y-1.webp",
+   "google_requests": 228,
+   "background_share": 0,
+   "run_id": "depth-48955183776-1",
+   "updated": "2026-12-12T09:39:02.339Z"
+  },
+  "x-44_y-2": {
+   "i": -44,
+   "j": -2,
+   "area": "south-strip",
+   "file": "depth/south-strip/x-44_y-2.webp",
+   "google_requests": 280,
+   "background_share": 0,
+   "run_id": "depth-48955183776-1",
+   "updated": "2026-12-12T09:40:20.146Z"
+  },
+  "x-44_y-3": {
+   "i": -44,
+   "j": -3,
+   "area": "south-strip",
+   "file": "depth/south-strip/x-44_y-3.webp",
+   "google_requests": 329,
+   "background_share": 0,
+   "run_id": "depth-48955183776-1",
+   "updated": "2026-12-12T09:41:40.438Z"
+  },
+  "x-44_y0": {
+   "i": -44,
+   "j": 0,
+   "area": "south-strip",
+   "file": "depth/south-strip/x-44_y0.webp",
+   "google_requests": 352,
+   "background_share": 0,
+   "run_id": "depth-48955183776-1",
+   "updated": "2026-12-12T09:37:48.601Z"
+  },
+  "x-44_y1": {
+   "i": -44,
+   "j": 1,
+   "area": "south-strip",
+   "file": "depth/south-strip/x-44_y1.webp",
+   "google_requests": 264,
+   "background_share": 0,
+   "run_id": "depth-48955183776-1",
+   "updated": "2026-12-12T09:39:10.584Z"
+  },
+  "x-44_y2": {
+   "i": -44,
+   "j": 2,
+   "area": "south-strip",
+   "file": "depth/south-strip/x-44_y2.webp",
+   "google_requests": 276,
+   "background_share": 0,
+   "run_id": "depth-48955183776-1",
+   "updated": "2026-12-12T09:40:29.034Z"
+  },
+  "x-45_y-1": {
+   "i": -45,
+   "j": -1,
+   "area": "south-strip",
+   "file": "depth/south-strip/x-45_y-1.webp",
+   "google_requests": 208,
+   "background_share": 0,
+   "run_id": "depth-48955183776-1",
+   "updated": "2026-12-12T09:40:02.499Z"
+  },
+  "x-45_y-2": {
+   "i": -45,
+   "j": -2,
+   "area": "south-strip",
+   "file": "depth/south-strip/x-45_y-2.webp",
+   "google_requests": 272,
+   "background_share": 0,
+   "run_id": "depth-48955183776-1",
+   "updated": "2026-12-12T09:41:22.407Z"
+  },
+  "x-45_y0": {
+   "i": -45,
+   "j": 0,
+   "area": "south-strip",
+   "file": "depth/south-strip/x-45_y0.webp",
+   "google_requests": 312,
+   "background_share": 0,
+   "run_id": "depth-48955183776-1",
+   "updated": "2026-12-12T09:38:53.996Z"
+  },
+  "x-45_y1": {
+   "i": -45,
+   "j": 1,
+   "area": "south-strip",
+   "file": "depth/south-strip/x-45_y1.webp",
+   "google_requests": 272,
+   "background_share": 0,
+   "run_id": "depth-48955183776-1",
+   "updated": "2026-12-12T09:40:11.458Z"
+  },
+  "x-45_y2": {
+   "i": -45,
+   "j": 2,
+   "area": "south-strip",
+   "file": "depth/south-strip/x-45_y2.webp",
+   "google_requests": 288,
+   "background_share": 0,
+   "run_id": "depth-48955183776-1",
+   "updated": "2026-12-12T09:41:30.993Z"
+  },
+  "x-46_y-1": {
+   "i": -46,
+   "j": -1,
+   "area": "south-strip",
+   "file": "depth/south-strip/x-46_y-1.webp",
+   "google_requests": 220,
+   "background_share": 0,
+   "run_id": "depth-48955183776-1",
+   "updated": "2026-12-12T09:41:05.664Z"
+  },
+  "x-46_y0": {
+   "i": -46,
+   "j": 0,
+   "area": "south-strip",
+   "file": "depth/south-strip/x-46_y0.webp",
+   "google_requests": 320,
+   "background_share": 0,
+   "run_id": "depth-48955183776-1",
+   "updated": "2026-12-12T09:39:54.367Z"
+  },
+  "x-46_y1": {
+   "i": -46,
+   "j": 1,
+   "area": "south-strip",
+   "file": "depth/south-strip/x-46_y1.webp",
+   "google_requests": 252,
+   "background_share": 0,
+   "run_id": "depth-48955183776-1",
+   "updated": "2026-12-12T09:41:13.821Z"
+  },
+  "x-47_y0": {
+   "i": -47,
+   "j": 0,
+   "area": "south-strip",
+   "file": "depth/south-strip/x-47_y0.webp",
+   "google_requests": 324,
+   "background_share": 0,
+   "run_id": "depth-48955183776-1",
+   "updated": "2026-12-12T09:40:57.629Z"
   },
   "x-4_y-1": {
    "i": -4,
@@ -5542,5 +5842,5 @@
    "updated": "2026-12-08T13:39:32.739Z"
   }
  },
- "updated": "2026-12-12T09:33:53.309Z"
+ "updated": "2026-12-12T09:41:40.576Z"
 }

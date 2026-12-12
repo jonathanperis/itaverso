@@ -24,6 +24,10 @@ on:
         description: "Optional explicit 2x2 macro block IDs (e.g. 'm0_0 m-1_0')"
         required: false
         default: ""
+      resume_jobs:
+        description: "Optional completed Gemini batch job names (e.g. 'batches/...') to stream and apply without resubmitting"
+        required: false
+        default: ""
       max_blocks:
         description: "Max 2x2 blocks to process in this run (clamped <= 200)"
         required: true
@@ -96,6 +100,7 @@ jobs:
       MODE: ${{ inputs.mode }}
       AREA: ${{ inputs.area }}
       BLOCKS: ${{ inputs.blocks }}
+      RESUME_JOBS: ${{ inputs.resume_jobs }}
       MAX_BLOCKS: ${{ inputs.max_blocks }}
       MAX_USD: ${{ inputs.max_usd }}
       CHUNK_MAX_REQUESTS: ${{ inputs.chunk_requests }}

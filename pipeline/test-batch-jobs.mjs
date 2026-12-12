@@ -1,7 +1,9 @@
 // Free unit + PIPELINE_MOCK=1 E2E tests for populated REMASTER (#261) and batch-jobs.mjs (#261, #262).
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
+import { promisify } from "node:util";
 import fs from "node:fs";
+import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -222,6 +224,90 @@ const here = path.dirname(fileURLToPath(import.meta.url));
     });
     assert.ok(planOut.includes("0 queued"), "completed fg block skipped in plan");
     console.log("REMASTER=1 + batch-jobs (upscale-z9, aux, night, fg) mock E2E: PASS");
+
+    // Verify RESUME_JOBS + non-zero exit guard when Gemini batch returns 0 succeeded items
+    const dummy4k = await sharp({
+      create: { width: 128, height: 128, channels: 3, background: { r: 200, g: 110, b: 70 } },
+    }).png().toBuffer();
+    let batchMode = "ok";
+    let submitCount = 0;
+    const mockSrv = http.createServer((req, res) => {
+      const u = new URL(req.url, "http://127.0.0.1");
+      if (req.method === "POST" && u.pathname.includes(":batchGenerateContent")) {
+        submitCount++;
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify({ name: "batches/empty-1", state: "JOB_STATE_PENDING" }));
+        return;
+      }
+      if (req.method === "GET" && u.pathname.startsWith("/v1beta/batches/")) {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify({
+          name: u.pathname.slice("/v1beta/".length),
+          state: "JOB_STATE_SUCCEEDED",
+          dest: { fileName: "files/mock-resume-out" },
+          batchStats: { requestCount: 1 },
+        }));
+        return;
+      }
+      if (req.method === "GET" && u.pathname.startsWith("/download/v1beta/")) {
+        res.writeHead(200, { "content-type": "application/jsonl" });
+        if (batchMode === "empty") {
+          res.end("");
+          return;
+        }
+        res.end(JSON.stringify({
+          key: "m0_0",
+          response: {
+            candidates: [{ finishReason: "STOP", content: { parts: [{ inlineData: { mimeType: "image/png", data: dummy4k.toString("base64") } }] } }],
+            usageMetadata: { promptTokenCount: 200, candidatesTokenCount: 3780, totalTokenCount: 3980 },
+          },
+        }) + "\n");
+        return;
+      }
+      res.writeHead(404);
+      res.end("not found");
+    });
+    const execFileAsync = promisify(execFile);
+    await new Promise((r) => mockSrv.listen(0, "127.0.0.1", r));
+    try {
+      const mockBase = `http://127.0.0.1:${mockSrv.address().port}`;
+      // Remove m0_0 outputs first so RESUME_JOBS proves it recreates them without submitting
+      for (const id of ["x0_y0", "x1_y0", "x0_y1", "x1_y1"]) {
+        fs.rmSync(path.join(T, "stitched-2k", "centro", `${id}.webp`), { force: true });
+      }
+      const resumePlan = execFileSync("node", ["batch-jobs.mjs", "--plan"], {
+        cwd: here,
+        env: { ...baseEnv, PIPELINE_MOCK: "0", GEMINI_BASE_URL: mockBase, GEMINI_API_KEY: "test-key", MODE: "upscale-z9", AREA: "populated", RESUME_JOBS: "batches/already-done-1" },
+        encoding: "utf8",
+      });
+      assert.ok(resumePlan.includes("resuming 1 completed job(s): batches/already-done-1"));
+
+      await execFileAsync("node", ["batch-jobs.mjs"], {
+        cwd: here,
+        env: { ...baseEnv, PIPELINE_MOCK: "0", GITHUB_RUN_ID: "resume-ok", GEMINI_BASE_URL: mockBase, GEMINI_API_KEY: "test-key", MODE: "upscale-z9", AREA: "populated", RESUME_JOBS: "batches/already-done-1" },
+      });
+      assert.equal(submitCount, 0, "RESUME_JOBS must not submit new batch jobs");
+      assert.ok(fs.existsSync(path.join(T, "stitched-2k", "centro", "x0_y0.webp")), "RESUME_JOBS restored x0_y0.webp");
+      const resRun = JSON.parse(fs.readFileSync(path.join(T, "runs", "batch-resume-ok-1.json"), "utf8"));
+      assert.deepEqual(resRun.resumed_jobs, ["batches/already-done-1"]);
+      assert.equal(resRun.written_cells, 4);
+
+      batchMode = "empty";
+      let threwOnEmpty = false;
+      try {
+        await execFileAsync("node", ["batch-jobs.mjs"], {
+          cwd: here,
+          env: { ...baseEnv, PIPELINE_MOCK: "0", GITHUB_RUN_ID: "empty-fail", GEMINI_BASE_URL: mockBase, GEMINI_API_KEY: "test-key", MODE: "upscale-z9", AREA: "populated", RESUME_JOBS: "batches/empty-1" },
+        });
+      } catch (e) {
+        threwOnEmpty = e.code !== 0;
+      }
+      assert.ok(threwOnEmpty, "batch-jobs.mjs must exit non-zero when batch returns 0 rows");
+      assert.ok(!fs.existsSync(path.join(T, "runs", "batch-empty-fail-1.json")), "empty failed batch must not write run ledger");
+      console.log("batch-jobs RESUME_JOBS + empty-output non-zero guard: PASS");
+    } finally {
+      mockSrv.close();
+    }
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

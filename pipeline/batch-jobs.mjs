@@ -13,7 +13,7 @@ import { CELL_PX } from "./grid.mjs";
 import { loadCells, buildOrder, areaKeys } from "./order.mjs";
 import { SEA_IDS } from "./sea.mjs";
 import { NB3_MODEL, buildGeminiRequest, estimateGeminiUsd } from "./gemini-nb3.mjs";
-import { runBatchChunked } from "./batch-gemini.mjs";
+import { runBatchChunked, resumeBatchJobs } from "./batch-gemini.mjs";
 import { stitchHires } from "./stitch.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -303,6 +303,7 @@ export async function main() {
 
   const AREA = (process.env.AREA || "populated").trim();
   const BLOCKS_INPUT = (process.env.BLOCKS || "").split(/[\s,]+/).filter(Boolean);
+  const RESUME_JOBS = (process.env.RESUME_JOBS || "").split(/[\s,]+/).filter(Boolean);
   const MAX_BLOCKS = Math.min(200, Math.max(1, Math.floor(Number(process.env.MAX_BLOCKS ?? 50))));
   const MAX_USD = Math.min(35, Math.max(0.1, Number(process.env.MAX_USD ?? 20)));
   const CHUNK_MAX_REQUESTS = Math.min(250, Math.max(1, Math.floor(Number(process.env.CHUNK_MAX_REQUESTS ?? 40))));
@@ -322,6 +323,13 @@ export async function main() {
   }
   let candidates = buildMacroBlockList(cellsDef, AREA, BLOCKS_INPUT);
   if (fgSet) candidates = candidates.filter((b) => fgSet.has(b.id));
+  const candidateById = new Map(candidates.map((b) => [b.id, b]));
+
+  const maskSecretLocal = (s) => {
+    const k = process.env.GEMINI_API_KEY || "";
+    return k ? String(s).split(k).join("***") : String(s);
+  };
+  const log = (...a) => console.log(maskSecretLocal(a.join(" ")));
 
   const targetDirForMode = {
     "upscale-z9": "stitched-2k",
@@ -346,26 +354,26 @@ export async function main() {
     return modelCells.every((c) => fs.existsSync(path.join(T, targetDirForMode, c.area, `${c.id}.webp`)));
   };
 
-  const eligible = candidates.filter((b) => hasStitchedBase(b) && (REBUILD || !blockDone(b)));
   const resForMode = MODE === "upscale-z9" ? "4K" : "2K";
-  const reqsPerBlock = MODE === "aux" ? 2 : 1;
-  const estPerBlockUsd = estimateGeminiUsd(null, { resolution: resForMode, batch: true }) * reqsPerBlock;
-  const usdCapBlocks = Math.floor(MAX_USD / Math.max(1e-6, estPerBlockUsd));
-  const selected = eligible.slice(0, Math.min(MAX_BLOCKS, usdCapBlocks));
-  const estTotalUsd = +(selected.length * estPerBlockUsd).toFixed(2);
+  let selected = [];
+  if (RESUME_JOBS.length) {
+    log(`NB3 Batch [${MODE}] area=${AREA}: resuming ${RESUME_JOBS.length} completed job(s): ${RESUME_JOBS.join(", ")}`);
+    if (PLAN) return;
+  } else {
+    const eligible = candidates.filter((b) => hasStitchedBase(b) && (REBUILD || !blockDone(b)));
+    const reqsPerBlock = MODE === "aux" ? 2 : 1;
+    const estPerBlockUsd = estimateGeminiUsd(null, { resolution: resForMode, batch: true }) * reqsPerBlock;
+    const usdCapBlocks = Math.floor(MAX_USD / Math.max(1e-6, estPerBlockUsd));
+    selected = eligible.slice(0, Math.min(MAX_BLOCKS, usdCapBlocks));
+    const estTotalUsd = +(selected.length * estPerBlockUsd).toFixed(2);
 
-  const maskSecretLocal = (s) => {
-    const k = process.env.GEMINI_API_KEY || "";
-    return k ? String(s).split(k).join("***") : String(s);
-  };
-  const log = (...a) => console.log(maskSecretLocal(a.join(" ")));
-
-  log(`NB3 Batch [${MODE}] area=${AREA}: ${selected.length} queued of ${eligible.length} eligible (${candidates.length} total blocks), ` +
-    `est ~$${estTotalUsd.toFixed(2)} (cap $${MAX_USD.toFixed(2)}, chunk <= ${CHUNK_MAX_REQUESTS} reqs), Google $0`);
-  if (PLAN) return;
-  if (!selected.length) {
-    log("Nothing to do: no eligible blocks with canonical stitched cores.");
-    return;
+    log(`NB3 Batch [${MODE}] area=${AREA}: ${selected.length} queued of ${eligible.length} eligible (${candidates.length} total blocks), ` +
+      `est ~$${estTotalUsd.toFixed(2)} (cap $${MAX_USD.toFixed(2)}, chunk <= ${CHUNK_MAX_REQUESTS} reqs), Google $0`);
+    if (PLAN) return;
+    if (!selected.length) {
+      log("Nothing to do: no eligible blocks with canonical stitched cores.");
+      return;
+    }
   }
 
   let renderer = null;
@@ -382,62 +390,9 @@ export async function main() {
 
   try {
     const mosaics = new Map();
-    const items = [];
-    for (const blk of selected) {
-      const { png } = await composeStitched2x2(T, blk, { sizePerCell: CELL_PX });
-      mosaics.set(blk.id, png);
-      if (MODE === "upscale-z9") {
-        items.push({
-          key: blk.id,
-          request: buildGeminiRequest({
-            inputs: [{ mimeType: "image/png", buf: png }],
-            task: "UPSCALE",
-            resolution: "4K",
-          }),
-        });
-      } else if (MODE === "aux") {
-        const level = blk.high ? "HIGH" : "MEDIUM";
-        items.push({
-          key: `${blk.id}::norm`,
-          request: buildGeminiRequest({
-            text: AUX_NORMAL_PROMPT,
-            inputs: [{ mimeType: "image/png", buf: png }],
-            resolution: "2K",
-            thinkingLevel: level,
-          }),
-        });
-        items.push({
-          key: `${blk.id}::seg`,
-          request: buildGeminiRequest({
-            text: AUX_SEG_PROMPT,
-            inputs: [{ mimeType: "image/png", buf: png }],
-            resolution: "2K",
-            thinkingLevel: level,
-          }),
-        });
-      } else if (MODE === "night") {
-        items.push({
-          key: blk.id,
-          request: buildGeminiRequest({
-            text: NIGHT_PROMPT,
-            inputs: [{ mimeType: "image/png", buf: png }],
-            resolution: "2K",
-            thinkingLevel: "MEDIUM",
-          }),
-        });
-      } else if (MODE === "fg") {
-        items.push({
-          key: blk.id,
-          request: buildGeminiRequest({
-            text: FG_PROMPT,
-            inputs: [{ mimeType: "image/png", buf: png }],
-            resolution: "2K",
-            background: "TRANSPARENT",
-            thinkingLevel: "MEDIUM",
-          }),
-        });
-      }
-    }
+    const pendingAux = new Map();
+    const touchedBlocks = new Set();
+    let writtenCells = 0;
 
     const extractImg = (respObj) => {
       const parts = respObj?.candidates?.[0]?.content?.parts || [];
@@ -446,24 +401,16 @@ export async function main() {
       return inline?.data ? Buffer.from(inline.data, "base64") : null;
     };
 
-    const batchOut = await runBatchChunked({
-      items,
-      model: NB3_MODEL,
-      baseUrl: geminiBase,
-      apiKey,
-      displayName: `${RUN_ID}-${MODE}`,
-      maxRequests: CHUNK_MAX_REQUESTS,
-      intervalMs: MOCK ? 10 : 15_000,
-      resolution: resForMode,
-      log,
-    });
+    const handleRow = async (row) => {
+      const imgBuf = extractImg(row?.response);
+      if (!imgBuf) return;
 
-    let writtenCells = 0;
-    if (MODE === "upscale-z9") {
-      for (const blk of selected) {
-        const res = batchOut.byKey.get(blk.id);
-        const imgBuf = extractImg(res?.response);
-        if (!imgBuf) continue;
+      if (MODE === "upscale-z9") {
+        const blk = candidateById.get(row.key);
+        if (!blk) {
+          log(`warning: ignoring upscale-z9 result for out-of-scope block '${row.key}'`);
+          return;
+        }
         const slices = await sliceQuadRaw(imgBuf, CELL_PX * 2, 3);
         for (const { slot, cell } of blk.slots) {
           if (!cell || !blk.writeIds.has(cell.id)) continue;
@@ -474,16 +421,26 @@ export async function main() {
             .toFile(outPath);
           writtenCells++;
         }
-      }
-      await stitchHires(T, order, log);
-    } else if (MODE === "aux") {
-      for (const blk of selected) {
-        const normBuf = extractImg(batchOut.byKey.get(`${blk.id}::norm`)?.response);
-        const segBuf = extractImg(batchOut.byKey.get(`${blk.id}::seg`)?.response);
-        if (!normBuf || !segBuf) continue;
+        touchedBlocks.add(blk.id);
+      } else if (MODE === "aux") {
+        const m = /^(.+)::(norm|seg)$/.exec(String(row.key || ""));
+        if (!m) return;
+        const [, blkId, kind] = m;
+        const blk = candidateById.get(blkId);
+        if (!blk) {
+          log(`warning: ignoring aux result for out-of-scope block '${blkId}'`);
+          return;
+        }
+        const pair = pendingAux.get(blkId) || {};
+        pair[kind] = imgBuf;
+        if (!pair.norm || !pair.seg) {
+          pendingAux.set(blkId, pair);
+          return;
+        }
+        pendingAux.delete(blkId);
         const [normSlices, segSlices] = await Promise.all([
-          sliceQuadRaw(normBuf, CELL_PX, 3),
-          sliceQuadRaw(segBuf, CELL_PX, 3),
+          sliceQuadRaw(pair.norm, CELL_PX, 3),
+          sliceQuadRaw(pair.seg, CELL_PX, 3),
         ]);
         for (const { slot, cell } of blk.slots) {
           if (!cell || !blk.writeIds.has(cell.id)) continue;
@@ -493,22 +450,21 @@ export async function main() {
           fs.writeFileSync(outPath, packed.webp);
           writtenCells++;
         }
-      }
-      const entries = {};
-      for (const c of order) {
-        const rel = `${c.area}/${c.id}.webp`;
-        const p = path.join(T, "aux", rel);
-        if (!fs.existsSync(p)) continue;
-        entries[c.id] = { i: c.i, j: c.j, area: c.area, file: rel, sha256: sha256(fs.readFileSync(p)) };
-      }
-      writeLayerIndexIdempotent(T, "aux", { version: "aux-v1", core_px: AUX_SIZE }, entries);
-    } else if (MODE === "night") {
-      for (const blk of selected) {
-        const nightBuf = extractImg(batchOut.byKey.get(blk.id)?.response);
-        if (!nightBuf) continue;
+        touchedBlocks.add(blk.id);
+      } else if (MODE === "night") {
+        const blk = candidateById.get(row.key);
+        if (!blk) {
+          log(`warning: ignoring night result for out-of-scope block '${row.key}'`);
+          return;
+        }
+        let dayPng = mosaics.get(blk.id);
+        if (!dayPng) {
+          dayPng = (await composeStitched2x2(T, blk, { sizePerCell: CELL_PX })).png;
+        }
+        mosaics.delete(blk.id);
         const [daySlices, nightSlices] = await Promise.all([
-          sliceQuadRaw(mosaics.get(blk.id), CELL_PX, 3),
-          sliceQuadRaw(nightBuf, CELL_PX, 3),
+          sliceQuadRaw(dayPng, CELL_PX, 3),
+          sliceQuadRaw(imgBuf, CELL_PX, 3),
         ]);
         for (const { slot, cell } of blk.slots) {
           if (!cell || !blk.writeIds.has(cell.id)) continue;
@@ -523,20 +479,14 @@ export async function main() {
           fs.writeFileSync(outPath, lm.webp);
           writtenCells++;
         }
-      }
-      const entries = {};
-      for (const c of order) {
-        const rel = `${c.area}/${c.id}.webp`;
-        const p = path.join(T, "night", rel);
-        if (!fs.existsSync(p)) continue;
-        entries[c.id] = { i: c.i, j: c.j, area: c.area, file: rel, sha256: sha256(fs.readFileSync(p)) };
-      }
-      writeLayerIndexIdempotent(T, "night", { version: "night-v1", core_px: NIGHT_SIZE }, entries);
-    } else if (MODE === "fg") {
-      for (const blk of selected) {
-        const fgBuf = extractImg(batchOut.byKey.get(blk.id)?.response);
-        if (!fgBuf) continue;
-        const slices = await sliceQuadRaw(fgBuf, CELL_PX, 4);
+        touchedBlocks.add(blk.id);
+      } else if (MODE === "fg") {
+        const blk = candidateById.get(row.key);
+        if (!blk) {
+          log(`warning: ignoring fg result for out-of-scope block '${row.key}'`);
+          return;
+        }
+        const slices = await sliceQuadRaw(imgBuf, CELL_PX, 4);
         for (const { slot, cell } of blk.slots) {
           if (!cell || !blk.writeIds.has(cell.id)) continue;
           const raw = slices[slot];
@@ -558,7 +508,126 @@ export async function main() {
         for (const c of blk.cells) fgProcessedCells.add(c.id);
         const allNonSeaInScope = blk.slots.every(({ cell }) => !cell || SEA_IDS.has(cell.id) || blk.writeIds.has(cell.id));
         if (allNonSeaInScope) fgDoneBlocks.add(blk.id);
+        touchedBlocks.add(blk.id);
       }
+    };
+
+    let batchOut;
+    if (RESUME_JOBS.length) {
+      batchOut = await resumeBatchJobs({
+        jobNames: RESUME_JOBS,
+        baseUrl: geminiBase,
+        apiKey,
+        intervalMs: MOCK ? 10 : 15_000,
+        resolution: resForMode,
+        onRow: handleRow,
+        storeResponses: false,
+        log,
+      });
+    } else {
+      const items = [];
+      for (const blk of selected) {
+        const { png } = await composeStitched2x2(T, blk, { sizePerCell: CELL_PX });
+        if (MODE === "night") mosaics.set(blk.id, png);
+        if (MODE === "upscale-z9") {
+          items.push({
+            key: blk.id,
+            request: buildGeminiRequest({
+              inputs: [{ mimeType: "image/png", buf: png }],
+              task: "UPSCALE",
+              resolution: "4K",
+            }),
+          });
+        } else if (MODE === "aux") {
+          const level = blk.high ? "HIGH" : "MEDIUM";
+          items.push({
+            key: `${blk.id}::norm`,
+            request: buildGeminiRequest({
+              text: AUX_NORMAL_PROMPT,
+              inputs: [{ mimeType: "image/png", buf: png }],
+              resolution: "2K",
+              thinkingLevel: level,
+            }),
+          });
+          items.push({
+            key: `${blk.id}::seg`,
+            request: buildGeminiRequest({
+              text: AUX_SEG_PROMPT,
+              inputs: [{ mimeType: "image/png", buf: png }],
+              resolution: "2K",
+              thinkingLevel: level,
+            }),
+          });
+        } else if (MODE === "night") {
+          items.push({
+            key: blk.id,
+            request: buildGeminiRequest({
+              text: NIGHT_PROMPT,
+              inputs: [{ mimeType: "image/png", buf: png }],
+              resolution: "2K",
+              thinkingLevel: "MEDIUM",
+            }),
+          });
+        } else if (MODE === "fg") {
+          items.push({
+            key: blk.id,
+            request: buildGeminiRequest({
+              text: FG_PROMPT,
+              inputs: [{ mimeType: "image/png", buf: png }],
+              resolution: "2K",
+              background: "TRANSPARENT",
+              thinkingLevel: "MEDIUM",
+            }),
+          });
+        }
+      }
+
+      batchOut = await runBatchChunked({
+        items,
+        model: NB3_MODEL,
+        baseUrl: geminiBase,
+        apiKey,
+        displayName: `${RUN_ID}-${MODE}`,
+        maxRequests: CHUNK_MAX_REQUESTS,
+        intervalMs: MOCK ? 10 : 15_000,
+        resolution: resForMode,
+        onRow: handleRow,
+        storeResponses: false,
+        log,
+      });
+    }
+
+    if (pendingAux.size > 0) {
+      log(`warning: ${pendingAux.size} aux block(s) incomplete (missing norm or seg pair): ${[...pendingAux.keys()].slice(0, 10).join(", ")}`);
+    }
+
+    if (batchOut.totals.succeeded === 0 || (MODE !== "fg" && writtenCells === 0)) {
+      throw new Error(
+        `NB3 Batch [${MODE}] produced no usable outputs (${batchOut.totals.succeeded} succeeded, ${batchOut.totals.failed} failed, ${writtenCells} cell outputs written)`,
+      );
+    }
+
+    if (MODE === "upscale-z9") {
+      await stitchHires(T, order, log);
+    } else if (MODE === "aux") {
+      const entries = {};
+      for (const c of order) {
+        const rel = `${c.area}/${c.id}.webp`;
+        const p = path.join(T, "aux", rel);
+        if (!fs.existsSync(p)) continue;
+        entries[c.id] = { i: c.i, j: c.j, area: c.area, file: rel, sha256: sha256(fs.readFileSync(p)) };
+      }
+      writeLayerIndexIdempotent(T, "aux", { version: "aux-v1", core_px: AUX_SIZE }, entries);
+    } else if (MODE === "night") {
+      const entries = {};
+      for (const c of order) {
+        const rel = `${c.area}/${c.id}.webp`;
+        const p = path.join(T, "night", rel);
+        if (!fs.existsSync(p)) continue;
+        entries[c.id] = { i: c.i, j: c.j, area: c.area, file: rel, sha256: sha256(fs.readFileSync(p)) };
+      }
+      writeLayerIndexIdempotent(T, "night", { version: "night-v1", core_px: NIGHT_SIZE }, entries);
+    } else if (MODE === "fg") {
       const entries = {};
       for (const c of order) {
         const rel = `${c.area}/${c.id}.webp`;
@@ -587,13 +656,15 @@ export async function main() {
       ts: new Date().toISOString(),
       area: AREA,
       mode: MODE,
-      blocks: selected.map((b) => b.id),
+      ...(RESUME_JOBS.length ? { resumed_jobs: RESUME_JOBS } : {}),
+      blocks: touchedBlocks.size ? [...touchedBlocks] : selected.map((b) => b.id),
       written_cells: writtenCells,
       gemini: { calls: batchOut.totals.succeeded, failed: batchOut.totals.failed, cost_usd: batchOut.totals.cost_usd, batch: true },
       google: { requests: 0, root_requests: 0, est_usd: 0 },
     }, null, 1) + "\n");
 
-    log(`NB3 Batch [${MODE}] complete: ${selected.length} blocks, ${writtenCells} cell outputs written, ` +
+    const processedBlocks = touchedBlocks.size || selected.length;
+    log(`NB3 Batch [${MODE}] complete: ${processedBlocks} blocks, ${writtenCells} cell outputs written, ` +
       `${batchOut.totals.succeeded} succeeded, ${batchOut.totals.failed} failed, $${batchOut.totals.cost_usd.toFixed(4)} batch USD`);
   } finally {
     if (renderer) await renderer.close();

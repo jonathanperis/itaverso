@@ -454,7 +454,9 @@ export function initPlaces(opts) {
   });
   stageEl?.addEventListener('pointerleave', resetParallax);
   stageEl?.addEventListener('pointercancel', resetParallax);
-  stageEl?.addEventListener('pointerup', resetParallax);
+  stageEl?.addEventListener('pointerup', (e) => {
+    if (e.pointerType !== 'mouse') resetParallax();
+  });
 
   function setPhotoCredit(photo) {
     const cap = $('#place-photo-credit');

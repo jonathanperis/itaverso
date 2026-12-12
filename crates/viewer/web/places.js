@@ -453,6 +453,8 @@ export function initPlaces(opts) {
     });
   });
   stageEl?.addEventListener('pointerleave', resetParallax);
+  stageEl?.addEventListener('pointercancel', resetParallax);
+  stageEl?.addEventListener('pointerup', resetParallax);
 
   function setPhotoCredit(photo) {
     const cap = $('#place-photo-credit');
@@ -492,17 +494,24 @@ export function initPlaces(opts) {
       tabPhoto?.setAttribute('aria-selected', useArt ? 'false' : 'true');
     }
     if (useArt) {
+      const media = currentMedia;
       resetParallax();
       if (currentMedia.cutout) {
         stageEl.classList.add('is-cutout');
         stageLayers.forEach((layer, i) => {
           if (!layer) return;
           if (i === 2) {
-            layer.onerror = () => { layer.hidden = true; fig.hidden = !hasPhoto; };
+            layer.onload = null;
+            layer.onerror = () => {
+              if (currentMedia !== media) return;
+              media.cutout = null;
+              setMediaMode('photo');
+            };
             layer.src = `${base}art/cutouts/${currentMedia.cutout}.webp`;
             layer.alt = currentMedia.name;
             layer.hidden = false;
           } else {
+            layer.onload = null;
             layer.onerror = null;
             layer.removeAttribute('src');
             layer.hidden = true;
@@ -511,15 +520,42 @@ export function initPlaces(opts) {
       } else {
         stageEl.classList.remove('is-cutout');
         const have = new Set(currentMedia.art.l || ['L0', 'L1', 'L2']);
+        let pending = have.size;
+        let loaded = 0;
+        const onArtFail = (isHero) => {
+          if (currentMedia !== media) return;
+          pending--;
+          if (isHero || (pending <= 0 && loaded === 0)) {
+            media.art = null;
+            setMediaMode('photo');
+          }
+        };
+        if (pending === 0) {
+          media.art = null;
+          setMediaMode('photo');
+          return;
+        }
         ['L0', 'L1', 'L2'].forEach((name, i) => {
           const layer = stageLayers[i];
-          if (!layer) return;
+          if (!layer) {
+            if (have.has(name)) pending--;
+            return;
+          }
           if (have.has(name)) {
-            layer.onerror = () => { layer.hidden = true; };
+            layer.onload = () => {
+              if (currentMedia !== media) return;
+              pending--;
+              loaded++;
+            };
+            layer.onerror = () => {
+              layer.hidden = true;
+              onArtFail(i === 2);
+            };
             layer.src = `${base}art/landmarks/${currentMedia.art.s}/${name}.webp`;
             layer.alt = i === 2 ? currentMedia.name : '';
             layer.hidden = false;
           } else {
+            layer.onload = null;
             layer.onerror = null;
             layer.removeAttribute('src');
             layer.hidden = true;
@@ -535,15 +571,19 @@ export function initPlaces(opts) {
       if (stageEl) stageEl.hidden = true;
       for (const layer of stageLayers) {
         if (layer) {
+          layer.onload = null;
           layer.onerror = null;
           layer.removeAttribute('src');
           layer.hidden = true;
         }
       }
+      const media = currentMedia;
       const p = currentMedia.photo;
       img.onerror = () => {
-        if (currentMedia.art || currentMedia.cutout) setMediaMode('art');
-        else fig.hidden = true;
+        if (currentMedia !== media) return;
+        media.photo = null;
+        if (media.art || media.cutout) setMediaMode('art');
+        else setMediaMode('photo');
       };
       img.alt = currentMedia.name;
       if (p.w && p.h) { img.width = p.w; img.height = p.h; }
@@ -566,7 +606,21 @@ export function initPlaces(opts) {
     setMediaMode((art || cutout) ? 'art' : 'photo');
   }
 
+  function whenIndexReady(myGen, fn) {
+    if (index) return;
+    indexP.then(() => {
+      if (gen === myGen && panel.open) fn();
+    });
+  }
+
+  function resolveCutout(prefix, group, fallback) {
+    const slug = `${prefix}-${group || fallback}`;
+    const fb = `${prefix}-${fallback}`;
+    return index?.cutouts?.has(slug) ? slug : (index?.cutouts?.has(fb) ? fb : null);
+  }
+
   function fill(f) {
+    const myGen = gen;
     const lang = opts.en ? 'en' : 'pt';
     const lm = f.lm;
     const name = placeName(f, opts.en);
@@ -577,6 +631,12 @@ export function initPlaces(opts) {
 
     const art = lm?.art ?? index?.art?.[f.id] ?? null;
     renderMedia({ art, photo: lm?.img ?? null, name });
+    if (!lm?.art) {
+      whenIndexReady(myGen, () => {
+        const loadedArt = index?.art?.[f.id] ?? null;
+        if (loadedArt) renderMedia({ art: loadedArt, photo: lm?.img ?? null, name });
+      });
+    }
 
     const badges = $('#place-badges');
     badges.replaceChildren(...(lm?.her ?? []).map((h) => {
@@ -668,7 +728,7 @@ export function initPlaces(opts) {
   // no share link (it moves on). `info` comes from the wasm (src/planes.rs): callsign, type
   // (ICAO designator), group, alt_m (metres or null), ground. No external flight lookup.
   function showAircraft(info) {
-    gen++; // a pending building tap must not replace it
+    const myGen = ++gen; // a pending building tap must not replace it
     sel = null;
     drawHighlight(null);
     opts.onSelect(null);
@@ -677,9 +737,11 @@ export function initPlaces(opts) {
     $('#place-title').textContent = info.callsign || info.type || w.plane;
     $('#place-kind').textContent = group;
     $('#place-kind').hidden = false;
-    const slug = `plane-${info.group || 'unknown'}`;
-    const cutout = index?.cutouts?.has(slug) ? slug : (index?.cutouts?.has('plane-unknown') ? 'plane-unknown' : null);
-    renderMedia({ cutout, name: group });
+    renderMedia({ cutout: resolveCutout('plane', info.group, 'unknown'), name: group });
+    whenIndexReady(myGen, () => {
+      const cutout = resolveCutout('plane', info.group, 'unknown');
+      if (cutout) renderMedia({ cutout, name: group });
+    });
     $('#place-badges').hidden = true;
     $('#place-summary').hidden = true;
     $('#place-wiki').hidden = true;
@@ -702,7 +764,7 @@ export function initPlaces(opts) {
   }
   // a live vessel (#57): same place-panel pattern with name, type and "dados AIS de HH:MM"; no MMSI lookup.
   function showShip(info) {
-    gen++; // a pending building tap must not replace it
+    const myGen = ++gen; // a pending building tap must not replace it
     sel = null;
     drawHighlight(null);
     opts.onSelect(null);
@@ -710,9 +772,11 @@ export function initPlaces(opts) {
     $('#place-title').textContent = info.name || group;
     $('#place-kind').textContent = info.name ? group : '';
     $('#place-kind').hidden = !$('#place-kind').textContent;
-    const slug = `ship-${info.group || 'other'}`;
-    const cutout = index?.cutouts?.has(slug) ? slug : (index?.cutouts?.has('ship-other') ? 'ship-other' : null);
-    renderMedia({ cutout, name: info.name || group });
+    renderMedia({ cutout: resolveCutout('ship', info.group, 'other'), name: info.name || group });
+    whenIndexReady(myGen, () => {
+      const cutout = resolveCutout('ship', info.group, 'other');
+      if (cutout) renderMedia({ cutout, name: info.name || group });
+    });
     $('#place-badges').hidden = true;
     $('#place-summary').hidden = true;
     $('#place-wiki').hidden = true;

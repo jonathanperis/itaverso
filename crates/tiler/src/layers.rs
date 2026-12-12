@@ -1,9 +1,11 @@
 //! Auxiliary perception (`aux/` -> `x/`), Night lightmap (`night/` -> `e/`), and foreground
 //! cutout (`fg/`) pyramid builders (#262).
 //!
-//! * `Aux`: `256 × 256` lossless `VP8L` (`A = 255`) across levels `[3, 5, 6, 7, 8]`, sampled at
-//!   nearest-neighbor from per-cell `aux` bitfields and downsampled with bitfield-safe majority
-//!   semantic voting (never blending discrete semantic class bits or normals across boundaries).
+//! * `Aux`: `256 × 256` lossless `VP8L` (`A = 255`) across levels `[3, 5, 6, 7]` (matching the
+//!   `0.875 m/px` per-cell `aux` source without redundant `z 8` 2× oversampling; keeps
+//!   `x/ + e/ + fg/ <= 0.40 GB`), sampled at nearest-neighbor from per-cell `aux` bitfields and
+//!   downsampled with bitfield-safe majority semantic voting (never blending discrete semantic
+//!   class bits or normals across boundaries).
 //! * `Night`: `256 × 256` lossy WebP (q85) across levels `[3, 5, 6, 7, 8]`; all-black tiles are
 //!   omitted to keep storage near zero outside lit urban blocks.
 //! * `Fg`: `512 × 512` transparent RGBA WebP (q90) at `[7, 8]` with premultiplied 2×2 halving at
@@ -24,6 +26,7 @@ use crate::img::{
     encode_webp_rgba_lossless,
 };
 
+const AUX_LEVELS: [u8; 4] = [3, 5, 6, 7];
 const FG_LEVELS: [u8; 2] = [7, 8];
 const NIGHT_QUALITY: f32 = 85.0;
 const FG_QUALITY: f32 = 90.0;
@@ -65,7 +68,8 @@ impl LayerKind {
 
     pub fn levels(self) -> &'static [u8] {
         match self {
-            Self::Aux | Self::Night => &DEPTH_LEVELS,
+            Self::Aux => &AUX_LEVELS,
+            Self::Night => &DEPTH_LEVELS,
             Self::Fg => &FG_LEVELS,
         }
     }
@@ -354,7 +358,7 @@ fn build_aux(
     }
 
     let mut out = BTreeMap::new();
-    for &z in &DEPTH_LEVELS {
+    for &z in &AUX_LEVELS {
         let Some(lvl) = grids.get(&z) else {
             continue;
         };
@@ -575,7 +579,14 @@ pub fn build(kind: LayerKind, tiles_dir: &Path, out_dir: &Path) -> Result<LayerS
 
     let _ = std::fs::remove_file(&manifest_path);
     for t in old.keys().filter(|t| !new_hashes.contains_key(t)) {
-        let _ = std::fs::remove_file(out_dir.join(t.path("webp")));
+        let p = out_dir.join(t.path("webp"));
+        let _ = std::fs::remove_file(&p);
+        if let Some(x_dir) = p.parent().filter(|d| *d != out_dir) {
+            let _ = std::fs::remove_dir(x_dir);
+            if let Some(z_dir) = x_dir.parent().filter(|d| *d != out_dir) {
+                let _ = std::fs::remove_dir(z_dir);
+            }
+        }
     }
 
     let tile_px = kind.tile_px();
@@ -718,7 +729,11 @@ mod tests {
         assert_eq!(sum.total_written, sum.total_tiles);
 
         let manifest = std::fs::read_to_string(out.join("manifest.txt")).unwrap();
-        let z8_tid = manifest
+        assert!(
+            !manifest.lines().any(|l| l.starts_with("8 ")),
+            "aux pyramid must omit redundant z 8 tiles"
+        );
+        let z7_tid = manifest
             .lines()
             .filter(|l| !l.starts_with('#') && !l.trim().is_empty())
             .find_map(|l| {
@@ -726,10 +741,10 @@ mod tests {
                 let z: u8 = it.next()?.parse().ok()?;
                 let x: u32 = it.next()?.parse().ok()?;
                 let y: u32 = it.next()?.parse().ok()?;
-                (z == 8).then_some(TileId::new(z, x, y))
+                (z == 7).then_some(TileId::new(z, x, y))
             })
-            .expect("at least one z 8 tile");
-        let bytes = std::fs::read(out.join(z8_tid.path("webp"))).unwrap();
+            .expect("at least one z 7 tile");
+        let bytes = std::fs::read(out.join(z7_tid.path("webp"))).unwrap();
         assert_eq!(&bytes[12..16], b"VP8L");
         let decoded = decode_webp_rgba(&bytes).unwrap();
         assert_eq!(decoded.size, 256);

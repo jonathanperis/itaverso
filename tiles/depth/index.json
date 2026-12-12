@@ -29,6 +29,16 @@
    "run_id": "depth-48066188669-1",
    "updated": "2026-12-08T13:22:05.697Z"
   },
+  "x-1_y-3": {
+   "i": -1,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "depth/inner-ring/x-1_y-3.webp",
+   "google_requests": 292,
+   "background_share": 0,
+   "run_id": "depth-48895158893-1",
+   "updated": "2026-12-12T00:31:52.457Z"
+  },
   "x-1_y0": {
    "i": -1,
    "j": 0,
@@ -89,6 +99,16 @@
    "run_id": "depth-48066188669-1",
    "updated": "2026-12-08T13:21:46.855Z"
   },
+  "x-2_y2": {
+   "i": -2,
+   "j": 2,
+   "area": "sonhos-boca",
+   "file": "depth/sonhos-boca/x-2_y2.webp",
+   "google_requests": 292,
+   "background_share": 0,
+   "run_id": "depth-48895158893-1",
+   "updated": "2026-12-12T00:31:43.530Z"
+  },
   "x-3_y-1": {
    "i": -3,
    "j": -1,
@@ -98,6 +118,16 @@
    "background_share": 0,
    "run_id": "depth-48066188669-1",
    "updated": "2026-12-08T13:22:33.131Z"
+  },
+  "x-3_y-2": {
+   "i": -3,
+   "j": -2,
+   "area": "sonhos-boca",
+   "file": "depth/sonhos-boca/x-3_y-2.webp",
+   "google_requests": 344,
+   "background_share": 0,
+   "run_id": "depth-48895158893-1",
+   "updated": "2026-12-12T00:32:52.250Z"
   },
   "x-3_y0": {
    "i": -3,
@@ -109,6 +139,46 @@
    "run_id": "depth-48066188669-1",
    "updated": "2026-12-08T13:21:26.490Z"
   },
+  "x-3_y1": {
+   "i": -3,
+   "j": 1,
+   "area": "sonhos-boca",
+   "file": "depth/sonhos-boca/x-3_y1.webp",
+   "google_requests": 412,
+   "background_share": 0,
+   "run_id": "depth-48895158893-1",
+   "updated": "2026-12-12T00:31:34.112Z"
+  },
+  "x-3_y2": {
+   "i": -3,
+   "j": 2,
+   "area": "sonhos-boca",
+   "file": "depth/sonhos-boca/x-3_y2.webp",
+   "google_requests": 314,
+   "background_share": 0,
+   "run_id": "depth-48895158893-1",
+   "updated": "2026-12-12T00:33:01.222Z"
+  },
+  "x-4_y-1": {
+   "i": -4,
+   "j": -1,
+   "area": "sonhos-boca",
+   "file": "depth/sonhos-boca/x-4_y-1.webp",
+   "google_requests": 348,
+   "background_share": 0,
+   "run_id": "depth-48895158893-1",
+   "updated": "2026-12-12T00:32:33.006Z"
+  },
+  "x-4_y-2": {
+   "i": -4,
+   "j": -2,
+   "area": "sonhos-boca",
+   "file": "depth/sonhos-boca/x-4_y-2.webp",
+   "google_requests": 264,
+   "background_share": 0,
+   "run_id": "depth-48895158893-1",
+   "updated": "2026-12-12T00:34:27.334Z"
+  },
   "x-4_y0": {
    "i": -4,
    "j": 0,
@@ -118,6 +188,96 @@
    "background_share": 0,
    "run_id": "depth-48066188669-1",
    "updated": "2026-12-08T13:22:19.911Z"
+  },
+  "x-4_y1": {
+   "i": -4,
+   "j": 1,
+   "area": "sonhos-boca",
+   "file": "depth/sonhos-boca/x-4_y1.webp",
+   "google_requests": 309,
+   "background_share": 0,
+   "run_id": "depth-48895158893-1",
+   "updated": "2026-12-12T00:32:42.158Z"
+  },
+  "x-4_y2": {
+   "i": -4,
+   "j": 2,
+   "area": "sonhos-boca",
+   "file": "depth/sonhos-boca/x-4_y2.webp",
+   "google_requests": 265,
+   "background_share": 0,
+   "run_id": "depth-48895158893-1",
+   "updated": "2026-12-12T00:34:35.810Z"
+  },
+  "x-5_y-1": {
+   "i": -5,
+   "j": -1,
+   "area": "sonhos-boca",
+   "file": "depth/sonhos-boca/x-5_y-1.webp",
+   "google_requests": 292,
+   "background_share": 0,
+   "run_id": "depth-48895158893-1",
+   "updated": "2026-12-12T00:33:49.502Z"
+  },
+  "x-5_y0": {
+   "i": -5,
+   "j": 0,
+   "area": "sonhos-boca",
+   "file": "depth/sonhos-boca/x-5_y0.webp",
+   "google_requests": 390,
+   "background_share": 0,
+   "run_id": "depth-48895158893-1",
+   "updated": "2026-12-12T00:32:12.846Z"
+  },
+  "x-5_y1": {
+   "i": -5,
+   "j": 1,
+   "area": "sonhos-boca",
+   "file": "depth/sonhos-boca/x-5_y1.webp",
+   "google_requests": 294,
+   "background_share": 0,
+   "run_id": "depth-48895158893-1",
+   "updated": "2026-12-12T00:33:58.611Z"
+  },
+  "x-6_y-1": {
+   "i": -6,
+   "j": -1,
+   "area": "sonhos-boca",
+   "file": "depth/sonhos-boca/x-6_y-1.webp",
+   "google_requests": 313,
+   "background_share": 0,
+   "run_id": "depth-48895158893-1",
+   "updated": "2026-12-12T00:35:33.498Z"
+  },
+  "x-6_y0": {
+   "i": -6,
+   "j": 0,
+   "area": "sonhos-boca",
+   "file": "depth/sonhos-boca/x-6_y0.webp",
+   "google_requests": 434,
+   "background_share": 0,
+   "run_id": "depth-48895158893-1",
+   "updated": "2026-12-12T00:33:31.119Z"
+  },
+  "x-6_y1": {
+   "i": -6,
+   "j": 1,
+   "area": "sonhos-boca",
+   "file": "depth/sonhos-boca/x-6_y1.webp",
+   "google_requests": 307,
+   "background_share": 0,
+   "run_id": "depth-48895158893-1",
+   "updated": "2026-12-12T00:35:42.621Z"
+  },
+  "x-7_y0": {
+   "i": -7,
+   "j": 0,
+   "area": "sonhos-boca",
+   "file": "depth/sonhos-boca/x-7_y0.webp",
+   "google_requests": 504,
+   "background_share": 0,
+   "run_id": "depth-48895158893-1",
+   "updated": "2026-12-12T00:35:15.067Z"
   },
   "x0_y-1": {
    "i": 0,
@@ -138,6 +298,16 @@
    "background_share": 0,
    "run_id": "depth-48066188669-1",
    "updated": "2026-12-08T13:21:19.155Z"
+  },
+  "x0_y-3": {
+   "i": 0,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "depth/inner-ring/x0_y-3.webp",
+   "google_requests": 442,
+   "background_share": 0,
+   "run_id": "depth-48895158893-1",
+   "updated": "2026-12-12T00:31:22.810Z"
   },
   "x0_y0": {
    "i": 0,
@@ -179,6 +349,36 @@
    "run_id": "depth-48066188669-1",
    "updated": "2026-12-08T13:22:11.827Z"
   },
+  "x1_y-3": {
+   "i": 1,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "depth/inner-ring/x1_y-3.webp",
+   "google_requests": 288,
+   "background_share": 0,
+   "run_id": "depth-48895158893-1",
+   "updated": "2026-12-12T00:32:01.632Z"
+  },
+  "x1_y-4": {
+   "i": 1,
+   "j": -4,
+   "area": "inner-ring",
+   "file": "depth/inner-ring/x1_y-4.webp",
+   "google_requests": 244,
+   "background_share": 0,
+   "run_id": "depth-48895158893-1",
+   "updated": "2026-12-12T00:33:19.696Z"
+  },
+  "x1_y-5": {
+   "i": 1,
+   "j": -5,
+   "area": "inner-ring",
+   "file": "depth/inner-ring/x1_y-5.webp",
+   "google_requests": 260,
+   "background_share": 0,
+   "run_id": "depth-48895158893-1",
+   "updated": "2026-12-12T00:35:02.359Z"
+  },
   "x1_y0": {
    "i": 1,
    "j": 0,
@@ -219,6 +419,26 @@
    "run_id": "depth-48066188669-1",
    "updated": "2026-12-08T13:22:57.573Z"
   },
+  "x2_y-3": {
+   "i": 2,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "depth/inner-ring/x2_y-3.webp",
+   "google_requests": 336,
+   "background_share": 0,
+   "run_id": "depth-48895158893-1",
+   "updated": "2026-12-12T00:33:11.044Z"
+  },
+  "x2_y-4": {
+   "i": 2,
+   "j": -4,
+   "area": "inner-ring",
+   "file": "depth/inner-ring/x2_y-4.webp",
+   "google_requests": 216,
+   "background_share": 0,
+   "run_id": "depth-48895158893-1",
+   "updated": "2026-12-12T00:34:53.331Z"
+  },
   "x2_y0": {
    "i": 2,
    "j": 0,
@@ -258,6 +478,16 @@
    "background_share": 0,
    "run_id": "depth-48066188669-1",
    "updated": "2026-12-08T13:23:16.710Z"
+  },
+  "x3_y-3": {
+   "i": 3,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "depth/inner-ring/x3_y-3.webp",
+   "google_requests": 316,
+   "background_share": 0,
+   "run_id": "depth-48895158893-1",
+   "updated": "2026-12-12T00:34:45.265Z"
   },
   "x3_y0": {
    "i": 3,
@@ -318,6 +548,76 @@
    "background_share": 0,
    "run_id": "depth-48066188669-1",
    "updated": "2026-12-08T13:23:10.241Z"
+  },
+  "x5_y-1": {
+   "i": 5,
+   "j": -1,
+   "area": "inner-ring",
+   "file": "depth/inner-ring/x5_y-1.webp",
+   "google_requests": 304,
+   "background_share": 0,
+   "run_id": "depth-48895158893-1",
+   "updated": "2026-12-12T00:34:09.629Z"
+  },
+  "x5_y0": {
+   "i": 5,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "depth/inner-ring/x5_y0.webp",
+   "google_requests": 364,
+   "background_share": 0,
+   "run_id": "depth-48895158893-1",
+   "updated": "2026-12-12T00:32:23.145Z"
+  },
+  "x5_y1": {
+   "i": 5,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "depth/inner-ring/x5_y1.webp",
+   "google_requests": 292,
+   "background_share": 0,
+   "run_id": "depth-48895158893-1",
+   "updated": "2026-12-12T00:34:18.878Z"
+  },
+  "x6_y-1": {
+   "i": 6,
+   "j": -1,
+   "area": "inner-ring",
+   "file": "depth/inner-ring/x6_y-1.webp",
+   "google_requests": 288,
+   "background_share": 0,
+   "run_id": "depth-48895158893-1",
+   "updated": "2026-12-12T00:35:51.422Z"
+  },
+  "x6_y0": {
+   "i": 6,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "depth/inner-ring/x6_y0.webp",
+   "google_requests": 308,
+   "background_share": 0,
+   "run_id": "depth-48895158893-1",
+   "updated": "2026-12-12T00:33:40.767Z"
+  },
+  "x6_y1": {
+   "i": 6,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "depth/inner-ring/x6_y1.webp",
+   "google_requests": 276,
+   "background_share": 0,
+   "run_id": "depth-48895158893-1",
+   "updated": "2026-12-12T00:36:00.312Z"
+  },
+  "x7_y0": {
+   "i": 7,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "depth/inner-ring/x7_y0.webp",
+   "google_requests": 308,
+   "background_share": 0,
+   "run_id": "depth-48895158893-1",
+   "updated": "2026-12-12T00:35:24.491Z"
   }
  },
  "base": {
@@ -742,5 +1042,5 @@
    "updated": "2026-12-08T13:39:32.739Z"
   }
  },
- "updated": "2026-12-08T13:58:43.479Z"
+ "updated": "2026-12-12T00:36:00.542Z"
 }

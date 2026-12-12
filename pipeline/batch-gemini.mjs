@@ -85,38 +85,53 @@ export function chunkBatchRequests(
   return chunks;
 }
 
-/** Formats `{ key, request }` items as NDJSON/JSONL for Gemini Files API batch input. */
-export function buildJsonl(items) {
-  if (!Array.isArray(items)) throw new Error("buildJsonl: items must be an array");
-  if (!items.length) return "";
-  return items.map((item, idx) => {
+/** Parses a single trimmed non-empty JSONL response line. */
+function parseBatchRow(line, lineNumber) {
+  let obj;
+  try {
+    obj = JSON.parse(line);
+  } catch (e) {
+    throw new Error(`Invalid batch JSONL at line ${lineNumber}: ${e.message}`);
+  }
+  return {
+    key: obj.key ?? obj.custom_id ?? null,
+    response: obj.response ?? null,
+    error: obj.error ?? null,
+    raw: obj,
+  };
+}
+
+function validateBatchItems(items, caller) {
+  if (!Array.isArray(items)) throw new Error(`${caller}: items must be an array`);
+  for (let idx = 0; idx < items.length; idx++) {
+    const item = items[idx];
     if (!item || typeof item.key !== "string" || !item.key) {
-      throw new Error(`buildJsonl: item at index ${idx} missing string key`);
+      throw new Error(`${caller}: item at index ${idx} missing string key`);
     }
     if (!item.request || typeof item.request !== "object") {
-      throw new Error(`buildJsonl: item ${item.key} missing request object`);
+      throw new Error(`${caller}: item ${item.key} missing request object`);
     }
-    return JSON.stringify({ key: item.key, request: item.request });
-  }).join("\n") + "\n";
+  }
+}
+
+/** Formats `{ key, request }` items as NDJSON/JSONL for Gemini Files API batch input. */
+export function buildJsonl(items) {
+  validateBatchItems(items, "buildJsonl");
+  if (!items.length) return "";
+  return items.map((item) => JSON.stringify({ key: item.key, request: item.request })).join("\n") + "\n";
+}
+
+/** Formats `{ key, request }` items into a UTF-8 JSONL Buffer without building a single huge string. */
+export function buildJsonlBuffer(items) {
+  validateBatchItems(items, "buildJsonlBuffer");
+  if (!items.length) return Buffer.alloc(0);
+  return Buffer.concat(items.map((item) => Buffer.from(`${JSON.stringify({ key: item.key, request: item.request })}\n`, "utf8")));
 }
 
 /** Parses Gemini Batch output JSONL lines into `[{ key, response, error, raw }]`. */
 export function parseBatchJsonl(text) {
   const lines = String(text || "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-  return lines.map((line, idx) => {
-    let obj;
-    try {
-      obj = JSON.parse(line);
-    } catch (e) {
-      throw new Error(`Invalid batch JSONL at line ${idx + 1}: ${e.message}`);
-    }
-    return {
-      key: obj.key ?? obj.custom_id ?? null,
-      response: obj.response ?? null,
-      error: obj.error ?? null,
-      raw: obj,
-    };
-  });
+  return lines.map((line, idx) => parseBatchRow(line, idx + 1));
 }
 
 /** Uploads batch input JSONL via `POST /upload/v1beta/files` (multipart/related). */
@@ -125,6 +140,7 @@ export async function uploadJsonlFile({
   apiKey,
   jsonl,
   displayName = "itaverso-batch.jsonl",
+  timeoutMs = 300_000,
   fetchImpl = globalThis.fetch,
 } = {}) {
   const { url, key } = resolveEndpoint({ baseUrl, apiKey });
@@ -152,7 +168,7 @@ export async function uploadJsonlFile({
         "Content-Length": String(body.length),
       },
       body,
-      signal: AbortSignal.timeout(120_000),
+      signal: AbortSignal.timeout(Math.max(1000, Number(timeoutMs) || 300_000)),
     });
   } catch (e) {
     throw new Error(maskSecret(`Files API upload network error: ${e.message}`, key));
@@ -289,7 +305,7 @@ export async function pollBatchJob({
         name: cleanName,
         state: "JOB_STATE_SUCCEEDED",
         outputFileName,
-        batchStats: data.batchStats || data.metadata?.batchStats || null,
+        batchStats: data.batchStats || data.metadata?.batchStats || data.response?.batchStats || null,
         raw: data,
       };
     }
@@ -311,130 +327,305 @@ export async function pollBatchJob({
   }
 }
 
-/** Downloads and parses batch JSONL results from `outputFileName`. */
+async function readErrorSnippet(resp, limit = 1024) {
+  if (resp.body && typeof resp.body[Symbol.asyncIterator] === "function") {
+    const chunks = [];
+    let total = 0;
+    try {
+      for await (const chunk of resp.body) {
+        const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+        const take = Math.min(buf.length, limit - total);
+        if (take > 0) chunks.push(buf.subarray(0, take));
+        total += take;
+        if (total >= limit) break;
+      }
+    } catch {
+      // fall through with collected prefix
+    }
+    return Buffer.concat(chunks).toString("utf8");
+  }
+  if (resp.body && typeof resp.body.getReader === "function") {
+    const reader = resp.body.getReader();
+    const chunks = [];
+    let total = 0;
+    try {
+      while (total < limit) {
+        const { done, value } = await reader.read();
+        if (done || !value) break;
+        const buf = Buffer.from(value);
+        const take = Math.min(buf.length, limit - total);
+        chunks.push(buf.subarray(0, take));
+        total += take;
+      }
+      await reader.cancel().catch(() => {});
+    } catch {
+      // fall through with collected prefix
+    }
+    return Buffer.concat(chunks).toString("utf8");
+  }
+  return String(await resp.text().catch(() => "")).slice(0, limit);
+}
+
+/**
+ * Downloads and streams/parses batch JSONL results from `outputFileName`.
+ * Avoids V8's ~512 MB max string limit by splitting raw byte chunks on `0x0a` (`\n`).
+ * When `onRow` is supplied, invokes `await onRow(row)` per line and returns `{ rowCount, downloadedBytes, contentType }`.
+ * Otherwise returns all parsed rows as an array.
+ */
 export async function downloadBatchResults({
   baseUrl,
   apiKey,
   outputFileName,
+  timeoutMs = 600_000,
+  onRow = null,
   fetchImpl = globalThis.fetch,
 } = {}) {
   const { url, key } = resolveEndpoint({ baseUrl, apiKey });
   if (!outputFileName) throw new Error("downloadBatchResults: outputFileName is required");
   const cleanFile = String(outputFileName).replace(/^\/+/, "");
+  const readTimeoutMs = Math.max(1000, Number(timeoutMs) || 600_000);
+  const ac = new AbortController();
+
+  const withReadTimeout = async (promise, label) => {
+    let timer;
+    try {
+      return await Promise.race([
+        promise,
+        new Promise((_, reject) => {
+          timer = setTimeout(() => {
+            const err = new Error(`Batch download ${cleanFile} ${label} timed out after ${readTimeoutMs} ms`);
+            ac.abort(err);
+            reject(err);
+          }, readTimeoutMs);
+        }),
+      ]);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  };
 
   let resp;
   try {
-    resp = await fetchImpl(`${url}/download/v1beta/${cleanFile}:download?alt=media`, {
-      method: "GET",
-      headers: { "x-goog-api-key": key },
-      signal: AbortSignal.timeout(120_000),
-    });
+    resp = await withReadTimeout(
+      fetchImpl(`${url}/download/v1beta/${cleanFile}:download?alt=media`, {
+        method: "GET",
+        headers: { "x-goog-api-key": key },
+        signal: ac.signal,
+      }),
+      "headers",
+    );
   } catch (e) {
     throw new Error(maskSecret(`Batch download ${cleanFile} network error: ${e.message}`, key));
   }
 
-  const text = await resp.text().catch(() => "");
+  const contentType = resp.headers?.get?.("content-type") || "";
   if (!resp.ok) {
-    throw new Error(maskSecret(`Batch download ${cleanFile} failed (${resp.status}): ${text.slice(0, 300)}`, key));
+    const snippet = await withReadTimeout(readErrorSnippet(resp, 1024), "error body").catch(() => "");
+    throw new Error(maskSecret(`Batch download ${cleanFile} failed (${resp.status}): ${snippet.slice(0, 300)}`, key));
   }
-  return parseBatchJsonl(text);
+
+  const rows = onRow ? null : [];
+  let lineNumber = 0;
+  let rowCount = 0;
+  let downloadedBytes = 0;
+  const lineParts = [];
+
+  const processLineStr = async (rawLine) => {
+    const line = rawLine.trim();
+    if (!line) return;
+    lineNumber++;
+    const row = parseBatchRow(line, lineNumber);
+    rowCount++;
+    if (onRow) await onRow(row);
+    else rows.push(row);
+  };
+
+  const feedChunk = async (rawChunk) => {
+    const chunkBuf = Buffer.isBuffer(rawChunk) ? rawChunk : Buffer.from(rawChunk);
+    downloadedBytes += chunkBuf.length;
+    let start = 0;
+    for (;;) {
+      const nl = chunkBuf.indexOf(0x0a, start);
+      if (nl === -1) {
+        if (start < chunkBuf.length) {
+          lineParts.push(Buffer.from(chunkBuf.subarray(start)));
+        }
+        break;
+      }
+      if (nl > start) lineParts.push(chunkBuf.subarray(start, nl));
+      const lineBuf = lineParts.length === 1 ? lineParts[0] : Buffer.concat(lineParts);
+      lineParts.length = 0;
+      await processLineStr(lineBuf.toString("utf8"));
+      start = nl + 1;
+    }
+  };
+
+  const flushTail = async () => {
+    if (!lineParts.length) return;
+    const tailBuf = lineParts.length === 1 ? lineParts[0] : Buffer.concat(lineParts);
+    lineParts.length = 0;
+    await processLineStr(tailBuf.toString("utf8"));
+  };
+
+  try {
+    if (resp.body && typeof resp.body[Symbol.asyncIterator] === "function") {
+      const iter = resp.body[Symbol.asyncIterator]();
+      try {
+        for (;;) {
+          const { done, value } = await withReadTimeout(iter.next(), "stream read");
+          if (done) break;
+          if (value) await feedChunk(value);
+        }
+        await flushTail();
+      } catch (e) {
+        await iter.return?.().catch(() => {});
+        throw e;
+      }
+    } else if (resp.body && typeof resp.body.getReader === "function") {
+      const reader = resp.body.getReader();
+      try {
+        for (;;) {
+          const { done, value } = await withReadTimeout(reader.read(), "stream read");
+          if (done) break;
+          if (value) await feedChunk(value);
+        }
+        await flushTail();
+      } catch (e) {
+        await reader.cancel().catch(() => {});
+        throw e;
+      }
+    } else {
+      const text = await withReadTimeout(resp.text(), "body");
+      downloadedBytes = Buffer.byteLength(text, "utf8");
+      for (const line of String(text || "").split(/\r?\n/)) {
+        await processLineStr(line);
+      }
+    }
+  } catch (e) {
+    const msg = String(e?.message || e);
+    if (msg.startsWith("Invalid batch JSONL") || msg.startsWith(`Batch download ${cleanFile}`)) {
+      throw new Error(maskSecret(msg, key));
+    }
+    throw new Error(maskSecret(`Batch download ${cleanFile} failed: ${msg}`, key));
+  }
+
+  return onRow ? { rowCount, downloadedBytes, contentType } : rows;
 }
 
-/**
- * Runs batch requests sequentially chunk-by-chunk (upload -> submit -> poll until
- * JOB_STATE_SUCCEEDED -> download -> compute 50%-off Batch ledger totals).
- */
-export async function runBatchChunked({
-  items,
-  model = NB3_MODEL,
+function createBatchAccumulator({ requests = 0, storeResponses = true } = {}) {
+  return {
+    requests,
+    storeResponses,
+    jobs: [],
+    results: [],
+    byKey: new Map(),
+    ledger: [],
+    totalUsd: 0,
+    succeeded: 0,
+    failed: 0,
+    promptTokens: 0,
+    thoughtsTokens: 0,
+    candidatesTokens: 0,
+  };
+}
+
+function finishBatchAccumulator(acc, chunks, { useProcessedCount = false } = {}) {
+  return {
+    chunks,
+    jobs: acc.jobs,
+    results: acc.results,
+    byKey: acc.byKey,
+    ledger: acc.ledger,
+    totals: {
+      requests: useProcessedCount ? acc.succeeded + acc.failed : acc.requests,
+      succeeded: acc.succeeded,
+      failed: acc.failed,
+      cost_usd: +acc.totalUsd.toFixed(6),
+      prompt_tokens: acc.promptTokens,
+      thoughts_tokens: acc.thoughtsTokens,
+      candidates_tokens: acc.candidatesTokens,
+    },
+  };
+}
+
+async function collectBatchJob({
+  jobName,
+  chunkIndex,
+  totalChunks,
+  inputFile = null,
+  submittedRequests = null,
+  itemByKey = null,
   baseUrl,
   apiKey,
-  displayName = "itaverso-batch",
-  maxRequests = DEFAULT_CHUNK_MAX_REQUESTS,
-  maxTokens = DEFAULT_CHUNK_MAX_TOKENS,
-  intervalMs = 5000,
-  timeoutMs = 3_600_000,
-  resolution = "2K",
-  estimateUsd = estimateGeminiUsd,
-  onChunk = null,
-  fetchImpl = globalThis.fetch,
+  intervalMs,
+  timeoutMs,
+  downloadTimeoutMs,
+  resolution,
+  estimateUsd,
+  onRow,
+  onChunk,
+  fetchImpl,
   sleepImpl,
-  log = console.log,
-} = {}) {
-  const chunks = chunkBatchRequests(items, { maxRequests, maxTokens });
-  const itemByKey = new Map(items.map((it) => [it.key, it]));
-  const jobs = [];
-  const results = [];
-  const byKey = new Map();
-  const ledger = [];
-  let totalUsd = 0;
-  let succeeded = 0;
-  let failed = 0;
-  let promptTokens = 0;
-  let thoughtsTokens = 0;
-  let candidatesTokens = 0;
+  log,
+  acc,
+}) {
+  const polled = await pollBatchJob({
+    baseUrl,
+    apiKey,
+    jobName,
+    intervalMs,
+    timeoutMs,
+    fetchImpl,
+    sleepImpl,
+  });
+  log(`batch chunk ${chunkIndex + 1}/${totalChunks}: ${polled.state}, output=${polled.outputFileName || "(none)"}, stats=${JSON.stringify(polled.batchStats || null)}`);
+  if (!polled.outputFileName) {
+    throw new Error(`Batch job ${jobName} succeeded without an output file name`);
+  }
 
-  for (let idx = 0; idx < chunks.length; idx++) {
-    const chunk = chunks[idx];
-    const label = `${displayName}-c${idx + 1}of${chunks.length}`;
-    const jsonl = buildJsonl(chunk);
-    const uploaded = await uploadJsonlFile({
-      baseUrl,
-      apiKey,
-      jsonl,
-      displayName: `${label}.jsonl`,
-      fetchImpl,
-    });
-    const submitted = await submitBatchJob({
-      baseUrl,
-      apiKey,
-      model,
-      srcFileName: uploaded.name,
-      displayName: label,
-      fetchImpl,
-    });
-    log(`batch chunk ${idx + 1}/${chunks.length}: submitted ${submitted.name} (${chunk.length} items)`);
-    const polled = await pollBatchJob({
-      baseUrl,
-      apiKey,
-      jobName: submitted.name,
-      intervalMs,
-      timeoutMs,
-      fetchImpl,
-      sleepImpl,
-    });
-    if (!polled.outputFileName) {
-      throw new Error(`Batch job ${submitted.name} succeeded without an output file name`);
-    }
-    const rows = await downloadBatchResults({
-      baseUrl,
-      apiKey,
-      outputFileName: polled.outputFileName,
-      fetchImpl,
-    });
+  let chunkUsd = 0;
+  let chunkSucceeded = 0;
+  let chunkFailed = 0;
+  let sampleError = null;
+  const chunkRows = acc.storeResponses ? [] : null;
 
-    let chunkUsd = 0;
-    for (const row of rows) {
-      const src = itemByKey.get(row.key);
+  const dl = await downloadBatchResults({
+    baseUrl,
+    apiKey,
+    outputFileName: polled.outputFileName,
+    timeoutMs: downloadTimeoutMs,
+    fetchImpl,
+    onRow: async (row) => {
+      const src = row.key && itemByKey ? itemByKey.get(row.key) : null;
       const usage = row.response?.usageMetadata || null;
       const ok = Boolean(row.response && !row.error && row.response.candidates?.length);
       const itemRes = src?.resolution || resolution;
       const imageCount = src?.imageCount ?? 1;
       const costUsd = ok ? estimateUsd(usage, { resolution: itemRes, batch: true, imageCount }) : 0;
 
-      if (ok) succeeded++;
-      else failed++;
-      totalUsd += costUsd;
+      if (ok) {
+        acc.succeeded++;
+        chunkSucceeded++;
+      } else {
+        acc.failed++;
+        chunkFailed++;
+        if (!sampleError) {
+          const detail = row.error || row.response?.promptFeedback || row.raw;
+          sampleError = maskSecret(JSON.stringify(detail).slice(0, 240), apiKey);
+        }
+      }
+      acc.totalUsd += costUsd;
       chunkUsd += costUsd;
       if (usage) {
-        promptTokens += usage.promptTokenCount || 0;
-        thoughtsTokens += usage.thoughtsTokenCount || 0;
-        candidatesTokens += usage.candidatesTokenCount || 0;
+        acc.promptTokens += usage.promptTokenCount || 0;
+        acc.thoughtsTokens += usage.thoughtsTokenCount || 0;
+        acc.candidatesTokens += usage.candidatesTokenCount || 0;
       }
-      const entry = {
+
+      acc.ledger.push({
         key: row.key,
-        chunk: idx + 1,
-        job: submitted.name,
+        chunk: chunkIndex + 1,
+        job: jobName,
         ok,
         resolution: itemRes,
         batch: true,
@@ -446,39 +637,165 @@ export async function runBatchChunked({
           total: usage.totalTokenCount ?? null,
         } : null,
         error: row.error || null,
-      };
-      ledger.push(entry);
-      results.push(row);
-      if (row.key) byKey.set(row.key, row);
-    }
+      });
 
-    jobs.push({
-      chunk: idx + 1,
-      requests: chunk.length,
-      inputFile: uploaded.name,
-      jobName: submitted.name,
-      outputFileName: polled.outputFileName,
-      state: polled.state,
-      cost_usd: +chunkUsd.toFixed(6),
-    });
-    log(`batch chunk ${idx + 1}/${chunks.length}: ${polled.state}, ${rows.length} result(s), $${chunkUsd.toFixed(4)} (50% batch rate)`);
-    if (onChunk) await onChunk({ chunkIndex: idx, totalChunks: chunks.length, job: polled, results: rows });
+      if (acc.storeResponses) {
+        chunkRows.push(row);
+        acc.results.push(row);
+        if (row.key) acc.byKey.set(row.key, row);
+      }
+      if (onRow) {
+        await onRow(row, { chunk: chunkIndex + 1, job: jobName, ok, costUsd, usage });
+      }
+    },
+  });
+
+  if (dl.rowCount === 0 && (submittedRequests == null || submittedRequests > 0)) {
+    throw new Error(maskSecret(
+      `Batch job ${jobName} returned 0 JSONL rows (output=${polled.outputFileName}, bytes=${dl.downloadedBytes}, contentType=${dl.contentType || "?"}, stats=${JSON.stringify(polled.batchStats || null)})`,
+      apiKey,
+    ));
   }
 
-  return {
-    chunks: chunks.length,
-    jobs,
-    results,
-    byKey,
-    ledger,
-    totals: {
-      requests: items.length,
-      succeeded,
-      failed,
-      cost_usd: +totalUsd.toFixed(6),
-      prompt_tokens: promptTokens,
-      thoughts_tokens: thoughtsTokens,
-      candidates_tokens: candidatesTokens,
-    },
-  };
+  acc.jobs.push({
+    chunk: chunkIndex + 1,
+    requests: submittedRequests ?? dl.rowCount,
+    inputFile,
+    jobName,
+    outputFileName: polled.outputFileName,
+    state: polled.state,
+    batchStats: polled.batchStats || null,
+    downloadedBytes: dl.downloadedBytes,
+    rows: dl.rowCount,
+    succeeded: chunkSucceeded,
+    failed: chunkFailed,
+    cost_usd: +chunkUsd.toFixed(6),
+  });
+  const mbStr = (dl.downloadedBytes / 1048576).toFixed(1);
+  const errNote = sampleError ? ` | first error: ${sampleError}` : "";
+  log(`batch chunk ${chunkIndex + 1}/${totalChunks}: ${dl.rowCount} row(s) (${mbStr} MB), ${chunkSucceeded} ok, ${chunkFailed} failed, $${chunkUsd.toFixed(4)} (50% batch rate)${errNote}`);
+  if (onChunk) await onChunk({ chunkIndex, totalChunks, job: polled, results: chunkRows || [] });
+}
+
+/**
+ * Runs batch requests sequentially chunk-by-chunk (upload -> submit -> poll until
+ * JOB_STATE_SUCCEEDED -> stream download -> compute 50%-off Batch ledger totals).
+ */
+export async function runBatchChunked({
+  items,
+  model = NB3_MODEL,
+  baseUrl,
+  apiKey,
+  displayName = "itaverso-batch",
+  maxRequests = DEFAULT_CHUNK_MAX_REQUESTS,
+  maxTokens = DEFAULT_CHUNK_MAX_TOKENS,
+  intervalMs = 5000,
+  timeoutMs = 3_600_000,
+  downloadTimeoutMs = 600_000,
+  resolution = "2K",
+  estimateUsd = estimateGeminiUsd,
+  onRow = null,
+  storeResponses = !onRow,
+  onChunk = null,
+  fetchImpl = globalThis.fetch,
+  sleepImpl,
+  log = console.log,
+} = {}) {
+  const chunks = chunkBatchRequests(items, { maxRequests, maxTokens });
+  const itemByKey = new Map(items.map((it) => [it.key, it]));
+  const acc = createBatchAccumulator({ requests: items.length, storeResponses });
+
+  for (let idx = 0; idx < chunks.length; idx++) {
+    const chunk = chunks[idx];
+    const label = `${displayName}-c${idx + 1}of${chunks.length}`;
+    const jsonlBuf = buildJsonlBuffer(chunk);
+    const uploaded = await uploadJsonlFile({
+      baseUrl,
+      apiKey,
+      jsonl: jsonlBuf,
+      displayName: `${label}.jsonl`,
+      fetchImpl,
+    });
+    const submitted = await submitBatchJob({
+      baseUrl,
+      apiKey,
+      model,
+      srcFileName: uploaded.name,
+      displayName: label,
+      fetchImpl,
+    });
+    log(`batch chunk ${idx + 1}/${chunks.length}: submitted ${submitted.name} (${chunk.length} items, ${(uploaded.sizeBytes / 1048576).toFixed(1)} MB input)`);
+    await collectBatchJob({
+      jobName: submitted.name,
+      chunkIndex: idx,
+      totalChunks: chunks.length,
+      inputFile: uploaded.name,
+      submittedRequests: chunk.length,
+      itemByKey,
+      baseUrl,
+      apiKey,
+      intervalMs,
+      timeoutMs,
+      downloadTimeoutMs,
+      resolution,
+      estimateUsd,
+      onRow,
+      onChunk,
+      fetchImpl,
+      sleepImpl,
+      log,
+      acc,
+    });
+  }
+
+  return finishBatchAccumulator(acc, chunks.length);
+}
+
+/**
+ * Resumes already-submitted Gemini batch job names (`batches/...`), streaming their
+ * output JSONL files without uploading or resubmitting new requests.
+ */
+export async function resumeBatchJobs({
+  jobNames,
+  baseUrl,
+  apiKey,
+  intervalMs = 5000,
+  timeoutMs = 3_600_000,
+  downloadTimeoutMs = 600_000,
+  resolution = "2K",
+  estimateUsd = estimateGeminiUsd,
+  onRow = null,
+  storeResponses = !onRow,
+  onChunk = null,
+  fetchImpl = globalThis.fetch,
+  sleepImpl,
+  log = console.log,
+} = {}) {
+  if (!Array.isArray(jobNames) || !jobNames.length) {
+    throw new Error("resumeBatchJobs: jobNames must be a non-empty array");
+  }
+  const acc = createBatchAccumulator({ requests: 0, storeResponses });
+  for (let idx = 0; idx < jobNames.length; idx++) {
+    const jobName = String(jobNames[idx] || "").trim();
+    if (!jobName) throw new Error(`resumeBatchJobs: empty job name at index ${idx}`);
+    await collectBatchJob({
+      jobName,
+      chunkIndex: idx,
+      totalChunks: jobNames.length,
+      baseUrl,
+      apiKey,
+      intervalMs,
+      timeoutMs,
+      downloadTimeoutMs,
+      resolution,
+      estimateUsd,
+      onRow,
+      onChunk,
+      fetchImpl,
+      sleepImpl,
+      log,
+      acc,
+    });
+  }
+  return finishBatchAccumulator(acc, jobNames.length, { useProcessedCount: true });
 }

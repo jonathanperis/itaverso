@@ -6,12 +6,14 @@ import {
   TIER1_ENQUEUED_TOKEN_CAP,
   chunkBatchRequests,
   buildJsonl,
+  buildJsonlBuffer,
   parseBatchJsonl,
   uploadJsonlFile,
   submitBatchJob,
   pollBatchJob,
   downloadBatchResults,
   runBatchChunked,
+  resumeBatchJobs,
   maskSecret,
 } from "./batch-gemini.mjs";
 import { NB3_MODEL, estimateGeminiUsd } from "./gemini-nb3.mjs";
@@ -93,7 +95,8 @@ const jobs = new Map(); // name -> { polls, failState, outFile, keys }
 const events = [];
 let nextFileId = 1;
 let nextJobId = 1;
-let forceMode = null; // null | "fail-job" | "auth-error" | "transient-poll"
+let forceMode = null; // null | "fail-job" | "auth-error" | "transient-poll" | "empty-out" | "stream-error" | "dl-500"
+const chunkStreamQueues = new Map(); // fileName -> Buffer[]
 
 function extractMultipartJsonl(rawBuf, contentType) {
   const m = /boundary=([^\s;]+)/i.exec(contentType || "");
@@ -138,13 +141,15 @@ const server = http.createServer(async (req, res) => {
     const inputRows = parseBatchJsonl(files.get(srcFileName));
     const jobName = `batches/job-${nextJobId++}`;
     const outFile = `files/out-${jobName.split("/")[1]}`;
-    const outLines = inputRows.map((r) => JSON.stringify({
-      key: r.key,
-      response: {
-        candidates: [{ finishReason: "STOP", content: { parts: [{ text: `ok:${r.key}` }] } }],
-        usageMetadata: { promptTokenCount: 200, thoughtsTokenCount: 100, candidatesTokenCount: 1780, totalTokenCount: 2080 },
-      },
-    })).join("\n") + "\n";
+    const outLines = forceMode === "empty-out"
+      ? ""
+      : inputRows.map((r) => JSON.stringify({
+        key: r.key,
+        response: {
+          candidates: [{ finishReason: "STOP", content: { parts: [{ text: `ok:${r.key}:Itanhaém 🌊` }] } }],
+          usageMetadata: { promptTokenCount: 200, thoughtsTokenCount: 100, candidatesTokenCount: 1780, totalTokenCount: 2080 },
+        },
+      })).join("\n") + "\n";
     files.set(outFile, outLines);
     jobs.set(jobName, {
       polls: 0,
@@ -189,6 +194,25 @@ const server = http.createServer(async (req, res) => {
   // GET /download/v1beta/files/...:download
   if (req.method === "GET" && u.pathname.startsWith("/download/v1beta/") && u.pathname.endsWith(":download")) {
     const fileName = u.pathname.slice("/download/v1beta/".length, -":download".length);
+    if (forceMode === "dl-500") {
+      res.writeHead(500, { "content-type": "application/json" });
+      res.end(JSON.stringify({ error: { message: `backend error for ${SECRET_KEY}` } }));
+      return;
+    }
+    if (forceMode === "stream-error") {
+      res.writeHead(200, { "content-type": "application/jsonl" });
+      res.write('{"key":"partial"}\n{"key":"broken"');
+      req.socket?.destroy?.(new Error("forced mid-stream reset"));
+      return;
+    }
+    const presetChunks = chunkStreamQueues.get(fileName);
+    if (presetChunks) {
+      events.push({ type: "download", fileName });
+      res.writeHead(200, { "content-type": "application/jsonl" });
+      for (const ch of presetChunks) res.write(ch);
+      res.end();
+      return;
+    }
     const content = files.get(fileName);
     if (content === undefined) { res.writeHead(404); res.end("not found"); return; }
     events.push({ type: "download", fileName });
@@ -240,8 +264,54 @@ try {
   const rows = await downloadBatchResults({ baseUrl, apiKey: SECRET_KEY, outputFileName: polled.outputFileName });
   assert.equal(rows.length, 1);
   assert.equal(rows[0].key, "solo-1");
-  assert.equal(rows[0].response.candidates[0].content.parts[0].text, "ok:solo-1");
-  console.log("Files API + submit + poll (PENDING->RUNNING->SUCCEEDED) + download: OK");
+  assert.equal(rows[0].response.candidates[0].content.parts[0].text, "ok:solo-1:Itanhaém 🌊");
+
+  // Streaming download splits raw chunks across multibyte UTF-8 characters without corrupting lines
+  const bufPair = buildJsonlBuffer([
+    { key: "k1", request: { contents: [{ parts: [{ text: "hello" }] }] } },
+    { key: "k2", request: { contents: [{ parts: [{ text: "world" }] }] } },
+  ]);
+  assert.equal(bufPair.toString("utf8"), buildJsonl([
+    { key: "k1", request: { contents: [{ parts: [{ text: "hello" }] }] } },
+    { key: "k2", request: { contents: [{ parts: [{ text: "world" }] }] } },
+  ]));
+  const rawJsonl = Buffer.from(files.get(polled.outputFileName), "utf8");
+  const waveIdx = rawJsonl.indexOf(Buffer.from("🌊", "utf8"));
+  assert.ok(waveIdx > 0);
+  // Cut right inside the 4-byte emoji UTF-8 sequence + across line endings
+  chunkStreamQueues.set(polled.outputFileName, [
+    rawJsonl.subarray(0, waveIdx + 2),
+    rawJsonl.subarray(waveIdx + 2, rawJsonl.length - 1),
+    rawJsonl.subarray(rawJsonl.length - 1),
+  ]);
+  const streamed = [];
+  const dlStats = await downloadBatchResults({
+    baseUrl,
+    apiKey: SECRET_KEY,
+    outputFileName: polled.outputFileName,
+    onRow: async (row) => streamed.push(row),
+  });
+  chunkStreamQueues.delete(polled.outputFileName);
+  assert.equal(dlStats.rowCount, 1);
+  assert.equal(dlStats.downloadedBytes, rawJsonl.length);
+  assert.equal(streamed[0].response.candidates[0].content.parts[0].text, "ok:solo-1:Itanhaém 🌊");
+
+  // resumeBatchJobs reuses completed job outputs without re-uploading or resubmitting
+  const preResumeEvents = events.length;
+  const resumed = await resumeBatchJobs({
+    jobNames: [submitted.name],
+    baseUrl,
+    apiKey: SECRET_KEY,
+    resolution: "2K",
+    intervalMs: 1,
+    sleepImpl: noSleep,
+    log: () => {},
+  });
+  assert.equal(resumed.totals.succeeded, 1);
+  assert.equal(resumed.totals.requests, 1);
+  assert.ok(resumed.jobs[0].downloadedBytes > 0);
+  assert.equal(events.slice(preResumeEvents).filter((e) => e.type === "upload" || e.type === "submit").length, 0);
+  console.log("Files API + submit + poll + streaming download + resumeBatchJobs: OK");
 
   // Full 560-item chunked sequential run (3 chunks: 250 + 250 + 60)
   events.length = 0;
@@ -316,7 +386,60 @@ try {
     uploadJsonlFile({ baseUrl, apiKey: SECRET_KEY, jsonl: "{}\n" }),
     (err) => err.message.includes("403") && !err.message.includes(SECRET_KEY) && err.message.includes("***"),
   );
-  console.log("batch-gemini error handling & secret masking: OK");
+
+  // Slow onRow processing must not consume network read timeout (Bugbot fix)
+  forceMode = null;
+  chunkStreamQueues.set(
+    polled.outputFileName,
+    Array.from({ length: 24 }, (_, k) => Buffer.from(JSON.stringify({
+      key: `slow-${k}`,
+      response: { candidates: [{ finishReason: "STOP", content: { parts: [{ text: "ok" }] } }] },
+    }) + "\n", "utf8")),
+  );
+  let slowRows = 0;
+  const slowStats = await downloadBatchResults({
+    baseUrl,
+    apiKey: SECRET_KEY,
+    outputFileName: polled.outputFileName,
+    timeoutMs: 1000,
+    onRow: async () => {
+      slowRows++;
+      await new Promise((r) => setTimeout(r, 55));
+    },
+  });
+  chunkStreamQueues.delete(polled.outputFileName);
+  assert.equal(slowStats.rowCount, 24);
+  assert.equal(slowRows, 24);
+
+  // HTTP 500 during download throws and masks API key
+  forceMode = "dl-500";
+  await assert.rejects(
+    downloadBatchResults({ baseUrl, apiKey: SECRET_KEY, outputFileName: "files/out-job-1" }),
+    (err) => err.message.includes("500") && !err.message.includes(SECRET_KEY) && err.message.includes("***"),
+  );
+
+  // Mid-stream socket error throws rather than returning []
+  forceMode = "stream-error";
+  await assert.rejects(
+    downloadBatchResults({ baseUrl, apiKey: SECRET_KEY, outputFileName: "files/out-job-1", onRow: () => {} }),
+    /Batch download|aborted|closed|Invalid batch JSONL/i,
+  );
+
+  // Empty JSONL output on non-empty batch throws instead of silently succeeding with 0 rows
+  forceMode = "empty-out";
+  await assert.rejects(
+    runBatchChunked({
+      items: [{ key: "empty-check", resolution: "4K", request: { contents: [{ parts: [{ text: "x" }] }] } }],
+      model: NB3_MODEL,
+      baseUrl,
+      apiKey: SECRET_KEY,
+      intervalMs: 1,
+      sleepImpl: noSleep,
+      log: () => {},
+    }),
+    /returned 0 JSONL rows/,
+  );
+  console.log("batch-gemini error handling, streaming errors & empty-output guard: OK");
 } finally {
   server.close();
 }

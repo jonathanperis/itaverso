@@ -191,7 +191,7 @@ impl CamState {
             snap(self.center.y, self.viewport.y),
         )
     }
-    fn screen_to_world(&self, p: Vec2) -> Vec2 {
+    pub fn screen_to_world(&self, p: Vec2) -> Vec2 {
         let d = p - self.viewport / 2.0;
         self.center + Vec2::new(d.x, -d.y) * self.scale
     }

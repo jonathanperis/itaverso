@@ -1,40 +1,43 @@
-//! Viewport-driven deep-zoom tile streaming (issues #9, #135).
+//! Viewport-driven deep-zoom tile streaming & living TileMaterial shader pipeline (#9, #135, #263).
 //!
 //! Every frame:
-//! 1. take up to [`Params::uploads`] decoded tiles from the shell and turn them into GPU
+//! 1. take up to [`Params::uploads`] decoded color tiles from the shell and turn them into GPU
 //!    textures (a per-frame upload budget, so arrivals never spike a frame);
 //! 2. pick the pyramid level whose texels best match the screen's physical pixels, biased to
-//!    the finer level once the first view is complete, so a texel covers at most about one
-//!    physical pixel ([`auto_lod_bias`], #164);
-//! 3. send the shell the tiles still missing, most urgent first: the tiles on screen (nearest
-//!    the centre first), the coarse levels (z <= [`COARSE_Z`], loaded at start and never
-//!    evicted, so there is always something to draw), a one-tile ring around the view, the
-//!    view ahead in the direction of a pan or fling, and the next level out while zooming
-//!    out. The shell fetches with bounded concurrency and cancels requests that drop out
-//!    of the list (`web/tiles.js`);
-//! 4. draw each on-screen tile; where one is missing or still fading in, draw its nearest
-//!    loaded ancestor (upscaled) underneath, and its loaded children above that, so the map
-//!    is never blank. New tiles cross-fade in over [`FADE_SECS`] (instant under
-//!    `prefers-reduced-motion`);
-//! 5. evict least-recently-used tiles beyond the cache cap (1 MiB of GPU memory per tile).
-//!
-//! Seams: tiles share exact edges, the pyramid is downsampled from one full-resolution
-//! image before slicing, samplers clamp to edge, and quads overlap by a hair.
-//!
-//! The pyramid is the real map from `crates/tiler` (#36, #260): 512 px WebP tiles, z 0..8
-//! (plus selective z 9 where hi-res detail exists), only where something is drawn.
-//! `assets/tiles/manifest.txt` lists the tiles that exist ([`TileSet`]), so the viewer never asks
-//! for an empty one.
+//!    the finer level once the first view is complete ([`auto_lod_bias`], #164);
+//! 3. send the shell the color tiles still missing, most urgent first (`tileWant`);
+//! 4. draw each on-screen tile (`TileMaterial` on a unit `Mesh2d` quad); where one is missing or
+//!    still fading in, draw its nearest loaded ancestor underneath, and its loaded children above;
+//! 5. evict least-recently-used tiles beyond the cache cap;
+//! 6. once [`TileCache::first_full_sent`] is true, stream optional `aux/` (`x/`), night `e/`
+//!    (only when `light.night_mix > 0.01`), and `fg/` (`DeviceTier::Standard` only) pyramids and
+//!    sync `TileMaterial` / `FgMaterial` uniforms with [`Daylight`], [`SkyLayer`], and cursor hover.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use bevy::asset::RenderAssetUsages;
 use bevy::camera::visibility::RenderLayers;
+use bevy::image::ImageSampler;
+use bevy::mesh::{Indices, Mesh2d, MeshVertexBufferLayoutRef, PrimitiveTopology};
 use bevy::prelude::*;
-use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+use bevy::render::render_resource::{
+    AsBindGroup, BlendComponent, BlendFactor, BlendOperation, BlendState, Extent3d,
+    RenderPipelineDescriptor, ShaderType, SpecializedMeshPipelineError, TextureDimension,
+    TextureFormat,
+};
+use bevy::shader::ShaderRef;
+use bevy::sprite_render::{
+    AlphaMode2d, Material2d, Material2dKey, Material2dPipeline, MeshMaterial2d,
+};
+use bevy::window::PrimaryWindow;
 
 use crate::camera::CamState;
-use crate::platform::{Params, reduced_motion, send_event, tile_take, tile_want};
+use crate::light::Daylight;
+use crate::platform::{
+    DeviceTier, Params, aux_manifest, aux_take, aux_want, fg_manifest, fg_take, fg_want,
+    night_manifest, night_take, night_want, reduced_motion, send_event, tile_take, tile_want,
+};
+use crate::sky::SkyLayer;
 use crate::world::*;
 
 /// Levels 0..=COARSE_Z are loaded at start and kept: 18 tiles (18 MiB) cover the whole map,
@@ -46,6 +49,14 @@ pub const FADE_SECS: f32 = 0.15;
 const LOOKAHEAD_SECS: f32 = 0.6;
 /// At most this many tiles in one request list.
 const MAX_WANT: usize = 96;
+/// Auxiliary and Night pyramids top out at WORLD_Z (z=8); z9 color tiles map onto z8 ancestors.
+const AUX_MAX_Z: u32 = WORLD_Z;
+/// Maximum cached foreground hero cutouts (`standard` tier only).
+const FG_CACHE_CAP: usize = 24;
+/// Hero foreground cutout z-order: above beach sprites (-78/-77.9) and tide (-80), under sky-ground (-75).
+const FG_Z: f32 = -76.0;
+/// Neutral ground `aux` texel `[R=128, G=128, B=rough4, A=255]` (`cls=0`, `rough=4`, no puddle/glass).
+const AUX_FALLBACK_PX: [u8; 4] = [128, 128, 4 << 2, 255];
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct TileKey {
@@ -77,18 +88,14 @@ impl TileSet {
         self.have.contains(&TileKey { z, x, y })
     }
 
-    /// Whether grid cell (`cx`, `cy`) has detail. Cells are [`CELL_PX`] square from the
-    /// pyramid origin (`docs/grid.md`); 896 = 1.75 tiles, so every cell fully contains at least
-    /// one deepest-level tile that no other cell touches, and that tile exists only if the cell
-    /// has content.
+    /// Whether grid cell (`cx`, `cy`) has detail.
     fn cell_detail(&self, cx: u32, cy: u32) -> bool {
         let (c, t) = (CELL_PX as u32, TILE);
         let inside = |c0: u32| (c0 * c).div_ceil(t)..((c0 + 1) * c) / t;
         inside(cx).any(|x| inside(cy).any(|y| self.has(WORLD_Z, x, y)))
     }
 
-    /// Whether grid cell (`cx`, `cy`) is drawn: detail or base. The feather, the paper and the
-    /// drift back towards the drawing all go by this.
+    /// Whether grid cell (`cx`, `cy`) is drawn: detail or base.
     pub fn cell_drawn(&self, cx: i32, cy: i32) -> bool {
         self.cell_bits(cx, cy) != 0
     }
@@ -143,8 +150,7 @@ impl TileSet {
         (y0..=y1).all(|y| (x0..=x1).all(|x| self.cell_drawn(x, y)))
     }
 
-    /// Share of `r` covered by drawn cells (detail or base), and the centre of that drawn
-    /// part (`None` if nothing in `r` is drawn).
+    /// Share of `r` covered by drawn cells (detail or base), and the centre of that drawn part.
     pub fn drawn_in(&self, r: Rect) -> (f32, Option<Vec2>) {
         let c = CELL_PX;
         let (x0, x1) = (
@@ -184,7 +190,6 @@ impl TileSet {
         let mut rect: Option<[i64; 4]> = None;
         let mut base: Vec<[i64; 4]> = Vec::new();
         for line in text.lines() {
-            // coverage comment lines from the tiler (#137): `# rect|base x0 y0 x1 y1`, cells
             if let Some(rest) = line.strip_prefix('#') {
                 let mut it = rest.split_whitespace();
                 let kind = it.next();
@@ -258,7 +263,7 @@ impl TileSet {
 }
 
 impl TileKey {
-    fn parent(self) -> Option<TileKey> {
+    pub fn parent(self) -> Option<TileKey> {
         (self.z > 0).then(|| TileKey {
             z: self.z - 1,
             x: self.x / 2,
@@ -274,10 +279,10 @@ impl TileKey {
                 y: self.y * 2 + i / 2,
             })
     }
-    fn world_size(self) -> f32 {
+    pub fn world_size(self) -> f32 {
         tile_world_size(self.z)
     }
-    fn rect(self) -> Rect {
+    pub fn rect(self) -> Rect {
         let s = self.world_size();
         Rect::new(
             self.x as f32 * s,
@@ -288,14 +293,344 @@ impl TileKey {
     }
 }
 
+/// Optional sparse tile set parsed from `aux/`, `e/`, or `fg/` manifests (#262, #263).
+#[derive(Debug, Default)]
+pub struct LayerSet {
+    have: HashSet<TileKey>,
+    levels: Vec<u32>,
+}
+
+impl LayerSet {
+    pub fn parse(text: &str, max_z: u32) -> Self {
+        let mut have = HashSet::new();
+        let mut levels = BTreeSet::new();
+        for line in text.lines() {
+            if line.trim_start().starts_with('#') {
+                continue;
+            }
+            let mut it = line.split_whitespace().map(|v| v.parse::<u32>());
+            let (Some(Ok(z)), Some(Ok(x)), Some(Ok(y))) = (it.next(), it.next(), it.next()) else {
+                continue;
+            };
+            if z > max_z {
+                continue;
+            }
+            have.insert(TileKey { z, x, y });
+            levels.insert(z);
+        }
+        Self {
+            have,
+            levels: levels.into_iter().collect(),
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.have.is_empty()
+    }
+
+    pub fn has(&self, k: TileKey) -> bool {
+        self.have.contains(&k)
+    }
+
+    pub fn target_level(&self, color_z: u32) -> Option<u32> {
+        self.levels.iter().copied().rev().find(|&z| z <= color_z)
+    }
+}
+
+/// Resolves the sub-rectangle `(offset_x, offset_y, scale)` inside an ancestor `layer` tile
+/// (`layer.z <= tile.z`) covered by `tile`. Returns `(0.0, 0.0, 1.0)` when equal.
+pub fn map_layer_uv(tile: TileKey, layer: TileKey) -> Vec3 {
+    if tile.z <= layer.z {
+        return Vec3::new(0.0, 0.0, 1.0);
+    }
+    let dz = tile.z - layer.z;
+    if (tile.x >> dz) != layer.x || (tile.y >> dz) != layer.y {
+        return Vec3::new(0.0, 0.0, 1.0);
+    }
+    let scale = 1.0 / (1u32 << dz) as f32;
+    let dx = tile.x - (layer.x << dz);
+    let dy = tile.y - (layer.y << dz);
+    Vec3::new(dx as f32 * scale, dy as f32 * scale, scale)
+}
+
+/// Downsamples an opaque `aux/` RGBA buffer (`cls = B[7:5]`) to a `64 x 64` CPU lookup grid.
+pub fn downsample_semantic_64(w: u32, h: u32, px: &[u8]) -> Box<[u8; 4096]> {
+    let mut grid = Box::new([0u8; 4096]);
+    if w == 0 || h == 0 || px.len() < (w as usize * h as usize * 4) {
+        return grid;
+    }
+    for row in 0..64u32 {
+        let sy = ((row * h + h / 2) / 64).min(h - 1) as usize;
+        for col in 0..64u32 {
+            let sx = ((col * w + w / 2) / 64).min(w - 1) as usize;
+            let idx = (sy * w as usize + sx) * 4 + 2;
+            grid[(row * 64 + col) as usize] = (px[idx] >> 5) & 7;
+        }
+    }
+    grid
+}
+
+fn srgb_to_linear(c: f32) -> f32 {
+    if c <= 0.04045 {
+        c / 12.92
+    } else {
+        ((c + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+fn linear_to_srgb(c: f32) -> f32 {
+    if c <= 0.0031308 {
+        c * 12.92
+    } else {
+        1.055 * c.powf(1.0 / 2.4) - 0.055
+    }
+}
+
+/// Converts unpremultiplied sRGB RGBA8 bytes into linear-premultiplied sRGB RGBA8 bytes
+/// so `BlendFactor::One / OneMinusSrcAlpha` avoids dark/bright fringes along cutout edges.
+pub fn premultiply_srgb_rgba(px: &mut [u8]) {
+    for c in px.as_chunks_mut::<4>().0 {
+        if c[3] == 0 {
+            c[0] = 0;
+            c[1] = 0;
+            c[2] = 0;
+        } else if c[3] < 255 {
+            let a = f32::from(c[3]) / 255.0;
+            for ch in &mut c[..3] {
+                let lin = srgb_to_linear(f32::from(*ch) / 255.0) * a;
+                *ch = (linear_to_srgb(lin).clamp(0.0, 1.0) * 255.0).round() as u8;
+            }
+        }
+    }
+}
+
+/// Unified tile material (#263): strictly 3 textures + 1 sampler (`color_tex`, `aux_tex`,
+/// `lightmap_tex`) for WebGL2 compatibility.
+#[derive(ShaderType, Debug, Clone, Copy, Default, PartialEq)]
+pub struct TileParams {
+    /// rgb: linear daylight tint; w: fade-in alpha (0..1).
+    pub tint_alpha: Vec4,
+    /// xy: aux sub-rect UV offset; z: aux UV scale; w: 1.0 if real aux bound else 0.0.
+    pub aux_uv: Vec4,
+    /// xy: night sub-rect UV offset; z: night UV scale; w: 1.0 if real night bound else 0.0.
+    pub night_uv: Vec4,
+    /// xyz: camera/tile-space `L_cam`; w: daytime `sun_factor` (0..1).
+    pub sun: Vec4,
+    /// x: `night_mix` (0..1); y: `rain_mm_h`; z: `wind_ms`; w: wrapped shader clock (`0.0` reduced motion).
+    pub env: Vec4,
+    /// xy: cursor world pos; z: hovered class (`0..7`, `< 0` inactive); w: quality (`1.0` std, `0.0` low).
+    pub hover: Vec4,
+}
+
+#[derive(Asset, TypePath, AsBindGroup, Debug, Clone)]
+pub struct TileMaterial {
+    #[uniform(0)]
+    pub params: TileParams,
+    #[texture(1)]
+    #[sampler(2)]
+    pub color_tex: Handle<Image>,
+    #[texture(3)]
+    pub aux_tex: Handle<Image>,
+    #[texture(4)]
+    pub lightmap_tex: Handle<Image>,
+}
+
+impl Material2d for TileMaterial {
+    fn fragment_shader() -> ShaderRef {
+        "shaders/tile.wesl".into()
+    }
+    fn alpha_mode(&self) -> AlphaMode2d {
+        AlphaMode2d::Blend
+    }
+}
+
+#[derive(ShaderType, Debug, Clone, Copy, Default, PartialEq)]
+pub struct FgParams {
+    /// rgb: linear daylight tint; w: fade-in alpha (0..1).
+    pub tint_alpha: Vec4,
+    /// xy: night sub-rect UV offset; z: night UV scale; w: 1.0 if real night bound else 0.0.
+    pub night_uv: Vec4,
+    /// xy: cursor world pos; z: hover active (`>= 0.0`, `< 0.0` inactive); w: `night_mix` (0..1).
+    pub hover: Vec4,
+}
+
+#[derive(Asset, TypePath, AsBindGroup, Debug, Clone)]
+pub struct FgMaterial {
+    #[uniform(0)]
+    pub params: FgParams,
+    #[texture(1)]
+    #[sampler(2)]
+    pub color_tex: Handle<Image>,
+    #[texture(3)]
+    pub lightmap_tex: Handle<Image>,
+}
+
+impl Material2d for FgMaterial {
+    fn fragment_shader() -> ShaderRef {
+        "shaders/fg.wesl".into()
+    }
+    fn alpha_mode(&self) -> AlphaMode2d {
+        AlphaMode2d::Blend
+    }
+    fn specialize(
+        _pipeline: &Material2dPipeline,
+        descriptor: &mut RenderPipelineDescriptor,
+        _layout: &MeshVertexBufferLayoutRef,
+        _key: Material2dKey<Self>,
+    ) -> Result<(), SpecializedMeshPipelineError> {
+        if let Some(target) = descriptor
+            .fragment
+            .as_mut()
+            .and_then(|f| f.targets.first_mut())
+            .and_then(|t| t.as_mut())
+        {
+            target.blend = Some(BlendState {
+                color: BlendComponent {
+                    src_factor: BlendFactor::One,
+                    dst_factor: BlendFactor::OneMinusSrcAlpha,
+                    operation: BlendOperation::Add,
+                },
+                alpha: BlendComponent {
+                    src_factor: BlendFactor::Zero,
+                    dst_factor: BlendFactor::One,
+                    operation: BlendOperation::Add,
+                },
+            });
+        }
+        Ok(())
+    }
+}
+
+/// Shared unit quad mesh (UV top-left `(0, 0)` to bottom-right `(1, 1)`) and fallback textures.
+#[derive(Resource)]
+pub struct TileLayerAssets {
+    pub quad: Handle<Mesh>,
+    pub fallback_aux: Handle<Image>,
+    pub fallback_night: Handle<Image>,
+}
+
+fn unit_tile_mesh() -> Mesh {
+    let mut mesh = Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    mesh.insert_attribute(
+        Mesh::ATTRIBUTE_POSITION,
+        vec![
+            [-0.5, 0.5, 0.0],
+            [0.5, 0.5, 0.0],
+            [0.5, -0.5, 0.0],
+            [-0.5, -0.5, 0.0],
+        ],
+    );
+    mesh.insert_attribute(
+        Mesh::ATTRIBUTE_UV_0,
+        vec![[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]],
+    );
+    mesh.insert_indices(Indices::U16(vec![0, 1, 2, 0, 2, 3]));
+    mesh
+}
+
+pub fn setup_assets(
+    mut commands: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut images: ResMut<Assets<Image>>,
+) {
+    let mut fallback_aux = Image::new(
+        Extent3d {
+            width: 1,
+            height: 1,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        AUX_FALLBACK_PX.to_vec(),
+        TextureFormat::Rgba8Unorm,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    fallback_aux.sampler = ImageSampler::nearest();
+
+    let fallback_night = Image::new(
+        Extent3d {
+            width: 1,
+            height: 1,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        vec![0, 0, 0, 255],
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+
+    commands.insert_resource(TileLayerAssets {
+        quad: meshes.add(unit_tile_mesh()),
+        fallback_aux: images.add(fallback_aux),
+        fallback_night: images.add(fallback_night),
+    });
+
+    commands.insert_resource(AuxNightCaches {
+        aux_set: LayerSet::parse(&aux_manifest(), AUX_MAX_Z),
+        night_set: LayerSet::parse(&night_manifest(), AUX_MAX_Z),
+        fg_set: LayerSet::parse(&fg_manifest(), AUX_MAX_Z),
+        aux: LayerTileCache::default(),
+        night: LayerTileCache::default(),
+        fg: HashMap::new(),
+        fg_sent: Vec::new(),
+        visible_rect: Rect::default(),
+        visible_center: Vec2::ZERO,
+        visible_z: 0,
+    });
+}
+
 struct Entry {
     _image: Handle<Image>,
     entity: Entity,
-    /// When the texture arrived (seconds), for the fade.
+    material: Handle<TileMaterial>,
     arrived: f64,
     last_used: u64,
-    /// Coarse levels are never evicted.
     pinned: bool,
+    visible: bool,
+    cur_alpha: f32,
+    last_aux: Option<TileKey>,
+    last_night: Option<TileKey>,
+    last_params: TileParams,
+}
+
+struct LayerEntry {
+    image: Handle<Image>,
+    last_used: u64,
+    pinned: bool,
+    sem64: Option<Box<[u8; 4096]>>,
+}
+
+#[derive(Default)]
+struct LayerTileCache {
+    entries: HashMap<TileKey, LayerEntry>,
+    sent: Vec<u32>,
+}
+
+struct FgEntry {
+    _image: Handle<Image>,
+    entity: Entity,
+    material: Handle<FgMaterial>,
+    arrived: f64,
+    last_used: u64,
+    visible: bool,
+    last_night: Option<TileKey>,
+    last_params: FgParams,
+}
+
+#[derive(Resource, Default)]
+pub struct AuxNightCaches {
+    aux_set: LayerSet,
+    night_set: LayerSet,
+    fg_set: LayerSet,
+    aux: LayerTileCache,
+    night: LayerTileCache,
+    fg: HashMap<TileKey, FgEntry>,
+    fg_sent: Vec<u32>,
+    visible_rect: Rect,
+    visible_center: Vec2,
+    visible_z: u32,
 }
 
 #[derive(Resource, Default)]
@@ -336,21 +671,11 @@ impl TileCache {
     }
 }
 
-/// Level-of-detail bias when `?lodbias=` is not given (#164), once the first view is complete
-/// (before that the level is rounded, bias 0, so the first view loads as fast as before and
-/// then sharpens). Bias 0 rounds to the nearest level, so a texel can cover up to 1.41
-/// physical px (magnified, soft). 0.45 takes the finer level unless the texel would be at
-/// most 2^0.05 = 1.035 px (so a view a hair off a power of two, like the home view at scale
-/// 3.98 on a 2x screen, does not fetch 4x the tiles for a 0.5 % gain): a texel covers 0.52 to
-/// 1.035 physical px. Screens at 3x and above (phones) have very small pixels and many of
-/// them, so they are capped at 0.2: at most 2^0.3 = 1.23 px, for fewer extra tiles.
 pub fn auto_lod_bias(dpr: f32) -> f32 {
     if dpr >= 2.5 { 0.2 } else { 0.45 }
 }
 
 pub fn choose_level(cam: &CamState, bias: f32) -> u32 {
-    // texel size at level z is 2^(WORLD_Z - z) world px; match it to one physical px, biased
-    // to the finer level by `bias` (0 = nearest, 0.5 = always the finer one)
     let k = (cam.world_per_physical_px().log2() - bias + 0.5).floor();
     (WORLD_Z as i32 - k as i32).clamp(0, MAX_Z as i32) as u32
 }
@@ -381,9 +706,46 @@ fn tiles_in(set: &TileSet, z: u32, r: Rect, c: Vec2) -> Vec<TileKey> {
     out
 }
 
-/// Tiles to draw for a view at level `z`: the existing level-`z` tiles, plus, where the
-/// pyramid stops above `z` over drawn cells (the base layer exists only up to z 5, #137), the
-/// deepest existing tile there, drawn under its children. Nearest to `c` first.
+/// Sparse layer tile coverage (`aux/`, `e/`, `fg/`), walking up to the finest existing ancestor.
+fn cover_sparse(set: &LayerSet, z: u32, r: Rect, c: Vec2) -> Vec<TileKey> {
+    if set.is_empty() {
+        return Vec::new();
+    }
+    let Some(tz) = set.target_level(z) else {
+        return Vec::new();
+    };
+    let s = tile_world_size(tz);
+    let (cols, rows) = itaverso_shared::pyramid::level_tiles(tz as u8);
+    let x0 = (r.min.x / s).floor().max(0.0) as u32;
+    let x1 = ((r.max.x / s).ceil().max(0.0) as u32).min(cols);
+    let y0 = (-r.max.y / s).floor().max(0.0) as u32;
+    let y1 = ((-r.min.y / s).ceil().max(0.0) as u32).min(rows);
+
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+    for y in y0..y1 {
+        for x in x0..x1 {
+            let mut cur = Some(TileKey { z: tz, x, y });
+            while let Some(k) = cur {
+                if set.has(k) {
+                    if seen.insert(k) {
+                        out.push(k);
+                    }
+                    break;
+                }
+                cur = k.parent();
+            }
+        }
+    }
+    out.sort_by(|a, b| {
+        a.rect()
+            .center()
+            .distance_squared(c)
+            .total_cmp(&b.rect().center().distance_squared(c))
+    });
+    out
+}
+
 fn cover(set: &TileSet, z: u32, r: Rect, c: Vec2) -> Vec<TileKey> {
     fn walk(set: &TileSet, t: TileKey, z: u32, r: Rect, out: &mut Vec<TileKey>) {
         if t.z == z {
@@ -419,31 +781,48 @@ fn cover(set: &TileSet, z: u32, r: Rect, c: Vec2) -> Vec<TileKey> {
     out
 }
 
-/// Whether two rectangles share some area (not just an edge).
 fn overlaps(a: Rect, b: Rect) -> bool {
     a.min.x < b.max.x && b.min.x < a.max.x && a.min.y < b.max.y && b.min.y < a.max.y
 }
 
-fn spawn_sprite(commands: &mut Commands, key: TileKey, image: Handle<Image>) -> Entity {
-    let s = key.world_size();
-    // ~0.02% overlap hides any sub-pixel crack between neighbours without visible doubling
-    let size = Vec2::splat(s * 1.0002);
+fn spawn_tile_entity(
+    commands: &mut Commands,
+    assets: &TileLayerAssets,
+    key: TileKey,
+    material: Handle<TileMaterial>,
+) -> Entity {
+    let s = key.world_size() * 1.0002;
     commands
         .spawn((
-            Sprite {
-                image,
-                custom_size: Some(size),
-                color: Color::srgba(1.0, 1.0, 1.0, 0.0),
-                ..default()
-            },
-            Transform::from_translation(key.rect().center().extend(-100.0)),
+            Mesh2d(assets.quad.clone()),
+            MeshMaterial2d(material),
+            Transform::from_translation(key.rect().center().extend(-100.0))
+                .with_scale(Vec3::new(s, s, 1.0)),
             Visibility::Hidden,
             RenderLayers::layer(0),
         ))
         .id()
 }
 
-/// Smoothstep fade-in for a tile that arrived at `arrived`.
+fn spawn_fg_entity(
+    commands: &mut Commands,
+    assets: &TileLayerAssets,
+    key: TileKey,
+    material: Handle<FgMaterial>,
+) -> Entity {
+    let s = key.world_size() * 1.0002;
+    commands
+        .spawn((
+            Mesh2d(assets.quad.clone()),
+            MeshMaterial2d(material),
+            Transform::from_translation(key.rect().center().extend(FG_Z))
+                .with_scale(Vec3::new(s, s, 1.0)),
+            Visibility::Hidden,
+            RenderLayers::layer(0),
+        ))
+        .id()
+}
+
 fn fade(now: f64, arrived: f64) -> f32 {
     if reduced_motion() {
         return 1.0;
@@ -459,12 +838,16 @@ pub fn stream_tiles(
     params: Res<Params>,
     set: Res<TileSet>,
     time: Res<Time<Real>>,
+    assets: Res<TileLayerAssets>,
     mut images: ResMut<Assets<Image>>,
+    mut materials: ResMut<Assets<TileMaterial>>,
     mut cache: ResMut<TileCache>,
-    mut q: Query<(&mut Visibility, &mut Transform, &mut Sprite)>,
+    mut layers: ResMut<AuxNightCaches>,
+    mut q: Query<(&mut Visibility, &mut Transform)>,
 ) {
     cache.frame += 1;
     let frame = cache.frame;
+    let layers = &mut *layers;
     let now = time.elapsed_secs_f64();
     let dt = time.delta_secs().max(1e-4);
 
@@ -489,16 +872,36 @@ pub fn stream_tiles(
             TextureFormat::Rgba8UnormSrgb,
             RenderAssetUsages::RENDER_WORLD,
         ));
-        let entity = spawn_sprite(&mut commands, key, image.clone());
+        let initial_params = TileParams {
+            tint_alpha: Vec4::new(1.0, 1.0, 1.0, 0.0),
+            aux_uv: Vec4::new(0.0, 0.0, 1.0, 0.0),
+            night_uv: Vec4::new(0.0, 0.0, 1.0, 0.0),
+            sun: Vec4::Z,
+            env: Vec4::ZERO,
+            hover: Vec4::new(0.0, 0.0, -1.0, 1.0),
+        };
+        let material = materials.add(TileMaterial {
+            params: initial_params,
+            color_tex: image.clone(),
+            aux_tex: assets.fallback_aux.clone(),
+            lightmap_tex: assets.fallback_night.clone(),
+        });
+        let entity = spawn_tile_entity(&mut commands, &assets, key, material.clone());
         cache.requested_total += 1;
         cache.entries.insert(
             key,
             Entry {
                 _image: image,
                 entity,
+                material,
                 arrived: now,
                 last_used: frame,
                 pinned: z <= COARSE_Z,
+                visible: false,
+                cur_alpha: 0.0,
+                last_aux: None,
+                last_night: None,
+                last_params: initial_params,
             },
         );
     }
@@ -524,6 +927,9 @@ pub fn stream_tiles(
     cache.level = z;
     let view = cam.view_rect();
     let c = cam.center;
+    layers.visible_rect = view;
+    layers.visible_center = c;
+    layers.visible_z = z;
     let visible = cover(&set, z, view, c);
 
     // 3. request list, most urgent first
@@ -536,8 +942,6 @@ pub fn stream_tiles(
     if cam.moving && cache.velocity.length() > cam.scale * 30.0 {
         let ahead =
             Rect::from_center_size(view.center() + cache.velocity * LOOKAHEAD_SECS, view.size());
-        // cover(), not tiles_in(): over base-only cells the pyramid stops at z 5, so the
-        // look-ahead must ask for that deepest tile too (Bugbot on #159)
         order.extend(cover(&set, z, ahead.inflate(s * 0.5), ahead.center()));
     }
     if cache.zoom_rate > 0.2 && z > 0 {
@@ -562,7 +966,7 @@ pub fn stream_tiles(
     }
 
     // 4. what to draw: on-screen tiles, plus fallbacks under the missing / fading ones
-    let mut show: HashMap<TileKey, f32> = HashMap::new(); // key -> alpha
+    let mut show: HashMap<TileKey, f32> = HashMap::new();
     let mut loaded_wanted = 0;
     let mut blank = 0;
     for k in &visible {
@@ -616,8 +1020,6 @@ pub fn stream_tiles(
         cache.first_tile_sent = true;
         send_event("first_tile", &format!("{{\"t\":{now:.3}}}"));
     }
-    // also sent when the view starts over undrawn paper only (no tiles wanted), so the
-    // shell's splash still fades to the map
     if !cache.first_full_sent && all_loaded {
         cache.first_full_sent = true;
         send_event(
@@ -626,16 +1028,17 @@ pub fn stream_tiles(
         );
     }
 
-    // draw order: the current level on top, then its children, then ancestors nearest first
+    // draw order: current level on top, then children, then ancestors nearest first
     for (key, e) in cache.entries.iter_mut() {
-        let Ok((mut vis, mut tf, mut sprite)) = q.get_mut(e.entity) else {
+        let Ok((mut vis, mut tf)) = q.get_mut(e.entity) else {
             continue;
         };
         let alpha = show.get(key).copied();
-        if alpha.is_some() {
+        e.visible = alpha.is_some();
+        if e.visible {
             e.last_used = frame;
         }
-        let v = if alpha.is_some() {
+        let v = if e.visible {
             Visibility::Inherited
         } else {
             Visibility::Hidden
@@ -644,9 +1047,7 @@ pub fn stream_tiles(
             *vis = v;
         }
         if let Some(a) = alpha {
-            if sprite.color.alpha() != a {
-                sprite.color.set_alpha(a);
-            }
+            e.cur_alpha = a;
             let order = match key.z.cmp(&z) {
                 std::cmp::Ordering::Equal => -100.0,
                 std::cmp::Ordering::Greater => -101.0,
@@ -659,7 +1060,7 @@ pub fn stream_tiles(
     }
     cache.visible = show.len();
 
-    // 5. LRU eviction above the memory cap (never what is in use this frame, never coarse)
+    // 5. LRU eviction above the memory cap
     let cap = params.effective_tile_cache(cam.viewport.min_element());
     if cache.entries.len() > cap {
         let mut lru: Vec<(u64, TileKey)> = cache
@@ -679,14 +1080,497 @@ pub fn stream_tiles(
     }
 }
 
+fn find_loaded_ancestor(key: TileKey, layer: &LayerTileCache) -> Option<(TileKey, &Handle<Image>)> {
+    let mut cur = Some(TileKey {
+        z: key.z.min(AUX_MAX_Z),
+        x: if key.z > AUX_MAX_Z {
+            key.x >> (key.z - AUX_MAX_Z)
+        } else {
+            key.x
+        },
+        y: if key.z > AUX_MAX_Z {
+            key.y >> (key.z - AUX_MAX_Z)
+        } else {
+            key.y
+        },
+    });
+    while let Some(k) = cur {
+        if let Some(e) = layer.entries.get(&k) {
+            return Some((k, &e.image));
+        }
+        cur = k.parent();
+    }
+    None
+}
+
+fn lookup_hover_class(world: Vec2, aux: &LayerTileCache) -> Option<u8> {
+    let (w, h) = itaverso_shared::pyramid::CANVAS_PX;
+    let pyr = Vec2::new(world.x, -world.y);
+    if pyr.x < 0.0 || pyr.y < 0.0 || pyr.x >= w as f32 || pyr.y >= h as f32 {
+        return None;
+    }
+    // Check from deepest level down to 0 inside loaded aux entries.
+    for z in (0..=AUX_MAX_Z).rev() {
+        let s = tile_world_size(z);
+        let tx = (pyr.x / s).floor() as u32;
+        let ty = (pyr.y / s).floor() as u32;
+        let k = TileKey { z, x: tx, y: ty };
+        if let Some(e) = aux.entries.get(&k)
+            && let Some(grid) = e.sem64.as_ref()
+        {
+            let lx = ((pyr.x / s - tx as f32) * 64.0).clamp(0.0, 63.0) as usize;
+            let ly = ((pyr.y / s - ty as f32) * 64.0).clamp(0.0, 63.0) as usize;
+            return Some(grid[ly * 64 + lx]);
+        }
+    }
+    None
+}
+
+fn sync_layer_cache(
+    set: &LayerSet,
+    cache: &mut LayerTileCache,
+    visible: &[TileKey],
+    take: fn() -> Option<([u32; 3], u32, u32, Vec<u8>)>,
+    want_fn: fn(&[u32]),
+    uploads: usize,
+    frame: u64,
+    is_aux: bool,
+    images: &mut Assets<Image>,
+) {
+    if set.is_empty() {
+        return;
+    }
+    for _ in 0..uploads {
+        let Some(([z, x, y], w, h, px)) = take() else {
+            break;
+        };
+        let key = TileKey { z, x, y };
+        if z > AUX_MAX_Z || cache.entries.contains_key(&key) {
+            continue;
+        }
+        let sem64 = is_aux.then(|| downsample_semantic_64(w, h, &px));
+        let mut img = Image::new(
+            Extent3d {
+                width: w,
+                height: h,
+                depth_or_array_layers: 1,
+            },
+            TextureDimension::D2,
+            px,
+            if is_aux {
+                TextureFormat::Rgba8Unorm
+            } else {
+                TextureFormat::Rgba8UnormSrgb
+            },
+            RenderAssetUsages::RENDER_WORLD,
+        );
+        if is_aux {
+            img.sampler = ImageSampler::nearest();
+        }
+        cache.entries.insert(
+            key,
+            LayerEntry {
+                image: images.add(img),
+                last_used: frame,
+                pinned: z <= COARSE_Z,
+                sem64,
+            },
+        );
+    }
+
+    let mut coarse: Vec<TileKey> = set
+        .have
+        .iter()
+        .copied()
+        .filter(|k| k.z <= COARSE_Z)
+        .collect();
+    coarse.sort_unstable_by_key(|k| (k.z, k.y, k.x));
+    let mut order: Vec<TileKey> = visible.to_vec();
+    order.extend(coarse);
+    let mut seen = HashSet::new();
+    let mut want = Vec::new();
+    for k in order {
+        if !seen.insert(k) || !set.has(k) {
+            continue;
+        }
+        if let Some(e) = cache.entries.get_mut(&k) {
+            e.last_used = frame;
+        } else if want.len() < MAX_WANT * 3 {
+            want.extend([k.z, k.x, k.y]);
+        }
+    }
+    if want != cache.sent {
+        want_fn(&want);
+        cache.sent = want;
+    }
+}
+
+fn evict_layer_cache(cache: &mut LayerTileCache, cap: usize, frame: u64) {
+    if cache.entries.len() > cap {
+        let mut lru: Vec<(u64, TileKey)> = cache
+            .entries
+            .iter()
+            .filter(|(_, e)| e.last_used != frame && !e.pinned)
+            .map(|(k, e)| (e.last_used, *k))
+            .collect();
+        lru.sort_unstable_by_key(|x| x.0);
+        let excess = cache.entries.len() - cap;
+        for (_, k) in lru.into_iter().take(excess) {
+            cache.entries.remove(&k);
+        }
+    }
+}
+
+/// Streams `aux/`, `e/`, and `fg/` after `first_full_sent` and keeps `TileMaterial` +
+/// `FgMaterial` synchronized with `Daylight`, `SkyLayer`, and pointer hover.
+#[allow(clippy::too_many_arguments)]
+pub fn sync_materials(
+    mut commands: Commands,
+    params: Res<Params>,
+    cam: Res<CamState>,
+    time: Res<Time<Real>>,
+    light: Res<Daylight>,
+    sky: Res<SkyLayer>,
+    windows: Query<&Window, With<PrimaryWindow>>,
+    assets: Res<TileLayerAssets>,
+    mut images: ResMut<Assets<Image>>,
+    mut cache: ResMut<TileCache>,
+    mut layers: ResMut<AuxNightCaches>,
+    mut tile_mats: ResMut<Assets<TileMaterial>>,
+    mut fg_mats: ResMut<Assets<FgMaterial>>,
+    mut vis_q: Query<&mut Visibility>,
+) {
+    let frame = cache.frame;
+    let layers = &mut *layers;
+    let now = time.elapsed_secs_f64();
+    let layer_cap = params.effective_depth_cache();
+    let active_z = layers.visible_z.min(AUX_MAX_Z);
+
+    if cache.first_full_sent {
+        if !layers.aux_set.is_empty() {
+            let need_aux = cover_sparse(
+                &layers.aux_set,
+                active_z,
+                layers.visible_rect,
+                layers.visible_center,
+            );
+            sync_layer_cache(
+                &layers.aux_set,
+                &mut layers.aux,
+                &need_aux,
+                aux_take,
+                aux_want,
+                params.uploads,
+                frame,
+                true,
+                &mut images,
+            );
+        }
+
+        if light.night_mix > 0.01 && !layers.night_set.is_empty() {
+            let need_night = cover_sparse(
+                &layers.night_set,
+                active_z,
+                layers.visible_rect,
+                layers.visible_center,
+            );
+            sync_layer_cache(
+                &layers.night_set,
+                &mut layers.night,
+                &need_night,
+                night_take,
+                night_want,
+                params.uploads,
+                frame,
+                false,
+                &mut images,
+            );
+        } else {
+            if !layers.night.sent.is_empty() {
+                night_want(&[]);
+                layers.night.sent.clear();
+            }
+            if !layers.night.entries.is_empty() {
+                layers.night.entries.clear();
+            }
+        }
+
+        if active_z >= 6 && params.tier == DeviceTier::Standard && !layers.fg_set.is_empty() {
+            for _ in 0..params.uploads {
+                let Some(([z, x, y], w, h, mut px)) = fg_take() else {
+                    break;
+                };
+                let key = TileKey { z, x, y };
+                if z > AUX_MAX_Z || layers.fg.contains_key(&key) {
+                    continue;
+                }
+                premultiply_srgb_rgba(&mut px);
+                let image = images.add(Image::new(
+                    Extent3d {
+                        width: w,
+                        height: h,
+                        depth_or_array_layers: 1,
+                    },
+                    TextureDimension::D2,
+                    px,
+                    TextureFormat::Rgba8UnormSrgb,
+                    RenderAssetUsages::RENDER_WORLD,
+                ));
+                let initial = FgParams {
+                    tint_alpha: Vec4::new(1.0, 1.0, 1.0, 0.0),
+                    night_uv: Vec4::new(0.0, 0.0, 1.0, 0.0),
+                    hover: Vec4::new(0.0, 0.0, -1.0, 0.0),
+                };
+                let mat = fg_mats.add(FgMaterial {
+                    params: initial,
+                    color_tex: image.clone(),
+                    lightmap_tex: assets.fallback_night.clone(),
+                });
+                let entity = spawn_fg_entity(&mut commands, &assets, key, mat.clone());
+                layers.fg.insert(
+                    key,
+                    FgEntry {
+                        _image: image,
+                        entity,
+                        material: mat,
+                        arrived: now,
+                        last_used: frame,
+                        visible: false,
+                        last_night: None,
+                        last_params: initial,
+                    },
+                );
+            }
+            let need_fg = cover_sparse(
+                &layers.fg_set,
+                active_z,
+                layers.visible_rect,
+                layers.visible_center,
+            );
+            let mut want = Vec::new();
+            let mut active_fg = HashSet::new();
+            for k in &need_fg {
+                active_fg.insert(*k);
+                if let Some(e) = layers.fg.get_mut(k) {
+                    e.last_used = frame;
+                } else if want.len() < MAX_WANT * 3 {
+                    want.extend([k.z, k.x, k.y]);
+                }
+            }
+            if want != layers.fg_sent {
+                fg_want(&want);
+                layers.fg_sent = want;
+            }
+            if layers.fg.len() > FG_CACHE_CAP {
+                let mut lru: Vec<(u64, TileKey)> = layers
+                    .fg
+                    .iter()
+                    .filter(|(_, e)| e.last_used != frame)
+                    .map(|(k, e)| (e.last_used, *k))
+                    .collect();
+                lru.sort_unstable_by_key(|x| x.0);
+                let excess = layers.fg.len() - FG_CACHE_CAP;
+                for (_, k) in lru.into_iter().take(excess) {
+                    if let Some(e) = layers.fg.remove(&k) {
+                        commands.entity(e.entity).despawn();
+                    }
+                }
+            }
+            for (k, e) in layers.fg.iter_mut() {
+                e.visible = active_fg.contains(k);
+                let Ok(mut vis) = vis_q.get_mut(e.entity) else {
+                    continue;
+                };
+                let target_v = if e.visible {
+                    Visibility::Inherited
+                } else {
+                    Visibility::Hidden
+                };
+                if *vis != target_v {
+                    *vis = target_v;
+                }
+            }
+        } else {
+            if !layers.fg_sent.is_empty() {
+                fg_want(&[]);
+                layers.fg_sent.clear();
+            }
+            for (_, e) in layers.fg.drain() {
+                commands.entity(e.entity).despawn();
+            }
+        }
+    }
+
+    // Touch last_used on loaded aux/night ancestors actually referenced by visible color tiles
+    let mut bump_aux = Vec::new();
+    let mut bump_night = Vec::new();
+
+    let cursor_world = windows
+        .single()
+        .ok()
+        .and_then(|w| w.cursor_position())
+        .map(|p| cam.screen_to_world(p));
+    let hover_cls = cursor_world.and_then(|w| lookup_hover_class(w, &layers.aux));
+    let hover_vec = match (cursor_world, hover_cls) {
+        (Some(w), Some(cls)) => Vec4::new(
+            w.x,
+            w.y,
+            f32::from(cls),
+            if params.tier == DeviceTier::Low {
+                0.0
+            } else {
+                1.0
+            },
+        ),
+        _ => Vec4::new(
+            0.0,
+            0.0,
+            -1.0,
+            if params.tier == DeviceTier::Low {
+                0.0
+            } else {
+                1.0
+            },
+        ),
+    };
+    let fg_hover_vec = match cursor_world {
+        Some(w) => Vec4::new(w.x, w.y, 1.0, light.night_mix),
+        None => Vec4::new(0.0, 0.0, -1.0, light.night_mix),
+    };
+    let clock = if reduced_motion() {
+        0.0
+    } else {
+        ((now % 600.0) as f32).max(0.001)
+    };
+    let sun_vec = light.sun_dir_cam.extend(light.sun_factor);
+    let [tr, tg, tb] = light.tint;
+
+    for (key, e) in cache.entries.iter_mut() {
+        if !e.visible {
+            continue;
+        }
+        let aux_hit = find_loaded_ancestor(*key, &layers.aux);
+        let (aux_key, aux_handle, aux_uv) = match aux_hit {
+            Some((ak, handle)) => {
+                bump_aux.push(ak);
+                (
+                    Some(ak),
+                    Some(handle.clone()),
+                    map_layer_uv(*key, ak).extend(1.0),
+                )
+            }
+            None => (None, None, Vec4::new(0.0, 0.0, 1.0, 0.0)),
+        };
+
+        let night_hit = if light.night_mix > 0.01 {
+            find_loaded_ancestor(*key, &layers.night)
+        } else {
+            None
+        };
+        let (night_key, night_handle, night_uv) = match night_hit {
+            Some((nk, handle)) => {
+                bump_night.push(nk);
+                (
+                    Some(nk),
+                    Some(handle.clone()),
+                    map_layer_uv(*key, nk).extend(1.0),
+                )
+            }
+            None => (None, None, Vec4::new(0.0, 0.0, 1.0, 0.0)),
+        };
+
+        // Only advance the animation clock on tiles that actually have aux or active night layers
+        let tile_clock = if aux_key.is_some() || (night_key.is_some() && light.night_mix > 0.01) {
+            clock
+        } else {
+            0.0
+        };
+        let env_vec = Vec4::new(light.night_mix, sky.rain_mm_h(), sky.wind_ms(), tile_clock);
+
+        let next_params = TileParams {
+            tint_alpha: Vec4::new(tr, tg, tb, e.cur_alpha),
+            aux_uv,
+            night_uv,
+            sun: sun_vec,
+            env: env_vec,
+            hover: hover_vec,
+        };
+        let tex_changed = aux_key != e.last_aux || night_key != e.last_night;
+        if (tex_changed || next_params != e.last_params)
+            && let Some(mut mat) = tile_mats.get_mut(&e.material)
+        {
+            mat.params = next_params;
+            if aux_key != e.last_aux {
+                mat.aux_tex = aux_handle.unwrap_or_else(|| assets.fallback_aux.clone());
+                e.last_aux = aux_key;
+            }
+            if night_key != e.last_night {
+                mat.lightmap_tex = night_handle.unwrap_or_else(|| assets.fallback_night.clone());
+                e.last_night = night_key;
+            }
+            e.last_params = next_params;
+        }
+    }
+
+    for (key, e) in layers.fg.iter_mut() {
+        if !e.visible {
+            continue;
+        }
+        let night_hit = if light.night_mix > 0.01 {
+            find_loaded_ancestor(*key, &layers.night)
+        } else {
+            None
+        };
+        let (night_key, night_handle, night_uv) = match night_hit {
+            Some((nk, handle)) => {
+                bump_night.push(nk);
+                (
+                    Some(nk),
+                    Some(handle.clone()),
+                    map_layer_uv(*key, nk).extend(1.0),
+                )
+            }
+            None => (None, None, Vec4::new(0.0, 0.0, 1.0, 0.0)),
+        };
+        let next_params = FgParams {
+            tint_alpha: Vec4::new(tr, tg, tb, fade(now, e.arrived)),
+            night_uv,
+            hover: fg_hover_vec,
+        };
+        if (night_key != e.last_night || next_params != e.last_params)
+            && let Some(mut mat) = fg_mats.get_mut(&e.material)
+        {
+            mat.params = next_params;
+            if night_key != e.last_night {
+                mat.lightmap_tex = night_handle.unwrap_or_else(|| assets.fallback_night.clone());
+                e.last_night = night_key;
+            }
+            e.last_params = next_params;
+        }
+    }
+
+    for ak in bump_aux {
+        if let Some(e) = layers.aux.entries.get_mut(&ak) {
+            e.last_used = frame;
+        }
+    }
+    for nk in bump_night {
+        if let Some(e) = layers.night.entries.get_mut(&nk) {
+            e.last_used = frame;
+        }
+    }
+    if cache.first_full_sent {
+        evict_layer_cache(&mut layers.aux, layer_cap, frame);
+        evict_layer_cache(&mut layers.night, layer_cap, frame);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn sparse_z9_streams_over_z8_detail_without_breaking_cells() {
-        // z8 tile (112, 30) covers canvas 0.. (cell 112/113 area in pyramid coords for x>0).
-        // Cell (cx=64, cy=17) spans x=57344..58240 -> inside z8 x=112..113; full inside z8 tile is x=112..113.
         let man = "# rect 0 0 128 32\n\
                    0 0 0 a0\n\
                    6 28 7 b0\n\
@@ -695,7 +1579,6 @@ mod tests {
                    8 113 30 d1\n\
                    9 224 60 e0\n";
         let set = TileSet::parse(man);
-        // cell_detail stays pinned to WORLD_Z=8; (64, 17) lies inside (112..113, 30)
         assert!(set.has(WORLD_Z, 112, 30));
         assert!(set.has(MAX_Z, 224, 60));
         assert_eq!(
@@ -724,14 +1607,12 @@ mod tests {
         cam.scale = 1.0;
         assert_eq!(choose_level(&cam, 0.0), 8);
 
-        // Sparse cover at z=9: quadrant (224, 60) uses z9, adjacent uncovered quadrants of z8 (112, 30) fall back to z8.
         let r = TileKey {
             z: 8,
             x: 112,
             y: 30,
         }
         .rect();
-        // Walk from root manually only needs intermediate nodes present: add full chain 0..=8 above 112,30.
         let mut full_man = String::from("# rect 0 0 128 32\n8 112 30 a\n9 224 60 b\n");
         let mut cur = TileKey {
             z: 8,
@@ -754,5 +1635,126 @@ mod tests {
             x: 112,
             y: 30
         }));
+    }
+
+    #[test]
+    fn map_layer_uv_maps_quadrants_and_multi_zoom_ancestors() {
+        let z8 = TileKey {
+            z: 8,
+            x: 112,
+            y: 30,
+        };
+        assert_eq!(map_layer_uv(z8, z8), Vec3::new(0.0, 0.0, 1.0));
+
+        let tl = TileKey {
+            z: 9,
+            x: 224,
+            y: 60,
+        };
+        let tr = TileKey {
+            z: 9,
+            x: 225,
+            y: 60,
+        };
+        let bl = TileKey {
+            z: 9,
+            x: 224,
+            y: 61,
+        };
+        let br = TileKey {
+            z: 9,
+            x: 225,
+            y: 61,
+        };
+        assert_eq!(map_layer_uv(tl, z8), Vec3::new(0.0, 0.0, 0.5));
+        assert_eq!(map_layer_uv(tr, z8), Vec3::new(0.5, 0.0, 0.5));
+        assert_eq!(map_layer_uv(bl, z8), Vec3::new(0.0, 0.5, 0.5));
+        assert_eq!(map_layer_uv(br, z8), Vec3::new(0.5, 0.5, 0.5));
+
+        let z7 = z8.parent().unwrap();
+        assert_eq!(map_layer_uv(br, z7), Vec3::new(0.25, 0.25, 0.25));
+    }
+
+    #[test]
+    fn downsample_semantic_64_preserves_3bit_class_at_sample_points() {
+        let mut px = vec![0u8; 256 * 256 * 4];
+        for y in 0..256usize {
+            for x in 0..256usize {
+                let p = (y * 256 + x) * 4;
+                let cls = if x < 128 && y < 128 {
+                    3u8
+                } else if x >= 128 && y >= 128 {
+                    6u8
+                } else {
+                    1u8
+                };
+                px[p + 2] = (cls << 5) | 0b0001_0000;
+                px[p + 3] = 255;
+            }
+        }
+        let g = downsample_semantic_64(256, 256, &px);
+        assert_eq!(g[0], 3);
+        assert_eq!(g[31 * 64 + 31], 3);
+        assert_eq!(g[32 * 64 + 32], 6);
+        assert_eq!(g[63 * 64 + 63], 6);
+        assert_eq!(g[0 * 64 + 63], 1);
+    }
+
+    #[test]
+    fn layer_set_ignores_comments_and_out_of_range_levels() {
+        let ls = LayerSet::parse(
+            "# aux pyramid\n3 4 1 abc\n8 112 30 def\n10 0 0 bad\n",
+            AUX_MAX_Z,
+        );
+        assert!(ls.has(TileKey { z: 3, x: 4, y: 1 }));
+        assert!(ls.has(TileKey {
+            z: 8,
+            x: 112,
+            y: 30
+        }));
+        assert!(!ls.has(TileKey { z: 10, x: 0, y: 0 }));
+        assert_eq!(ls.target_level(9), Some(8));
+        assert_eq!(ls.target_level(5), Some(3));
+        assert_eq!(ls.target_level(2), None);
+        assert!(
+            cover_sparse(
+                &ls,
+                2,
+                Rect::from_corners(Vec2::new(0.0, -512.0), Vec2::new(512.0, 0.0)),
+                Vec2::new(256.0, -256.0),
+            )
+            .is_empty()
+        );
+    }
+
+    #[test]
+    fn unit_tile_mesh_orients_top_left_uv_to_positive_world_y() {
+        let m = unit_tile_mesh();
+        let Some(bevy::mesh::VertexAttributeValues::Float32x3(pos)) =
+            m.attribute(Mesh::ATTRIBUTE_POSITION)
+        else {
+            unreachable!()
+        };
+        let Some(bevy::mesh::VertexAttributeValues::Float32x2(uv)) =
+            m.attribute(Mesh::ATTRIBUTE_UV_0)
+        else {
+            unreachable!()
+        };
+        // Top-left vertex (+Y world) maps to UV (0, 0), bottom-right (-Y world) to (1, 1)
+        assert!(pos[0][0] < 0.0 && pos[0][1] > 0.0 && uv[0] == [0.0, 0.0]);
+        assert!(pos[2][0] > 0.0 && pos[2][1] < 0.0 && uv[2] == [1.0, 1.0]);
+    }
+
+    #[test]
+    fn premultiply_srgb_rgba_preserves_transparent_opaque_and_linear_half() {
+        let mut px = [200, 100, 50, 0, 200, 100, 50, 255, 255, 255, 255, 128];
+        premultiply_srgb_rgba(&mut px);
+        assert_eq!(&px[0..4], &[0, 0, 0, 0]);
+        assert_eq!(&px[4..8], &[200, 100, 50, 255]);
+        // Linear 0.502^(1/2.4) in sRGB is ~188, much brighter than naive sRGB multiply (128).
+        assert!(px[8] > 175 && px[8] < 200, "got {}", px[8]);
+        assert_eq!(px[8], px[9]);
+        assert_eq!(px[9], px[10]);
+        assert_eq!(px[11], 128);
     }
 }

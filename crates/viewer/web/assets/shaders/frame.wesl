@@ -39,10 +39,17 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     // most of the darkening near the edge, a long soft tail into the drawing
     let a = (1.0 - k) * (1.0 - k);
 
-    // the table: warm dark brown from the ink token (#3b2a1e), a little darker further out
-    let near = lin(vec3<f32>(52.0, 39.0, 30.0));
-    let far = lin(vec3<f32>(33.0, 25.0, 20.0));
-    var table = mix(near, far, smoothstep(0.0, 6.0 * cell, outside));
+    // the table: warm dark brown from the ink token (#3b2a1e), softening smoothly into deep
+    // ocean teal (#103b3c) along the southern coast edge
+    let near_brown = lin(vec3<f32>(52.0, 39.0, 30.0));
+    let far_brown = lin(vec3<f32>(33.0, 25.0, 20.0));
+    let brown_table = mix(near_brown, far_brown, smoothstep(0.0, 6.0 * cell, outside));
+
+    let near_ocean = lin(vec3<f32>(16.0, 59.0, 60.0));
+    let far_ocean = lin(vec3<f32>(10.0, 38.0, 40.0));
+    let ocean_table = mix(near_ocean, far_ocean, smoothstep(0.0, 6.0 * cell, outside));
+    let south_w = smoothstep(f.rect.w - 1.5 * cell, f.rect.w + 0.25 * cell, pyr.y);
+    var table = mix(brown_table, ocean_table, south_w);
 
     // faint cell grid on the table, one physical px wide, fading in past the edge
     let g = abs(fract(pyr / cell + 0.5) - 0.5) * cell / px;

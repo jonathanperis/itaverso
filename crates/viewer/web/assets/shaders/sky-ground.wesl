@@ -14,6 +14,8 @@ struct GroundParams {
     mask: vec4<f32>,
     // xy: noise drift (world px); z: device pixel ratio
     drift: vec4<f32>,
+    // rgb: linear daylight tint; w: daytime sun factor
+    tint: vec4<f32>,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> g: GroundParams;
@@ -77,7 +79,8 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         let blot = smoothstep(edge - 0.08, edge + 0.08, n) * step(0.02, cover);
         // an overcast sky has no crisp shadows, just dimmer light
         let overcast = smoothstep(0.65, 1.0, cover);
-        shade = 1.0 - (1.0 - shade) * (1.0 - SHADOW_MAX * blot * (1.0 - 0.6 * overcast)) * (1.0 - OVERCAST_DIM * overcast);
+        let shadow_max = SHADOW_MAX * clamp(g.tint.w, 0.0, 1.0);
+        shade = 1.0 - (1.0 - shade) * (1.0 - shadow_max * blot * (1.0 - 0.6 * overcast)) * (1.0 - OVERCAST_DIM * overcast);
 
         // fog: a light veil, thicker in slow-moving banks
         let f = noise(p * FOG_SCALE + vec2<f32>(31.0, 7.0), 180, 53u);
@@ -87,5 +90,5 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     if a < 0.002 {
         discard;
     }
-    return vec4<f32>(FOG_RGB * fog, a);
+    return vec4<f32>(FOG_RGB * g.tint.rgb * fog, a);
 }

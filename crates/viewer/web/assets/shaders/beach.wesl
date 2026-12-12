@@ -13,6 +13,8 @@ import bevy_sprite_render::mesh2d::{vertex_output::VertexOutput, view_bindings::
 struct BeachParams {
     // x: kiosk opacity, y: umbrella opacity, z: person/walker opacity, w: unused
     fade: vec4<f32>,
+    // rgb: linear daylight tint, w: daytime sun factor
+    tint: vec4<f32>,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> params: BeachParams;
@@ -92,11 +94,11 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         if out_a < 0.01 {
             discard;
         }
-        return vec4<f32>((rgb / a) * in.color.rgb, out_a);
+        return vec4<f32>((rgb / a) * in.color.rgb * params.tint.rgb, out_a);
     }
     let sh_out = (sh_a * 0.25) * 0.28 * kind_fade;
     if sh_out < 0.01 {
         discard;
     }
-    return vec4<f32>(SHADOW_RGB * in.color.rgb, sh_out);
+    return vec4<f32>(SHADOW_RGB * in.color.rgb * params.tint.rgb, sh_out);
 }

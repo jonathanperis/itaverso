@@ -21,7 +21,7 @@ export function tileHashes(manifestText) {
   return m;
 }
 
-export function createTileLoader({ base, host = '', pathPrefix = 't', concurrency = 6, onTile, onError }) {
+export function createTileLoader({ base, host = '', pathPrefix = 't', concurrency = 6, premultiply = false, onTile, onError }) {
   let hashes = null; // from manifest.txt, needed only with a host
   const urlFor = (key) => {
     const h = host && hashes?.get(key);
@@ -58,7 +58,10 @@ export function createTileLoader({ base, host = '', pathPrefix = 't', concurrenc
       const r = await fetch(urlFor(key), { signal: ac.signal });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const blob = await r.blob();
-      const bitmap = await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+      const bitmap = await createImageBitmap(blob, {
+        premultiplyAlpha: premultiply ? 'premultiply' : 'none',
+        colorSpaceConversion: 'none',
+      });
       if (ac.signal.aborted) { bitmap.close?.(); return; }
       const { w, h, data } = pixels(bitmap);
       const [z, x, y] = key.split('/').map(Number);

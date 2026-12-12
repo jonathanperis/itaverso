@@ -423,11 +423,11 @@ let pendingDepthManifest = null;
 // `?tiles=local` forces the local copy.
 const TILE_HOST = q.get('tiles') === 'local'
   ? '' : (document.querySelector('meta[name="itaverso-tiles"]')?.content || '').replace(/\/+$/, '');
-function startTileChannel({ base, pathPrefix, concurrency, ready, onError }) {
+function startTileChannel({ base, pathPrefix, concurrency, premultiply = false, ready, onError }) {
   const host = TILE_HOST;
   const onTile = (t) => ready.push(t);
   const onMain = () => import('./tiles.js')
-    .then(({ createTileLoader }) => createTileLoader({ base, host, pathPrefix, concurrency, onTile, onError }));
+    .then(({ createTileLoader }) => createTileLoader({ base, host, pathPrefix, concurrency, premultiply, onTile, onError }));
   return new Promise((resolve) => {
     let w;
     try { w = new Worker('./tile-worker.js', { type: 'module' }); } catch { resolve(onMain()); return; }
@@ -446,9 +446,66 @@ function startTileChannel({ base, pathPrefix, concurrency, ready, onError }) {
         });
       } else if (m.type === 'unsupported') giveUp();
     };
-    w.postMessage({ type: 'init', base, host, pathPrefix, concurrency });
+    w.postMessage({ type: 'init', base, host, pathPrefix, concurrency, premultiply });
   });
 }
+
+function makeLayerChannel({ subPath, pathPrefix, concurrency = 4, premultiply = false }) {
+  const ch = {
+    manifestText: '',
+    ready: [],
+    taken: null,
+    loader: null,
+    pendingWant: null,
+    started: false,
+    enabled: false,
+    setManifest(text) {
+      ch.manifestText = text || '';
+      ch.enabled = Boolean(ch.manifestText);
+      if (ch.loader && ch.manifestText) ch.loader.setManifest(ch.manifestText);
+    },
+    ensureStarted() {
+      if (ch.started || !ch.enabled) return;
+      ch.started = true;
+      startTileChannel({
+        base: new URL(`./assets/tiles/${subPath}/`, location.href).href,
+        pathPrefix,
+        concurrency,
+        premultiply,
+        ready: ch.ready,
+      }).then((l) => {
+        ch.loader = l;
+        if (ch.manifestText) l.setManifest(ch.manifestText);
+        if (ch.pendingWant) l.want(ch.pendingWant);
+        ch.pendingWant = null;
+      }).catch((e) => state.errors.push(`${pathPrefix} loader: ${e}`));
+    },
+    want(keys) {
+      const k = Array.from(keys);
+      rankReady(ch.ready, k);
+      if (!ch.enabled) return;
+      if (ch.loader) ch.loader.want(k);
+      else {
+        ch.pendingWant = k;
+        if (k.length) ch.ensureStarted();
+      }
+    },
+    take() {
+      ch.taken = ch.ready.shift() ?? null;
+      const t = ch.taken;
+      return new Uint32Array(t ? [t.z, t.x, t.y, t.w, t.h] : []);
+    },
+    pixels() {
+      const px = ch.taken ? new Uint8Array(ch.taken.buffer) : new Uint8Array(0);
+      ch.taken = null;
+      return px;
+    },
+  };
+  return ch;
+}
+const auxChannel = makeLayerChannel({ subPath: 'aux', pathPrefix: 'x', concurrency: 4, premultiply: false });
+const nightChannel = makeLayerChannel({ subPath: 'e', pathPrefix: 'e', concurrency: 4, premultiply: false });
+const fgChannel = makeLayerChannel({ subPath: 'fg', pathPrefix: 'fg', concurrency: 4, premultiply: true });
 startTileChannel({
   base: new URL('./assets/tiles/', location.href).href,
   pathPrefix: 't',
@@ -612,6 +669,19 @@ window.itaverso = {
     takenDepthTile = null;
     return px;
   },
+  // auxiliary perception (#262/#263), night lightmaps (e/), and foreground cutouts (fg/)
+  auxManifest() { return auxChannel.manifestText; },
+  auxWant(keys) { auxChannel.want(keys); },
+  auxTake() { return auxChannel.take(); },
+  auxPixels() { return auxChannel.pixels(); },
+  nightManifest() { return nightChannel.manifestText; },
+  nightWant(keys) { nightChannel.want(keys); },
+  nightTake() { return nightChannel.take(); },
+  nightPixels() { return nightChannel.pixels(); },
+  fgManifest() { return fgChannel.manifestText; },
+  fgWant(keys) { fgChannel.want(keys); },
+  fgTake() { return fgChannel.take(); },
+  fgPixels() { return fgChannel.pixels(); },
   // device tier (#70): 'low' on constrained mobile devices unless ?tier= overrides it
   deviceTier() { return deviceTier; },
   tierDebug() { return debug ? state.stats?.tier ?? deviceTier : null; },
@@ -1104,27 +1174,34 @@ async function main() {
   window.itaverso.manifestText = await manifest;
   if (tileLoader) tileLoader.setManifest(window.itaverso.manifestText);
   else pendingManifest = window.itaverso.manifestText;
-  if (/^# depth\b/m.test(window.itaverso.manifestText)) {
-    const depthText = await fetch('./assets/tiles/depth/manifest.txt')
-      .then((r) => (r.ok ? r.text() : ''))
-      .catch(() => '');
-    if (depthText) {
-      window.itaverso.depthManifestText = depthText;
-      pendingDepthManifest = depthText;
-      startTileChannel({
-        base: new URL('./assets/tiles/depth/', location.href).href,
-        pathPrefix: 'd',
-        concurrency: 4,
-        ready: readyDepthTiles,
-      }).then((l) => {
-        depthLoader = l;
-        if (pendingDepthManifest) l.setManifest(pendingDepthManifest);
-        pendingDepthManifest = null;
-        if (pendingDepthWant) l.want(pendingDepthWant);
-        pendingDepthWant = null;
-      }).catch((e) => state.errors.push(`depth loader: ${e}`));
-    }
+  const optText = (flag, url) => (flag.test(window.itaverso.manifestText)
+    ? fetch(url).then((r) => (r.ok ? r.text() : '')).catch(() => '')
+    : Promise.resolve(''));
+  const [depthText, auxText, nightText, fgText] = await Promise.all([
+    optText(/^# depth\b/m, './assets/tiles/depth/manifest.txt'),
+    optText(/^# aux\b/m, './assets/tiles/aux/manifest.txt'),
+    optText(/^# night\b/m, './assets/tiles/e/manifest.txt'),
+    optText(/^# fg\b/m, './assets/tiles/fg/manifest.txt'),
+  ]);
+  if (depthText) {
+    window.itaverso.depthManifestText = depthText;
+    pendingDepthManifest = depthText;
+    startTileChannel({
+      base: new URL('./assets/tiles/depth/', location.href).href,
+      pathPrefix: 'd',
+      concurrency: 4,
+      ready: readyDepthTiles,
+    }).then((l) => {
+      depthLoader = l;
+      if (pendingDepthManifest) l.setManifest(pendingDepthManifest);
+      pendingDepthManifest = null;
+      if (pendingDepthWant) l.want(pendingDepthWant);
+      pendingDepthWant = null;
+    }).catch((e) => state.errors.push(`depth loader: ${e}`));
   }
+  if (auxText) auxChannel.setManifest(auxText);
+  if (nightText) nightChannel.setManifest(nightText);
+  if (fgText) fgChannel.setManifest(fgText);
   state.sizes = await sizes;
   state.marks.backend_picked = Math.round(performance.now());
   render();

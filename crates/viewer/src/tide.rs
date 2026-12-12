@@ -49,7 +49,9 @@ use bevy::sprite_render::{
 use itaverso_proto::live::Payload;
 
 use crate::camera::CamState;
+use crate::light::Daylight;
 use crate::live::LiveStore;
+use crate::occlusion::OcclusionState;
 use crate::platform::{self, Params};
 
 /// Above the tiles (−100 and below), under the weather's ground layer (−75) and the day / night
@@ -183,12 +185,16 @@ pub struct TideParams {
     pub edge: Vec4,
     /// x: layer opacity (zoom fade); y: device pixel ratio.
     pub look: Vec4,
+    /// rgb: linear daylight tint; w: depth occlusion active flag (0 or 1).
+    pub tint: Vec4,
 }
 
 #[derive(Asset, TypePath, AsBindGroup, Debug, Clone)]
 pub struct TideMaterial {
     #[uniform(0)]
     pub params: TideParams,
+    #[texture(1)]
+    pub depth: Handle<Image>,
 }
 
 impl Material2d for TideMaterial {
@@ -404,6 +410,7 @@ impl TideLayer {
 pub fn setup(
     mut commands: Commands,
     params: Res<Params>,
+    occlusion: Res<OcclusionState>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<TideMaterial>>,
 ) {
@@ -411,6 +418,7 @@ pub fn setup(
     let points = lines.iter().map(Vec::len).sum();
     let material = materials.add(TideMaterial {
         params: TideParams::default(),
+        depth: occlusion.target.clone(),
     });
     let entity = commands
         .spawn((
@@ -442,10 +450,13 @@ pub fn setup(
 }
 
 /// Follows the sea level, eases the edge, runs the foam and shows or hides the layer.
+#[allow(clippy::too_many_arguments)]
 pub fn update(
     time: Res<Time<Real>>,
     cam: Res<CamState>,
     store: Res<LiveStore>,
+    light: Res<Daylight>,
+    occlusion: Res<OcclusionState>,
     mut layer: ResMut<TideLayer>,
     mut materials: ResMut<Assets<TideMaterial>>,
     mut q: Query<&mut Visibility>,
@@ -516,12 +527,16 @@ pub fn update(
                 layer.phase,
             ),
             look: Vec4::new(fade, cam.dpr, 0.0, 0.0),
+            tint: Vec3::from(light.tint).extend(if occlusion.active { 1.0 } else { 0.0 }),
         };
         if let Some(mat) = materials.get(&layer.material)
-            && mat.params != p
+            && (mat.params != p || mat.depth != occlusion.target)
             && let Some(mut mat) = materials.get_mut(&layer.material)
         {
             mat.params = p;
+            if mat.depth != occlusion.target {
+                mat.depth = occlusion.target.clone();
+            }
         }
     }
     let v = if on {

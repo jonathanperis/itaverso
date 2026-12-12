@@ -1,6 +1,6 @@
 # Itaverso tile coverage
 
-Updated 2026-12-12T01:06:54.461Z. Stylized tiles only; raw base renders are never stored (ADR-001).
+Updated 2026-12-12T01:32:51.219Z. Stylized tiles only; raw base renders are never stored (ADR-001).
 
 **2332 of 2332 cells drawn, 0 to go** (55 flagged for manual QA).
 
@@ -17,9 +17,9 @@ Updated 2026-12-12T01:06:54.461Z. Stylized tiles only; raw base renders are neve
 
 | Runs | xAI calls | xAI images | xAI $ (API cost field) | Google root requests | Google $ (est.) | Google tile requests ($0) |
 |---|---|---|---|---|---|---|
-| 234 | 3377 | 3359 | $249.70 | 388 | $20.032 | 2209105 |
+| 236 | 3377 | 3359 | $249.70 | 392 | $20.056 | 2229091 |
 
-Gemini runs: 147 calls, 147 images (~$7.93 est. against Google AI credits).
+Gemini runs: 157 calls, 157 images (~$8.78 est. against Google AI credits).
 
 Google bills Photorealistic 3D Tiles per root request (one per session) at about $0.006; the renderer's tile requests are not billed (billing report, #2, #17).
 
@@ -42,7 +42,7 @@ Google bills Photorealistic 3D Tiles per root request (one per session) at about
 
 ## Manual QA (#38)
 
-571 accepted, 2 rejected, 53 flagged and not reviewed yet; 598 manual re-rolls so far (at most 3 per cell per phase).
+566 accepted, 2 rejected, 53 flagged and not reviewed yet; 598 manual re-rolls so far (at most 3 per cell per phase).
 Contact sheets per area, flagged and rejected cells first: `qa/README.md`.
 
 ## Stitched output and previews (stitch.mjs, #35)

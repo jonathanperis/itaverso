@@ -108,6 +108,8 @@ fn static_slot_active(s: &StaticSlot, cond: &Conditions) -> bool {
 pub struct BeachParams {
     /// x: kiosk opacity, y: umbrella opacity, z: person/walker opacity, w: unused.
     pub fade: Vec4,
+    /// rgb: linear daylight tint, w: daytime sun factor.
+    pub tint: Vec4,
 }
 
 #[derive(Asset, TypePath, AsBindGroup, Debug, Clone)]
@@ -1109,6 +1111,7 @@ pub fn fade_for_scale(scale: f32) -> BeachParams {
             1.0 - smoothstep(7.5, 13.5, scale),
             0.0,
         ),
+        tint: Vec4::ONE,
     }
 }
 
@@ -1122,7 +1125,10 @@ pub fn setup(
     let areas = parse_beach_areas(BEACH_AREAS_BIN).unwrap_or_default();
     let shore = ShoreIndex::from_lines(tide::load_shore(), &areas);
     let material = materials.add(BeachMaterial {
-        params: BeachParams { fade: Vec4::ONE },
+        params: BeachParams {
+            fade: Vec4::ONE,
+            tint: Vec4::ONE,
+        },
         atlas: images.add(crate::platform::blank_transparent_image()),
         depth: occlusion.target.clone(),
     });
@@ -1154,7 +1160,10 @@ pub fn setup(
         last_walker_empty: true,
         last_walker_frozen: None,
         static_sonhos: 0,
-        last_fade: BeachParams { fade: Vec4::ONE },
+        last_fade: BeachParams {
+            fade: Vec4::ONE,
+            tint: Vec4::ONE,
+        },
         atlas_loaded: false,
     });
     commands.init_resource::<BeachStats>();
@@ -1233,7 +1242,8 @@ pub fn update(
         tide_key,
     );
 
-    let fade = fade_for_scale(cam.scale);
+    let mut fade = fade_for_scale(cam.scale);
+    fade.tint = Vec3::from(light.tint).extend(light.sun_factor);
     if let Some(mut mat) = materials.get_mut(&layer.material) {
         if fade != layer.last_fade {
             mat.params = fade;

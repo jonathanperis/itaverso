@@ -412,6 +412,30 @@ mod js {
         pub fn depth_take() -> Vec<u32>;
         #[wasm_bindgen(js_namespace = itaverso, js_name = depthPixels)]
         pub fn depth_pixels() -> Vec<u8>;
+        #[wasm_bindgen(js_namespace = itaverso, js_name = auxManifest)]
+        pub fn aux_manifest() -> String;
+        #[wasm_bindgen(js_namespace = itaverso, js_name = auxWant)]
+        pub fn aux_want(keys: &[u32]);
+        #[wasm_bindgen(js_namespace = itaverso, js_name = auxTake)]
+        pub fn aux_take() -> Vec<u32>;
+        #[wasm_bindgen(js_namespace = itaverso, js_name = auxPixels)]
+        pub fn aux_pixels() -> Vec<u8>;
+        #[wasm_bindgen(js_namespace = itaverso, js_name = nightManifest)]
+        pub fn night_manifest() -> String;
+        #[wasm_bindgen(js_namespace = itaverso, js_name = nightWant)]
+        pub fn night_want(keys: &[u32]);
+        #[wasm_bindgen(js_namespace = itaverso, js_name = nightTake)]
+        pub fn night_take() -> Vec<u32>;
+        #[wasm_bindgen(js_namespace = itaverso, js_name = nightPixels)]
+        pub fn night_pixels() -> Vec<u8>;
+        #[wasm_bindgen(js_namespace = itaverso, js_name = fgManifest)]
+        pub fn fg_manifest() -> String;
+        #[wasm_bindgen(js_namespace = itaverso, js_name = fgWant)]
+        pub fn fg_want(keys: &[u32]);
+        #[wasm_bindgen(js_namespace = itaverso, js_name = fgTake)]
+        pub fn fg_take() -> Vec<u32>;
+        #[wasm_bindgen(js_namespace = itaverso, js_name = fgPixels)]
+        pub fn fg_pixels() -> Vec<u8>;
         #[wasm_bindgen(js_namespace = itaverso, js_name = liveConn)]
         pub fn live_conn() -> u32;
         #[wasm_bindgen(js_namespace = itaverso, js_name = liveTake)]
@@ -507,6 +531,72 @@ pub fn depth_manifest() -> String {
     return js::depth_manifest();
     #[cfg(not(target_arch = "wasm32"))]
     String::new()
+}
+
+/// Auxiliary perception pyramid (`aux/manifest.txt`), empty when absent (#262/#263).
+pub fn aux_manifest() -> String {
+    #[cfg(target_arch = "wasm32")]
+    return js::aux_manifest();
+    #[cfg(not(target_arch = "wasm32"))]
+    String::new()
+}
+
+pub fn aux_want(keys: &[u32]) {
+    #[cfg(target_arch = "wasm32")]
+    js::aux_want(keys);
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = keys;
+}
+
+pub fn aux_take() -> Option<([u32; 3], u32, u32, Vec<u8>)> {
+    #[cfg(target_arch = "wasm32")]
+    return take_tile_with(js::aux_take(), js::aux_pixels);
+    #[cfg(not(target_arch = "wasm32"))]
+    None
+}
+
+/// Night lightmap pyramid (`e/manifest.txt`), empty when absent (#262/#263).
+pub fn night_manifest() -> String {
+    #[cfg(target_arch = "wasm32")]
+    return js::night_manifest();
+    #[cfg(not(target_arch = "wasm32"))]
+    String::new()
+}
+
+pub fn night_want(keys: &[u32]) {
+    #[cfg(target_arch = "wasm32")]
+    js::night_want(keys);
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = keys;
+}
+
+pub fn night_take() -> Option<([u32; 3], u32, u32, Vec<u8>)> {
+    #[cfg(target_arch = "wasm32")]
+    return take_tile_with(js::night_take(), js::night_pixels);
+    #[cfg(not(target_arch = "wasm32"))]
+    None
+}
+
+/// Foreground hero cutout pyramid (`fg/manifest.txt`), empty when absent (#262/#263).
+pub fn fg_manifest() -> String {
+    #[cfg(target_arch = "wasm32")]
+    return js::fg_manifest();
+    #[cfg(not(target_arch = "wasm32"))]
+    String::new()
+}
+
+pub fn fg_want(keys: &[u32]) {
+    #[cfg(target_arch = "wasm32")]
+    js::fg_want(keys);
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = keys;
+}
+
+pub fn fg_take() -> Option<([u32; 3], u32, u32, Vec<u8>)> {
+    #[cfg(target_arch = "wasm32")]
+    return take_tile_with(js::fg_take(), js::fg_pixels);
+    #[cfg(not(target_arch = "wasm32"))]
+    None
 }
 
 /// Tells the shell where the camera is: centre in pyramid px (x right, y down), the scale in

@@ -79,7 +79,8 @@ fn main() {
         .add_plugins(Material2dPlugin::<paper::PaperMaterial>::default())
         .add_plugins(Material2dPlugin::<paper::FeatherMaterial>::default())
         .add_plugins(Material2dPlugin::<paper::FrameMaterial>::default())
-        .add_plugins(Material2dPlugin::<light::LightMaterial>::default())
+        .add_plugins(Material2dPlugin::<tiles::TileMaterial>::default())
+        .add_plugins(Material2dPlugin::<tiles::FgMaterial>::default())
         .add_plugins(Material2dPlugin::<planes::PlaneMaterial>::default())
         .add_plugins(Material2dPlugin::<ships::ShipMaterial>::default())
         .add_plugins(Material2dPlugin::<easter_eggs::EggMaterial>::default())
@@ -98,6 +99,7 @@ fn main() {
             Startup,
             (
                 setup,
+                tiles::setup_assets,
                 paper::setup,
                 light::setup,
                 planes::setup,
@@ -144,6 +146,7 @@ fn main() {
                 sky::update,
                 tide::update,
                 beach_life::update,
+                tiles::sync_materials,
                 vehicles::simulate,
             )
                 .chain()

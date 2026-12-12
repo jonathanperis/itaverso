@@ -15,6 +15,7 @@ self.onmessage = (e) => {
       host: m.host,
       pathPrefix: m.pathPrefix || 't',
       concurrency: m.concurrency,
+      premultiply: !!m.premultiply,
       onTile: (t) => self.postMessage({ type: 'tile', ...t }, [t.buffer]),
       onError: () => self.postMessage({ type: 'tile_error' }),
     });

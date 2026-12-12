@@ -121,6 +121,8 @@ pub struct GroundParams {
     pub mask: Vec4,
     /// xy: noise drift, world px; z: device pixel ratio.
     pub drift: Vec4,
+    /// rgb: linear daylight tint; w: daytime sun factor for cloud shadows (0 at night, 1 by day).
+    pub tint: Vec4,
 }
 
 #[derive(Asset, TypePath, AsBindGroup, Debug, Clone)]
@@ -448,6 +450,12 @@ pub struct SkyLayer {
 }
 
 impl SkyLayer {
+    pub fn rain_mm_h(&self) -> f32 {
+        self.sky.rain_mm_h
+    }
+    pub fn wind_ms(&self) -> f32 {
+        self.sky.wind_ms
+    }
     pub fn stats_json(&self) -> String {
         let s = &self.sky;
         let d = s.wind_dir_css();
@@ -698,12 +706,14 @@ pub fn update(
                     darken,
                 ),
                 drift: Vec4::new(layer.drift.x, layer.drift.y, cam.dpr, 0.0),
+                tint: Vec3::from(light.tint).extend(light.sun_factor),
             };
             // touching the asset re-uploads its uniform: only when something changed
             if mat.params.mask != p.mask
                 || mat.params.drift != p.drift
                 || mat.params.to_u != p.to_u
                 || mat.params.to_v != p.to_v
+                || mat.params.tint != p.tint
             {
                 mat.params = p;
             }

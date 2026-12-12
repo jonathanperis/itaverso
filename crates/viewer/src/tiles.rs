@@ -333,12 +333,7 @@ impl LayerSet {
     }
 
     pub fn target_level(&self, color_z: u32) -> Option<u32> {
-        self.levels
-            .iter()
-            .copied()
-            .rev()
-            .find(|&z| z <= color_z)
-            .or_else(|| self.levels.first().copied())
+        self.levels.iter().copied().rev().find(|&z| z <= color_z)
     }
 }
 
@@ -716,7 +711,9 @@ fn cover_sparse(set: &LayerSet, z: u32, r: Rect, c: Vec2) -> Vec<TileKey> {
     if set.is_empty() {
         return Vec::new();
     }
-    let tz = set.target_level(z).unwrap_or(z);
+    let Some(tz) = set.target_level(z) else {
+        return Vec::new();
+    };
     let s = tile_world_size(tz);
     let (cols, rows) = itaverso_shared::pyramid::level_tiles(tz as u8);
     let x0 = (r.min.x / s).floor().max(0.0) as u32;
@@ -1718,6 +1715,16 @@ mod tests {
         assert!(!ls.has(TileKey { z: 10, x: 0, y: 0 }));
         assert_eq!(ls.target_level(9), Some(8));
         assert_eq!(ls.target_level(5), Some(3));
+        assert_eq!(ls.target_level(2), None);
+        assert!(
+            cover_sparse(
+                &ls,
+                2,
+                Rect::from_corners(Vec2::new(0.0, -512.0), Vec2::new(512.0, 0.0)),
+                Vec2::new(256.0, -256.0),
+            )
+            .is_empty()
+        );
     }
 
     #[test]

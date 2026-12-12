@@ -155,6 +155,11 @@ jobs:
       - name: Install Chromium
         working-directory: pipeline
         run: |
+          for f in /etc/apt/sources.list.d/*; do
+            if [ -f "$f" ] && grep -q 'packages\.microsoft\.com' "$f"; then
+              sudo rm -f "$f"
+            fi
+          done
           if [ "${{ steps.pw-cache.outputs.cache-hit }}" = "true" ]; then
             npx playwright install-deps chromium
           else

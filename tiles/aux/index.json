@@ -1,0 +1,2170 @@
+{
+ "version": "aux-v1",
+ "updated": "2026-12-12T18:26:50.094Z",
+ "core_px": 256,
+ "cells": {
+  "x0_y0": {
+   "i": 0,
+   "j": 0,
+   "area": "centro",
+   "file": "centro/x0_y0.webp",
+   "sha256": "c8f960ab733be05ab889e5a6eb71a848718a53d290c54242c560b741f740ee0e"
+  },
+  "x-1_y0": {
+   "i": -1,
+   "j": 0,
+   "area": "centro",
+   "file": "centro/x-1_y0.webp",
+   "sha256": "49667c1213a5cd0c77bed52ac8ca353b3f1855887c99be9a4f139777b36769c0"
+  },
+  "x1_y0": {
+   "i": 1,
+   "j": 0,
+   "area": "centro",
+   "file": "centro/x1_y0.webp",
+   "sha256": "db9accdbe569daae4483c054d5059373e836f64ba1af97c7860b40111d3397ee"
+  },
+  "x0_y-1": {
+   "i": 0,
+   "j": -1,
+   "area": "centro",
+   "file": "centro/x0_y-1.webp",
+   "sha256": "f85cd9d5d1224de35cf9a3f2c686d592cc96451ccd54af7537778ecc8ed9edd7"
+  },
+  "x0_y1": {
+   "i": 0,
+   "j": 1,
+   "area": "centro",
+   "file": "centro/x0_y1.webp",
+   "sha256": "834948232c003f24b7f40bde5e8162e469d9962261f6b0da8573202d9297968a"
+  },
+  "x-2_y0": {
+   "i": -2,
+   "j": 0,
+   "area": "centro",
+   "file": "centro/x-2_y0.webp",
+   "sha256": "ce7b15828e5338a0b3b0260faa82cd0d8d824882ecd196d616b79569e777341d"
+  },
+  "x2_y0": {
+   "i": 2,
+   "j": 0,
+   "area": "centro",
+   "file": "centro/x2_y0.webp",
+   "sha256": "df563c0312eb4eed8bc5ae5b53da0dc5cf5b954387fdf21ca862ca3028378c41"
+  },
+  "x-1_y-1": {
+   "i": -1,
+   "j": -1,
+   "area": "centro",
+   "file": "centro/x-1_y-1.webp",
+   "sha256": "2c6fc1d7c62cef17ab51d1a1010867f2a5e435c4693d6235869a7e8f1260620d"
+  },
+  "x-1_y1": {
+   "i": -1,
+   "j": 1,
+   "area": "centro",
+   "file": "centro/x-1_y1.webp",
+   "sha256": "01c6d3b88e51f8b102d6ae82c922e97b67a3ce7b71c5bb39477e1ee18a5711f4"
+  },
+  "x1_y-1": {
+   "i": 1,
+   "j": -1,
+   "area": "centro",
+   "file": "centro/x1_y-1.webp",
+   "sha256": "56ab5cf70ba68029f2603790eaceba443984a12eafbe3486f00890881657d283"
+  },
+  "x1_y1": {
+   "i": 1,
+   "j": 1,
+   "area": "centro",
+   "file": "centro/x1_y1.webp",
+   "sha256": "aedb16c7d169f9f05478e8c612aa1d59431e0418d068b0b146ce018c85158955"
+  },
+  "x0_y-2": {
+   "i": 0,
+   "j": -2,
+   "area": "centro",
+   "file": "centro/x0_y-2.webp",
+   "sha256": "d6e36ad10308e0e493d3d41a05e2b14b97edf307317cfccea7ea1a6a485af8d6"
+  },
+  "x-3_y0": {
+   "i": -3,
+   "j": 0,
+   "area": "centro",
+   "file": "centro/x-3_y0.webp",
+   "sha256": "be5ad9c355380d580ef0d384c0c496790136ffeaeb087c6e6581da81a5f2ffe9"
+  },
+  "x3_y0": {
+   "i": 3,
+   "j": 0,
+   "area": "centro",
+   "file": "centro/x3_y0.webp",
+   "sha256": "8b018cb3b2de37b68d85db7353681116ee1f345957de22850a47dc4aa80e4d68"
+  },
+  "x-2_y-1": {
+   "i": -2,
+   "j": -1,
+   "area": "centro",
+   "file": "centro/x-2_y-1.webp",
+   "sha256": "bb9f024aa62a3983088ed27ff20b49ef1782c7a86a88de22e16b079d50af76c8"
+  },
+  "x-2_y1": {
+   "i": -2,
+   "j": 1,
+   "area": "centro",
+   "file": "centro/x-2_y1.webp",
+   "sha256": "9f7d2373b12f0c35380d8bde1592970def3aecbec41436f7d43598c5d3beae34"
+  },
+  "x2_y-1": {
+   "i": 2,
+   "j": -1,
+   "area": "centro",
+   "file": "centro/x2_y-1.webp",
+   "sha256": "7ef581b5f2586a4e2fcec539c2c46e46574d27c0015ab2d1ec697833a450f259"
+  },
+  "x2_y1": {
+   "i": 2,
+   "j": 1,
+   "area": "centro",
+   "file": "centro/x2_y1.webp",
+   "sha256": "c75d83671a4e07911bdfb2aa5072bb70a8b3bca4926337b03506509f6c977015"
+  },
+  "x-1_y-2": {
+   "i": -1,
+   "j": -2,
+   "area": "centro",
+   "file": "centro/x-1_y-2.webp",
+   "sha256": "c68a31923e242f95cd8a5c4011638d976c277f9867ed6c8920a4cdab27bbbc81"
+  },
+  "x1_y-2": {
+   "i": 1,
+   "j": -2,
+   "area": "centro",
+   "file": "centro/x1_y-2.webp",
+   "sha256": "9c866ac628ba99183a51e60dc9b20d1cf6a0b1168098ef54f0a392a969be9b75"
+  },
+  "x0_y-3": {
+   "i": 0,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "inner-ring/x0_y-3.webp",
+   "sha256": "0b67d0ef64938e9b975eaa6bd6e8a4552771439651c489c3e905abcdb22f4fd1"
+  },
+  "x-4_y0": {
+   "i": -4,
+   "j": 0,
+   "area": "centro",
+   "file": "centro/x-4_y0.webp",
+   "sha256": "9855dddc3060c5a62f578de0bcb1a6dd969628ab87b5e9bfb4a92f494c2f603e"
+  },
+  "x4_y0": {
+   "i": 4,
+   "j": 0,
+   "area": "centro",
+   "file": "centro/x4_y0.webp",
+   "sha256": "46fdcb619d5f1c74c8c1e97d117acd11991a7d4b0cc39c01e6928686b4d422c6"
+  },
+  "x-3_y-1": {
+   "i": -3,
+   "j": -1,
+   "area": "centro",
+   "file": "centro/x-3_y-1.webp",
+   "sha256": "2b10a5531bb8daed9df9f65ab640263af0d734ba1030935458e8a4a77111c16d"
+  },
+  "x-3_y1": {
+   "i": -3,
+   "j": 1,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-3_y1.webp",
+   "sha256": "865104c0a61af180448a4245835077304da593e00374178b7a15ecd7f90c77b4"
+  },
+  "x3_y-1": {
+   "i": 3,
+   "j": -1,
+   "area": "centro",
+   "file": "centro/x3_y-1.webp",
+   "sha256": "cac22dec96c4a6f02469b8cbffdeccec3958c370fad2f285f9030e6efaaf9019"
+  },
+  "x3_y1": {
+   "i": 3,
+   "j": 1,
+   "area": "centro",
+   "file": "centro/x3_y1.webp",
+   "sha256": "e36511e08047d342fa9c10c7d7b25a98f179989b4b277b272ce778ad62bdc74e"
+  },
+  "x-2_y-2": {
+   "i": -2,
+   "j": -2,
+   "area": "centro",
+   "file": "centro/x-2_y-2.webp",
+   "sha256": "9ac15c5de242182c1beaab8281a29f6291136f930e02e372621627ec5465f4ef"
+  },
+  "x-2_y2": {
+   "i": -2,
+   "j": 2,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-2_y2.webp",
+   "sha256": "13384148be1cc447588654a08d3fe895a2d8ee9a7917e92902c453631b706724"
+  },
+  "x2_y-2": {
+   "i": 2,
+   "j": -2,
+   "area": "centro",
+   "file": "centro/x2_y-2.webp",
+   "sha256": "d401c47d3078072e48927f2d2ee8af51fab3daffdce5c052a12bab252eb8e97c"
+  },
+  "x-1_y-3": {
+   "i": -1,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "inner-ring/x-1_y-3.webp",
+   "sha256": "4c397b77d0c66707a8a7be17f81c36f6bb4b2b8b31e0f6ca899af5f08bb920c0"
+  },
+  "x1_y-3": {
+   "i": 1,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "inner-ring/x1_y-3.webp",
+   "sha256": "c88890c6257fe48fd09a2933209596269602f8ec4c637fdbd33f0b80fb80ac3a"
+  },
+  "x0_y-4": {
+   "i": 0,
+   "j": -4,
+   "area": "river-forest",
+   "file": "river-forest/x0_y-4.webp",
+   "sha256": "79460e6b9a96fc2f085af03033a8c5d24a0ddf6c4a6611cba8837db9691ce359"
+  },
+  "x-5_y0": {
+   "i": -5,
+   "j": 0,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-5_y0.webp",
+   "sha256": "3a27f09f96766f9d8a5af6381fc0138c49f335213ec1d59b0eb11bdc164461b3"
+  },
+  "x5_y0": {
+   "i": 5,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "inner-ring/x5_y0.webp",
+   "sha256": "526358bb09567f9a387917ffdccfd8d27006fb1886eb1dd277e2728417a3c519"
+  },
+  "x-4_y-1": {
+   "i": -4,
+   "j": -1,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-4_y-1.webp",
+   "sha256": "ff21b3631f7ac95590ed5613f66efdac19d850ae9ccc22b43b146be5df4aec42"
+  },
+  "x-4_y1": {
+   "i": -4,
+   "j": 1,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-4_y1.webp",
+   "sha256": "23956b08740878403dcb52f580834491582003fed9c18895de8289171853bc23"
+  },
+  "x4_y-1": {
+   "i": 4,
+   "j": -1,
+   "area": "centro",
+   "file": "centro/x4_y-1.webp",
+   "sha256": "50d7e980b413c9891c8e07ff3d53557aa44c532b77c8133d1d6ea8ccc647bad0"
+  },
+  "x4_y1": {
+   "i": 4,
+   "j": 1,
+   "area": "centro",
+   "file": "centro/x4_y1.webp",
+   "sha256": "dae8c0cc8fb3d43a096b2115dadb278a86303dc61c22366798112ebcf42e8d0c"
+  },
+  "x-3_y-2": {
+   "i": -3,
+   "j": -2,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-3_y-2.webp",
+   "sha256": "7518cb986897c6a34a68d00160c1431614e7418dca423ba382b429046078dbe4"
+  },
+  "x-3_y2": {
+   "i": -3,
+   "j": 2,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-3_y2.webp",
+   "sha256": "2eb2a08c95121a026393b42f0ad5c2eeee4d5096ffbfbf6a9e8081324e33de2c"
+  },
+  "x3_y-2": {
+   "i": 3,
+   "j": -2,
+   "area": "centro",
+   "file": "centro/x3_y-2.webp",
+   "sha256": "2264eb3be12254ca84c401635d6de5c43432d91d03745bc4aa5da7e4bc9ca27e"
+  },
+  "x-2_y-3": {
+   "i": -2,
+   "j": -3,
+   "area": "river-forest",
+   "file": "river-forest/x-2_y-3.webp",
+   "sha256": "8645f87175ea15fbec7d0f5d8fd545d8c855baad30b8f53e4c39cb999b53c30a"
+  },
+  "x2_y-3": {
+   "i": 2,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "inner-ring/x2_y-3.webp",
+   "sha256": "6b3a7713483922f115d41d593c9bc28e72cfd965833dbaa0be172b0f021c74c3"
+  },
+  "x-1_y-4": {
+   "i": -1,
+   "j": -4,
+   "area": "river-forest",
+   "file": "river-forest/x-1_y-4.webp",
+   "sha256": "a41efb58d7ce132adb0e1da3e27b724454521c06013fb6815e7b12f990e4a52d"
+  },
+  "x1_y-4": {
+   "i": 1,
+   "j": -4,
+   "area": "inner-ring",
+   "file": "inner-ring/x1_y-4.webp",
+   "sha256": "68f239b8df1398e9afc33a802fc4e8389f85982e072a00f832036faba6a7895c"
+  },
+  "x0_y-5": {
+   "i": 0,
+   "j": -5,
+   "area": "river-forest",
+   "file": "river-forest/x0_y-5.webp",
+   "sha256": "eddb99744e525d7c2464e712c17b8808d8e2f15f6b319bb93aed348681d63df3"
+  },
+  "x-6_y0": {
+   "i": -6,
+   "j": 0,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-6_y0.webp",
+   "sha256": "0577edc5f6929dd1eda61062ddd13b2846a76849195e554253a67403eaad7b46"
+  },
+  "x6_y0": {
+   "i": 6,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "inner-ring/x6_y0.webp",
+   "sha256": "eaf073efdd7707a5b7f94e2a09b6fc01e9d2c2f6876e38ef8a01e1f0a8805247"
+  },
+  "x-5_y-1": {
+   "i": -5,
+   "j": -1,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-5_y-1.webp",
+   "sha256": "f54e7e0c1e3302e96d8203275d5d6a8af387fc773912e55ffeff608ccd93d618"
+  },
+  "x-5_y1": {
+   "i": -5,
+   "j": 1,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-5_y1.webp",
+   "sha256": "9cba25d9ee688b9b326233f70d125bc90f0d193bea0349ae7e75aad5272ba7e0"
+  },
+  "x5_y-1": {
+   "i": 5,
+   "j": -1,
+   "area": "inner-ring",
+   "file": "inner-ring/x5_y-1.webp",
+   "sha256": "091833845215901cf1a6f78ecbe4693667acb79f228270ae3661f5fb36818e47"
+  },
+  "x5_y1": {
+   "i": 5,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "inner-ring/x5_y1.webp",
+   "sha256": "e666a0cd1ff4237135950327ef80bbef600bd068a5468c7ce2721afb5d3f7a8d"
+  },
+  "x-4_y-2": {
+   "i": -4,
+   "j": -2,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-4_y-2.webp",
+   "sha256": "4222350cfe0d2410041a24e595f4c7ceeb6c9c2cda39ecf6ad661cf9d9ff97e3"
+  },
+  "x-4_y2": {
+   "i": -4,
+   "j": 2,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-4_y2.webp",
+   "sha256": "2e49813013b7cd2e7c92c76d6e36293fc5fea2bb31fd1578f9a16c6a30636aac"
+  },
+  "x4_y-2": {
+   "i": 4,
+   "j": -2,
+   "area": "centro",
+   "file": "centro/x4_y-2.webp",
+   "sha256": "28a170b2f3f3fe00aaf8ae66a822d45302fb825ed158b7d051e0df1027a85831"
+  },
+  "x-3_y-3": {
+   "i": -3,
+   "j": -3,
+   "area": "river-forest",
+   "file": "river-forest/x-3_y-3.webp",
+   "sha256": "a8cd4228b968795fd6cb91974c9792a8946c933015d45a8ed29fba88b6f641f7"
+  },
+  "x3_y-3": {
+   "i": 3,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "inner-ring/x3_y-3.webp",
+   "sha256": "fe0531835157cc2211dc0378f4beb25c44519f7f45ba1d8ab4b58f3739ce3aff"
+  },
+  "x-2_y-4": {
+   "i": -2,
+   "j": -4,
+   "area": "river-forest",
+   "file": "river-forest/x-2_y-4.webp",
+   "sha256": "a5d07cf8a5e284b41ddf3b6762da597ecc884c27120ad423efbb4383b4ec37b0"
+  },
+  "x2_y-4": {
+   "i": 2,
+   "j": -4,
+   "area": "inner-ring",
+   "file": "inner-ring/x2_y-4.webp",
+   "sha256": "b89a695f1ec5126ec67f2495b5cce93367dc4e4be43712fedeb43c115537973c"
+  },
+  "x-1_y-5": {
+   "i": -1,
+   "j": -5,
+   "area": "river-forest",
+   "file": "river-forest/x-1_y-5.webp",
+   "sha256": "03282a3881d9ae2a25b6223cda7e7b3dd6ef83b1bf33ac5fb0cef8ce25cd071f"
+  },
+  "x1_y-5": {
+   "i": 1,
+   "j": -5,
+   "area": "inner-ring",
+   "file": "inner-ring/x1_y-5.webp",
+   "sha256": "e05c7affe5458894ea2201940f6d3b1d3eeb6e08a6764fe357f6972e7855447c"
+  },
+  "x0_y-6": {
+   "i": 0,
+   "j": -6,
+   "area": "outer",
+   "file": "outer/x0_y-6.webp",
+   "sha256": "b0fa3d2997cf77e0a2254cc8c9d2d5b5def7d7572e77dc314aeac705b9f8ece9"
+  },
+  "x-7_y0": {
+   "i": -7,
+   "j": 0,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-7_y0.webp",
+   "sha256": "e50c205da92e896284508ce46881319583f5adaabb63d991a918ba15b3455ab2"
+  },
+  "x7_y0": {
+   "i": 7,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "inner-ring/x7_y0.webp",
+   "sha256": "ead470f80a8f05bf296309369ef275121e8967faff28fa4a64e757a74d503528"
+  },
+  "x-6_y-1": {
+   "i": -6,
+   "j": -1,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-6_y-1.webp",
+   "sha256": "38a9f1d2c8869e2aeec8243d611e4918f371088cfba31dbe994a1a6d2c9b7c18"
+  },
+  "x-6_y1": {
+   "i": -6,
+   "j": 1,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-6_y1.webp",
+   "sha256": "af3cb7133ee6f05bbbaee2bf7f8b8b3f2b63b83b18587a24464c0fc280db7992"
+  },
+  "x6_y-1": {
+   "i": 6,
+   "j": -1,
+   "area": "inner-ring",
+   "file": "inner-ring/x6_y-1.webp",
+   "sha256": "3da7d18cc750e3bb33dd17a5123933b331915a8080b78af5eff278118048e743"
+  },
+  "x6_y1": {
+   "i": 6,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "inner-ring/x6_y1.webp",
+   "sha256": "9d4e863b737478f00acedc793d8869aecc91b8b413d1b7669d8d866b214b272c"
+  },
+  "x-5_y-2": {
+   "i": -5,
+   "j": -2,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-5_y-2.webp",
+   "sha256": "77ec930f7a1462dd81382715bcc6fa748ffb33164fe725bc85383982a46f9c3a"
+  },
+  "x-5_y2": {
+   "i": -5,
+   "j": 2,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-5_y2.webp",
+   "sha256": "93bed38e50b4404b8a3205422dce4a7c5585db95998b92ab826da6feb5addf94"
+  },
+  "x5_y-2": {
+   "i": 5,
+   "j": -2,
+   "area": "inner-ring",
+   "file": "inner-ring/x5_y-2.webp",
+   "sha256": "47f85b90b2507ff9d1738818e936454ff4a98d118fac1ffe12a10d1ddb96028e"
+  },
+  "x-4_y-3": {
+   "i": -4,
+   "j": -3,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-4_y-3.webp",
+   "sha256": "a79874deb744320dc7b302dbbd98d806f6a4c8fabda5e5982b49903b52ee0f19"
+  },
+  "x-4_y3": {
+   "i": -4,
+   "j": 3,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-4_y3.webp",
+   "sha256": "f1f7aba773786e8efce258468fa54dfcb5d4acc247cd772670de3184c07f9649"
+  },
+  "x4_y-3": {
+   "i": 4,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "inner-ring/x4_y-3.webp",
+   "sha256": "fb55f9376f792d80ab74e61ed1df8f95f9fd972024e2a25297660ea6bc04042d"
+  },
+  "x-3_y-4": {
+   "i": -3,
+   "j": -4,
+   "area": "river-forest",
+   "file": "river-forest/x-3_y-4.webp",
+   "sha256": "09b98422d94f67a15e05d46b05a5b871cd48c0a1c1f04223e4d4890e2bd3b357"
+  },
+  "x3_y-4": {
+   "i": 3,
+   "j": -4,
+   "area": "inner-ring",
+   "file": "inner-ring/x3_y-4.webp",
+   "sha256": "8112a78d3e9089c96850cd62840a81085bb21465035077a5578cbefe5053cf63"
+  },
+  "x-2_y-5": {
+   "i": -2,
+   "j": -5,
+   "area": "river-forest",
+   "file": "river-forest/x-2_y-5.webp",
+   "sha256": "28ceb0dafeb7fd76a9050cc444bb97f08c403568715259bc3063b9a083a89cca"
+  },
+  "x2_y-5": {
+   "i": 2,
+   "j": -5,
+   "area": "inner-ring",
+   "file": "inner-ring/x2_y-5.webp",
+   "sha256": "9a960ef0a58257fac2bac32fcacad52e876efac3b39eb6c1dc63bc85b9172b28"
+  },
+  "x-1_y-6": {
+   "i": -1,
+   "j": -6,
+   "area": "river-forest",
+   "file": "river-forest/x-1_y-6.webp",
+   "sha256": "b9245aa1dd85483aea0cbeb04495d3f0d638b8cbbf930fb55f890e23bc606e80"
+  },
+  "x1_y-6": {
+   "i": 1,
+   "j": -6,
+   "area": "inner-ring",
+   "file": "inner-ring/x1_y-6.webp",
+   "sha256": "a3dd29bff9719ecbecc6443a3eb80559658b90f433376709290a0cb70fbce5cd"
+  },
+  "x0_y-7": {
+   "i": 0,
+   "j": -7,
+   "area": "outer",
+   "file": "outer/x0_y-7.webp",
+   "sha256": "1641a910f656a3c608656450a17994cf7ba79b3a7f4f1fded50529a3a8c651c8"
+  },
+  "x-8_y0": {
+   "i": -8,
+   "j": 0,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-8_y0.webp",
+   "sha256": "86b57f4d939c476b21fb544eb52a18eb7eedf210dde5c444c5d025c0f59cca2b"
+  },
+  "x8_y0": {
+   "i": 8,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "inner-ring/x8_y0.webp",
+   "sha256": "24f244a7e0f57a15fd88a9793cd336cf97ce5ef0d6a7210ca55eb30e1edc665c"
+  },
+  "x-7_y-1": {
+   "i": -7,
+   "j": -1,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-7_y-1.webp",
+   "sha256": "f41b08e6982efe4acfef67c1888b4da1668d09a327b6df2349195dfe126ef08a"
+  },
+  "x-7_y1": {
+   "i": -7,
+   "j": 1,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-7_y1.webp",
+   "sha256": "13676b398b9f80250e071a4ae1a910fc5c14385493fbb18c3d2eb90c4abb7e6a"
+  },
+  "x7_y-1": {
+   "i": 7,
+   "j": -1,
+   "area": "inner-ring",
+   "file": "inner-ring/x7_y-1.webp",
+   "sha256": "fc6affcbdc24f2fa0e803ac7dbecd223daaa8a5a70c41fdb20075731cd4f3548"
+  },
+  "x7_y1": {
+   "i": 7,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "inner-ring/x7_y1.webp",
+   "sha256": "e24013bd2504530da382d403dad0fcb0eceec658c7f9f1508ac78f57b0c68136"
+  },
+  "x-6_y-2": {
+   "i": -6,
+   "j": -2,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-6_y-2.webp",
+   "sha256": "957c22e572bdbc9f1c1d98b6ad1a69e72d060239f6dbf42dbc41a7e570b7d3e9"
+  },
+  "x-6_y2": {
+   "i": -6,
+   "j": 2,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-6_y2.webp",
+   "sha256": "a45b34edbf4a22e3a0ccf3196a846694e66dd7227ed0aefd4477e3aedf169135"
+  },
+  "x6_y-2": {
+   "i": 6,
+   "j": -2,
+   "area": "inner-ring",
+   "file": "inner-ring/x6_y-2.webp",
+   "sha256": "cab09a5fdf83d3db570ffbde1f57aaf29b34cbae83602c921a1a50bdbbe3bf1a"
+  },
+  "x-5_y-3": {
+   "i": -5,
+   "j": -3,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-5_y-3.webp",
+   "sha256": "b1a56e2564cfa10d49fa82e5a8d31177e9479daa1ef86dee7f24fa262dfeb3ed"
+  },
+  "x-5_y3": {
+   "i": -5,
+   "j": 3,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-5_y3.webp",
+   "sha256": "d06912aaca74a558dc80e90dcffd13f02a878fc058b49eded361d5a90382f787"
+  },
+  "x5_y-3": {
+   "i": 5,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "inner-ring/x5_y-3.webp",
+   "sha256": "11e0c7c5bd42afc5425fd3420f199d0d97c094f8a45ff583b0a84005657e4f73"
+  },
+  "x-4_y-4": {
+   "i": -4,
+   "j": -4,
+   "area": "river-forest",
+   "file": "river-forest/x-4_y-4.webp",
+   "sha256": "c33717df4975bd7ef6b49c905a0759bf869e403c7bc7804c2cfc67d79557a019"
+  },
+  "x4_y-4": {
+   "i": 4,
+   "j": -4,
+   "area": "inner-ring",
+   "file": "inner-ring/x4_y-4.webp",
+   "sha256": "d4a37ea7bf0e080c1762b5c626d01e8b6eabf51226dfc9cf54fbcf77fc28b2c0"
+  },
+  "x-3_y-5": {
+   "i": -3,
+   "j": -5,
+   "area": "river-forest",
+   "file": "river-forest/x-3_y-5.webp",
+   "sha256": "f97e51670be7aee8904aa20a7b95e2964eeb3db61b7c3c2e2309bf4eb70ef013"
+  },
+  "x3_y-5": {
+   "i": 3,
+   "j": -5,
+   "area": "inner-ring",
+   "file": "inner-ring/x3_y-5.webp",
+   "sha256": "becdfe14165e8bc786778aaf8a576098b5608b7f0bbb4aa14d666cb027e9a574"
+  },
+  "x-2_y-6": {
+   "i": -2,
+   "j": -6,
+   "area": "river-forest",
+   "file": "river-forest/x-2_y-6.webp",
+   "sha256": "92302404107b91887a74049edfc1ac72c9a55b134af4a49b9028c91074ea58c0"
+  },
+  "x2_y-6": {
+   "i": 2,
+   "j": -6,
+   "area": "inner-ring",
+   "file": "inner-ring/x2_y-6.webp",
+   "sha256": "a9f7c961e2665e0e3ca1fa889374de66800eab2ff926f40bf913072981e85c43"
+  },
+  "x-1_y-7": {
+   "i": -1,
+   "j": -7,
+   "area": "river-forest",
+   "file": "river-forest/x-1_y-7.webp",
+   "sha256": "6078d5ae0b3fd3f07690219ee0dd091af92ef235aedf57ca2eda9805e7764f63"
+  },
+  "x1_y-7": {
+   "i": 1,
+   "j": -7,
+   "area": "river-forest",
+   "file": "river-forest/x1_y-7.webp",
+   "sha256": "931dba86e8bd67883a3f92cf906685ce3a363b97769fb421e12ef9a1a9c0ede1"
+  },
+  "x0_y-8": {
+   "i": 0,
+   "j": -8,
+   "area": "river-forest",
+   "file": "river-forest/x0_y-8.webp",
+   "sha256": "c58aeb42157aed3dc4c32ea9b1810eebe0fe734e46b906f267ea9cc94281227c"
+  },
+  "x-9_y0": {
+   "i": -9,
+   "j": 0,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-9_y0.webp",
+   "sha256": "bb1c110105284eed80a399dc4add1414fe815687643a4d82aa948849358aaf93"
+  },
+  "x9_y0": {
+   "i": 9,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "inner-ring/x9_y0.webp",
+   "sha256": "87e898c5f6ecc47a53becd8ad6c4eec446bbeef9f421574a56bc28352e599d15"
+  },
+  "x-8_y-1": {
+   "i": -8,
+   "j": -1,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-8_y-1.webp",
+   "sha256": "919926f3c223bc422382e188c07ffca847a914529441ac47951955f31a7adb40"
+  },
+  "x-8_y1": {
+   "i": -8,
+   "j": 1,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-8_y1.webp",
+   "sha256": "59bd1064fe307777c5cd71e830db0df2f99d013b11d06db152def752fb157b0a"
+  },
+  "x8_y-1": {
+   "i": 8,
+   "j": -1,
+   "area": "inner-ring",
+   "file": "inner-ring/x8_y-1.webp",
+   "sha256": "f304494ec201d0d7b64db700d3e053f9226992dd4a463c3858e91977104914d9"
+  },
+  "x8_y1": {
+   "i": 8,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "inner-ring/x8_y1.webp",
+   "sha256": "d1cf6ac0f0d45eb0870263bd5932aa3fb703a34748ae3a06b1cc30b45043c156"
+  },
+  "x-7_y-2": {
+   "i": -7,
+   "j": -2,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-7_y-2.webp",
+   "sha256": "f2a706ef9cd8463b7a7704b0a6c53216c55b034ffd9faf7926ce41a54ab29437"
+  },
+  "x-7_y2": {
+   "i": -7,
+   "j": 2,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-7_y2.webp",
+   "sha256": "2b8fdf60779d404a08ffce3f02f59d72aa9d115b2609f6b286862be7bf998467"
+  },
+  "x7_y-2": {
+   "i": 7,
+   "j": -2,
+   "area": "inner-ring",
+   "file": "inner-ring/x7_y-2.webp",
+   "sha256": "ee8e7b14ede5177b814a9ad9552e0cca4633e7fc3b67b722a0ffdaacf157ad8e"
+  },
+  "x-6_y-3": {
+   "i": -6,
+   "j": -3,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-6_y-3.webp",
+   "sha256": "8de200cc98ce83f422f4cfdc174fd16c4f6217ad3107b45ed78a130bf420ba15"
+  },
+  "x6_y-3": {
+   "i": 6,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "inner-ring/x6_y-3.webp",
+   "sha256": "c308bb8c86f0245e6202538822d44886219dadd47c89a3bf27827ef196fe5214"
+  },
+  "x-5_y-4": {
+   "i": -5,
+   "j": -4,
+   "area": "river-forest",
+   "file": "river-forest/x-5_y-4.webp",
+   "sha256": "b69a06936d7f26e4af47179145b0a47e6aa494e5ad734ab4f2610312bd48b4b7"
+  },
+  "x5_y-4": {
+   "i": 5,
+   "j": -4,
+   "area": "inner-ring",
+   "file": "inner-ring/x5_y-4.webp",
+   "sha256": "af76838ab19000c188b3ce4d27e74f01d0a44986741e90c7779595072f825a66"
+  },
+  "x-4_y-5": {
+   "i": -4,
+   "j": -5,
+   "area": "river-forest",
+   "file": "river-forest/x-4_y-5.webp",
+   "sha256": "a11d5bd189858e367d3616f541b94c9caa4dd465eb60d66ed5d61387d40483fb"
+  },
+  "x4_y-5": {
+   "i": 4,
+   "j": -5,
+   "area": "inner-ring",
+   "file": "inner-ring/x4_y-5.webp",
+   "sha256": "5ce5d70fc82b8b6d70b495787e54ff6416986d543ff97018a65cbd443da7d957"
+  },
+  "x-3_y-6": {
+   "i": -3,
+   "j": -6,
+   "area": "river-forest",
+   "file": "river-forest/x-3_y-6.webp",
+   "sha256": "fdaaf114fc577bbc93338e430854cd44162093dfc62eec1a302b9ac1a4ecc077"
+  },
+  "x3_y-6": {
+   "i": 3,
+   "j": -6,
+   "area": "inner-ring",
+   "file": "inner-ring/x3_y-6.webp",
+   "sha256": "49852bdf7997d1e4215ccc699ba5df33b6d7b72ecdbf0205469831fe8af7755a"
+  },
+  "x-2_y-7": {
+   "i": -2,
+   "j": -7,
+   "area": "river-forest",
+   "file": "river-forest/x-2_y-7.webp",
+   "sha256": "8d302ab85535392e5ac4110ee1be8ed2af5be0891d662674a9bc61c4f992e36c"
+  },
+  "x2_y-7": {
+   "i": 2,
+   "j": -7,
+   "area": "inner-ring",
+   "file": "inner-ring/x2_y-7.webp",
+   "sha256": "8aedba126ef59682631dff69a1b06ff535c1adc91aac324c6727c61dfc0877f7"
+  },
+  "x-1_y-8": {
+   "i": -1,
+   "j": -8,
+   "area": "river-forest",
+   "file": "river-forest/x-1_y-8.webp",
+   "sha256": "3b146bd0cd11a0bd42b4d3d6cf4c2bd210e795956509d1440a6ceffe1ffb5b3a"
+  },
+  "x1_y-8": {
+   "i": 1,
+   "j": -8,
+   "area": "river-forest",
+   "file": "river-forest/x1_y-8.webp",
+   "sha256": "cbc7a3339be1941fa68fa418edfabe4da2685448f6dea750f4bbe5e7f19d969b"
+  },
+  "x0_y-9": {
+   "i": 0,
+   "j": -9,
+   "area": "river-forest",
+   "file": "river-forest/x0_y-9.webp",
+   "sha256": "374fcf416911a78d4833d0f27344c12c29d0bd2fe0f84a80a2d76002609c8972"
+  },
+  "x-10_y0": {
+   "i": -10,
+   "j": 0,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-10_y0.webp",
+   "sha256": "41acbc1cebee81737b54ae400a1415846872d5d725b53ff94a9e074807d95594"
+  },
+  "x10_y0": {
+   "i": 10,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "inner-ring/x10_y0.webp",
+   "sha256": "7f49c7538a08361e16ce3a013ff482ea3da3d575c7d65d942050fac31ee1698f"
+  },
+  "x-9_y-1": {
+   "i": -9,
+   "j": -1,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-9_y-1.webp",
+   "sha256": "80cdcccdf29af7023ba8290f4e19afeedfa7fc4947751150845d9e7e876e936a"
+  },
+  "x-9_y1": {
+   "i": -9,
+   "j": 1,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-9_y1.webp",
+   "sha256": "b84caa824bcdca95f690aef33f4e517e8eea26c56a21135982659025caf6e86c"
+  },
+  "x9_y-1": {
+   "i": 9,
+   "j": -1,
+   "area": "inner-ring",
+   "file": "inner-ring/x9_y-1.webp",
+   "sha256": "b94380fcca2cebfbec680bf7618deb81c4f226f8d8d763935f8da78aa0f15d56"
+  },
+  "x9_y1": {
+   "i": 9,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "inner-ring/x9_y1.webp",
+   "sha256": "d1d0ba56b39a4cdb266d3bb3b82702c50bfdda02ed03e5468afc6e4a010d6120"
+  },
+  "x-8_y-2": {
+   "i": -8,
+   "j": -2,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-8_y-2.webp",
+   "sha256": "062b4d8bd33ddfee4ea30581f97715ae44e2192b30b3f40f494a31495671b015"
+  },
+  "x-8_y2": {
+   "i": -8,
+   "j": 2,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-8_y2.webp",
+   "sha256": "383036a52482221b1afc9a46e148d2cde9cf87b65215214ddff4837fc0f365ed"
+  },
+  "x8_y-2": {
+   "i": 8,
+   "j": -2,
+   "area": "inner-ring",
+   "file": "inner-ring/x8_y-2.webp",
+   "sha256": "63a1cf10631a3d738b27e99668b30ba30d4d210a89015966f4517e0e38ecd383"
+  },
+  "x-7_y-3": {
+   "i": -7,
+   "j": -3,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-7_y-3.webp",
+   "sha256": "89960e3c8d542717fab4d5cd35f91595bcbe0f8052938759379deba2e30ff67c"
+  },
+  "x7_y-3": {
+   "i": 7,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "inner-ring/x7_y-3.webp",
+   "sha256": "6c05ca3279d10c888d2eb66316a517522623ab24a6112e6689916ec556570da7"
+  },
+  "x-6_y-4": {
+   "i": -6,
+   "j": -4,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-6_y-4.webp",
+   "sha256": "55a0bf6a20b4401610887af7727226a8433c773236ef84349e092a9ebc1f9a4a"
+  },
+  "x6_y-4": {
+   "i": 6,
+   "j": -4,
+   "area": "inner-ring",
+   "file": "inner-ring/x6_y-4.webp",
+   "sha256": "c59b7a10b9f4339db233ab7ddcbe148be77c95b6a2d773e25d3371822fb67e1f"
+  },
+  "x-5_y-5": {
+   "i": -5,
+   "j": -5,
+   "area": "river-forest",
+   "file": "river-forest/x-5_y-5.webp",
+   "sha256": "cbd333c3a2b188a218af26036ae16ac12b57bbeb1e065d8eb4a98dd02b1b3e66"
+  },
+  "x5_y-5": {
+   "i": 5,
+   "j": -5,
+   "area": "inner-ring",
+   "file": "inner-ring/x5_y-5.webp",
+   "sha256": "4e6713cc77afeb48791b46311b7b5aa084f31d9c7c0dba981d8f68f8f3995c52"
+  },
+  "x-4_y-6": {
+   "i": -4,
+   "j": -6,
+   "area": "river-forest",
+   "file": "river-forest/x-4_y-6.webp",
+   "sha256": "ffe28b8d462030f3ee9057b7d70ffcfc83b4843d5a464732a48adce0fa8a87e1"
+  },
+  "x4_y-6": {
+   "i": 4,
+   "j": -6,
+   "area": "inner-ring",
+   "file": "inner-ring/x4_y-6.webp",
+   "sha256": "6e390898b95e6ad08bea4cb6a4106a0e9125bbafe60cbb4d5539fa9bd0eb215c"
+  },
+  "x-3_y-7": {
+   "i": -3,
+   "j": -7,
+   "area": "river-forest",
+   "file": "river-forest/x-3_y-7.webp",
+   "sha256": "9c482c81b00af540026c01bb442cebd2681c134e7ed6e80854a25fab448c206f"
+  },
+  "x3_y-7": {
+   "i": 3,
+   "j": -7,
+   "area": "inner-ring",
+   "file": "inner-ring/x3_y-7.webp",
+   "sha256": "88cd14757d754d45e8e8335c42ed7fab53e9851f60f8958ca056e9fd75ded76b"
+  },
+  "x-2_y-8": {
+   "i": -2,
+   "j": -8,
+   "area": "river-forest",
+   "file": "river-forest/x-2_y-8.webp",
+   "sha256": "088f60b696c76ffa75ff9ac16c2571c4fda0de509df128503231c36b038068f9"
+  },
+  "x2_y-8": {
+   "i": 2,
+   "j": -8,
+   "area": "inner-ring",
+   "file": "inner-ring/x2_y-8.webp",
+   "sha256": "461a08e5f59ccd56def068c514038f92b8e4a3dc2695d7b1d4d399b81f591b6a"
+  },
+  "x-1_y-9": {
+   "i": -1,
+   "j": -9,
+   "area": "river-forest",
+   "file": "river-forest/x-1_y-9.webp",
+   "sha256": "822693eff75dadca315c2d43ef55cb8afca6a8ef4445cba28caa8e79397e4eb2"
+  },
+  "x1_y-9": {
+   "i": 1,
+   "j": -9,
+   "area": "river-forest",
+   "file": "river-forest/x1_y-9.webp",
+   "sha256": "2359b0a536f61851e17dd1a9d42a28f42404d52460e817a1e9a82967cf690eaa"
+  },
+  "x0_y-10": {
+   "i": 0,
+   "j": -10,
+   "area": "river-forest",
+   "file": "river-forest/x0_y-10.webp",
+   "sha256": "1365832d7384803cf41c43b5818c64e927812e8b9145d0d23df7eb1a0ffec1e9"
+  },
+  "x-11_y0": {
+   "i": -11,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "inner-ring/x-11_y0.webp",
+   "sha256": "22b9da9a575dbd52394158e600454b9cda83c542cedb81b427dd314212d16686"
+  },
+  "x11_y0": {
+   "i": 11,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "inner-ring/x11_y0.webp",
+   "sha256": "4739d51d78af98c6cdf5547c2fe4c9b86354c8b9c8fe0eddec62b9e54fcd266a"
+  },
+  "x-10_y-1": {
+   "i": -10,
+   "j": -1,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-10_y-1.webp",
+   "sha256": "0ccca76c8d1c835b30f82401f2db17e381d960e01ed48b4826d0c78f0a619bf8"
+  },
+  "x-10_y1": {
+   "i": -10,
+   "j": 1,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-10_y1.webp",
+   "sha256": "8250c8418f3e6abcfbfcbc935475dee1810d67bccc636b20482c7a57722f6b30"
+  },
+  "x10_y-1": {
+   "i": 10,
+   "j": -1,
+   "area": "inner-ring",
+   "file": "inner-ring/x10_y-1.webp",
+   "sha256": "db85d4d49a68a6553e840ad8208574a49cdc8c100126e7323e24abc59252a909"
+  },
+  "x10_y1": {
+   "i": 10,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "inner-ring/x10_y1.webp",
+   "sha256": "c8f855357bed507f140ec31ba50cfa4ad3117f32d7673b5b90a20971dd97ae82"
+  },
+  "x-9_y-2": {
+   "i": -9,
+   "j": -2,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-9_y-2.webp",
+   "sha256": "e0e871b8d1aa1583cc9d4d97bf91cb73e8b0bafb9b86e80bc596e05dd436bee8"
+  },
+  "x-9_y2": {
+   "i": -9,
+   "j": 2,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-9_y2.webp",
+   "sha256": "7cd4ea71a6aa8081afefdabe19edd01f6f3f245478989d541a8772bc24047a97"
+  },
+  "x9_y-2": {
+   "i": 9,
+   "j": -2,
+   "area": "inner-ring",
+   "file": "inner-ring/x9_y-2.webp",
+   "sha256": "7b6ad7d8107a1ae62c17d25d29296b8e5c1e4668cd81498f635ae8bc266b8b4d"
+  },
+  "x-8_y-3": {
+   "i": -8,
+   "j": -3,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-8_y-3.webp",
+   "sha256": "6541ec09324f3d60233f884602c0adca47c435ea12fcb600a678f690e286d5ad"
+  },
+  "x8_y-3": {
+   "i": 8,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "inner-ring/x8_y-3.webp",
+   "sha256": "aae2b22b4ffc230fcbc88fab84dce1ed8008d77ff0c4bd09f454042feb1b09c7"
+  },
+  "x-7_y-4": {
+   "i": -7,
+   "j": -4,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-7_y-4.webp",
+   "sha256": "7c0a67b18f1bae012007d0bc52f7bad48b08c0664f337cfad7425ebb782bfe69"
+  },
+  "x7_y-4": {
+   "i": 7,
+   "j": -4,
+   "area": "inner-ring",
+   "file": "inner-ring/x7_y-4.webp",
+   "sha256": "b3edda1a8e6404c533a567601a4d626c39f15407ecb7fb4eb8ca24cf0597e52b"
+  },
+  "x-6_y-5": {
+   "i": -6,
+   "j": -5,
+   "area": "river-forest",
+   "file": "river-forest/x-6_y-5.webp",
+   "sha256": "3b8d5624a558b2e768896aae9b796825b044b5251afeaadee542a0f9bedbff23"
+  },
+  "x6_y-5": {
+   "i": 6,
+   "j": -5,
+   "area": "inner-ring",
+   "file": "inner-ring/x6_y-5.webp",
+   "sha256": "0094ed43cebeac72eb710df4a09ae0a8b7e34bb8355c1a0d6582e840d5faea27"
+  },
+  "x-5_y-6": {
+   "i": -5,
+   "j": -6,
+   "area": "river-forest",
+   "file": "river-forest/x-5_y-6.webp",
+   "sha256": "b4ad44ec134cae8ae3bb7629c2d5221fcf6fe7fd87b3c9e4f33076004973c947"
+  },
+  "x5_y-6": {
+   "i": 5,
+   "j": -6,
+   "area": "inner-ring",
+   "file": "inner-ring/x5_y-6.webp",
+   "sha256": "91a7463560e201cd5ced3495676e0865344e89e6506d30e1d4b93fbcd2b73b62"
+  },
+  "x-4_y-7": {
+   "i": -4,
+   "j": -7,
+   "area": "river-forest",
+   "file": "river-forest/x-4_y-7.webp",
+   "sha256": "2d644d0e72065de40529fba9dc41f47dfa2b16b2c2215d00ee1da61bb7fe3b69"
+  },
+  "x4_y-7": {
+   "i": 4,
+   "j": -7,
+   "area": "inner-ring",
+   "file": "inner-ring/x4_y-7.webp",
+   "sha256": "88396460c79ca67d7150a7b050e102b30a547c156a969147318eacde7e2b0c38"
+  },
+  "x-3_y-8": {
+   "i": -3,
+   "j": -8,
+   "area": "river-forest",
+   "file": "river-forest/x-3_y-8.webp",
+   "sha256": "bbd75f464d01094d3af0e4db9d4b6714fe09e678128a5990ac3b6cbf7fd911d6"
+  },
+  "x3_y-8": {
+   "i": 3,
+   "j": -8,
+   "area": "inner-ring",
+   "file": "inner-ring/x3_y-8.webp",
+   "sha256": "0bf05795d7335e607d42484c0b33d24f309ea5d3b9c69431e34f166603369b96"
+  },
+  "x-2_y-9": {
+   "i": -2,
+   "j": -9,
+   "area": "river-forest",
+   "file": "river-forest/x-2_y-9.webp",
+   "sha256": "11d8410fef140d4ae47fefe30fa08d51ca3870ca8ff25e798aa37a27b95f1591"
+  },
+  "x2_y-9": {
+   "i": 2,
+   "j": -9,
+   "area": "river-forest",
+   "file": "river-forest/x2_y-9.webp",
+   "sha256": "3eda8481448ee5925634461cfdbfdf3c1b20014d0b51d180dddb9c20eed09a95"
+  },
+  "x-1_y-10": {
+   "i": -1,
+   "j": -10,
+   "area": "river-forest",
+   "file": "river-forest/x-1_y-10.webp",
+   "sha256": "5faeee1603ec321ea699014621c2f20126f3c4c65523e24106eaf68698bfe957"
+  },
+  "x1_y-10": {
+   "i": 1,
+   "j": -10,
+   "area": "river-forest",
+   "file": "river-forest/x1_y-10.webp",
+   "sha256": "a08f15305ffb927c598fd021eb972b132913adc32eaa4a824ee633ae63c5f758"
+  },
+  "x0_y-11": {
+   "i": 0,
+   "j": -11,
+   "area": "river-forest",
+   "file": "river-forest/x0_y-11.webp",
+   "sha256": "31d172182876c028194deced6d80784e901fb58b161cbc61e094fdbd09a8f488"
+  },
+  "x-12_y0": {
+   "i": -12,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "inner-ring/x-12_y0.webp",
+   "sha256": "81f43d968fd8c7e37c0d528d1cd452f13dcddc5848703702e110b40dec9acfdb"
+  },
+  "x12_y0": {
+   "i": 12,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "inner-ring/x12_y0.webp",
+   "sha256": "18fe696bade81e7660b66edd1483e4d63aca8f1d212118025bae354d7d21afb2"
+  },
+  "x-11_y-1": {
+   "i": -11,
+   "j": -1,
+   "area": "inner-ring",
+   "file": "inner-ring/x-11_y-1.webp",
+   "sha256": "cda94b45f1058fb94766f1876f8dad45d4874b86d14962e4bedc0fac78898b76"
+  },
+  "x-11_y1": {
+   "i": -11,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "inner-ring/x-11_y1.webp",
+   "sha256": "f38e42e0774448c0e878a91c4018139078a40fc325dc9effd8f29daa94617df6"
+  },
+  "x11_y-1": {
+   "i": 11,
+   "j": -1,
+   "area": "inner-ring",
+   "file": "inner-ring/x11_y-1.webp",
+   "sha256": "c97a5bd0c238d37a22aa9b650f5033e66d101cdef55b476f98fbfa136f0b6c0b"
+  },
+  "x11_y1": {
+   "i": 11,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "inner-ring/x11_y1.webp",
+   "sha256": "dd40a396aa887514dd86a508323ec1892ea3b4c57a18bb8ddb14778623c14b2f"
+  },
+  "x-10_y-2": {
+   "i": -10,
+   "j": -2,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-10_y-2.webp",
+   "sha256": "72251c09292479d332c367576b47f33a1a3327fe2baefa9e83587ff93e15bd64"
+  },
+  "x-10_y2": {
+   "i": -10,
+   "j": 2,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-10_y2.webp",
+   "sha256": "62414f65db26bfef2c96fde6a3ad8af5d2c2c32ba7920bec2cc8a0038a64f633"
+  },
+  "x10_y-2": {
+   "i": 10,
+   "j": -2,
+   "area": "inner-ring",
+   "file": "inner-ring/x10_y-2.webp",
+   "sha256": "6600d2be31a575f600afcce55167d3eb913b4deb65f16b631cc8b75532ad4bb3"
+  },
+  "x-9_y-3": {
+   "i": -9,
+   "j": -3,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-9_y-3.webp",
+   "sha256": "bbdd8dff25c67e1fed4843faee1c65e52c0caae5e6051da09c52f46f58681f42"
+  },
+  "x9_y-3": {
+   "i": 9,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "inner-ring/x9_y-3.webp",
+   "sha256": "8a7e2ca191fc2c10f1009ffa530fb9ad4fc9811a6cafb2600e390b22fff1f59e"
+  },
+  "x-8_y-4": {
+   "i": -8,
+   "j": -4,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-8_y-4.webp",
+   "sha256": "98713bba21854eef252136f950e43c1bc293628dda0baa7028a1afdaa86a725a"
+  },
+  "x8_y-4": {
+   "i": 8,
+   "j": -4,
+   "area": "inner-ring",
+   "file": "inner-ring/x8_y-4.webp",
+   "sha256": "f10ba977ce4e5da150efa976b084544db09429e491f0e7ebe835f225d16436d7"
+  },
+  "x-7_y-5": {
+   "i": -7,
+   "j": -5,
+   "area": "inner-ring",
+   "file": "inner-ring/x-7_y-5.webp",
+   "sha256": "56dda02254b0612ee6355b3ef4639410ab419009978efecc5c2021fda59e97b6"
+  },
+  "x7_y-5": {
+   "i": 7,
+   "j": -5,
+   "area": "river-forest",
+   "file": "river-forest/x7_y-5.webp",
+   "sha256": "0fca8b57d5b83094c0f723d3713d81e7bd55aed02f66e0f78db0060c3830c34e"
+  },
+  "x-6_y-6": {
+   "i": -6,
+   "j": -6,
+   "area": "river-forest",
+   "file": "river-forest/x-6_y-6.webp",
+   "sha256": "0f32db598b0335c39abd2bc119eb748e6b89635a18674e1f9506a27547479683"
+  },
+  "x6_y-6": {
+   "i": 6,
+   "j": -6,
+   "area": "river-forest",
+   "file": "river-forest/x6_y-6.webp",
+   "sha256": "44c2433dd2b3d606162f3417fefbac18c8808a6ac5729824b637c067ba36bc78"
+  },
+  "x-5_y-7": {
+   "i": -5,
+   "j": -7,
+   "area": "outer",
+   "file": "outer/x-5_y-7.webp",
+   "sha256": "7fa69571a1c2b24e1d365dba8fb1ea27053591eee135181e0849b4eb72bbc5f7"
+  },
+  "x5_y-7": {
+   "i": 5,
+   "j": -7,
+   "area": "inner-ring",
+   "file": "inner-ring/x5_y-7.webp",
+   "sha256": "faa3418ea3b7492746beb00ba92f8de84466985ca1506d9be3a0b20902d5d4f2"
+  },
+  "x-4_y-8": {
+   "i": -4,
+   "j": -8,
+   "area": "river-forest",
+   "file": "river-forest/x-4_y-8.webp",
+   "sha256": "13ca0dccbd4b4ded5d3974414c14b67c4d17414a28d6c1f76b12f1707fb635f8"
+  },
+  "x4_y-8": {
+   "i": 4,
+   "j": -8,
+   "area": "inner-ring",
+   "file": "inner-ring/x4_y-8.webp",
+   "sha256": "b1f58073019ac55ff1ec5872420cbece7380d8d20557661fd4d93559aaa63e0c"
+  },
+  "x-3_y-9": {
+   "i": -3,
+   "j": -9,
+   "area": "river-forest",
+   "file": "river-forest/x-3_y-9.webp",
+   "sha256": "ff062d6fc35b79bb1eb61d582ae96c71c916195d40350234dc6be23bff950e27"
+  },
+  "x3_y-9": {
+   "i": 3,
+   "j": -9,
+   "area": "river-forest",
+   "file": "river-forest/x3_y-9.webp",
+   "sha256": "f2836d6e53e1cb2993cf09bd583c9a00b802cc8fa1be926058fc23fb3e10e55e"
+  },
+  "x-2_y-10": {
+   "i": -2,
+   "j": -10,
+   "area": "river-forest",
+   "file": "river-forest/x-2_y-10.webp",
+   "sha256": "8c37c03b2c471cae8b8ff46857df2fdc121a18d482700046691fedf14b68b153"
+  },
+  "x2_y-10": {
+   "i": 2,
+   "j": -10,
+   "area": "river-forest",
+   "file": "river-forest/x2_y-10.webp",
+   "sha256": "13a35b829a0b41941c0c845c2fcdbb6e11d3c1464f294d2323fb4f5970cc25d5"
+  },
+  "x-1_y-11": {
+   "i": -1,
+   "j": -11,
+   "area": "river-forest",
+   "file": "river-forest/x-1_y-11.webp",
+   "sha256": "036fe15049b95c9b96b5e6cd1619984b599ca3f07ace82de2b66fe1356072dd0"
+  },
+  "x1_y-11": {
+   "i": 1,
+   "j": -11,
+   "area": "river-forest",
+   "file": "river-forest/x1_y-11.webp",
+   "sha256": "4701b7df8ed1f9d4e228f8f0c505be9d7bff5c2f461daa3eb98bbd3abca8bca9"
+  },
+  "x0_y-12": {
+   "i": 0,
+   "j": -12,
+   "area": "river-forest",
+   "file": "river-forest/x0_y-12.webp",
+   "sha256": "67ccd69445ab48bd27c64042e76bddb63341726477af41ab72364ab29bf87f96"
+  },
+  "x-13_y0": {
+   "i": -13,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "inner-ring/x-13_y0.webp",
+   "sha256": "0c2f11a9a24640c299fac1cb3c38a6154a6747db6692b118d261579cd8f05f5a"
+  },
+  "x13_y0": {
+   "i": 13,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "inner-ring/x13_y0.webp",
+   "sha256": "218cbd21d0a3054936d86773dbc985aa7dd59519f1c6c7092e9cd64d6f6dd9ad"
+  },
+  "x-12_y-1": {
+   "i": -12,
+   "j": -1,
+   "area": "inner-ring",
+   "file": "inner-ring/x-12_y-1.webp",
+   "sha256": "032ccdb2e6c11fdfd68b2f00c0f200f91d2cfcdca88ab914f1c4f862e88c2421"
+  },
+  "x-12_y1": {
+   "i": -12,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "inner-ring/x-12_y1.webp",
+   "sha256": "e01c328fdd99a2b77e12f5b52427c5e9dafe8d237509c5a88beb4a288f9e311a"
+  },
+  "x12_y-1": {
+   "i": 12,
+   "j": -1,
+   "area": "inner-ring",
+   "file": "inner-ring/x12_y-1.webp",
+   "sha256": "6eaa5877198c9d31ae16b1649d2cd29a4c3401044e6ab4d65f7b12fd5d9c74b8"
+  },
+  "x12_y1": {
+   "i": 12,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "inner-ring/x12_y1.webp",
+   "sha256": "1215e9cb09b8f0138473809b8a4a344644e042024bdd0f2cdb50d841d2e19e75"
+  },
+  "x-11_y-2": {
+   "i": -11,
+   "j": -2,
+   "area": "inner-ring",
+   "file": "inner-ring/x-11_y-2.webp",
+   "sha256": "24bfa8abf81d05516345d18685dc6aa36fafde0e74e6a2cabcfad8f566bf962c"
+  },
+  "x-11_y2": {
+   "i": -11,
+   "j": 2,
+   "area": "inner-ring",
+   "file": "inner-ring/x-11_y2.webp",
+   "sha256": "fbfbc45e78eef18564efdf6b73bca59e0700154e78c5f709ecb8c53919702300"
+  },
+  "x11_y-2": {
+   "i": 11,
+   "j": -2,
+   "area": "inner-ring",
+   "file": "inner-ring/x11_y-2.webp",
+   "sha256": "18c797e112430ec10fd1a736bc85af9e92a99189d748ce8c2e6fd7d2f6d75e21"
+  },
+  "x-10_y-3": {
+   "i": -10,
+   "j": -3,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-10_y-3.webp",
+   "sha256": "9631d8a70afff4b220468c6eba3cc95d05976e2bf114296ad048dc3e8c6968ff"
+  },
+  "x-10_y3": {
+   "i": -10,
+   "j": 3,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-10_y3.webp",
+   "sha256": "74aaf90c19a1ddad7202a0dd199443f3bf09f4117bbcdb522a264de96a865a06"
+  },
+  "x10_y-3": {
+   "i": 10,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "inner-ring/x10_y-3.webp",
+   "sha256": "0c847a80a959acb7c7cf86d554aa615d63f4bc47a47c46c706fe4aaccf03a1b3"
+  },
+  "x-9_y-4": {
+   "i": -9,
+   "j": -4,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-9_y-4.webp",
+   "sha256": "3df5c6d099cd03bcda7e0a1ac967e6922129663709faad6aad963b7b7a45caf4"
+  },
+  "x9_y-4": {
+   "i": 9,
+   "j": -4,
+   "area": "inner-ring",
+   "file": "inner-ring/x9_y-4.webp",
+   "sha256": "a48afde3731e59cfd464bbc0b24bc30cf0940f73934e38afaf2bd6c48d4f4f5c"
+  },
+  "x-8_y-5": {
+   "i": -8,
+   "j": -5,
+   "area": "inner-ring",
+   "file": "inner-ring/x-8_y-5.webp",
+   "sha256": "1dc1262f959c2cb391993f1a2fd27dfdae9adea2c1c701ebf7c2d8547d82f28f"
+  },
+  "x8_y-5": {
+   "i": 8,
+   "j": -5,
+   "area": "river-forest",
+   "file": "river-forest/x8_y-5.webp",
+   "sha256": "3c4f3d43fc432cec0f1e5a197ba3b0c17ee58a63dfca63b7afa75d657b122fc1"
+  },
+  "x-7_y-6": {
+   "i": -7,
+   "j": -6,
+   "area": "river-forest",
+   "file": "river-forest/x-7_y-6.webp",
+   "sha256": "722a9fb324576aedb90212bbdb147fc6f1048f95c00c397ccc3f2fc9970d609c"
+  },
+  "x7_y-6": {
+   "i": 7,
+   "j": -6,
+   "area": "river-forest",
+   "file": "river-forest/x7_y-6.webp",
+   "sha256": "062bd006883187d8b874f8316e810af1e48b7786c37d2ad39f85d0d812b5edd8"
+  },
+  "x-6_y-7": {
+   "i": -6,
+   "j": -7,
+   "area": "outer",
+   "file": "outer/x-6_y-7.webp",
+   "sha256": "665ff4edf561746803ac0cca5c0a85703787b24223f89158a2bef291ba86cabc"
+  },
+  "x6_y-7": {
+   "i": 6,
+   "j": -7,
+   "area": "river-forest",
+   "file": "river-forest/x6_y-7.webp",
+   "sha256": "1c5a79b0be1a53f4947cec2d1200ab90634394157042daaac068b56cd3d75cfd"
+  },
+  "x-5_y-8": {
+   "i": -5,
+   "j": -8,
+   "area": "outer",
+   "file": "outer/x-5_y-8.webp",
+   "sha256": "92299ede2b1f19ce983865ef16e72c3fdbd3d60e1ed7b52b393e6dce72499ce9"
+  },
+  "x5_y-8": {
+   "i": 5,
+   "j": -8,
+   "area": "inner-ring",
+   "file": "inner-ring/x5_y-8.webp",
+   "sha256": "21e3fa5b5e341b3a69a5c7af1fa739dd4e229f512e4f39f83d908fc34616481d"
+  },
+  "x-4_y-9": {
+   "i": -4,
+   "j": -9,
+   "area": "outer",
+   "file": "outer/x-4_y-9.webp",
+   "sha256": "70024f5465221c781ef3a538c831e502b59e2157702d841ffa53a877bc271cd3"
+  },
+  "x4_y-9": {
+   "i": 4,
+   "j": -9,
+   "area": "river-forest",
+   "file": "river-forest/x4_y-9.webp",
+   "sha256": "7a850b7e1ec61972a7f7002b5fcf89419fa0b99a737d100fce775b0ae7fd7055"
+  },
+  "x-3_y-10": {
+   "i": -3,
+   "j": -10,
+   "area": "river-forest",
+   "file": "river-forest/x-3_y-10.webp",
+   "sha256": "9f2a776961b662110168dd2fac7af390ff7865e5fb01087acb09dd4ec954b6ad"
+  },
+  "x3_y-10": {
+   "i": 3,
+   "j": -10,
+   "area": "outer",
+   "file": "outer/x3_y-10.webp",
+   "sha256": "02336ebf9d53b433bf0549965f9292f1eb1c61899330411c3df2a59c44b5660c"
+  },
+  "x-2_y-11": {
+   "i": -2,
+   "j": -11,
+   "area": "outer",
+   "file": "outer/x-2_y-11.webp",
+   "sha256": "f191bde6aba025aec744625b7e168e3e4bc641c73df4f33e33671912bdeddc16"
+  },
+  "x2_y-11": {
+   "i": 2,
+   "j": -11,
+   "area": "river-forest",
+   "file": "river-forest/x2_y-11.webp",
+   "sha256": "e9597d7ea1cfcffe0fe1a7a349cb9b4d16df4e29230e1dee56b92d2092258a8d"
+  },
+  "x-1_y-12": {
+   "i": -1,
+   "j": -12,
+   "area": "river-forest",
+   "file": "river-forest/x-1_y-12.webp",
+   "sha256": "b10340e6ecfa62a5b3c925ce89e845b55c3ac0932e68b7841e1671aa3d07e974"
+  },
+  "x1_y-12": {
+   "i": 1,
+   "j": -12,
+   "area": "river-forest",
+   "file": "river-forest/x1_y-12.webp",
+   "sha256": "79cdaca220b03923aaa3e97eb79239f8666031edeadee81c45737cc9971c1198"
+  },
+  "x0_y-13": {
+   "i": 0,
+   "j": -13,
+   "area": "river-forest",
+   "file": "river-forest/x0_y-13.webp",
+   "sha256": "096b096aa36248a4d2347836e5bd7e394c95287a318ae2ab3d46c3d6942d56cc"
+  },
+  "x-14_y0": {
+   "i": -14,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "inner-ring/x-14_y0.webp",
+   "sha256": "280355dfac428a25c9162244ee2b3c1524ce26f328155de8c9a7d5caeecd7445"
+  },
+  "x14_y0": {
+   "i": 14,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "inner-ring/x14_y0.webp",
+   "sha256": "123ec82ff68584b76d74244a1006adac4a56af4ab178837e1fcf1157bf006af2"
+  },
+  "x-13_y-1": {
+   "i": -13,
+   "j": -1,
+   "area": "inner-ring",
+   "file": "inner-ring/x-13_y-1.webp",
+   "sha256": "fa9ebd12bbdfd83b44df06a8fd4d989530dec1ab6af306d37b400dbb08b16c1e"
+  },
+  "x-13_y1": {
+   "i": -13,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "inner-ring/x-13_y1.webp",
+   "sha256": "6c9beaea2970b3238beff8fe5ef2cba042830dc97a59967b161caeebd6d71e85"
+  },
+  "x13_y-1": {
+   "i": 13,
+   "j": -1,
+   "area": "inner-ring",
+   "file": "inner-ring/x13_y-1.webp",
+   "sha256": "5d5dd9bf82b2d1be4723707b503a93dc3cc35e2844421a6fa33be0bfee960330"
+  },
+  "x13_y1": {
+   "i": 13,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "inner-ring/x13_y1.webp",
+   "sha256": "b1b720866de9c94f830519a0543c6997ebe0d857579a8adffffe44de043a2c6b"
+  },
+  "x-12_y-2": {
+   "i": -12,
+   "j": -2,
+   "area": "inner-ring",
+   "file": "inner-ring/x-12_y-2.webp",
+   "sha256": "6a43290c28ae926514356e40ce07acdfe5c7164c6e4c3002f238c2347811e8b5"
+  },
+  "x-12_y2": {
+   "i": -12,
+   "j": 2,
+   "area": "inner-ring",
+   "file": "inner-ring/x-12_y2.webp",
+   "sha256": "51b36ac72cb338b3769870d3647ed42716595ebdcb48bbd5b4bf7e8b6490e62c"
+  },
+  "x12_y-2": {
+   "i": 12,
+   "j": -2,
+   "area": "inner-ring",
+   "file": "inner-ring/x12_y-2.webp",
+   "sha256": "073e72f67c91ed049269727f540a95ddc42654276e139680056d070a0dd73291"
+  },
+  "x-11_y-3": {
+   "i": -11,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "inner-ring/x-11_y-3.webp",
+   "sha256": "71c3f4755d55397c3d8527013e3fbeb451463f0a78f545619cbbe61ee67ed111"
+  },
+  "x-11_y3": {
+   "i": -11,
+   "j": 3,
+   "area": "inner-ring",
+   "file": "inner-ring/x-11_y3.webp",
+   "sha256": "ed1b5a4f670a304714295c511cafc21a19804c3b830db0fd470cf2456f4421eb"
+  },
+  "x11_y-3": {
+   "i": 11,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "inner-ring/x11_y-3.webp",
+   "sha256": "1f0ce263c092948382e1019ef15dc0cbfffd50d58162460096b6fd007e8cb7d0"
+  },
+  "x-10_y-4": {
+   "i": -10,
+   "j": -4,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-10_y-4.webp",
+   "sha256": "308af14391ed309b9a0d4d4ab8c93cab29b1d8d4097520eca37003516004686f"
+  },
+  "x10_y-4": {
+   "i": 10,
+   "j": -4,
+   "area": "inner-ring",
+   "file": "inner-ring/x10_y-4.webp",
+   "sha256": "6ef02a3ff7adf6b0cb536daef431ef769090e9810485797e85a48e2a5486bcf3"
+  },
+  "x-9_y-5": {
+   "i": -9,
+   "j": -5,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-9_y-5.webp",
+   "sha256": "852026b06c04c1d3c400d5a173088da22ab97dea66d097d5e7f31619b4dbd279"
+  },
+  "x9_y-5": {
+   "i": 9,
+   "j": -5,
+   "area": "river-forest",
+   "file": "river-forest/x9_y-5.webp",
+   "sha256": "b7e1d4f4f6052a29589814a38df682297d67ba4b6e912847325510e900163e7d"
+  },
+  "x-8_y-6": {
+   "i": -8,
+   "j": -6,
+   "area": "inner-ring",
+   "file": "inner-ring/x-8_y-6.webp",
+   "sha256": "b499157edaf7636ba74553d49d3271ca32f718855856728887a80eb355417beb"
+  },
+  "x8_y-6": {
+   "i": 8,
+   "j": -6,
+   "area": "outer",
+   "file": "outer/x8_y-6.webp",
+   "sha256": "ee1644d48ffc3d5966b07ffedf0feebd9c17408bb623578d52c4431799366e48"
+  },
+  "x-7_y-7": {
+   "i": -7,
+   "j": -7,
+   "area": "river-forest",
+   "file": "river-forest/x-7_y-7.webp",
+   "sha256": "c186300990418cd5ccfd5d6d4986c30f7f52f6211b450cdbccfd09938d58e422"
+  },
+  "x7_y-7": {
+   "i": 7,
+   "j": -7,
+   "area": "outer",
+   "file": "outer/x7_y-7.webp",
+   "sha256": "197a18083b342183df33c71ab9833a07d347c5355cc05c07eefc21c7c63cc2e9"
+  },
+  "x-6_y-8": {
+   "i": -6,
+   "j": -8,
+   "area": "outer",
+   "file": "outer/x-6_y-8.webp",
+   "sha256": "c629a80ca8c616f6222884be6104739019c9ecb6dca2a824b6a48aaec1d7ea4c"
+  },
+  "x6_y-8": {
+   "i": 6,
+   "j": -8,
+   "area": "river-forest",
+   "file": "river-forest/x6_y-8.webp",
+   "sha256": "37983b8e1181b730570007dd634c4f36eb1db84847cccd5e598b82212fb7375a"
+  },
+  "x-5_y-9": {
+   "i": -5,
+   "j": -9,
+   "area": "outer",
+   "file": "outer/x-5_y-9.webp",
+   "sha256": "059f0511bb351b9ed47caa35c33e18d42134bc8550719e939b1508ab0cd2d4aa"
+  },
+  "x5_y-9": {
+   "i": 5,
+   "j": -9,
+   "area": "river-forest",
+   "file": "river-forest/x5_y-9.webp",
+   "sha256": "efb18bfd27ecf6e57d0a870cda0937e511ed14fe989ad64807e4ddfe07df4585"
+  },
+  "x-4_y-10": {
+   "i": -4,
+   "j": -10,
+   "area": "outer",
+   "file": "outer/x-4_y-10.webp",
+   "sha256": "f1459257019606629d1b1e2c98347689d9d029404a532e1a162b22ba06d90d2b"
+  },
+  "x4_y-10": {
+   "i": 4,
+   "j": -10,
+   "area": "outer",
+   "file": "outer/x4_y-10.webp",
+   "sha256": "2a3f957e5054381a3556263637abde5af05844f02f29099b58e66a4b681157a3"
+  },
+  "x-3_y-11": {
+   "i": -3,
+   "j": -11,
+   "area": "outer",
+   "file": "outer/x-3_y-11.webp",
+   "sha256": "cc5b7e9cbb87b1996ef836c8b0e98a56bda6dd42a3b2b34424a192e8a4310ffc"
+  },
+  "x3_y-11": {
+   "i": 3,
+   "j": -11,
+   "area": "outer",
+   "file": "outer/x3_y-11.webp",
+   "sha256": "d056586d6bd211355da17f877309e91c063b4b620bdc7482369ecfb0127f623e"
+  },
+  "x-2_y-12": {
+   "i": -2,
+   "j": -12,
+   "area": "outer",
+   "file": "outer/x-2_y-12.webp",
+   "sha256": "57088051e4bbbe49f8a364c998c32343f0267cbc935201660403bf364ec8895f"
+  },
+  "x2_y-12": {
+   "i": 2,
+   "j": -12,
+   "area": "river-forest",
+   "file": "river-forest/x2_y-12.webp",
+   "sha256": "18288e8e07ec746bb84ec1e2c3f023cb564f3f26501772d22f9eea32f1a25919"
+  },
+  "x-1_y-13": {
+   "i": -1,
+   "j": -13,
+   "area": "river-forest",
+   "file": "river-forest/x-1_y-13.webp",
+   "sha256": "3e7773c342bbcbbae41f3bb5338facdc357b9713a7d18fd4adac806541bad359"
+  },
+  "x1_y-13": {
+   "i": 1,
+   "j": -13,
+   "area": "river-forest",
+   "file": "river-forest/x1_y-13.webp",
+   "sha256": "38029d7b19f4c7041e98bd67f45889aed0b2f8b794f59a3f80269c033f164d6d"
+  },
+  "x0_y-14": {
+   "i": 0,
+   "j": -14,
+   "area": "river-forest",
+   "file": "river-forest/x0_y-14.webp",
+   "sha256": "04c7e4bc31463b1ca2ed1fff474effa0ada744b3a555fccd26b23889ff0d6f0c"
+  },
+  "x-15_y0": {
+   "i": -15,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "inner-ring/x-15_y0.webp",
+   "sha256": "bcc9163f511569818c99cec7e4d41732a1869b35ef1265cb500fd21f540889cb"
+  },
+  "x15_y0": {
+   "i": 15,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "inner-ring/x15_y0.webp",
+   "sha256": "054021712c0395eb3899393ce38567c5650ffc3285d557b0520d97e2d795bece"
+  },
+  "x-14_y-1": {
+   "i": -14,
+   "j": -1,
+   "area": "inner-ring",
+   "file": "inner-ring/x-14_y-1.webp",
+   "sha256": "a1b3ecc18f23c3333e08a024929c751126eac1556de992f9b23cc45158c3773e"
+  },
+  "x-14_y1": {
+   "i": -14,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "inner-ring/x-14_y1.webp",
+   "sha256": "cf0d419659eb9b595fa2ba7589fe238e5f7eb759281bae3e172c81d0106a3841"
+  },
+  "x14_y-1": {
+   "i": 14,
+   "j": -1,
+   "area": "inner-ring",
+   "file": "inner-ring/x14_y-1.webp",
+   "sha256": "13f4fcc10bc4a403990fbb88e12d5f2ee524c63b6cdb67e25d47c9a56d69c694"
+  },
+  "x14_y1": {
+   "i": 14,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "inner-ring/x14_y1.webp",
+   "sha256": "3ceb9b68219bd157ef2f07bb7be49be382617210d180c983e8a81108c45c8832"
+  },
+  "x-13_y-2": {
+   "i": -13,
+   "j": -2,
+   "area": "inner-ring",
+   "file": "inner-ring/x-13_y-2.webp",
+   "sha256": "b4ad2940976d834beeb458991b70a196909647605e4525127a18ac87b73e4166"
+  },
+  "x-13_y2": {
+   "i": -13,
+   "j": 2,
+   "area": "inner-ring",
+   "file": "inner-ring/x-13_y2.webp",
+   "sha256": "df464f8c6a0c667e1b2348d31ef200719648c2d4a19cb662fd1a1a25b14e0eb0"
+  },
+  "x13_y-2": {
+   "i": 13,
+   "j": -2,
+   "area": "inner-ring",
+   "file": "inner-ring/x13_y-2.webp",
+   "sha256": "a9cb3c11354727e5019e02b59b68c776a16c8caa54d0140911555421a0720733"
+  },
+  "x-12_y-3": {
+   "i": -12,
+   "j": -3,
+   "area": "inner-ring",
+   "file": "inner-ring/x-12_y-3.webp",
+   "sha256": "429e5d06d80f5fbedd405013298636ddabac54df783d07fea2566db42c948877"
+  },
+  "x-11_y-4": {
+   "i": -11,
+   "j": -4,
+   "area": "inner-ring",
+   "file": "inner-ring/x-11_y-4.webp",
+   "sha256": "9117a893e00df165523fac23769f5622d7827a4645d905d79b776868420f7d5a"
+  },
+  "x11_y-4": {
+   "i": 11,
+   "j": -4,
+   "area": "inner-ring",
+   "file": "inner-ring/x11_y-4.webp",
+   "sha256": "27b2845d050c2f6bf31a6efbbde72b69250cdfa67d0c04a9bd281c58ee33ebab"
+  },
+  "x-10_y-5": {
+   "i": -10,
+   "j": -5,
+   "area": "sonhos-boca",
+   "file": "sonhos-boca/x-10_y-5.webp",
+   "sha256": "dc6a0951db60c1386d88e7e4da2704dc21b507c0b59fea44c70c2fee406301c7"
+  },
+  "x-9_y-6": {
+   "i": -9,
+   "j": -6,
+   "area": "inner-ring",
+   "file": "inner-ring/x-9_y-6.webp",
+   "sha256": "5db0c8f6132756abdaa03caec45afcba57c5d4d8cc26a0cfb2de8c0451c96113"
+  },
+  "x9_y-6": {
+   "i": 9,
+   "j": -6,
+   "area": "outer",
+   "file": "outer/x9_y-6.webp",
+   "sha256": "a94352f7bddbc02cdca1f985d2d3fb37a40203b691cd90e69bcdbbd721247bc3"
+  },
+  "x-8_y-7": {
+   "i": -8,
+   "j": -7,
+   "area": "river-forest",
+   "file": "river-forest/x-8_y-7.webp",
+   "sha256": "2b212e7d494a290db05eb6cd7383d84cb2bb1a8301670c4c73e1264b40d10834"
+  },
+  "x-7_y-8": {
+   "i": -7,
+   "j": -8,
+   "area": "outer",
+   "file": "outer/x-7_y-8.webp",
+   "sha256": "2b7b6644873a52abf0a65528a9fb5ed29f1762ceebc0516d5db81bed5ee06a08"
+  },
+  "x7_y-8": {
+   "i": 7,
+   "j": -8,
+   "area": "outer",
+   "file": "outer/x7_y-8.webp",
+   "sha256": "7eac915aac1951d3cbebd1037f2eb59bb4aee4c78d12367cad3caf1aca63b235"
+  },
+  "x-6_y-9": {
+   "i": -6,
+   "j": -9,
+   "area": "outer",
+   "file": "outer/x-6_y-9.webp",
+   "sha256": "a69cb135a2f01448f5f0089cb2ee6294473efe71dc67b106eb94184ea24991d0"
+  },
+  "x-5_y-10": {
+   "i": -5,
+   "j": -10,
+   "area": "outer",
+   "file": "outer/x-5_y-10.webp",
+   "sha256": "b9ce641ccd355ebe42fdd9c35f5a46bddc40f6d2c4ef2d121e220254f45d2306"
+  },
+  "x5_y-10": {
+   "i": 5,
+   "j": -10,
+   "area": "outer",
+   "file": "outer/x5_y-10.webp",
+   "sha256": "928c24ee4e7ebec365486576ea56bc67c77cc0534c88a21b0448f16a5963b97b"
+  },
+  "x-4_y-11": {
+   "i": -4,
+   "j": -11,
+   "area": "outer",
+   "file": "outer/x-4_y-11.webp",
+   "sha256": "46bd8517abb10e192b4051aa9b79343e139594a6e8d8776ce9a444d419fcc409"
+  },
+  "x-3_y-12": {
+   "i": -3,
+   "j": -12,
+   "area": "outer",
+   "file": "outer/x-3_y-12.webp",
+   "sha256": "766aa140f8f7fdd7c75837dff54efa0912a1cb086aa6d0f69baff244881ff555"
+  },
+  "x3_y-12": {
+   "i": 3,
+   "j": -12,
+   "area": "outer",
+   "file": "outer/x3_y-12.webp",
+   "sha256": "dcbeff0b3fb89287a1ccedfbee2b794559824c6777bcbc235a2e4950bdd7ba27"
+  },
+  "x-2_y-13": {
+   "i": -2,
+   "j": -13,
+   "area": "outer",
+   "file": "outer/x-2_y-13.webp",
+   "sha256": "79a332a79fab34ac10ea12953d8de87874f45d8c6b0c40b438b4fc7875d8a5e5"
+  },
+  "x-1_y-14": {
+   "i": -1,
+   "j": -14,
+   "area": "outer",
+   "file": "outer/x-1_y-14.webp",
+   "sha256": "5ef8f5a7597d20e48cee603954f087c03b10a4ea61598a701c06caf505e74b1c"
+  },
+  "x1_y-14": {
+   "i": 1,
+   "j": -14,
+   "area": "river-forest",
+   "file": "river-forest/x1_y-14.webp",
+   "sha256": "2a4dfa9c89dee5a8708c32c63ee48d96fa16e9f3128c16d2aea0a5fe369534b7"
+  },
+  "x-16_y0": {
+   "i": -16,
+   "j": 0,
+   "area": "inner-ring",
+   "file": "inner-ring/x-16_y0.webp",
+   "sha256": "94dde26b2e3aa367e98ad7b9c21cf929c46dccc285213a7a0848096c1b30ca82"
+  },
+  "x-15_y1": {
+   "i": -15,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "inner-ring/x-15_y1.webp",
+   "sha256": "65e92a52f9c163ce4ac88d9450accd5a961fe9abecb45631302665497a031548"
+  },
+  "x15_y-1": {
+   "i": 15,
+   "j": -1,
+   "area": "inner-ring",
+   "file": "inner-ring/x15_y-1.webp",
+   "sha256": "681ce3750394e51847ce52afb4aa98db2bfcc032beed9b202281ec7396486d40"
+  },
+  "x15_y1": {
+   "i": 15,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "inner-ring/x15_y1.webp",
+   "sha256": "9ec4abb7d1c52e6e16a5f41b74a327ed8cd694b6a1c0fdfc65e5a0658c9ab7cd"
+  },
+  "x-14_y-2": {
+   "i": -14,
+   "j": -2,
+   "area": "inner-ring",
+   "file": "inner-ring/x-14_y-2.webp",
+   "sha256": "7bf136b2aa42dc0d6e1aa340577f44afc81ab895c4b7eddb48bf0b3a6a38af42"
+  },
+  "x-14_y2": {
+   "i": -14,
+   "j": 2,
+   "area": "inner-ring",
+   "file": "inner-ring/x-14_y2.webp",
+   "sha256": "9a0727b91d9fe099aece0149e7033ccb605898ead1397bf5ca582cb21851bfed"
+  },
+  "x14_y-2": {
+   "i": 14,
+   "j": -2,
+   "area": "inner-ring",
+   "file": "inner-ring/x14_y-2.webp",
+   "sha256": "9855bb9dce4335cd6f9a2737c99dde9866a49402f4f19f6566fbf58fadba96d3"
+  },
+  "x-12_y-4": {
+   "i": -12,
+   "j": -4,
+   "area": "inner-ring",
+   "file": "inner-ring/x-12_y-4.webp",
+   "sha256": "d1f41f6df4bc26ea424446840b6d4de6247678c8183e99b2771eb8b6739c31c8"
+  },
+  "x-10_y-6": {
+   "i": -10,
+   "j": -6,
+   "area": "inner-ring",
+   "file": "inner-ring/x-10_y-6.webp",
+   "sha256": "88121ccc03de7aa9788ad9696b172085fd642e1e3eeb361241136347f89a8e31"
+  },
+  "x-8_y-8": {
+   "i": -8,
+   "j": -8,
+   "area": "outer",
+   "file": "outer/x-8_y-8.webp",
+   "sha256": "ade15f46c8084a02fa3433ee823b7fcc1ecf44c124968b5230377ba418878b06"
+  },
+  "x-6_y-10": {
+   "i": -6,
+   "j": -10,
+   "area": "outer",
+   "file": "outer/x-6_y-10.webp",
+   "sha256": "8605b2685ef3374794ac9cfe92c3ced66923d61398468ca58403ce09b2d44ff2"
+  },
+  "x-4_y-12": {
+   "i": -4,
+   "j": -12,
+   "area": "outer",
+   "file": "outer/x-4_y-12.webp",
+   "sha256": "ddce82f249e96ca36c2bffba8b7ac74a245b984140d355f3e69abbeb5a047924"
+  },
+  "x-2_y-14": {
+   "i": -2,
+   "j": -14,
+   "area": "outer",
+   "file": "outer/x-2_y-14.webp",
+   "sha256": "af6bd23240c6f256a1fdea43cd757a2f9ee0a8ee7d5ba81d2b1c92976fc1a7e3"
+  },
+  "x-16_y1": {
+   "i": -16,
+   "j": 1,
+   "area": "inner-ring",
+   "file": "inner-ring/x-16_y1.webp",
+   "sha256": "3a921e3aaef422c3e627da42a9c2ba4bfaca3783639328905cc06a416e88b031"
+  },
+  "x15_y-2": {
+   "i": 15,
+   "j": -2,
+   "area": "inner-ring",
+   "file": "inner-ring/x15_y-2.webp",
+   "sha256": "de470428a3acdd9b9d668c8aa95ee0f54cd65e150878941baf2f88f23f183f43"
+  }
+ }
+}

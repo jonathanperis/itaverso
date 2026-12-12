@@ -173,6 +173,7 @@ impl PlaneStats {
 pub struct PlaneLayer {
     material: Handle<PlaneMaterial>,
     slots: HashMap<u64, Slot>,
+    atlas_loaded: bool,
 }
 
 /// One aircraft's two entities. Their meshes are built in CSS px around the ground point and
@@ -197,15 +198,16 @@ struct Look {
 
 pub fn setup(
     mut commands: Commands,
-    assets: Res<AssetServer>,
+    mut images: ResMut<Assets<Image>>,
     mut materials: ResMut<Assets<PlaneMaterial>>,
 ) {
     let material = materials.add(PlaneMaterial {
-        atlas: assets.load("planes.png"),
+        atlas: images.add(crate::platform::blank_transparent_image()),
     });
     commands.insert_resource(PlaneLayer {
         material,
         slots: HashMap::new(),
+        atlas_loaded: false,
     });
     commands.init_resource::<PlaneHits>();
     commands.init_resource::<PlaneStats>();
@@ -223,12 +225,13 @@ fn quad_mesh(
     color: [f32; 4],
     cell: usize,
     blur: f32,
+    octant: usize,
 ) -> Mesh {
     let tag_u = 4.0 * cell as f32;
-    let tag_v = 4.0 * (blur * 1000.0).round();
+    let blur_milli = (blur * 1000.0).round() as usize;
+    let tag_v = 4.0 * (blur_milli * 8 + octant.min(7)) as f32;
     let mut pos = Vec::with_capacity(4);
     let mut uv = Vec::with_capacity(4);
-    // the cell's nose is +u, its right wing (seen from above) is +v
     for (a, b) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
         let p = c + f * a * grow + r * b * grow;
         pos.push([p.x, p.y, 0.0]);
@@ -253,30 +256,33 @@ fn build(
     basis: (Vec2, Vec2),
     tint: [f32; 3],
 ) -> (Mesh, Mesh) {
-    let (east, north) = basis;
     let (s, c) = heading_deg.to_radians().sin_cos();
-    let fwd = east * s + north * c;
-    let right = east * c - north * s;
+    let fwd = basis.0 * s + basis.1 * c;
+    let octant = crate::platform::screen_dir_octant(fwd);
     let half = 0.5 * BASE_CSS * look.group.size() * aircraft::sprite_scale(altitude_m);
     let sh = aircraft::shadow(altitude_m);
     let rgb: [f32; 3] = std::array::from_fn(|i| SHADOW_RGB[i] * tint[i]);
+    let right = Vec2::X * half;
+    let down = Vec2::new(0.0, -half);
     let shadow = quad_mesh(
         Vec2::ZERO,
-        fwd * half * sh.scale,
-        right * half * sh.scale,
+        right * sh.scale,
+        down * sh.scale,
         1.0 + 2.0 * sh.blur,
         [rgb[0], rgb[1], rgb[2], sh.opacity],
         look.group.cell(),
         sh.blur.max(0.001),
+        octant,
     );
     let plane = quad_mesh(
         Vec2::Y * aircraft::lift_css(altitude_m),
-        fwd * half,
-        right * half,
+        right,
+        down,
         1.0,
         [tint[0], tint[1], tint[2], 1.0],
         look.group.cell(),
         0.0,
+        octant,
     );
     (shadow, plane)
 }
@@ -287,16 +293,34 @@ fn build(
 pub fn draw(
     mut commands: Commands,
     time: Res<Time<Real>>,
+    params: Res<crate::platform::Params>,
+    tiles: Res<crate::tiles::TileCache>,
+    assets: Res<AssetServer>,
     cam: Res<CamState>,
     store: Res<LiveStore>,
     light: Res<Daylight>,
     mut layer: ResMut<PlaneLayer>,
+    mut materials: ResMut<Assets<PlaneMaterial>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut hits: ResMut<PlaneHits>,
     mut stats: ResMut<PlaneStats>,
     mut q: Query<(&mut Transform, &mut Visibility)>,
     mut basis: Local<Option<(Vec2, Vec2)>>,
 ) {
+    if !layer.atlas_loaded
+        && tiles.first_full_sent
+        && let Some(mut mat) = materials.get_mut(&layer.material)
+    {
+        crate::platform::load_tiered_atlas(
+            &assets,
+            params.tier,
+            true,
+            &mut layer.atlas_loaded,
+            "planes.png",
+            "planes_low.png",
+            &mut mat.atlas,
+        );
+    }
     if layer.slots.is_empty() && !store.entities.values().any(|t| t.kind == Kind::Aircraft) {
         if !hits.0.is_empty() || !stats.all.is_empty() {
             hits.0.clear();
@@ -366,7 +390,7 @@ pub fn draw(
 
         let slot = layer.slots.entry(*id).or_insert_with(|| {
             // a degenerate quad until the first build, so the mesh is always valid
-            let blank = || quad_mesh(Vec2::ZERO, Vec2::ZERO, Vec2::ZERO, 1.0, [0.0; 4], 0, 0.0);
+            let blank = || quad_mesh(Vec2::ZERO, Vec2::ZERO, Vec2::ZERO, 1.0, [0.0; 4], 0, 0.0, 0);
             let shadow_mesh = meshes.add(blank());
             let plane_mesh = meshes.add(blank());
             let spawn = |commands: &mut Commands, mesh: &Handle<Mesh>| {

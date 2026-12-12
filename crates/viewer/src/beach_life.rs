@@ -55,14 +55,52 @@ const SHORE_SEARCH_PX: f32 = 640.0;
 const KIOSK_MIN_SPACING_PX: f32 = 120.0;
 const UMBRELLA_MIN_SPACING_PX: f32 = 24.0;
 
-// Atlas cells in `beach.png` (8 x 64 px).
-const CELL_UMBRELLA_0: u8 = 0;
-const CELL_UMBRELLA_COUNT: u8 = 3;
-const CELL_KIOSK: u8 = 3;
-const CELL_TOWEL: u8 = 4;
-const CELL_PERSON: u8 = 5;
-const CELL_WALKER_A: u8 = 6;
-const CELL_WALKER_B: u8 = 7;
+// Atlas cells in `beach.png` (4 x 4 grid of 128 px cells; low-tier 64 px).
+// 0..2 umbrellas, 3 kiosk/barraca, 4 pavilion, 5 towel sunbather, 6 chair sitter,
+// 7..8 shoreline walkers, 9 sandcastle, 10 chair+cooler, 11 beach shower,
+// 12 coconut cart, 13 lifeguard stand, 14 chair pair, 15 palm shades.
+const UMBRELLA_CELLS: [u8; 8] = [0, 0, 1, 1, 2, 2, 4, 15];
+const KIOSK_CELLS: [u8; 6] = [3, 3, 3, 12, 13, 11];
+const PERSON_CELLS: [u8; 7] = [5, 5, 6, 6, 9, 10, 14];
+const CELL_WALKER_A: u8 = 7;
+const CELL_WALKER_B: u8 = 8;
+
+fn is_kiosk_cell(cell: u8) -> bool {
+    matches!(cell, 3 | 11 | 12 | 13)
+}
+
+fn is_umbrella_cell(cell: u8) -> bool {
+    matches!(cell, 0 | 1 | 2 | 4 | 15)
+}
+
+#[cfg(test)]
+fn is_person_cell(cell: u8) -> bool {
+    matches!(cell, 5 | 6 | 9 | 10 | 14)
+}
+
+fn static_slot_active(s: &StaticSlot, cond: &Conditions) -> bool {
+    if is_kiosk_cell(s.cell) {
+        let sh = if s.in_centro {
+            cond.centro_kiosk_share
+        } else {
+            cond.kiosk_share
+        };
+        s.rank < sh
+    } else if is_umbrella_cell(s.cell) {
+        s.rank < cond.umbrella_share
+    } else {
+        let sh = if s.in_centro {
+            cond.centro_people_share
+        } else {
+            cond.people_share
+        };
+        // If clustered around an umbrella while it's sunny, show mostly when the umbrella is up.
+        let umbrella_gate = s
+            .parent_umbrella_rank
+            .is_none_or(|ur| cond.umbrella_share <= 0.0 || ur < cond.umbrella_share);
+        s.rank < sh && umbrella_gate
+    }
+}
 
 // ---------------------------------------------------------------- material & stats
 
@@ -763,10 +801,16 @@ impl DailyPlan {
                     continue;
                 }
                 kiosks_here.push(p);
+                let cell = KIOSK_CELLS[(rng.next_u64() as usize) % KIOSK_CELLS.len()];
+                let half = Vec2::splat(match cell {
+                    3 => 17.5,
+                    11 => 11.0,
+                    _ => 13.5,
+                });
                 statics.push(StaticSlot {
                     pos: p,
-                    half: Vec2::splat(17.5),
-                    cell: CELL_KIOSK,
+                    half,
+                    cell,
                     kind_tag: 0.0,
                     rgb: [1.0; 3],
                     flip_x: rng.next_f32() < 0.5,
@@ -804,8 +848,12 @@ impl DailyPlan {
                     continue;
                 }
                 let rank = rng.next_f32();
-                let radius = rng.range(9.5, 12.2);
-                let cell = CELL_UMBRELLA_0 + ((rng.next_u64() as u8) % CELL_UMBRELLA_COUNT);
+                let cell = UMBRELLA_CELLS[(rng.next_u64() as usize) % UMBRELLA_CELLS.len()];
+                let radius = if matches!(cell, 4 | 15) {
+                    rng.range(11.5, 14.0)
+                } else {
+                    rng.range(9.5, 12.2)
+                };
                 umbrellas_here.push((p, rank));
                 statics.push(StaticSlot {
                     pos: p,
@@ -852,17 +900,16 @@ impl DailyPlan {
                 if d_sand < 1.8 {
                     continue;
                 }
-                let is_towel = rng.next_f32() < 0.34;
-                let cell = if is_towel { CELL_TOWEL } else { CELL_PERSON };
-                let half = if is_towel {
+                let cell = PERSON_CELLS[(rng.next_u64() as usize) % PERSON_CELLS.len()];
+                let half = if matches!(cell, 5 | 10 | 14) {
                     Vec2::splat(rng.range(7.5, 9.2))
                 } else {
                     Vec2::splat(rng.range(5.5, 6.8))
                 };
-                let rgb = if is_towel {
-                    [1.0; 3]
-                } else {
+                let rgb = if cell == 6 {
                     PERSON_TINTS[(rng.next_u64() as usize) % PERSON_TINTS.len()]
+                } else {
+                    [1.0; 3]
                 };
                 let rank = match parent_rank {
                     Some(pr) => (pr * 0.7 + rng.next_f32() * 0.3).clamp(0.0, 1.0),
@@ -969,6 +1016,7 @@ pub struct BeachLayer {
     last_walker_frozen: Option<(Date, u16, i16)>,
     static_sonhos: usize,
     last_fade: BeachParams,
+    atlas_loaded: bool,
 }
 
 fn empty_mesh() -> Mesh {
@@ -1066,7 +1114,7 @@ pub fn fade_for_scale(scale: f32) -> BeachParams {
 
 pub fn setup(
     mut commands: Commands,
-    assets: Res<AssetServer>,
+    mut images: ResMut<Assets<Image>>,
     occlusion: Res<OcclusionState>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<BeachMaterial>>,
@@ -1075,7 +1123,7 @@ pub fn setup(
     let shore = ShoreIndex::from_lines(tide::load_shore(), &areas);
     let material = materials.add(BeachMaterial {
         params: BeachParams { fade: Vec4::ONE },
-        atlas: assets.load("beach.png"),
+        atlas: images.add(crate::platform::blank_transparent_image()),
         depth: occlusion.target.clone(),
     });
     let static_mesh = meshes.add(empty_mesh());
@@ -1107,6 +1155,7 @@ pub fn setup(
         last_walker_frozen: None,
         static_sonhos: 0,
         last_fade: BeachParams { fade: Vec4::ONE },
+        atlas_loaded: false,
     });
     commands.init_resource::<BeachStats>();
 }
@@ -1115,6 +1164,8 @@ pub fn setup(
 pub fn update(
     time: Res<Time<Real>>,
     params: Res<Params>,
+    tiles: Res<crate::tiles::TileCache>,
+    assets: Res<AssetServer>,
     cam: Res<CamState>,
     set: Res<TileSet>,
     light: Res<Daylight>,
@@ -1128,6 +1179,20 @@ pub fn update(
     mut stats: ResMut<BeachStats>,
     mut q: Query<&mut Visibility>,
 ) {
+    if !layer.atlas_loaded
+        && tiles.first_full_sent
+        && let Some(mut mat) = materials.get_mut(&layer.material)
+    {
+        crate::platform::load_tiered_atlas(
+            &assets,
+            params.tier,
+            true,
+            &mut layer.atlas_loaded,
+            "beach.png",
+            "beach_low.png",
+            &mut mat.atlas,
+        );
+    }
     let unix_s = if light.unix_s != 0.0 {
         light.unix_s
     } else {
@@ -1195,36 +1260,15 @@ pub fn update(
             if s.d_shore_m < tide_edge_m + 2.5 {
                 continue;
             }
-            let active = match s.cell {
-                CELL_KIOSK => {
-                    let sh = if s.in_centro {
-                        cond.centro_kiosk_share
-                    } else {
-                        cond.kiosk_share
-                    };
-                    s.rank < sh
-                }
-                CELL_UMBRELLA_0..=2 => s.rank < cond.umbrella_share,
-                _ => {
-                    let sh = if s.in_centro {
-                        cond.centro_people_share
-                    } else {
-                        cond.people_share
-                    };
-                    // If clustered around an umbrella while it's sunny, show mostly when the umbrella is up.
-                    let umbrella_gate = s
-                        .parent_umbrella_rank
-                        .is_none_or(|ur| cond.umbrella_share <= 0.0 || ur < cond.umbrella_share);
-                    s.rank < sh && umbrella_gate
-                }
-            };
-            if !active {
+            if !static_slot_active(s, &cond) {
                 continue;
             }
-            match s.cell {
-                CELL_KIOSK => kiosks += 1,
-                CELL_UMBRELLA_0..=2 => umbrellas += 1,
-                _ => people += 1,
+            if is_kiosk_cell(s.cell) {
+                kiosks += 1;
+            } else if is_umbrella_cell(s.cell) {
+                umbrellas += 1;
+            } else {
+                people += 1;
             }
             if s.is_sonhos {
                 sonhos += 1;
@@ -1388,35 +1432,15 @@ mod tests {
         let plan = DailyPlan::build(cond.date, &areas, &shore, set);
         let (mut kiosks, mut umbrellas, mut people, mut sonhos) = (0usize, 0usize, 0usize, 0usize);
         for s in &plan.statics {
-            let active = match s.cell {
-                CELL_KIOSK => {
-                    s.rank
-                        < if s.in_centro {
-                            cond.centro_kiosk_share
-                        } else {
-                            cond.kiosk_share
-                        }
-                }
-                CELL_UMBRELLA_0..=2 => s.rank < cond.umbrella_share,
-                _ => {
-                    let sh = if s.in_centro {
-                        cond.centro_people_share
-                    } else {
-                        cond.people_share
-                    };
-                    let ug = s
-                        .parent_umbrella_rank
-                        .is_none_or(|ur| cond.umbrella_share <= 0.0 || ur < cond.umbrella_share);
-                    s.rank < sh && ug
-                }
-            };
-            if !active {
+            if !static_slot_active(s, &cond) {
                 continue;
             }
-            match s.cell {
-                CELL_KIOSK => kiosks += 1,
-                CELL_UMBRELLA_0..=2 => umbrellas += 1,
-                _ => people += 1,
+            if is_kiosk_cell(s.cell) {
+                kiosks += 1;
+            } else if is_umbrella_cell(s.cell) {
+                umbrellas += 1;
+            } else {
+                people += 1;
             }
             if s.is_sonhos {
                 sonhos += 1;
@@ -1594,5 +1618,20 @@ mod tests {
         let jan_sat = brt_unix(2027, 1, 16, 12, 0);
         let (k, u, p, w, _) = eval_counts(jan_sat, WeatherInput::default(), &inland_only);
         assert_eq!(k + u + p + w, 0);
+    }
+
+    #[test]
+    fn beach_atlas_partition_covers_all_16_cells() {
+        for cell in 0..16u8 {
+            let k = is_kiosk_cell(cell);
+            let u = is_umbrella_cell(cell);
+            let p = is_person_cell(cell);
+            let w = cell == CELL_WALKER_A || cell == CELL_WALKER_B;
+            let count = usize::from(k) + usize::from(u) + usize::from(p) + usize::from(w);
+            assert_eq!(count, 1, "cell {cell} must belong to exactly one category");
+        }
+        assert!(KIOSK_CELLS.iter().all(|&c| is_kiosk_cell(c)));
+        assert!(UMBRELLA_CELLS.iter().all(|&c| is_umbrella_cell(c)));
+        assert!(PERSON_CELLS.iter().all(|&c| is_person_cell(c)));
     }
 }

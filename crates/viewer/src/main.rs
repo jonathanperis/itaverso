@@ -138,6 +138,7 @@ fn main() {
             Update,
             (
                 ships::draw,
+                easter_eggs::load_atlas,
                 easter_eggs::draw,
                 planes::draw,
                 sky::update,

@@ -20,7 +20,9 @@ struct BeachParams {
 @group(constants::MATERIAL_BIND_GROUP) @binding(2) var atlas_sampler: sampler;
 @group(constants::MATERIAL_BIND_GROUP) @binding(3) var depth_tex: texture_2d<f32>;
 
-const CELLS: f32 = 8.0;
+const COLS: f32 = 4.0;
+const ROWS: f32 = 4.0;
+const SHADOW_RGB: vec3<f32> = vec3<f32>(0.23, 0.16, 0.12);
 
 fn to_byte(linear: f32) -> f32 {
     var s: f32;
@@ -56,13 +58,16 @@ fn texel(local: vec2<f32>, cell: f32) -> vec4<f32> {
     if any(local < vec2<f32>(0.0)) || any(local > vec2<f32>(1.0)) {
         return vec4<f32>(0.0);
     }
-    return textureSampleLevel(atlas, atlas_sampler, vec2<f32>((cell + local.x) / CELLS, local.y), 0.0);
+    let col = cell - COLS * floor(cell / COLS);
+    let row = floor(cell / COLS);
+    return textureSampleLevel(atlas, atlas_sampler, vec2<f32>((col + local.x) / COLS, (row + local.y) / ROWS), 0.0);
 }
 
 @fragment
 fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     // compute derivatives in uniform control flow before any discard/branch
     let fw = fwidth(in.uv) * 0.25;
+    let sun_dx = select(-0.08, 0.08, dpdx(in.uv.x) < 0.0);
     let cell = floor((in.uv.x + 0.5) / 4.0);
     let local = vec2<f32>(in.uv.x - 4.0 * cell, in.uv.y);
     let base_tag = select(0.70, select(0.35, 0.0, in.color.a < 0.30), in.color.a < 0.65);
@@ -71,18 +76,27 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
 
     var rgb = vec3<f32>(0.0);
     var a = 0.0;
+    var sh_a = 0.0;
     for (var i = 0; i < 4; i++) {
         let o = vec2<f32>(select(-1.0, 1.0, (i & 1) == 1), select(-1.0, 1.0, i >= 2));
         let t = texel(local + o * fw, cell);
         rgb += t.rgb * t.a;
         a += t.a;
+        sh_a += texel(local + o * fw + vec2<f32>(sun_dx, -0.07), cell).a;
     }
     if depth_occludes(in.position.xy - view.viewport.xy, above_ground_m) {
         discard;
     }
-    let out_a = (a * 0.25) * kind_fade;
-    if a < 0.01 || out_a < 0.01 {
+    if a >= 0.01 {
+        let out_a = (a * 0.25) * kind_fade;
+        if out_a < 0.01 {
+            discard;
+        }
+        return vec4<f32>((rgb / a) * in.color.rgb, out_a);
+    }
+    let sh_out = (sh_a * 0.25) * 0.28 * kind_fade;
+    if sh_out < 0.01 {
         discard;
     }
-    return vec4<f32>((rgb / a) * in.color.rgb, out_a);
+    return vec4<f32>(SHADOW_RGB * in.color.rgb, sh_out);
 }

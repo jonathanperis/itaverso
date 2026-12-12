@@ -189,6 +189,7 @@ pub struct ShipLayer {
     slots: HashMap<u64, Slot>,
     phase: f32,
     last_wake_t: f64,
+    atlas_loaded: bool,
 }
 
 impl ShipLayer {
@@ -243,11 +244,11 @@ struct Look {
 
 pub fn setup(
     mut commands: Commands,
-    assets: Res<AssetServer>,
+    mut images: ResMut<Assets<Image>>,
     mut materials: ResMut<Assets<ShipMaterial>>,
 ) {
     let material = materials.add(ShipMaterial {
-        atlas: assets.load("ships.png"),
+        atlas: images.add(crate::platform::blank_transparent_image()),
         params: ShipParams::default(),
     });
     let water = vessel::parse_water(WATER_BIN).unwrap_or_default();
@@ -257,6 +258,7 @@ pub fn setup(
         slots: HashMap::new(),
         phase: 0.0,
         last_wake_t: -1.0,
+        atlas_loaded: false,
     });
     commands.init_resource::<ShipHits>();
     commands.init_resource::<ShipStats>();
@@ -307,6 +309,14 @@ fn build(look: &Look, heading_deg: f32, basis: (Vec2, Vec2), tint: [f32; 3]) -> 
     let half = 0.5 * BASE_CSS * look.group.size();
 
     let wake_strength = f32::from(look.wake_tenth) / 10.0;
+    let ship = quad_mesh(
+        Vec2::ZERO,
+        Vec2::X * half,
+        Vec2::new(0.0, -half),
+        [tint[0], tint[1], tint[2], 1.0],
+        look.group.cell(),
+        crate::platform::screen_dir_octant(fwd),
+    );
     let wake = if look.wake_tenth > 0 {
         let stern_off = -0.32 * half;
         let wake_len = half * (1.2 + 0.9 * wake_strength);
@@ -318,20 +328,11 @@ fn build(look: &Look, heading_deg: f32, basis: (Vec2, Vec2), tint: [f32; 3]) -> 
             right * wake_hw,
             [tint[0], tint[1], tint[2], alpha],
             0,
-            1,
+            8,
         )
     } else {
-        quad_mesh(Vec2::ZERO, Vec2::ZERO, Vec2::ZERO, [0.0; 4], 0, 1)
+        quad_mesh(Vec2::ZERO, Vec2::ZERO, Vec2::ZERO, [0.0; 4], 0, 8)
     };
-
-    let ship = quad_mesh(
-        Vec2::ZERO,
-        fwd * half,
-        right * half,
-        [tint[0], tint[1], tint[2], 1.0],
-        look.group.cell(),
-        0,
-    );
     (wake, ship)
 }
 
@@ -356,6 +357,9 @@ pub fn wake_bucket(nav_status: u8, speed_ms: Option<f32>) -> u8 {
 pub fn draw(
     mut commands: Commands,
     time: Res<Time<Real>>,
+    params: Res<crate::platform::Params>,
+    tiles: Res<crate::tiles::TileCache>,
+    assets: Res<AssetServer>,
     cam: Res<CamState>,
     store: Res<LiveStore>,
     light: Res<Daylight>,
@@ -367,6 +371,20 @@ pub fn draw(
     mut q: Query<(&mut Transform, &mut Visibility)>,
     mut basis: Local<Option<(Vec2, Vec2)>>,
 ) {
+    if !layer.atlas_loaded
+        && tiles.first_full_sent
+        && let Some(mut mat) = materials.get_mut(&layer.material)
+    {
+        crate::platform::load_tiered_atlas(
+            &assets,
+            params.tier,
+            true,
+            &mut layer.atlas_loaded,
+            "ships.png",
+            "ships_low.png",
+            &mut mat.atlas,
+        );
+    }
     if layer.slots.is_empty() && !store.entities.values().any(|t| t.kind == Kind::Vessel) {
         if !hits.0.is_empty() || !stats.all.is_empty() || stats.masked != 0 {
             hits.0.clear();

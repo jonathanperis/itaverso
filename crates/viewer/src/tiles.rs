@@ -318,7 +318,7 @@ pub struct TileCache {
     pub requested_total: u64,
     pub uploaded_bytes: u64,
     first_tile_sent: bool,
-    first_full_sent: bool,
+    pub first_full_sent: bool,
     /// Bench metric (#135): frames with a blank tile, after the first full view / in total.
     pub blank_frames: u64,
     pub blank_frames_total: u64,

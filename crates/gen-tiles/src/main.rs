@@ -55,9 +55,13 @@ fn main() {
             let out = PathBuf::from(arg.unwrap_or("assets"));
             write_atlas(&out.join("sprites.png"));
             write_plane_atlas(&out.join("planes.png"));
+            write_plane_atlas_sized(&out.join("planes_low.png"), LOW_CELL_PX);
             write_ship_atlas(&out.join("ships.png"));
+            write_ship_atlas_sized(&out.join("ships_low.png"), LOW_CELL_PX);
             write_easter_egg_atlas(&out.join("easter_eggs.png"));
+            write_easter_egg_atlas_sized(&out.join("easter_eggs_low.png"), LOW_CELL_PX);
             write_beach_atlas(&out.join("beach.png"));
+            write_beach_atlas_sized(&out.join("beach_low.png"), BEACH_CELL);
         }
     }
 }
@@ -168,8 +172,23 @@ fn write_atlas(path: &Path) {
 
 // ---------------------------------------------------------------- plane, ship, and beach atlases (#58, #57, #67)
 
-/// One cell of `planes.png` and `ships.png`, px (cells side by side, nose/bow towards +x).
+/// One cell of `planes.png` and `ships.png`, px (`Standard` tier).
 const CELL_PX: usize = 128;
+/// Half-resolution cell size for `DeviceTier::Low` mobile GPUs (#70, #264).
+const LOW_CELL_PX: usize = 64;
+
+/// Screen-space target directions (radians clockwise from `+x` with `+y` down) for compass
+/// octants `0..8` (N, NE, E, SE, S, SW, W, NW). Shapes are defined facing `+x`.
+const OCTANT_ANGLES: [f32; 8] = [
+    -std::f32::consts::FRAC_PI_2,
+    -std::f32::consts::FRAC_PI_4,
+    0.0,
+    std::f32::consts::FRAC_PI_4,
+    std::f32::consts::FRAC_PI_2,
+    3.0 * std::f32::consts::FRAC_PI_4,
+    std::f32::consts::PI,
+    -3.0 * std::f32::consts::FRAC_PI_4,
+];
 
 const BODY: [u8; 4] = [246, 242, 233, 255];
 const WING: [u8; 4] = [228, 221, 208, 255];
@@ -194,54 +213,114 @@ fn ell_hit(x: f32, y: f32, rx: f32, ry: f32) -> bool {
     (x / rx).powi(2) + (y / ry).powi(2) <= 1.0
 }
 
-/// Renders `shapes.len()` square cells (`cell` each) side-by-side with 4x4 supersampling and
-/// a dark warm ink inner outline on opaque regions.
-fn render_atlas_sized(c: usize, outline: f32, shapes: &[Shape]) -> Vec<u8> {
-    let n = shapes.len();
-    let solid = |s: Shape, x: f32, y: f32| s(x, y).is_some_and(|px| px[3] == 255);
-    let mut img = vec![0u8; 4 * n * c * c];
-    let half = c as f32 / 2.0;
-    for (cell, &shape) in shapes.iter().enumerate() {
-        for py in 0..c {
-            for px in 0..c {
-                // 4x4 supersampling, premultiplied
-                let mut acc = [0f32; 4];
-                for sy in 0..4 {
-                    for sx in 0..4 {
-                        let x = px as f32 + (sx as f32 + 0.5) / 4.0 - half;
-                        let y = py as f32 + (sy as f32 + 0.5) / 4.0 - half;
-                        let Some(mut col) = shape(x, y) else { continue };
-                        if col[3] == 255 {
-                            let edge = (0..12).any(|i| {
-                                let (s, co) = (i as f32 * std::f32::consts::TAU / 12.0).sin_cos();
-                                !solid(shape, x + co * outline, y + s * outline)
-                            });
-                            if edge {
-                                col = LINE;
-                            }
-                        }
-                        let a = col[3] as f32 / 255.0;
-                        for k in 0..3 {
-                            acc[k] += col[k] as f32 * a;
-                        }
-                        acc[3] += a;
-                    }
+/// Samples `shape` at canvas pixel `(px, py)` with 4x4 supersampling and dark warm outline.
+fn sample_outline_pixel(
+    px: usize,
+    py: usize,
+    half: f32,
+    scale: f32,
+    outline: f32,
+    ang: Option<f32>,
+    shape: Shape,
+) -> [u8; 4] {
+    let solid = |x: f32, y: f32| shape(x, y).is_some_and(|px| px[3] == 255);
+    let (sin_a, cos_a) = ang.unwrap_or(0.0).sin_cos();
+    let mut acc = [0f32; 4];
+    for sy in 0..4 {
+        for sx in 0..4 {
+            let dx = (px as f32 + (sx as f32 + 0.5) / 4.0 - half) * scale;
+            let dy = (py as f32 + (sy as f32 + 0.5) / 4.0 - half) * scale;
+            let (x, y) = if ang.is_some() {
+                (cos_a * dx + sin_a * dy, -sin_a * dx + cos_a * dy)
+            } else {
+                (dx, dy)
+            };
+            let Some(mut col) = shape(x, y) else { continue };
+            if col[3] == 255 {
+                let edge = (0..12).any(|i| {
+                    let (s, co) = (i as f32 * std::f32::consts::TAU / 12.0).sin_cos();
+                    !solid(x + co * outline, y + s * outline)
+                });
+                if edge {
+                    col = LINE;
                 }
-                let i = (py * n * c + cell * c + px) * 4;
-                if acc[3] > 0.0 {
-                    for k in 0..3 {
-                        img[i + k] = (acc[k] / acc[3]).round() as u8;
+            }
+            let a = col[3] as f32 / 255.0;
+            for k in 0..3 {
+                acc[k] += col[k] as f32 * a;
+            }
+            acc[3] += a;
+        }
+    }
+    let mut out = [0u8; 4];
+    if acc[3] > 0.0 {
+        for k in 0..3 {
+            out[k] = (acc[k] / acc[3]).round() as u8;
+        }
+    }
+    out[3] = (acc[3] / 16.0 * 255.0).round() as u8;
+    out
+}
+
+/// Renders `cols` shapes rotated through `rows` rows (rows `0..8` follow [`OCTANT_ANGLES`],
+/// optional row `8` duplicates row `0` as a plane shadow silhouette reference) in normalized
+/// [`CELL_PX`] coordinates scaled down cleanly to `cell_px`.
+fn render_octant_grid(cell_px: usize, rows: usize, outline: f32, shapes: &[Shape]) -> Vec<u8> {
+    let cols = shapes.len();
+    let mut img = vec![0u8; 4 * cols * cell_px * rows * cell_px];
+    let half = cell_px as f32 / 2.0;
+    let scale = CELL_PX as f32 / cell_px as f32;
+    for row in 0..rows {
+        let ang = Some(OCTANT_ANGLES[row % 8]);
+        for (cell, &shape) in shapes.iter().enumerate() {
+            for py in 0..cell_px {
+                for px in 0..cell_px {
+                    let mut p = sample_outline_pixel(px, py, half, scale, outline, ang, shape);
+                    if row >= 8 && p[3] > 0 {
+                        p[0] = 48;
+                        p[1] = 42;
+                        p[2] = 38;
                     }
+                    let gy = row * cell_px + py;
+                    let i = (gy * cols * cell_px + cell * cell_px + px) * 4;
+                    img[i..i + 4].copy_from_slice(&p);
                 }
-                img[i + 3] = (acc[3] / 16.0 * 255.0).round() as u8;
             }
         }
     }
     img
 }
 
-fn render_atlas(shapes: &[Shape]) -> Vec<u8> {
-    render_atlas_sized(CELL_PX, 2.4, shapes)
+/// Renders `cols * rows` cells scaled from `base_cell_px` down to `out_cell_px`.
+fn render_tiled_grid(
+    out_cell_px: usize,
+    base_cell_px: usize,
+    cols: usize,
+    rows: usize,
+    outline: f32,
+    shapes: &[Shape],
+) -> Vec<u8> {
+    let mut img = vec![0u8; 4 * cols * out_cell_px * rows * out_cell_px];
+    let half = out_cell_px as f32 / 2.0;
+    let scale = base_cell_px as f32 / out_cell_px as f32;
+    for row in 0..rows {
+        for col_idx in 0..cols {
+            let shape = shapes[(row * cols + col_idx) % shapes.len()];
+            for py in 0..out_cell_px {
+                for px in 0..out_cell_px {
+                    let p = sample_outline_pixel(px, py, half, scale, outline, None, shape);
+                    let gy = row * out_cell_px + py;
+                    let i = (gy * cols * out_cell_px + col_idx * out_cell_px + px) * 4;
+                    img[i..i + 4].copy_from_slice(&p);
+                }
+            }
+        }
+    }
+    img
+}
+
+fn write_plane_atlas_sized(path: &Path, cell_px: usize) {
+    write_plane_atlas_grid(path, cell_px);
 }
 
 /// `planes.png`: 6 x 128 px cells, one per sprite group, in the order of
@@ -250,6 +329,10 @@ fn render_atlas(shapes: &[Shape]) -> Vec<u8> {
 /// with a dark warm outline and the terracotta accent on the tail. The viewer foreshortens and
 /// rotates them onto the ground, and uses the same alpha (blurred) for the shadow.
 fn write_plane_atlas(path: &Path) {
+    write_plane_atlas_grid(path, CELL_PX);
+}
+
+fn write_plane_atlas_grid(path: &Path, cell_px: usize) {
     /// A tapered, swept wing pair: leading edge at `x0` on the centre line, swept back by
     /// `sweep` at the tip, `span` per side, chord `c0` at the root and `c1` at the tip.
     fn wing(x: f32, y: f32, x0: f32, span: f32, sweep: f32, c0: f32, c1: f32) -> bool {
@@ -388,11 +471,11 @@ fn write_plane_atlas(path: &Path) {
             None
         },
     ];
-    let img = render_atlas(&shapes);
+    let img = render_octant_grid(cell_px, 9, 2.4, &shapes);
     write_png(
         path,
-        (shapes.len() * CELL_PX) as u32,
-        CELL_PX as u32,
+        (shapes.len() * cell_px) as u32,
+        (9 * cell_px) as u32,
         png::ColorType::Rgba,
         &img,
     );
@@ -629,12 +712,16 @@ fn ship_shapes() -> [Shape; 7] {
 }
 
 fn write_ship_atlas(path: &Path) {
+    write_ship_atlas_sized(path, CELL_PX);
+}
+
+fn write_ship_atlas_sized(path: &Path, cell_px: usize) {
     let shapes = ship_shapes();
-    let img = render_atlas(&shapes);
+    let img = render_octant_grid(cell_px, 8, 2.4, &shapes);
     write_png(
         path,
-        (shapes.len() * CELL_PX) as u32,
-        CELL_PX as u32,
+        (shapes.len() * cell_px) as u32,
+        (8 * cell_px) as u32,
         png::ColorType::Rgba,
         &img,
     );
@@ -785,12 +872,16 @@ fn easter_egg_shapes() -> [Shape; 4] {
 }
 
 fn write_easter_egg_atlas(path: &Path) {
+    write_easter_egg_atlas_sized(path, CELL_PX);
+}
+
+fn write_easter_egg_atlas_sized(path: &Path, cell_px: usize) {
     let shapes = easter_egg_shapes();
-    let img = render_atlas(&shapes);
+    let img = render_tiled_grid(cell_px, CELL_PX, 8, 4, 2.4, &shapes);
     write_png(
         path,
-        (shapes.len() * CELL_PX) as u32,
-        CELL_PX as u32,
+        (8 * cell_px) as u32,
+        (4 * cell_px) as u32,
         png::ColorType::Rgba,
         &img,
     );
@@ -801,13 +892,17 @@ fn write_easter_egg_atlas(path: &Path) {
 /// One cell of `beach.png`, px.
 const BEACH_CELL: usize = 64;
 
-/// `beach.png`: 8 x 64 px cells in the map's illustrated palette:
-/// 0..2 umbrellas (terracotta/cream, coastal blue/cream, ochre/teal),
-/// 3 beach kiosk (striped canopy, wooden counter, café tables),
-/// 4 sunbather on beach towel,
-/// 5 seated/standing beachgoer,
-/// 6..7 shoreline walkers (two stride poses).
+/// `beach.png`: 4 x 4 grid of 128 px cells (`64 px` on low tier) in the illustrated palette:
+/// 0..2 umbrellas, 3 beach kiosk, 4 shade pavilion, 5 sunbather on towel, 6 chair sitter,
+/// 7..8 shoreline walkers, 9 sandcastle, 10 chair+cooler, 11 beach shower, 12 coconut cart,
+/// 13 lifeguard stand, 14 chair pair, 15 palm shades.
+const BEACH_HD_CELL: usize = 128;
+
 fn write_beach_atlas(path: &Path) {
+    write_beach_atlas_sized(path, BEACH_HD_CELL);
+}
+
+fn write_beach_atlas_sized(path: &Path, cell_px: usize) {
     const CREAM: [u8; 4] = [246, 240, 226, 255];
     const TERRACOTTA: [u8; 4] = [180, 83, 46, 255];
     const BLUE: [u8; 4] = [46, 118, 168, 255];
@@ -875,7 +970,7 @@ fn write_beach_atlas(path: &Path) {
         None
     }
 
-    let shapes: [Shape; 8] = [
+    let shapes: [Shape; 16] = [
         // 0: terracotta & cream umbrella
         |x, y| umbrella(x, y, TERRACOTTA, CREAM),
         // 1: coastal blue & cream umbrella
@@ -909,7 +1004,21 @@ fn write_beach_atlas(path: &Path) {
             }
             None
         },
-        // 4: beach towel + reclining sunbather
+        // 4: beach gazebo / shade pavilion
+        |x, y| {
+            if rbox_hit(x, y, 18.0, 13.0, 3.0) {
+                let seam = x.abs() < 1.5 || y.abs() < 1.5;
+                return Some(if seam { TEAL } else { CREAM });
+            }
+            if ell_hit(x - 16.0, y - 11.0, 2.2, 2.2) || ell_hit(x + 16.0, y - 11.0, 2.2, 2.2) {
+                return Some(WOOD);
+            }
+            if rbox_hit(x - 2.0, y - 3.0, 19.0, 14.0, 3.0) {
+                return Some(SHADOW);
+            }
+            None
+        },
+        // 5: beach towel + reclining sunbather
         |x, y| {
             let a = 0.34f32;
             let (u, v) = (x * a.cos() + y * a.sin(), -x * a.sin() + y * a.cos());
@@ -936,19 +1045,111 @@ fn write_beach_atlas(path: &Path) {
             }
             None
         },
-        // 5: seated / standing beachgoer
+        // 6: seated beachgoer on lounger
         |x, y| person(x, y, HAIR, 0.0),
-        // 6: shoreline walker stride A (straw sunhat)
+        // 7: shoreline walker stride A (straw sunhat)
         |x, y| person(x, y, STRAW, 2.2),
-        // 7: shoreline walker stride B (dark hair)
+        // 8: shoreline walker stride B (dark hair)
         |x, y| person(x, y, HAIR, -2.2),
+        // 9: sandcastle with central turret and flag
+        |x, y| {
+            if rbox_hit(x - 0.5, y + 9.0, 1.2, 4.5, 0.5) {
+                return Some(WOOD);
+            }
+            if rbox_hit(x + 3.0, y + 11.5, 3.5, 2.0, 0.5) {
+                return Some(TERRACOTTA);
+            }
+            if rbox_hit(x, y + 3.0, 6.5, 5.5, 2.0) || rbox_hit(x, y - 5.0, 13.0, 6.5, 2.5) {
+                return Some(STRAW);
+            }
+            if ell_hit(x - 2.0, y - 9.0, 14.0, 6.5) {
+                return Some(SHADOW);
+            }
+            None
+        },
+        // 10: beach chair + insulated cooler
+        |x, y| {
+            if rbox_hit(x - 8.0, y - 3.0, 5.5, 4.5, 1.2) {
+                return Some(TERRACOTTA);
+            }
+            if rbox_hit(x - 8.0, y + 2.0, 5.8, 1.6, 0.8) {
+                return Some(CREAM);
+            }
+            if rbox_hit(x + 6.0, y, 7.0, 9.5, 2.2) {
+                return Some(if y > 0.0 { BLUE } else { CREAM });
+            }
+            None
+        },
+        // 11: wooden-deck beach shower
+        |x, y| {
+            if ell_hit(x + 3.0, y + 9.0, 3.2, 2.4) {
+                return Some(BLUE);
+            }
+            if rbox_hit(x, y + 2.0, 1.8, 11.0, 0.8) {
+                return Some(CREAM);
+            }
+            if rbox_hit(x, y - 9.0, 10.5, 6.5, 1.5) {
+                return Some(WOOD);
+            }
+            None
+        },
+        // 12: coconut / street vendor cart
+        |x, y| {
+            if rbox_hit(x, y + 6.0, 16.0, 7.5, 2.5) {
+                let stripe = ((x + 20.0) / 5.0).floor() as i32;
+                return Some(if stripe % 2 == 0 { TEAL } else { CREAM });
+            }
+            if rbox_hit(x - 2.0, y - 4.0, 13.0, 5.0, 1.5) {
+                return Some(WOOD);
+            }
+            if ell_hit(x + 12.0, y - 8.0, 3.4, 3.4) || ell_hit(x - 10.0, y - 8.0, 3.4, 3.4) {
+                return Some(HAIR);
+            }
+            None
+        },
+        // 13: elevated lifeguard watchtower
+        |x, y| {
+            if rbox_hit(x, y + 9.0, 15.0, 6.5, 2.0) {
+                return Some(TERRACOTTA);
+            }
+            if rbox_hit(x, y + 1.0, 11.5, 5.5, 1.5) {
+                return Some(CREAM);
+            }
+            if rbox_hit(x - 7.5, y - 9.5, 1.8, 6.5, 0.5)
+                || rbox_hit(x + 7.5, y - 9.5, 1.8, 6.5, 0.5)
+            {
+                return Some(WOOD);
+            }
+            None
+        },
+        // 14: pair of beach lounge chairs
+        |x, y| {
+            if rbox_hit(x - 8.0, y, 5.5, 11.5, 2.0) {
+                return Some(BLUE);
+            }
+            if rbox_hit(x + 8.0, y, 5.5, 11.5, 2.0) {
+                return Some(OCHRE);
+            }
+            None
+        },
+        // 15: thatched palm-frond shade parasol
+        |x, y| {
+            if ell_hit(x, y + 1.0, 18.0, 13.5) {
+                let rad = (x / 18.0).hypot((y + 1.0) / 13.5);
+                return Some(if rad < 0.25 { WOOD } else { STRAW });
+            }
+            if ell_hit(x - 3.0, y - 8.0, 16.0, 10.0) {
+                return Some(SHADOW);
+            }
+            None
+        },
     ];
 
-    let img = render_atlas_sized(BEACH_CELL, 1.8, &shapes);
+    let img = render_tiled_grid(cell_px, BEACH_CELL, 4, 4, 1.8, &shapes);
     write_png(
         path,
-        (shapes.len() * BEACH_CELL) as u32,
-        BEACH_CELL as u32,
+        (4 * cell_px) as u32,
+        (4 * cell_px) as u32,
         png::ColorType::Rgba,
         &img,
     );
@@ -962,8 +1163,8 @@ mod tests {
     #[test]
     fn ship_atlas_renders_seven_oriented_non_empty_cells() {
         let shapes = ship_shapes();
-        let img = render_atlas(&shapes);
-        assert_eq!(img.len(), 4 * shapes.len() * CELL_PX * CELL_PX);
+        let img = render_octant_grid(CELL_PX, 8, 2.4, &shapes);
+        assert_eq!(img.len(), 4 * shapes.len() * CELL_PX * 8 * CELL_PX);
         for cell in 0..shapes.len() {
             let mut opaque = 0usize;
             for py in 0..CELL_PX {
@@ -984,13 +1185,13 @@ mod tests {
     #[test]
     fn easter_egg_atlas_renders_four_non_empty_cells() {
         let shapes = easter_egg_shapes();
-        let img = render_atlas(&shapes);
-        assert_eq!(img.len(), 4 * shapes.len() * CELL_PX * CELL_PX);
+        let img = render_tiled_grid(CELL_PX, CELL_PX, 8, 4, 2.4, &shapes);
+        assert_eq!(img.len(), 4 * 8 * CELL_PX * 4 * CELL_PX);
         for cell in 0..shapes.len() {
             let mut opaque = 0usize;
             for py in 0..CELL_PX {
                 for px in 0..CELL_PX {
-                    let a = img[(py * shapes.len() * CELL_PX + cell * CELL_PX + px) * 4 + 3];
+                    let a = img[(py * 8 * CELL_PX + cell * CELL_PX + px) * 4 + 3];
                     if a > 128 {
                         opaque += 1;
                     }
@@ -1014,21 +1215,21 @@ mod tests {
         let mut reader = dec.read_info().unwrap();
         let mut buf = vec![0; reader.output_buffer_size().unwrap()];
         let info = reader.next_frame(&mut buf).unwrap();
-        assert_eq!(
-            (info.width, info.height),
-            (8 * BEACH_CELL as u32, BEACH_CELL as u32)
-        );
-        for cell in 0..8 {
+        assert_eq!((info.width, info.height), (4 * 128, 4 * 128));
+        for cell in 0..16 {
+            let col = cell % 4;
+            let row = cell / 4;
             let mut opaque = 0;
-            for py in 0..BEACH_CELL {
-                for px in 0..BEACH_CELL {
-                    let i = (py * info.width as usize + cell * BEACH_CELL + px) * 4;
+            for py in 0..128 {
+                for px in 0..128 {
+                    let gy = row * 128 + py;
+                    let i = (gy * info.width as usize + col * 128 + px) * 4;
                     if buf[i + 3] > 200 {
                         opaque += 1;
                     }
                 }
             }
-            assert!(opaque > 80, "beach cell {cell} too empty ({opaque} px)");
+            assert!(opaque > 320, "beach cell {cell} too empty ({opaque} px)");
         }
 
         let planes = dir.join("planes.png");
@@ -1037,7 +1238,7 @@ mod tests {
         let preader = pdec.read_info().unwrap();
         assert_eq!(
             (preader.info().width, preader.info().height),
-            (6 * CELL_PX as u32, CELL_PX as u32)
+            (6 * CELL_PX as u32, 9 * CELL_PX as u32)
         );
         let _ = fs::remove_dir_all(&dir);
     }

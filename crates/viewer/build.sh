@@ -111,8 +111,11 @@ fi
 echo "==> benchmark, plane, ship, easter-egg, and beach sprite atlases"
 gen="$(mktemp -d)"
 cargo run --quiet --release -p itaverso-gen-tiles -- "$gen"
-cp "$gen/sprites.png" "$gen/planes.png" "$gen/ships.png" "$gen/easter_eggs.png" "$gen/beach.png" "$OUT/assets/"
+cp "$gen"/*.png "$OUT/assets/"
 rm -rf "$gen"
+if compgen -G "web/assets/sprites/*.png" > /dev/null; then
+  cp web/assets/sprites/*.png "$OUT/assets/"
+fi
 cp -R web/assets/shaders "$OUT/assets/"
 cp web/index.html web/loader.js web/tier.js web/viewurl.js web/places.js web/search.js web/live.js web/report.js web/tiles.js web/tile-worker.js "$OUT/"
 # Site metadata: favicons, app icons, web manifest and the social preview image (og-image.jpg,

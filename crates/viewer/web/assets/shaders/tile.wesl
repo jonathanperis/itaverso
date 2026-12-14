@@ -45,7 +45,9 @@ fn hash2(c: vec2<i32>) -> f32 {
 fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     let has_aux = p.aux_uv.w;
     let has_night = p.night_uv.w;
-    let a_uv0 = clamp(in.uv * p.aux_uv.z + p.aux_uv.xy, vec2<f32>(0.0), vec2<f32>(1.0));
+    let raw_a_uv = in.uv * p.aux_uv.z + p.aux_uv.xy;
+    let a_uv0 = clamp(raw_a_uv, vec2<f32>(0.0), vec2<f32>(1.0));
+    let aux_uv_per_w = fwidth(raw_a_uv) / max(fwidth(in.world_position.xy), vec2<f32>(1e-4));
     let aux0 = read_aux(a_uv0);
     let cls0 = decode_cls(aux0.b);
 
@@ -94,7 +96,7 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     if has_aux > 0.5 && cls == 1u && clock > 0.0 {
         // Feather smoothly near aux/ coverage or shoreline edges so glints never clip sharply
         let aux_dims = vec2<f32>(textureDimensions(aux_tex));
-        let edge_step = 4.0 / aux_dims;
+        let edge_step = min(aux_uv_per_w * 16.0, vec2<f32>(4.0) / aux_dims);
         let c_l = select(0.0, 1.0, decode_cls(read_aux(a_uv0 - vec2<f32>(edge_step.x, 0.0)).b) == 1u);
         let c_r = select(0.0, 1.0, decode_cls(read_aux(a_uv0 + vec2<f32>(edge_step.x, 0.0)).b) == 1u);
         let c_u = select(0.0, 1.0, decode_cls(read_aux(a_uv0 - vec2<f32>(0.0, edge_step.y)).b) == 1u);

@@ -1,11 +1,10 @@
 {
  "version": "fg-v1",
- "updated": "2026-12-12T21:30:46.664Z",
+ "updated": "2026-12-14T12:49:50.891Z",
  "core_px": 896,
  "blocks": [
   "m-1_-1",
   "m-1_0",
-  "m-1_1",
   "m-2_-1",
   "m-2_0",
   "m-2_1",
@@ -67,7 +66,6 @@
   "x-2_y-2",
   "x-2_y0",
   "x-2_y1",
-  "x-2_y2",
   "x-3_y-1",
   "x-3_y-2",
   "x-3_y0",
@@ -400,13 +398,6 @@
    "area": "centro",
    "file": "centro/x-2_y-2.webp",
    "sha256": "78d8cbebea855f88b42b1600f4ff963ba8f8a8a720bb1ea036dff99aa534a954"
-  },
-  "x-2_y2": {
-   "i": -2,
-   "j": 2,
-   "area": "sonhos-boca",
-   "file": "sonhos-boca/x-2_y2.webp",
-   "sha256": "645eccc930b3032f5d1907ae1c1d99cd56242bc8b6c85e4de365f82725329176"
   },
   "x2_y-2": {
    "i": 2,

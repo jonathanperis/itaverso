@@ -2,8 +2,8 @@
  "version": 1,
  "about": "Images of the pipeline working set in the private R2 source bucket (#142, docs/source-bucket.md); key = bucket key without the tiles/ prefix",
  "bucket_prefix": "tiles/",
- "count": 10807,
- "bytes": 2532686941,
+ "count": 10806,
+ "bytes": 2532483183,
  "objects": {
    "aux/centro/x-1_y-1.webp": {"size":92510,"sha256":"2c6fc1d7c62cef17ab51d1a1010867f2a5e435c4693d6235869a7e8f1260620d","md5":"03fb4d338e0380aeefdff6c536e98350"},
    "aux/centro/x-1_y-2.webp": {"size":86700,"sha256":"c68a31923e242f95cd8a5c4011638d976c277f9867ed6c8920a4cdab27bbbc81","md5":"5de73a66c31574953a27ef685556e2cf"},
@@ -3051,7 +3051,6 @@
    "fg/sonhos-boca/x-10_y0.webp": {"size":322400,"sha256":"b366f9348b692a1089d229a5eae9adbeaf798618976964a42956065b06badb1e","md5":"ef5460225557d9cb839bf0aea662becf"},
    "fg/sonhos-boca/x-10_y1.webp": {"size":352856,"sha256":"f0d8a67d6549e6805bc276d378bbeba750573bc5bad41f3efd2a3fb293358a9c","md5":"f7974112ac715faac519af10b8dfb39d"},
    "fg/sonhos-boca/x-10_y2.webp": {"size":191380,"sha256":"26ebcff85d9e039899319e0ec46c1a486457c53fc82b6041fb9c935a340129c9","md5":"9761977a28dc7906962430cdca729e89"},
-   "fg/sonhos-boca/x-2_y2.webp": {"size":203758,"sha256":"645eccc930b3032f5d1907ae1c1d99cd56242bc8b6c85e4de365f82725329176","md5":"442bf48dba7a6c71a977b9b54c13cd28"},
    "fg/sonhos-boca/x-3_y-2.webp": {"size":261216,"sha256":"9c020812c9e078b8b7ade80d95253e38d9bbcd73d92a873fdd0daab5aecca3b3","md5":"992766a0b5c751cb963c9bfa63eab22c"},
    "fg/sonhos-boca/x-3_y1.webp": {"size":115292,"sha256":"59ba575a6b78596fee45ad1c07842644a0969f8a29c9d1b67310d16621b2e9ab","md5":"554f06f4910a8a8a7be9ecd4b3b0e918"},
    "fg/sonhos-boca/x-4_y-1.webp": {"size":116076,"sha256":"2cc66cd7ca9dc8b6887b899919acb12a5822be0a77bce8b9c804285d6408ff35","md5":"cb4dcb51e27a1886a2fb26d934ed6db2"},

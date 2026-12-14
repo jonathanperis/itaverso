@@ -138,7 +138,7 @@ async function handleGeminiGenerateContent(reqBody) {
         data[k + 2] = Math.min(255, Math.round(data[k + 2] * 0.24 + 8));
       }
     }
-  } else if (task !== "UPSCALE") {
+  } else if (task !== "UPSCALE" && bg !== "TRANSPARENT" && !/foreground layer/i.test(promptText)) {
     const cast = [0, 1, 2].map(() => 0.85 + Math.random() * 0.3);
     for (let k = 0; k < data.length; k++) data[k] = Math.min(255, Math.round(data[k] * cast[k % 3]));
   }
@@ -158,9 +158,9 @@ async function handleGeminiGenerateContent(reqBody) {
     for (let y = 0; y < outDim; y++) for (let x = 0; x < outDim; x++) {
       const p = y * outDim + x, k = p * 3;
       const isSpire = Math.hypot(x - outDim * 0.3, y - outDim * 0.3) < outDim * 0.12;
-      rgba[p * 4] = isSpire ? 200 : data[k];
-      rgba[p * 4 + 1] = isSpire ? 105 : data[k + 1];
-      rgba[p * 4 + 2] = isSpire ? 61 : data[k + 2];
+      rgba[p * 4] = data[k];
+      rgba[p * 4 + 1] = data[k + 1];
+      rgba[p * 4 + 2] = data[k + 2];
       rgba[p * 4 + 3] = isSpire ? 255 : 0;
     }
     outBuf = await sharp(rgba, { raw: { width: outDim, height: outDim, channels: 4 } }).png().toBuffer();

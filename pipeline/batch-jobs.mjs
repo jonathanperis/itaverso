@@ -177,6 +177,117 @@ export async function extractNightLightmap(dayRgb896, nightRgb896, { auxRgba256 
   return { webp, sha: sha256(webp), size, bytes: webp.length };
 }
 
+const FG_ALPHA_CHECK = 64;
+const FG_ALPHA_CELL = 128;
+const FG_MAX_RGB_DIFF = 48;
+const FG_MAX_WATER_RGB_DIFF = 30;
+const FG_CELL_MAX_DIVERGENT_RATIO = 0.35;
+const FG_BLOCK_PX = 32;
+const FG_BLOCK_MIN_OPAQUE = 64;
+const FG_BLOCK_MAX_DIVERGENT_RATIO = 0.55;
+const FG_OFFSETS = [0, -2, 2, -4, 4];
+
+const isAuxInteriorWater = (auxRgba, auxSize, x, y, size) => {
+  const ax = Math.min(auxSize - 1, Math.floor((x * auxSize) / size));
+  const ay = Math.min(auxSize - 1, Math.floor((y * auxSize) / size));
+  const clsAt = (tx, ty) => (auxRgba[(ty * auxSize + tx) * 4 + 2] >> 5) & 0x07;
+  return (
+    clsAt(ax, ay) === 1 &&
+    clsAt(Math.max(0, ax - 1), ay) === 1 &&
+    clsAt(Math.min(auxSize - 1, ax + 1), ay) === 1 &&
+    clsAt(ax, Math.max(0, ay - 1)) === 1 &&
+    clsAt(ax, Math.min(auxSize - 1, ay + 1)) === 1
+  );
+};
+
+/**
+ * Validates and sanitizes an 896x896 straight-RGBA foreground cutout against its canonical
+ * stitched RGB core (and optional 256x256 aux mask) to drop Gemini hallucinations (#280).
+ */
+export function sanitizeFgCell(fgRgba, stitchedRgb, { size = CELL_PX, auxRgba = null, auxSize = AUX_SIZE } = {}) {
+  const n = size * size;
+  const divergent = new Uint8Array(n);
+  let cellOpaque = 0;
+  let cellDivergent = 0;
+
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const p = y * size + x;
+      const q = p * 4;
+      const alpha = fgRgba[q + 3];
+      if (alpha < FG_ALPHA_CHECK) continue;
+
+      const fr = fgRgba[q];
+      const fg = fgRgba[q + 1];
+      const fb = fgRgba[q + 2];
+      const thresh = auxRgba && isAuxInteriorWater(auxRgba, auxSize, x, y, size)
+        ? FG_MAX_WATER_RGB_DIFF
+        : FG_MAX_RGB_DIFF;
+
+      let matched = false;
+      outer: for (const dy of FG_OFFSETS) {
+        const sy = Math.max(0, Math.min(size - 1, y + dy));
+        for (const dx of FG_OFFSETS) {
+          const sx = Math.max(0, Math.min(size - 1, x + dx));
+          const sk = (sy * size + sx) * 3;
+          const diff = (Math.abs(fr - stitchedRgb[sk]) + Math.abs(fg - stitchedRgb[sk + 1]) + Math.abs(fb - stitchedRgb[sk + 2])) / 3;
+          if (diff <= thresh) {
+            matched = true;
+            break outer;
+          }
+        }
+      }
+
+      if (!matched) divergent[p] = 1;
+      if (alpha >= FG_ALPHA_CELL) {
+        cellOpaque++;
+        if (!matched) cellDivergent++;
+      }
+    }
+  }
+
+  if (cellOpaque > 0 && cellDivergent / cellOpaque > FG_CELL_MAX_DIVERGENT_RATIO) {
+    fgRgba.fill(0);
+    return { rgba: fgRgba, opaque: 0, rejectedCell: true, wipedBlocks: 0 };
+  }
+
+  let wipedBlocks = 0;
+  for (let by = 0; by < size; by += FG_BLOCK_PX) {
+    const yEnd = Math.min(size, by + FG_BLOCK_PX);
+    for (let bx = 0; bx < size; bx += FG_BLOCK_PX) {
+      const xEnd = Math.min(size, bx + FG_BLOCK_PX);
+      let blkOpaque = 0;
+      let blkDivergent = 0;
+      for (let y = by; y < yEnd; y++) {
+        for (let x = bx; x < xEnd; x++) {
+          const p = y * size + x;
+          if (fgRgba[p * 4 + 3] < FG_ALPHA_CHECK) continue;
+          blkOpaque++;
+          if (divergent[p]) blkDivergent++;
+        }
+      }
+      if (blkOpaque >= FG_BLOCK_MIN_OPAQUE && blkDivergent / blkOpaque > FG_BLOCK_MAX_DIVERGENT_RATIO) {
+        wipedBlocks++;
+        for (let y = by; y < yEnd; y++) {
+          for (let x = bx; x < xEnd; x++) {
+            const q = (y * size + x) * 4;
+            fgRgba[q] = 0;
+            fgRgba[q + 1] = 0;
+            fgRgba[q + 2] = 0;
+            fgRgba[q + 3] = 0;
+          }
+        }
+      }
+    }
+  }
+
+  let opaque = 0;
+  for (let p = 0; p < n; p++) {
+    if (fgRgba[p * 4 + 3] > 16) opaque++;
+  }
+  return { rgba: fgRgba, opaque, rejectedCell: false, wipedBlocks };
+}
+
 export function buildMacroBlockList(cellsDef, area, blockIdsInput = []) {
   const order = buildOrder(cellsDef);
   const byCoord = new Map(order.map((c) => [`${c.i},${c.j}`, c]));
@@ -493,21 +604,38 @@ export async function main() {
           log(`warning: ignoring fg result for out-of-scope block '${row.key}'`);
           return;
         }
-        const slices = await sliceQuadRaw(imgBuf, CELL_PX, 4);
+        let dayPng = mosaics.get(blk.id);
+        if (!dayPng) {
+          dayPng = (await composeStitched2x2(T, blk, { sizePerCell: CELL_PX })).png;
+        }
+        mosaics.delete(blk.id);
+        const [daySlices, slices] = await Promise.all([
+          sliceQuadRaw(dayPng, CELL_PX, 3),
+          sliceQuadRaw(imgBuf, CELL_PX, 4),
+        ]);
         for (const { slot, cell } of blk.slots) {
           if (!cell || !blk.writeIds.has(cell.id)) continue;
           const raw = slices[slot];
-          let opaque = 0;
-          for (let p = 0; p < CELL_PX * CELL_PX; p++) {
-            if (raw[p * 4 + 3] > 16) opaque++;
+          const auxPath = path.join(T, "aux", cell.area, `${cell.id}.webp`);
+          let auxRgba = null;
+          if (fs.existsSync(auxPath)) {
+            auxRgba = await sharp(fs.readFileSync(auxPath))
+              .ensureAlpha()
+              .resize(AUX_SIZE, AUX_SIZE, { fit: "fill", kernel: sharp.kernel.nearest })
+              .raw()
+              .toBuffer();
           }
-          if (opaque < CELL_PX * CELL_PX * 0.005) {
+          const san = sanitizeFgCell(raw, daySlices[slot], { size: CELL_PX, auxRgba, auxSize: AUX_SIZE });
+          if (san.rejectedCell || san.wipedBlocks > 0) {
+            log(`fg sanitize ${cell.id}: rejected=${san.rejectedCell} wipedBlocks=${san.wipedBlocks} opaque=${san.opaque}`);
+          }
+          if (san.opaque < CELL_PX * CELL_PX * 0.005) {
             fs.rmSync(path.join(T, "fg", cell.area, `${cell.id}.webp`), { force: true });
             continue;
           }
           const outPath = path.join(T, "fg", cell.area, `${cell.id}.webp`);
           fs.mkdirSync(path.dirname(outPath), { recursive: true });
-          await sharp(raw, { raw: { width: CELL_PX, height: CELL_PX, channels: 4 } })
+          await sharp(san.rgba, { raw: { width: CELL_PX, height: CELL_PX, channels: 4 } })
             .webp({ quality: 90, alphaQuality: 100 })
             .toFile(outPath);
           writtenCells++;
@@ -567,7 +695,7 @@ export async function main() {
         const items = [];
         for (const blk of selected) {
           const { png } = await composeStitched2x2(T, blk, { sizePerCell: CELL_PX });
-          if (MODE === "night") mosaics.set(blk.id, png);
+          if (MODE === "night" || MODE === "fg") mosaics.set(blk.id, png);
           if (MODE === "upscale-z9") {
             items.push({
               key: blk.id,

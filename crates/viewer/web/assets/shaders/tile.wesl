@@ -45,7 +45,9 @@ fn hash2(c: vec2<i32>) -> f32 {
 fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     let has_aux = p.aux_uv.w;
     let has_night = p.night_uv.w;
-    let a_uv0 = clamp(in.uv * p.aux_uv.z + p.aux_uv.xy, vec2<f32>(0.0), vec2<f32>(1.0));
+    let raw_a_uv = in.uv * p.aux_uv.z + p.aux_uv.xy;
+    let a_uv0 = clamp(raw_a_uv, vec2<f32>(0.0), vec2<f32>(1.0));
+    let aux_uv_per_w = fwidth(raw_a_uv) / max(fwidth(in.world_position.xy), vec2<f32>(1e-4));
     let aux0 = read_aux(a_uv0);
     let cls0 = decode_cls(aux0.b);
 
@@ -89,13 +91,26 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         }
     }
 
-    // 2. Subtle water ripple glint on ocean/estuary pixels when animated
+    // 2. Subtle sunlit water glints on ocean/estuary pixels when animated
     let clock = p.env.w;
     if has_aux > 0.5 && cls == 1u && clock > 0.0 {
+        // Feather smoothly near aux/ coverage or shoreline edges so glints never clip sharply
+        let aux_dims = vec2<f32>(textureDimensions(aux_tex));
+        let edge_step = min(aux_uv_per_w * 16.0, vec2<f32>(4.0) / aux_dims);
+        let c_l = select(0.0, 1.0, decode_cls(read_aux(a_uv0 - vec2<f32>(edge_step.x, 0.0)).b) == 1u);
+        let c_r = select(0.0, 1.0, decode_cls(read_aux(a_uv0 + vec2<f32>(edge_step.x, 0.0)).b) == 1u);
+        let c_u = select(0.0, 1.0, decode_cls(read_aux(a_uv0 - vec2<f32>(0.0, edge_step.y)).b) == 1u);
+        let c_d = select(0.0, 1.0, decode_cls(read_aux(a_uv0 + vec2<f32>(0.0, edge_step.y)).b) == 1u);
+        let water_cov = (c_l + c_r + c_u + c_d) * 0.25;
+
         let w_m = in.world_position.xy * 0.25;
-        let flow = sin(w_m.x * 0.55 + clock * 1.9 + sin(w_m.y * 0.35 - clock * 0.8));
-        let sparkle = smoothstep(0.65, 1.0, flow) * (0.045 * sun_factor + 0.015);
-        rgb += vec3<f32>(sparkle);
+        let g1 = sin(w_m.x * 0.29 + w_m.y * 0.88 + clock * 1.15);
+        let g2 = sin(w_m.x * -0.37 + w_m.y * 0.94 - clock * 0.95 + 1.7);
+        let g3 = sin(w_m.x * 0.14 - w_m.y * 0.21 + clock * 0.42);
+        let crest = max(g1, 0.0) * max(g2, 0.0) * (0.55 + 0.45 * g3);
+        let glint = smoothstep(0.45, 0.95, crest);
+        let strength = (0.016 * sun_factor + 0.004) * water_cov;
+        rgb += vec3<f32>(1.0, 0.98, 0.90) * (glint * strength);
     }
 
     // 3. Rain surface darkening and analytical expanding rings on puddles / water

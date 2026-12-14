@@ -78,7 +78,7 @@ impl LayerKind {
         match self {
             Self::Aux => "aux-pyr-v1",
             Self::Night => "night-pyr-v1",
-            Self::Fg => "fg-pyr-v2",
+            Self::Fg => "fg-pyr-v3",
         }
     }
 
@@ -602,6 +602,7 @@ fn build_fg(
     cells: &[CellInput],
     sources: &BTreeMap<TileId, Vec<usize>>,
 ) -> Result<BTreeMap<u8, BTreeMap<TileId, Vec<u8>>>, String> {
+    let tones = crate::tone::LegacyToneMap::load(tiles_dir)?;
     let z8 = sample_z8(
         cells,
         sources,
@@ -609,19 +610,27 @@ fn build_fg(
         |c| {
             let mut fg = decode_cell_file(c, decode_webp_rgba)?;
             let stitched_path = tiles_dir.join("stitched").join(&c.rel);
-            if stitched_path.exists() {
-                let stitched_bytes = std::fs::read(&stitched_path)
-                    .map_err(|e| format!("{}: {e}", stitched_path.display()))?;
-                let stitched = decode_webp(&stitched_bytes)?;
+            let tone_spec = tones.get(c.cell);
+            let aux = if stitched_path.exists() || tone_spec.is_some() {
                 let aux_path = tiles_dir.join("aux").join(&c.rel);
-                let aux = if aux_path.exists() {
+                if aux_path.exists() {
                     let aux_bytes = std::fs::read(&aux_path)
                         .map_err(|e| format!("{}: {e}", aux_path.display()))?;
                     Some(decode_webp_rgba(&aux_bytes)?)
                 } else {
                     None
-                };
+                }
+            } else {
+                None
+            };
+            if stitched_path.exists() {
+                let stitched_bytes = std::fs::read(&stitched_path)
+                    .map_err(|e| format!("{}: {e}", stitched_path.display()))?;
+                let stitched = decode_webp(&stitched_bytes)?;
                 sanitize_fg_cell(&mut fg, &stitched, aux.as_ref());
+            }
+            if let Some(spec) = tone_spec {
+                crate::tone::debullseye_rgba(&mut fg.data, fg.size, spec, aux.as_ref());
             }
             Ok(fg)
         },

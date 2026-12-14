@@ -40,6 +40,7 @@ mod img;
 mod layers;
 mod progress;
 mod source;
+mod tone;
 
 use std::path::PathBuf;
 use std::time::Instant;

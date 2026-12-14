@@ -71,11 +71,20 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 // and offsets above 100, which smeared the corner orange (#149, x-14_y-6). A gap that large in a corner is content, not tone;
 // side overlaps (128 x 1024 px) keep the wider limits.
 export const MIN_TONE_GAIN = 0.8, MAX_TONE_SHIFT = 32;
+export const TONE_VERSION = "tone-v2";
+
+const median = (arr) => {
+  const s = [...arr].sort((a, b) => a - b);
+  const m = Math.floor(s.length / 2);
+  return s.length % 2 ? s[m] : 0.5 * (s[m - 1] + s[m]);
+};
 
 /**
  * Tone-match frame `px` (raw RGB, 1024x1024) to finished neighbours [{di, dj, px}].
  * Each neighbour gets its own linear correction per channel (gain, offset), fully applied
- * within the 128 px next to the shared edge and faded out by a cosine to zero at 512 px.
+ * within the 128 px next to the shared edge and faded by a cosine to 512 px; where side
+ * neighbours exist, the remaining interior weight (1 - wsum) blends toward the median side
+ * correction rather than raw pixels so the frame centre never forms a dark/bright bullseye (#282).
  */
 export function toneMatch(px, neighbours) {
   if (!neighbours.length) return { px, corrections: [] };
@@ -92,6 +101,10 @@ export function toneMatch(px, neighbours) {
     }
     return { di: nb.di, dj: nb.dj, gain: g, offset: o };
   });
+  const sides = corr.filter((c) => c.di === 0 || c.dj === 0);
+  const hasSides = sides.length > 0;
+  const centerG = hasSides ? [0, 1, 2].map((c) => median(sides.map((s) => s.gain[c]))) : [1, 1, 1];
+  const centerO = hasSides ? [0, 1, 2].map((c) => median(sides.map((s) => s.offset[c]))) : [0, 0, 0];
   const full = 2 * HALF_OVERLAP, zero = W / 2;
   const fall = (d) => (d <= full ? 1 : d >= zero ? 0 : 0.5 * (1 + Math.cos((Math.PI * (d - full)) / (zero - full))));
   const out = Buffer.alloc(px.length);
@@ -110,7 +123,8 @@ export function toneMatch(px, neighbours) {
         for (let c = 0; c < 3; c++) acc[c] += w * (cr.gain[c] * px[k + c] + cr.offset[c]);
       }
       for (let c = 0; c < 3; c++) {
-        const v = wsum === 0 ? px[k + c] : wsum >= 1 ? acc[c] / wsum : acc[c] + (1 - wsum) * px[k + c];
+        const base = hasSides ? centerG[c] * px[k + c] + centerO[c] : px[k + c];
+        const v = wsum === 0 ? base : wsum >= 1 ? acc[c] / wsum : acc[c] + (1 - wsum) * base;
         out[k + c] = clamp(Math.round(v), 0, 255);
       }
     }

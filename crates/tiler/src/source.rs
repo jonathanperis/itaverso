@@ -19,6 +19,7 @@ use itaverso_shared::pyramid::{MAX_LEVEL, TILE_PX, TileId, WORLD_LEVEL, tiles_to
 
 use crate::hash::Fnv;
 use crate::img::Rgb;
+use crate::tone::{LegacyToneMap, debullseye_rgb};
 
 /// High-resolution (`0.125 m/px`, `z 9`) core side length in px (`2 * CELL_PX`).
 pub const HIRES_CORE_PX: u32 = (CELL_PX as u32) * 2;
@@ -284,6 +285,7 @@ pub struct StitchedCores {
     version: String,
     frames: Vec<Frame>,
     by_tile: BTreeMap<TileId, Vec<usize>>,
+    tones: LegacyToneMap,
 }
 
 impl StitchedCores {
@@ -302,6 +304,7 @@ impl StitchedCores {
         let cells = idx["cells"]
             .as_object()
             .ok_or("index.json has no `cells`")?;
+        let tones = LegacyToneMap::load(tiles_dir)?;
         let mut frames = Vec::new();
         for (id, c) in cells {
             let (Some(i), Some(j), Some(file)) =
@@ -309,18 +312,24 @@ impl StitchedCores {
             else {
                 return Err(format!("stitched cell {id}: no i/j/file"));
             };
+            let cell = Cell::new(i as i32, j as i32);
             let path = dir.join(file);
             let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
             let mut h = Fnv::new();
             h.bytes(&bytes);
+            if let Some(spec) = tones.get(cell) {
+                h.u64(spec.hash);
+            }
             frames.push(Frame {
-                cell: Cell::new(i as i32, j as i32),
+                cell,
                 path,
                 hash: h.finish(),
             });
         }
         let version = idx["version"].as_str().unwrap_or("stitch-?").to_string();
-        Ok(Some(Self::from_frames(version, frames)))
+        let mut loaded = Self::from_frames(version, frames);
+        loaded.tones = tones;
+        Ok(Some(loaded))
     }
 
     pub fn from_frames(version: String, mut frames: Vec<Frame>) -> Self {
@@ -341,6 +350,7 @@ impl StitchedCores {
             version,
             frames,
             by_tile,
+            tones: LegacyToneMap::default(),
         }
     }
 }
@@ -386,7 +396,11 @@ impl Source for StitchedCores {
         let c = CELL_PX as i64;
         for &k in self.by_tile.get(&t).map(Vec::as_slice).unwrap_or(&[]) {
             let f = &self.frames[k];
-            let core = decode_square(&f.path, CELL_PX as u32)?;
+            let mut core = decode_square(&f.path, CELL_PX as u32)?;
+            if let Some(spec) = self.tones.get(f.cell) {
+                let aux = spec.load_aux()?;
+                debullseye_rgb(&mut core, CELL_PX as u32, spec, aux.as_ref());
+            }
             let cr = cell_core_px(f.cell);
             // core px = tile px + (tile origin - core origin)
             let (dx, dy) = ((tr.x0 - cr.x0) as i64, (tr.y0 - cr.y0) as i64);
@@ -447,6 +461,7 @@ pub struct HiResCores {
     frames: Vec<Frame>,
     cells: BTreeSet<Cell>,
     by_tile: BTreeMap<TileId, Vec<usize>>,
+    tones: LegacyToneMap,
 }
 
 impl HiResCores {
@@ -468,6 +483,7 @@ impl HiResCores {
         let cells = idx["cells"]
             .as_object()
             .ok_or("stitched-2k/index.json has no `cells`")?;
+        let tones = LegacyToneMap::load(tiles_dir)?;
         let mut frames = Vec::new();
         for (id, c) in cells {
             let (Some(i), Some(j), Some(file)) =
@@ -475,17 +491,23 @@ impl HiResCores {
             else {
                 return Err(format!("hires cell {id}: no i/j/file"));
             };
+            let cell = Cell::new(i as i32, j as i32);
             let path = dir.join(file);
             let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
             let mut h = Fnv::new();
             h.bytes(&bytes);
+            if let Some(spec) = tones.get(cell) {
+                h.u64(spec.hash);
+            }
             frames.push(Frame {
-                cell: Cell::new(i as i32, j as i32),
+                cell,
                 path,
                 hash: h.finish(),
             });
         }
-        Ok(Some(Self::from_frames(frames)))
+        let mut loaded = Self::from_frames(frames);
+        loaded.tones = tones;
+        Ok(Some(loaded))
     }
 
     pub fn from_frames(mut frames: Vec<Frame>) -> Self {
@@ -507,6 +529,7 @@ impl HiResCores {
             frames,
             cells,
             by_tile,
+            tones: LegacyToneMap::default(),
         }
     }
 }
@@ -669,7 +692,11 @@ impl Source for WithHiRes {
         let ty0 = (tr.y0 * 2.0).round() as i64;
         for &k in self.hires.by_tile.get(&t).map(Vec::as_slice).unwrap_or(&[]) {
             let f = &self.hires.frames[k];
-            let core = decode_square(&f.path, HIRES_CORE_PX)?;
+            let mut core = decode_square(&f.path, HIRES_CORE_PX)?;
+            if let Some(spec) = self.hires.tones.get(f.cell) {
+                let aux = spec.load_aux()?;
+                debullseye_rgb(&mut core, HIRES_CORE_PX, spec, aux.as_ref());
+            }
             let cr = cell_core_px(f.cell);
             let cx0 = (cr.x0 * 2.0).round() as i64;
             let cy0 = (cr.y0 * 2.0).round() as i64;

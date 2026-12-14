@@ -23,7 +23,7 @@ import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 import { FRAME_PX, CELL_PX, cellId } from "./grid.mjs";
 import { loadCells, buildOrder, areaKeys } from "./order.mjs";
-import { toneMatch, overlapMad, neighbourContext } from "./seams.mjs";
+import { toneMatch, overlapMad, neighbourContext, TONE_VERSION } from "./seams.mjs";
 import { checkFrame, thresholds } from "./checks.mjs";
 import { SEA_IDS, SEA_MODEL, drawSea } from "./sea.mjs";
 import { RIVER_IDS } from "./river.mjs";
@@ -1138,7 +1138,7 @@ async function finalizeCell(c, t) {
     prompt_version: row.prompt_version, prompt_sha256: row.prompt_sha256, reference_sha256: row.reference_sha256, model: row.model,
     request_id: row.request_id, cost_usd: round((candidates.get(c.id) || []).reduce((s, x) => s + (x.row.cost_usd || 0), 0)),
     attempts: (candidates.get(c.id) || []).length, reasons: row.reasons,
-    checks: row.checks, seam, tone: best.corrections,
+    checks: row.checks, seam, tone: best.corrections, tone_version: TONE_VERSION,
     render: {
       seconds: r.seconds, google_requests: r.googleRequests, min_geometric_error_m: r.minGeometricErrorM, max_sse: MAX_SSE,
       background_share: r.backgroundShare ?? null,

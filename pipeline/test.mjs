@@ -457,6 +457,18 @@ console.log("sea: procedural frames seamless,", SEA_IDS.size, "open-sea cells");
   }
   const side = toneMatch(noisy(150, 1), [{ di: -1, dj: 0, px: noisy(100, 1) }]).corrections[0];
   assert.ok(Math.abs(side.gain[0] * 150 + side.offset[0] - 100) < 2, "side overlap matched fully");
+  // tone-v2 (#282): surrounded dark forest frame does not form a dark bullseye at (512, 512)
+  const darkForest = Buffer.alloc(W * W * 3);
+  const brightForest = Buffer.alloc(W * W * 3);
+  for (let p = 0; p < W * W; p++) {
+    darkForest[p * 3] = 51; darkForest[p * 3 + 1] = 75; darkForest[p * 3 + 2] = 52;
+    brightForest[p * 3] = 65; brightForest[p * 3 + 1] = 130; brightForest[p * 3 + 2] = 58;
+  }
+  const fourSides = [[-1, 0], [1, 0], [0, -1], [0, 1]].map(([di, dj]) => ({ di, dj, px: brightForest }));
+  const matched = toneMatch(darkForest, fourSides).px;
+  const edgeG = matched[(512 * W + 32) * 3 + 1];
+  const centerG = matched[(512 * W + 512) * 3 + 1];
+  assert.ok(Math.abs(centerG - edgeG) <= 2 && Math.abs(centerG - 130) <= 2, `no center bullseye: edgeG=${edgeG} centerG=${centerG}`);
 }
 {
   // a contact sheet taller than a JPEG allows is cut into pages at row starts

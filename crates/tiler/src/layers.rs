@@ -78,7 +78,7 @@ impl LayerKind {
         match self {
             Self::Aux => "aux-pyr-v1",
             Self::Night => "night-pyr-v1",
-            Self::Fg => "fg-pyr-v1",
+            Self::Fg => "fg-pyr-v2",
         }
     }
 
@@ -101,6 +101,7 @@ pub struct LayerSummary {
 #[derive(Clone)]
 struct CellInput {
     cell: Cell,
+    rel: String,
     file: PathBuf,
 }
 
@@ -123,10 +124,10 @@ fn load_inputs(kind: LayerKind, tiles_dir: &Path) -> Result<Vec<CellInput>, Stri
                 return Err(format!("{} index cell {id}: missing i/j/file", kind.name()));
             };
             let prefix = format!("{}/", kind.name());
-            let rel = rel.strip_prefix(&prefix).unwrap_or(rel);
-            let file = src_root.join(rel);
+            let rel = rel.strip_prefix(&prefix).unwrap_or(rel).to_string();
+            let file = src_root.join(&rel);
             let cell = Cell::new(i as i32, j as i32);
-            cells.insert(cell, CellInput { cell, file });
+            cells.insert(cell, CellInput { cell, rel, file });
         }
     }
     Ok(cells.into_values().collect())
@@ -254,12 +255,20 @@ fn nearest_cell_xy(cx: f64, cy: f64, core_x0: f64, core_y0: f64, sz: usize) -> (
     (lx, ly)
 }
 
+fn decode_cell_file<T>(
+    c: &CellInput,
+    decode: impl Fn(&[u8]) -> Result<T, String>,
+) -> Result<T, String> {
+    let bytes = std::fs::read(&c.file).map_err(|e| format!("{}: {e}", c.file.display()))?;
+    decode(&bytes)
+}
+
 #[allow(clippy::too_many_arguments)]
 fn sample_z8<T, G>(
     cells: &[CellInput],
     sources: &BTreeMap<TileId, Vec<usize>>,
     tile_px: u32,
-    decode: impl Fn(&[u8]) -> Result<T, String> + Sync,
+    load: impl Fn(&CellInput) -> Result<T, String> + Sync + Send,
     init: impl Fn() -> G + Sync,
     write_px: impl Fn(&T, f64, f64, f64, f64, &mut G, usize) + Sync,
     keep: impl Fn(G) -> Option<G> + Sync,
@@ -268,13 +277,7 @@ where
     T: Send + Sync,
     G: Send,
 {
-    let decoded: Vec<T> = cells
-        .par_iter()
-        .map(|c| {
-            let bytes = std::fs::read(&c.file).map_err(|e| format!("{}: {e}", c.file.display()))?;
-            decode(&bytes)
-        })
-        .collect::<Result<Vec<_>, _>>()?;
+    let decoded: Vec<T> = cells.par_iter().map(load).collect::<Result<Vec<_>, _>>()?;
     let n = tile_px as usize;
     let step = f64::from(TILE_PX / tile_px);
     Ok(sources
@@ -318,7 +321,7 @@ fn build_aux(
         cells,
         sources,
         DEPTH_TILE_PX,
-        decode_webp_rgba,
+        |c| decode_cell_file(c, decode_webp_rgba),
         || vec![None; n * n],
         |img, cx, cy, x0, y0, grid, slot| {
             let sz = img.size as usize;
@@ -411,7 +414,7 @@ fn build_night(
         cells,
         sources,
         DEPTH_TILE_PX,
-        decode_webp,
+        |c| decode_cell_file(c, decode_webp),
         || Rgb::filled(DEPTH_TILE_PX, [0, 0, 0]),
         |img, cx, cy, x0, y0, rgb, slot| {
             let fx = ((cx - x0) / CELL_PX) * img.size as f64 - 0.5;
@@ -460,6 +463,134 @@ fn build_night(
     Ok(out)
 }
 
+const FG_ALPHA_CHECK: u8 = 64;
+const FG_ALPHA_CELL: u8 = 128;
+const FG_MAX_RGB_DIFF: i32 = 48;
+const FG_MAX_WATER_RGB_DIFF: i32 = 30;
+const FG_CELL_MAX_DIVERGENT_NUM: usize = 35;
+const FG_CELL_MAX_DIVERGENT_DEN: usize = 100;
+const FG_BLOCK_PX: usize = 32;
+const FG_BLOCK_MIN_OPAQUE: usize = 64;
+const FG_BLOCK_MAX_DIVERGENT_NUM: usize = 55;
+const FG_BLOCK_MAX_DIVERGENT_DEN: usize = 100;
+const FG_OFFSETS: [isize; 5] = [0, -2, 2, -4, 4];
+
+fn is_aux_interior_water(aux: &Rgba, x: usize, y: usize, sz: usize) -> bool {
+    let a_sz = aux.size as usize;
+    if a_sz == 0 {
+        return false;
+    }
+    let ax = ((x * a_sz) / sz).min(a_sz - 1);
+    let ay = ((y * a_sz) / sz).min(a_sz - 1);
+    let cls_at = |tx: usize, ty: usize| -> u8 { (aux.data[(ty * a_sz + tx) * 4 + 2] >> 5) & 0x07 };
+    cls_at(ax, ay) == 1
+        && cls_at(ax.saturating_sub(1), ay) == 1
+        && cls_at((ax + 1).min(a_sz - 1), ay) == 1
+        && cls_at(ax, ay.saturating_sub(1)) == 1
+        && cls_at(ax, (ay + 1).min(a_sz - 1)) == 1
+}
+
+/// Clears hallucinated `fg/` pixels that diverge from the canonical stitched RGB core (#280).
+fn sanitize_fg_cell(fg: &mut Rgba, stitched: &Rgb, aux: Option<&Rgba>) {
+    let sz = fg.size as usize;
+    let s_sz = stitched.size as usize;
+    if sz == 0 || s_sz == 0 {
+        return;
+    }
+
+    let n = sz * sz;
+    let mut divergent = vec![false; n];
+    let mut cell_opaque = 0usize;
+    let mut cell_divergent = 0usize;
+
+    for y in 0..sz {
+        for x in 0..sz {
+            let p = y * sz + x;
+            let q = p * 4;
+            let alpha = fg.data[q + 3];
+            if alpha < FG_ALPHA_CHECK {
+                continue;
+            }
+
+            let fr = i32::from(fg.data[q]);
+            let fgreen = i32::from(fg.data[q + 1]);
+            let fb = i32::from(fg.data[q + 2]);
+            let thresh3 = if aux.is_some_and(|a| is_aux_interior_water(a, x, y, sz)) {
+                FG_MAX_WATER_RGB_DIFF * 3
+            } else {
+                FG_MAX_RGB_DIFF * 3
+            };
+
+            let mut matched = false;
+            'offsets: for dy in FG_OFFSETS {
+                let fy = (y as isize + dy).clamp(0, sz as isize - 1) as usize;
+                let sy = ((fy * s_sz) / sz).min(s_sz - 1);
+                for dx in FG_OFFSETS {
+                    let fx = (x as isize + dx).clamp(0, sz as isize - 1) as usize;
+                    let sx = ((fx * s_sz) / sz).min(s_sz - 1);
+                    let sk = (sy * s_sz + sx) * 3;
+                    let diff3 = (fr - i32::from(stitched.data[sk])).abs()
+                        + (fgreen - i32::from(stitched.data[sk + 1])).abs()
+                        + (fb - i32::from(stitched.data[sk + 2])).abs();
+                    if diff3 <= thresh3 {
+                        matched = true;
+                        break 'offsets;
+                    }
+                }
+            }
+
+            if !matched {
+                divergent[p] = true;
+            }
+            if alpha >= FG_ALPHA_CELL {
+                cell_opaque += 1;
+                if !matched {
+                    cell_divergent += 1;
+                }
+            }
+        }
+    }
+
+    if cell_opaque > 0
+        && cell_divergent * FG_CELL_MAX_DIVERGENT_DEN > cell_opaque * FG_CELL_MAX_DIVERGENT_NUM
+    {
+        fg.data.fill(0);
+        return;
+    }
+
+    for by in (0..sz).step_by(FG_BLOCK_PX) {
+        let y_end = (by + FG_BLOCK_PX).min(sz);
+        for bx in (0..sz).step_by(FG_BLOCK_PX) {
+            let x_end = (bx + FG_BLOCK_PX).min(sz);
+            let mut blk_opaque = 0usize;
+            let mut blk_divergent = 0usize;
+            for y in by..y_end {
+                for x in bx..x_end {
+                    let p = y * sz + x;
+                    if fg.data[p * 4 + 3] < FG_ALPHA_CHECK {
+                        continue;
+                    }
+                    blk_opaque += 1;
+                    if divergent[p] {
+                        blk_divergent += 1;
+                    }
+                }
+            }
+            if blk_opaque >= FG_BLOCK_MIN_OPAQUE
+                && blk_divergent * FG_BLOCK_MAX_DIVERGENT_DEN
+                    > blk_opaque * FG_BLOCK_MAX_DIVERGENT_NUM
+            {
+                for y in by..y_end {
+                    for x in bx..x_end {
+                        let q = (y * sz + x) * 4;
+                        fg.data[q..q + 4].fill(0);
+                    }
+                }
+            }
+        }
+    }
+}
+
 fn fg_opaque_ok(rgba: &[u8]) -> bool {
     let min_px = (rgba.len() / 4) * FG_MIN_OPAQUE_SHARE_NUM / FG_MIN_OPAQUE_SHARE_DEN;
     let count = rgba.as_chunks::<4>().0.iter().filter(|p| p[3] > 8).count();
@@ -467,6 +598,7 @@ fn fg_opaque_ok(rgba: &[u8]) -> bool {
 }
 
 fn build_fg(
+    tiles_dir: &Path,
     cells: &[CellInput],
     sources: &BTreeMap<TileId, Vec<usize>>,
 ) -> Result<BTreeMap<u8, BTreeMap<TileId, Vec<u8>>>, String> {
@@ -474,7 +606,25 @@ fn build_fg(
         cells,
         sources,
         TILE_PX,
-        decode_webp_rgba,
+        |c| {
+            let mut fg = decode_cell_file(c, decode_webp_rgba)?;
+            let stitched_path = tiles_dir.join("stitched").join(&c.rel);
+            if stitched_path.exists() {
+                let stitched_bytes = std::fs::read(&stitched_path)
+                    .map_err(|e| format!("{}: {e}", stitched_path.display()))?;
+                let stitched = decode_webp(&stitched_bytes)?;
+                let aux_path = tiles_dir.join("aux").join(&c.rel);
+                let aux = if aux_path.exists() {
+                    let aux_bytes = std::fs::read(&aux_path)
+                        .map_err(|e| format!("{}: {e}", aux_path.display()))?;
+                    Some(decode_webp_rgba(&aux_bytes)?)
+                } else {
+                    None
+                };
+                sanitize_fg_cell(&mut fg, &stitched, aux.as_ref());
+            }
+            Ok(fg)
+        },
         || Rgba::filled(TILE_PX, [0, 0, 0, 0]),
         |img, cx, cy, x0, y0, rgba, slot| {
             let sz = img.size as usize;
@@ -545,7 +695,7 @@ pub fn build(kind: LayerKind, tiles_dir: &Path, out_dir: &Path) -> Result<LayerS
     let tiles_by_level = match kind {
         LayerKind::Aux => build_aux(&cells, &sources)?,
         LayerKind::Night => build_night(&cells, &sources)?,
-        LayerKind::Fg => build_fg(&cells, &sources)?,
+        LayerKind::Fg => build_fg(tiles_dir, &cells, &sources)?,
     };
 
     let mut settings = Fnv::new();
@@ -678,6 +828,7 @@ pub fn build(kind: LayerKind, tiles_dir: &Path, out_dir: &Path) -> Result<LayerS
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::img::encode_webp_lossless;
 
     fn tmp_dir(name: &str) -> PathBuf {
         let p = std::env::temp_dir().join(format!(
@@ -858,6 +1009,97 @@ mod tests {
         let sum_fg = build(LayerKind::Fg, &tiles, &out_fg).unwrap();
         let levels: Vec<u8> = sum_fg.reports.iter().map(|(z, _)| *z).collect();
         assert_eq!(levels, vec![7, 8]);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn fg_sanitizes_hallucinated_cutout_against_stitched_base() {
+        let root = tmp_dir("fg-sanitize");
+        let tiles = root.join("tiles");
+        std::fs::create_dir_all(tiles.join("fg/centro")).unwrap();
+        std::fs::create_dir_all(tiles.join("stitched/centro")).unwrap();
+        std::fs::create_dir_all(tiles.join("aux/centro")).unwrap();
+
+        // Cell (-2, 2): ocean stitched base + aux water, with hallucinated terracotta building in fg
+        let sea_stitched = Rgb::filled(CELL_PX as u32, [26, 142, 166]);
+        let sea_aux = Rgba::filled(256, [128, 128, 1 << 5, 255]);
+        let mut fake_fg = Rgba::filled(CELL_PX as u32, [0, 0, 0, 0]);
+        for y in 200..650usize {
+            for x in 150..550usize {
+                let p = (y * CELL_PX as usize + x) * 4;
+                fake_fg.data[p..p + 4].copy_from_slice(&[205, 115, 72, 255]);
+            }
+        }
+        std::fs::write(
+            tiles.join("stitched/centro/x-2_y2.webp"),
+            encode_webp_lossless(&sea_stitched).unwrap(),
+        )
+        .unwrap();
+        std::fs::write(
+            tiles.join("aux/centro/x-2_y2.webp"),
+            encode_webp_rgba_lossless(&sea_aux).unwrap(),
+        )
+        .unwrap();
+        std::fs::write(
+            tiles.join("fg/centro/x-2_y2.webp"),
+            encode_webp_rgba_lossless(&fake_fg).unwrap(),
+        )
+        .unwrap();
+        std::fs::write(
+            tiles.join("fg/index.json"),
+            serde_json::json!({
+                "version": "fg-v1",
+                "core_px": 896,
+                "cells": { "x-2_y2": { "i": -2, "j": 2, "area": "centro", "file": "centro/x-2_y2.webp" } }
+            })
+            .to_string(),
+        )
+        .unwrap();
+
+        let out_fake = root.join("out-fake");
+        let sum_fake = build(LayerKind::Fg, &tiles, &out_fake).unwrap();
+        assert_eq!(sum_fake.total_tiles, 0, "hallucinated sea fg cell dropped");
+
+        // Now add cell (0, 0) whose fg cutout matches its stitched terracotta roof
+        let mut roof_stitched = Rgb::filled(CELL_PX as u32, [26, 142, 166]);
+        let mut good_fg = Rgba::filled(CELL_PX as u32, [0, 0, 0, 0]);
+        for y in 200..650usize {
+            for x in 200..650usize {
+                let ps = (y * CELL_PX as usize + x) * 3;
+                roof_stitched.data[ps..ps + 3].copy_from_slice(&[200, 105, 61]);
+                let pf = (y * CELL_PX as usize + x) * 4;
+                good_fg.data[pf..pf + 4].copy_from_slice(&[200, 105, 61, 255]);
+            }
+        }
+        std::fs::write(
+            tiles.join("stitched/centro/x0_y0.webp"),
+            encode_webp_lossless(&roof_stitched).unwrap(),
+        )
+        .unwrap();
+        std::fs::write(
+            tiles.join("fg/centro/x0_y0.webp"),
+            encode_webp_rgba_lossless(&good_fg).unwrap(),
+        )
+        .unwrap();
+        std::fs::write(
+            tiles.join("fg/index.json"),
+            serde_json::json!({
+                "version": "fg-v1",
+                "core_px": 896,
+                "cells": {
+                    "x-2_y2": { "i": -2, "j": 2, "area": "centro", "file": "centro/x-2_y2.webp" },
+                    "x0_y0": { "i": 0, "j": 0, "area": "centro", "file": "centro/x0_y0.webp" }
+                }
+            })
+            .to_string(),
+        )
+        .unwrap();
+
+        let out_mixed = root.join("out-mixed");
+        let sum_mixed = build(LayerKind::Fg, &tiles, &out_mixed).unwrap();
+        let levels: Vec<u8> = sum_mixed.reports.iter().map(|(z, _)| *z).collect();
+        assert_eq!(levels, vec![7, 8]);
+        assert!(sum_mixed.total_tiles > 0);
         let _ = std::fs::remove_dir_all(&root);
     }
 }

@@ -14,6 +14,7 @@ import { SEA_IDS } from "./sea.mjs";
 import {
   packAuxCellVp8l,
   extractNightLightmap,
+  sanitizeFgCell,
   buildMacroBlockList,
 } from "./batch-jobs.mjs";
 
@@ -27,13 +28,19 @@ const here = path.dirname(fileURLToPath(import.meta.url));
   assert.equal(popBlocks.length, 196, "populated covers 196 unique 2x2 macro blocks");
 
   const fgBlocks = JSON.parse(fs.readFileSync(path.join(here, "fg-blocks.json"), "utf8")).blocks;
-  assert.equal(fgBlocks.length, 45, "fg-blocks.json defines 45 hero blocks");
-  const popSet = new Set(popBlocks.map((b) => b.id));
+  assert.equal(fgBlocks.length, 44, "fg-blocks.json defines 44 hero blocks");
+  assert.ok(!fgBlocks.includes("m-1_1"), "sea-dominated m-1_1 excluded from fg-blocks.json");
+  const popById = new Map(popBlocks.map((b) => [b.id, b]));
   for (const b of popBlocks) {
     for (const c of b.cells) assert.ok(areaKeys(cellsDef, "populated").includes(c.area), `block ${b.id} does not pull out-of-area cell ${c.id} (${c.area})`);
   }
-  for (const id of fgBlocks) assert.ok(popSet.has(id), `hero block ${id} is in populated grid`);
-  console.log("populated area & 45 fg hero blocks: exact counts OK");
+  for (const id of fgBlocks) {
+    const blk = popById.get(id);
+    assert.ok(blk, `hero block ${id} is in populated grid`);
+    const nonSeaCount = blk.slots.filter((s) => s.cell && !SEA_IDS.has(s.cell.id)).length;
+    assert.ok(nonSeaCount >= 2, `hero block ${id} has >= 2 non-sea cells (got ${nonSeaCount})`);
+  }
+  console.log("populated area & 44 fg hero blocks: exact counts OK");
 }
 
 // 2. packAuxCellVp8l produces 256x256 A=255 VP8L with 7-bit ground-calibrated normals + semantic/puddle/glass bits (#262)
@@ -124,6 +131,65 @@ const here = path.dirname(fileURLToPath(import.meta.url));
   const lp = (143 * 256 + 143) * 4;
   assert.ok(lmRaw[lp] > 100 && lmRaw[lp + 1] > 70, `warm lamp preserved: ${lmRaw[lp]},${lmRaw[lp + 1]},${lmRaw[lp + 2]}`);
   console.log("extractNightLightmap (shadow/forest/ink suppression <= 2/255): OK");
+}
+
+// 3b. sanitizeFgCell preserves shifted genuine cutouts and wipes hallucinated sea buildings (#280)
+{
+  const S = CELL_PX;
+  // Genuine cutout matching stitched roof (shifted by 2 px)
+  const stitched = Buffer.alloc(S * S * 3);
+  const fgOk = Buffer.alloc(S * S * 4);
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const k = (y * S + x) * 3;
+    const isRoof = x >= 200 && x < 500 && y >= 200 && y < 500;
+    stitched[k] = isRoof ? 200 : 28;
+    stitched[k + 1] = isRoof ? 105 : 140;
+    stitched[k + 2] = isRoof ? 61 : 162;
+    if (x >= 202 && x < 502 && y >= 202 && y < 502) {
+      const q = (y * S + x) * 4;
+      fgOk[q] = 200; fgOk[q + 1] = 105; fgOk[q + 2] = 61; fgOk[q + 3] = 255;
+    }
+  }
+  const resOk = sanitizeFgCell(fgOk, stitched);
+  assert.equal(resOk.rejectedCell, false);
+  assert.equal(resOk.wipedBlocks, 0);
+  assert.equal(resOk.opaque, 300 * 300);
+
+  // Full-cell hallucinated church/roofs over ocean
+  const seaRgb = Buffer.alloc(S * S * 3);
+  const fgFake = Buffer.alloc(S * S * 4);
+  const auxWater = Buffer.alloc(256 * 256 * 4);
+  for (let p = 0; p < 256 * 256; p++) {
+    auxWater[p * 4] = 128; auxWater[p * 4 + 1] = 128; auxWater[p * 4 + 2] = 1 << 5; auxWater[p * 4 + 3] = 255;
+  }
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const k = (y * S + x) * 3;
+    seaRgb[k] = 26; seaRgb[k + 1] = 142; seaRgb[k + 2] = 166;
+    if (x >= 100 && x < 500 && y >= 200 && y < 600) {
+      const q = (y * S + x) * 4;
+      fgFake[q] = 215; fgFake[q + 1] = 185; fgFake[q + 2] = 145; fgFake[q + 3] = 255;
+    }
+  }
+  const resFake = sanitizeFgCell(fgFake, seaRgb, { auxRgba: auxWater });
+  assert.equal(resFake.rejectedCell, true);
+  assert.equal(resFake.opaque, 0);
+
+  // Partial-cell hallucination: 75% genuine roof + 25% hallucinated building over water
+  const fgMixed = Buffer.alloc(S * S * 4);
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const q = (y * S + x) * 4;
+    if (x >= 200 && x < 500 && y >= 200 && y < 440) {
+      fgMixed[q] = 200; fgMixed[q + 1] = 105; fgMixed[q + 2] = 61; fgMixed[q + 3] = 255; // genuine (72k px)
+    } else if (x >= 608 && x < 736 && y >= 608 && y < 736) {
+      fgMixed[q] = 235; fgMixed[q + 1] = 215; fgMixed[q + 2] = 190; fgMixed[q + 3] = 255; // hallucinated 128x128 (16.4k px < 35%)
+    }
+  }
+  const resMixed = sanitizeFgCell(fgMixed, stitched);
+  assert.equal(resMixed.rejectedCell, false);
+  assert.ok(resMixed.wipedBlocks > 0, "wiped hallucinated 32x32 blocks");
+  assert.equal(resMixed.opaque, 300 * 240, "genuine roof cutout preserved");
+  assert.equal(resMixed.rgba[(640 * S + 640) * 4 + 3], 0, "hallucinated patch cleared");
+  console.log("sanitizeFgCell (shifted genuine preserved, full/partial hallucinations wiped): OK");
 }
 
 // 4. End-to-end PIPELINE_MOCK=1: REMASTER=1 populated upgrade + batch-jobs (upscale-z9, aux, night, fg)

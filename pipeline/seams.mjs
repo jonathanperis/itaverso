@@ -106,26 +106,52 @@ export function toneMatch(px, neighbours) {
   const centerG = hasSides ? [0, 1, 2].map((c) => median(sides.map((s) => s.gain[c]))) : [1, 1, 1];
   const centerO = hasSides ? [0, 1, 2].map((c) => median(sides.map((s) => s.offset[c]))) : [0, 0, 0];
   const full = 2 * HALF_OVERLAP, zero = W / 2;
-  const fall = (d) => (d <= full ? 1 : d >= zero ? 0 : 0.5 * (1 + Math.cos((Math.PI * (d - full)) / (zero - full))));
+  const fallLut = new Float64Array(zero + 1);
+  for (let d = 0; d <= zero; d++) {
+    fallLut[d] = d <= full ? 1 : d >= zero ? 0 : 0.5 * (1 + Math.cos((Math.PI * (d - full)) / (zero - full)));
+  }
+  const cg0 = centerG[0], cg1 = centerG[1], cg2 = centerG[2];
+  const co0 = centerO[0], co1 = centerO[1], co2 = centerO[2];
+  const nCorr = corr.length;
   const out = Buffer.alloc(px.length);
   for (let y = 0; y < W; y++) {
     for (let x = 0; x < W; x++) {
       const k = (y * W + x) * 3;
-      let wsum = 0;
-      const acc = [0, 0, 0];
-      for (const cr of corr) {
+      const p0 = px[k], p1 = px[k + 1], p2 = px[k + 2];
+      let wsum = 0, a0 = 0, a1 = 0, a2 = 0;
+      for (let q = 0; q < nCorr; q++) {
+        const cr = corr[q];
         // distance into the frame from the edge(s) shared with this neighbour
         const dx = cr.di < 0 ? x : cr.di > 0 ? W - 1 - x : -1;
         const dy = cr.dj < 0 ? y : cr.dj > 0 ? W - 1 - y : -1;
-        const w = fall(Math.max(dx, dy));
+        const d = dx > dy ? dx : dy;
+        const w = d <= full ? 1 : d >= zero ? 0 : fallLut[d];
         if (!w) continue;
         wsum += w;
-        for (let c = 0; c < 3; c++) acc[c] += w * (cr.gain[c] * px[k + c] + cr.offset[c]);
+        a0 += w * (cr.gain[0] * p0 + cr.offset[0]);
+        a1 += w * (cr.gain[1] * p1 + cr.offset[1]);
+        a2 += w * (cr.gain[2] * p2 + cr.offset[2]);
       }
-      for (let c = 0; c < 3; c++) {
-        const base = hasSides ? centerG[c] * px[k + c] + centerO[c] : px[k + c];
-        const v = wsum === 0 ? base : wsum >= 1 ? acc[c] / wsum : acc[c] + (1 - wsum) * base;
-        out[k + c] = clamp(Math.round(v), 0, 255);
+      if (wsum === 0) {
+        const r0 = hasSides ? cg0 * p0 + co0 : p0;
+        const r1 = hasSides ? cg1 * p1 + co1 : p1;
+        const r2 = hasSides ? cg2 * p2 + co2 : p2;
+        out[k] = r0 < 0 ? 0 : r0 > 255 ? 255 : Math.round(r0);
+        out[k + 1] = r1 < 0 ? 0 : r1 > 255 ? 255 : Math.round(r1);
+        out[k + 2] = r2 < 0 ? 0 : r2 > 255 ? 255 : Math.round(r2);
+      } else if (wsum >= 1) {
+        const r0 = a0 / wsum, r1 = a1 / wsum, r2 = a2 / wsum;
+        out[k] = r0 < 0 ? 0 : r0 > 255 ? 255 : Math.round(r0);
+        out[k + 1] = r1 < 0 ? 0 : r1 > 255 ? 255 : Math.round(r1);
+        out[k + 2] = r2 < 0 ? 0 : r2 > 255 ? 255 : Math.round(r2);
+      } else {
+        const m = 1 - wsum;
+        const r0 = a0 + m * (hasSides ? cg0 * p0 + co0 : p0);
+        const r1 = a1 + m * (hasSides ? cg1 * p1 + co1 : p1);
+        const r2 = a2 + m * (hasSides ? cg2 * p2 + co2 : p2);
+        out[k] = r0 < 0 ? 0 : r0 > 255 ? 255 : Math.round(r0);
+        out[k + 1] = r1 < 0 ? 0 : r1 > 255 ? 255 : Math.round(r1);
+        out[k + 2] = r2 < 0 ? 0 : r2 > 255 ? 255 : Math.round(r2);
       }
     }
   }

@@ -205,10 +205,13 @@ console.log("sea: procedural frames seamless,", SEA_IDS.size, "open-sea cells");
 // Water from OSM (#138): OSM sea mask, river colour, composite and audit.
 {
   const { seaBinary } = await import("./osmwater.mjs");
-  const { compositeWater, classifyCore, cellWater, isWater, isForeign } = await import("./water.mjs");
+  const { compositeWater, classifyCore, cellWater, isCellWet, offsetSampler, isWater, isForeign } = await import("./water.mjs");
   const { beachLine } = await import("./beach.mjs");
   const { seaPixel, riverPixel } = await import("./sea.mjs");
   const { auditCore, osmCell } = await import("./audit.mjs");
+  for (const [ci, cj] of [[0, 0], [0, -2], [-4, -1], [-2, 1], [-58, 4], [-57, 4], [-30, 2], [2, 2], [8, 1]]) {
+    assert.equal(isCellWet(ci, cj), Boolean(cellWater(ci, cj)), `isCellWet parity at (${ci},${cj})`);
+  }
   // the Matriz is land, the open sea off the centre (x2_y2) is sea, Boca da Barra's mouth is near the line
   assert.equal(seaBinary(0, 0, 1, 1)[0], 0, "Matriz on land");
   assert.equal(seaBinary(2 * 896, 2 * 896, 1, 1)[0], 1, "x2_y2 at sea");
@@ -399,15 +402,24 @@ console.log("sea: procedural frames seamless,", SEA_IDS.size, "open-sea cells");
   assert.equal(planned.size, (ri[1] - ri[0] + 1) * (rj[1] - rj[0] + 1), "every rectangle cell is planned");
   const extra = SEA.cells.filter((e) => e.area === "outer");
   assert.ok(extra.length > 100 && SEA.cells.every((e) => planned.has(e.id)), `${extra.length} outer open-sea cells`);
-  // worker pool = drawSeaRegion
+  // worker pool = drawSeaRegion (custom tint and offsetSampler tint)
   const { seaRegions } = await import("./seapool.mjs");
   const { drawSeaRegion } = await import("./sea.mjs");
+  const { offsetSampler } = await import("./water.mjs");
   const tint = () => [4, -3, 6];
   const ref = drawSeaRegion(-30000, 3500, 40, 30, { tint });
   const [pr] = await seaRegions([{ X0: -30000, Y0: 3500, w: 40, h: 30 }], 2);
   let md = 0;
   for (let q = 0; q < 1200; q++) for (let k = 0; k < 3; k++) md = Math.max(md, Math.abs(Math.max(0, Math.min(255, Math.round(pr.rgb[q * 3 + k] + tint()[k] * pr.keep[q]))) - ref[q * 3 + k]));
   assert.equal(md, 0, "worker sea matches drawSeaRegion");
+  const stSampler = offsetSampler({ S: 64, gx0: -500, gy0: 40, GW: 16, GH: 16, fields: [0, 1, 2].map((c) => Float64Array.from({ length: 256 }, (_, k) => (c - 1) * 3 + (k % 5))) });
+  const refS = drawSeaRegion(-30000, 3500, 40, 30, { tint: stSampler });
+  let mdS = 0;
+  for (let y = 0; y < 30; y++) for (let x = 0; x < 40; x++) {
+    const q = y * 40 + x, tv = stSampler(-30000 + x, 3500 + y);
+    for (let k = 0; k < 3; k++) mdS = Math.max(mdS, Math.abs(Math.max(0, Math.min(255, Math.round(pr.rgb[q * 3 + k] + tv[k] * pr.keep[q]))) - refS[q * 3 + k]));
+  }
+  assert.equal(mdS, 0, "worker sea + offsetSampler tint matches drawSeaRegion");
   console.log(`base: 42 frames of 8 x 8 cells from b8_2; open sea: ${extra.length} outer cells; worker pool exact`);
 }
 // QA: kept-candidate file names

@@ -327,39 +327,42 @@ export function buildMacroBlockList(cellsDef, area, blockIdsInput = []) {
   return list.sort((a, b) => a.minRank - b.minRank);
 }
 
-/** Composes a 1792x1792 PNG from canonical stitched 896x896 cores of a 2x2 macro block. */
-export async function composeStitched2x2(T, blk, { sizePerCell = CELL_PX } = {}) {
+/** Composes a 1792x1792 PNG (and raw slot slices) from canonical stitched 896x896 cores of a 2x2 macro block. */
+export async function composeStitched2x2(T, blk, { sizePerCell = CELL_PX, encodePng = true } = {}) {
   const full = sizePerCell * 2;
-  const canvas = Buffer.alloc(full * full * 3);
-  for (let p = 0; p < full * full; p++) {
-    canvas[p * 3] = BG_PAPER[0];
-    canvas[p * 3 + 1] = BG_PAPER[1];
-    canvas[p * 3 + 2] = BG_PAPER[2];
-  }
-  let missingModel = 0;
-  let present = 0;
-  for (const { dx, dy, cell } of blk.slots) {
-    if (!cell) continue;
+  const canvas = Buffer.alloc(full * full * 3, Buffer.from(BG_PAPER));
+  const decoded = await Promise.all(blk.slots.map(async ({ slot, dx, dy, cell }) => {
+    if (!cell) return { slot, dx, dy, present: false, missing: false, buf: null };
     const stitchedPath = path.join(T, "stitched", cell.area, `${cell.id}.webp`);
     if (!fs.existsSync(stitchedPath)) {
-      if (!SEA_IDS.has(cell.id)) missingModel++;
-      continue;
+      return { slot, dx, dy, present: false, missing: !SEA_IDS.has(cell.id), buf: null };
     }
-    present++;
-    const core = await sharp(fs.readFileSync(stitchedPath))
+    const buf = await sharp(fs.readFileSync(stitchedPath))
       .removeAlpha()
       .resize(sizePerCell, sizePerCell, { fit: "fill" })
       .raw()
       .toBuffer();
+    return { slot, dx, dy, present: true, missing: false, buf };
+  }));
+  let missingModel = 0;
+  let present = 0;
+  const slices = {};
+  const rowBytes = sizePerCell * 3;
+  for (const { slot, dx, dy, present: ok, missing, buf } of decoded) {
+    if (missing) missingModel++;
+    if (!ok) {
+      slices[slot] = Buffer.alloc(sizePerCell * rowBytes, Buffer.from(BG_PAPER));
+      continue;
+    }
+    present++;
+    slices[slot] = buf;
     const ox = dx * sizePerCell, oy = dy * sizePerCell;
     for (let y = 0; y < sizePerCell; y++) {
-      const srcOff = y * sizePerCell * 3;
-      const dstOff = ((oy + y) * full + ox) * 3;
-      core.copy(canvas, dstOff, srcOff, srcOff + sizePerCell * 3);
+      buf.copy(canvas, ((oy + y) * full + ox) * 3, y * rowBytes, (y + 1) * rowBytes);
     }
   }
-  const png = await sharp(canvas, { raw: { width: full, height: full, channels: 3 } }).png().toBuffer();
-  return { png, present, missingModel };
+  const png = encodePng ? await sharp(canvas, { raw: { width: full, height: full, channels: 3 } }).png().toBuffer() : null;
+  return { png, slices, present, missingModel };
 }
 
 /** Slices a 2x2 generated RGBA or RGB image cleanly into per-cell raw buffers at targetPx per cell. */
@@ -530,15 +533,15 @@ export async function main() {
           return;
         }
         const slices = await sliceQuadRaw(imgBuf, CELL_PX * 2, 3);
-        for (const { slot, cell } of blk.slots) {
-          if (!cell || !blk.writeIds.has(cell.id)) continue;
+        const slots = blk.slots.filter(({ cell }) => cell && blk.writeIds.has(cell.id));
+        await Promise.all(slots.map(async ({ slot, cell }) => {
           const outPath = path.join(T, "stitched-2k", cell.area, `${cell.id}.webp`);
           fs.mkdirSync(path.dirname(outPath), { recursive: true });
           await sharp(slices[slot], { raw: { width: CELL_PX * 2, height: CELL_PX * 2, channels: 3 } })
             .webp({ quality: 92 })
             .toFile(outPath);
           writtenCells++;
-        }
+        }));
         touchedBlocks.add(blk.id);
       } else if (MODE === "aux") {
         const m = /^(.+)::(norm|seg)$/.exec(String(row.key || ""));
@@ -560,14 +563,14 @@ export async function main() {
           sliceQuadRaw(pair.norm, CELL_PX, 3),
           sliceQuadRaw(pair.seg, CELL_PX, 3),
         ]);
-        for (const { slot, cell } of blk.slots) {
-          if (!cell || !blk.writeIds.has(cell.id)) continue;
+        const slots = blk.slots.filter(({ cell }) => cell && blk.writeIds.has(cell.id));
+        await Promise.all(slots.map(async ({ slot, cell }) => {
           const packed = await packAuxCellVp8l(normSlices[slot], segSlices[slot], { size: AUX_SIZE });
           const outPath = path.join(T, "aux", cell.area, `${cell.id}.webp`);
           fs.mkdirSync(path.dirname(outPath), { recursive: true });
           fs.writeFileSync(outPath, packed.webp);
           writtenCells++;
-        }
+        }));
         touchedBlocks.add(blk.id);
       } else if (MODE === "night") {
         const blk = candidateById.get(row.key);
@@ -575,17 +578,15 @@ export async function main() {
           log(`warning: ignoring night result for out-of-scope block '${row.key}'`);
           return;
         }
-        let dayPng = mosaics.get(blk.id);
-        if (!dayPng) {
-          dayPng = (await composeStitched2x2(T, blk, { sizePerCell: CELL_PX })).png;
-        }
+        let daySlices = mosaics.get(blk.id);
         mosaics.delete(blk.id);
-        const [daySlices, nightSlices] = await Promise.all([
-          sliceQuadRaw(dayPng, CELL_PX, 3),
-          sliceQuadRaw(imgBuf, CELL_PX, 3),
-        ]);
-        for (const { slot, cell } of blk.slots) {
-          if (!cell || !blk.writeIds.has(cell.id)) continue;
+        const nightPromise = sliceQuadRaw(imgBuf, CELL_PX, 3);
+        if (!daySlices) {
+          daySlices = (await composeStitched2x2(T, blk, { sizePerCell: CELL_PX, encodePng: false })).slices;
+        }
+        const nightSlices = await nightPromise;
+        const slots = blk.slots.filter(({ cell }) => cell && blk.writeIds.has(cell.id));
+        await Promise.all(slots.map(async ({ slot, cell }) => {
           const auxPath = path.join(T, "aux", cell.area, `${cell.id}.webp`);
           let auxRgba = null;
           if (fs.existsSync(auxPath)) {
@@ -596,7 +597,7 @@ export async function main() {
           fs.mkdirSync(path.dirname(outPath), { recursive: true });
           fs.writeFileSync(outPath, lm.webp);
           writtenCells++;
-        }
+        }));
         touchedBlocks.add(blk.id);
       } else if (MODE === "fg") {
         const blk = candidateById.get(row.key);
@@ -604,17 +605,15 @@ export async function main() {
           log(`warning: ignoring fg result for out-of-scope block '${row.key}'`);
           return;
         }
-        let dayPng = mosaics.get(blk.id);
-        if (!dayPng) {
-          dayPng = (await composeStitched2x2(T, blk, { sizePerCell: CELL_PX })).png;
-        }
+        let daySlices = mosaics.get(blk.id);
         mosaics.delete(blk.id);
-        const [daySlices, slices] = await Promise.all([
-          sliceQuadRaw(dayPng, CELL_PX, 3),
-          sliceQuadRaw(imgBuf, CELL_PX, 4),
-        ]);
-        for (const { slot, cell } of blk.slots) {
-          if (!cell || !blk.writeIds.has(cell.id)) continue;
+        const fgPromise = sliceQuadRaw(imgBuf, CELL_PX, 4);
+        if (!daySlices) {
+          daySlices = (await composeStitched2x2(T, blk, { sizePerCell: CELL_PX, encodePng: false })).slices;
+        }
+        const slices = await fgPromise;
+        const slots = blk.slots.filter(({ cell }) => cell && blk.writeIds.has(cell.id));
+        await Promise.all(slots.map(async ({ slot, cell }) => {
           const raw = slices[slot];
           const auxPath = path.join(T, "aux", cell.area, `${cell.id}.webp`);
           let auxRgba = null;
@@ -631,7 +630,7 @@ export async function main() {
           }
           if (san.opaque < CELL_PX * CELL_PX * 0.005) {
             fs.rmSync(path.join(T, "fg", cell.area, `${cell.id}.webp`), { force: true });
-            continue;
+            return;
           }
           const outPath = path.join(T, "fg", cell.area, `${cell.id}.webp`);
           fs.mkdirSync(path.dirname(outPath), { recursive: true });
@@ -639,7 +638,7 @@ export async function main() {
             .webp({ quality: 90, alphaQuality: 100 })
             .toFile(outPath);
           writtenCells++;
-        }
+        }));
         for (const c of blk.cells) fgProcessedCells.add(c.id);
         const allNonSeaInScope = blk.slots.every(({ cell }) => !cell || SEA_IDS.has(cell.id) || blk.writeIds.has(cell.id));
         if (allNonSeaInScope) fgDoneBlocks.add(blk.id);
@@ -692,62 +691,70 @@ export async function main() {
           log,
         });
       } else {
-        const items = [];
-        for (const blk of selected) {
-          const { png } = await composeStitched2x2(T, blk, { sizePerCell: CELL_PX });
-          if (MODE === "night" || MODE === "fg") mosaics.set(blk.id, png);
-          if (MODE === "upscale-z9") {
-            items.push({
-              key: blk.id,
-              request: buildGeminiRequest({
-                inputs: [{ mimeType: "image/png", buf: png }],
-                task: "UPSCALE",
-                resolution: "4K",
-              }),
-            });
-          } else if (MODE === "aux") {
-            const level = blk.high ? "HIGH" : "MEDIUM";
-            items.push({
-              key: `${blk.id}::norm`,
-              request: buildGeminiRequest({
-                text: AUX_NORMAL_PROMPT,
-                inputs: [{ mimeType: "image/png", buf: png }],
-                resolution: "2K",
-                thinkingLevel: level,
-              }),
-            });
-            items.push({
-              key: `${blk.id}::seg`,
-              request: buildGeminiRequest({
-                text: AUX_SEG_PROMPT,
-                inputs: [{ mimeType: "image/png", buf: png }],
-                resolution: "2K",
-                thinkingLevel: level,
-              }),
-            });
-          } else if (MODE === "night") {
-            items.push({
-              key: blk.id,
-              request: buildGeminiRequest({
-                text: NIGHT_PROMPT,
-                inputs: [{ mimeType: "image/png", buf: png }],
-                resolution: "2K",
-                thinkingLevel: "MEDIUM",
-              }),
-            });
-          } else if (MODE === "fg") {
-            items.push({
-              key: blk.id,
-              request: buildGeminiRequest({
-                text: FG_PROMPT,
-                inputs: [{ mimeType: "image/png", buf: png }],
-                resolution: "2K",
-                background: "TRANSPARENT",
-                thinkingLevel: "MEDIUM",
-              }),
-            });
+        const perBlockItems = new Array(selected.length);
+        let selIdx = 0;
+        await Promise.all(Array.from({ length: Math.min(4, selected.length) }, async () => {
+          while (selIdx < selected.length) {
+            const k = selIdx++;
+            const blk = selected[k];
+            const { png, slices } = await composeStitched2x2(T, blk, { sizePerCell: CELL_PX });
+            if (MODE === "night" || MODE === "fg") mosaics.set(blk.id, slices);
+            if (MODE === "upscale-z9") {
+              perBlockItems[k] = [{
+                key: blk.id,
+                request: buildGeminiRequest({
+                  inputs: [{ mimeType: "image/png", buf: png }],
+                  task: "UPSCALE",
+                  resolution: "4K",
+                }),
+              }];
+            } else if (MODE === "aux") {
+              const level = blk.high ? "HIGH" : "MEDIUM";
+              perBlockItems[k] = [
+                {
+                  key: `${blk.id}::norm`,
+                  request: buildGeminiRequest({
+                    text: AUX_NORMAL_PROMPT,
+                    inputs: [{ mimeType: "image/png", buf: png }],
+                    resolution: "2K",
+                    thinkingLevel: level,
+                  }),
+                },
+                {
+                  key: `${blk.id}::seg`,
+                  request: buildGeminiRequest({
+                    text: AUX_SEG_PROMPT,
+                    inputs: [{ mimeType: "image/png", buf: png }],
+                    resolution: "2K",
+                    thinkingLevel: level,
+                  }),
+                },
+              ];
+            } else if (MODE === "night") {
+              perBlockItems[k] = [{
+                key: blk.id,
+                request: buildGeminiRequest({
+                  text: NIGHT_PROMPT,
+                  inputs: [{ mimeType: "image/png", buf: png }],
+                  resolution: "2K",
+                  thinkingLevel: "MEDIUM",
+                }),
+              }];
+            } else if (MODE === "fg") {
+              perBlockItems[k] = [{
+                key: blk.id,
+                request: buildGeminiRequest({
+                  text: FG_PROMPT,
+                  inputs: [{ mimeType: "image/png", buf: png }],
+                  resolution: "2K",
+                  background: "TRANSPARENT",
+                  thinkingLevel: "MEDIUM",
+                }),
+              }];
+            }
           }
-        }
+        }));
+        const items = perBlockItems.flat();
 
         batchOut = await runBatchChunked({
           items,

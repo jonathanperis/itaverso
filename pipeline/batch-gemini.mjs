@@ -378,12 +378,14 @@ export async function downloadBatchResults({
   outputFileName,
   timeoutMs = 600_000,
   onRow = null,
+  rowConcurrency = 4,
   fetchImpl = globalThis.fetch,
 } = {}) {
   const { url, key } = resolveEndpoint({ baseUrl, apiKey });
   if (!outputFileName) throw new Error("downloadBatchResults: outputFileName is required");
   const cleanFile = String(outputFileName).replace(/^\/+/, "");
   const readTimeoutMs = Math.max(1000, Number(timeoutMs) || 600_000);
+  const conc = Math.max(1, Math.min(16, Math.floor(Number(rowConcurrency) || 4)));
   const ac = new AbortController();
 
   const withReadTimeout = async (promise, label) => {
@@ -429,6 +431,15 @@ export async function downloadBatchResults({
   let rowCount = 0;
   let downloadedBytes = 0;
   const lineParts = [];
+  const inFlight = new Set();
+  let firstErr = null;
+
+  const waitRowSlot = async () => {
+    while (inFlight.size >= conc && !firstErr) {
+      await Promise.race(inFlight);
+    }
+    if (firstErr) throw firstErr;
+  };
 
   const processLineStr = async (rawLine) => {
     const line = rawLine.trim();
@@ -436,8 +447,17 @@ export async function downloadBatchResults({
     lineNumber++;
     const row = parseBatchRow(line, lineNumber);
     rowCount++;
-    if (onRow) await onRow(row);
-    else rows.push(row);
+    if (onRow) {
+      await waitRowSlot();
+      const p = Promise.resolve().then(() => onRow(row)).catch((err) => {
+        if (!firstErr) firstErr = err;
+      }).finally(() => {
+        inFlight.delete(p);
+      });
+      inFlight.add(p);
+    } else {
+      rows.push(row);
+    }
   };
 
   const feedChunk = async (rawChunk) => {
@@ -472,6 +492,7 @@ export async function downloadBatchResults({
       const iter = resp.body[Symbol.asyncIterator]();
       try {
         for (;;) {
+          if (onRow && inFlight.size >= conc) await waitRowSlot();
           const { done, value } = await withReadTimeout(iter.next(), "stream read");
           if (done) break;
           if (value) await feedChunk(value);
@@ -485,6 +506,7 @@ export async function downloadBatchResults({
       const reader = resp.body.getReader();
       try {
         for (;;) {
+          if (onRow && inFlight.size >= conc) await waitRowSlot();
           const { done, value } = await withReadTimeout(reader.read(), "stream read");
           if (done) break;
           if (value) await feedChunk(value);
@@ -501,7 +523,10 @@ export async function downloadBatchResults({
         await processLineStr(line);
       }
     }
+    if (inFlight.size) await Promise.all(inFlight);
+    if (firstErr) throw firstErr;
   } catch (e) {
+    if (inFlight.size) await Promise.allSettled(inFlight);
     const msg = String(e?.message || e);
     if (msg.startsWith("Invalid batch JSONL") || msg.startsWith(`Batch download ${cleanFile}`)) {
       throw new Error(maskSecret(msg, key));

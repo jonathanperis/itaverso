@@ -28,7 +28,14 @@ pub mod viewport;
 pub mod weather;
 pub mod world;
 
-use std::{future::Future, sync::Arc, time::Duration};
+use std::{
+    future::Future,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
+};
 
 use axum::{
     Router,
@@ -37,7 +44,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, post},
 };
-use tokio::{net::TcpListener, sync::watch};
+use tokio::{net::TcpListener, sync::watch, time::MissedTickBehavior};
 use tower_http::cors::{AllowOrigin, CorsLayer};
 use tracing::info;
 
@@ -61,6 +68,7 @@ pub struct AppState {
     /// State of the clouds feed, for `/metrics` (#55).
     pub clouds: Arc<clouds::CloudsState>,
     shutdown: Arc<watch::Sender<bool>>,
+    ticker_started: Arc<AtomicBool>,
 }
 
 impl AppState {
@@ -73,12 +81,42 @@ impl AppState {
             ais: Arc::default(),
             clouds: Arc::default(),
             shutdown: Arc::new(watch::channel(false).0),
+            ticker_started: Arc::new(AtomicBool::new(false)),
         }
     }
 
     /// Flips to `true` when the server starts shutting down.
     pub fn shutdown_rx(&self) -> watch::Receiver<bool> {
         self.shutdown.subscribe()
+    }
+
+    /// Spawns the centralized tick coalescer task once per [`AppState`].
+    pub fn ensure_ticker(&self) {
+        if self
+            .ticker_started
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .is_ok()
+        {
+            let world = self.world.clone();
+            let tick = self.cfg.tick;
+            let mut shutdown = self.shutdown_rx();
+            tokio::spawn(async move {
+                let mut interval = tokio::time::interval(tick);
+                interval.set_missed_tick_behavior(MissedTickBehavior::Skip);
+                loop {
+                    tokio::select! {
+                        _ = interval.tick() => {
+                            world.flush_tick();
+                        }
+                        r = shutdown.changed() => {
+                            if r.is_err() || *shutdown.borrow() {
+                                break;
+                            }
+                        }
+                    }
+                }
+            });
+        }
     }
 }
 
@@ -142,6 +180,7 @@ async fn ws_handler(
     if *state.shutdown.borrow() {
         return (StatusCode::SERVICE_UNAVAILABLE, "shutting down").into_response();
     }
+    state.ensure_ticker();
     ws.max_message_size(state.cfg.max_client_frame)
         .max_frame_size(state.cfg.max_client_frame)
         .on_upgrade(move |socket| session::run(socket, state))
@@ -154,6 +193,7 @@ pub async fn serve(
     state: AppState,
     shutdown: impl Future<Output = ()> + Send + 'static,
 ) -> std::io::Result<()> {
+    state.ensure_ticker();
     let signal_state = state.clone();
     axum::serve(listener, app(state.clone()))
         .with_graceful_shutdown(async move {

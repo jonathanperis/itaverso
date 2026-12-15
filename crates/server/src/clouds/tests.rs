@@ -496,3 +496,72 @@ fn malformed_periods_do_not_panic() {
     assert_eq!(parse_period("PT99999999999999999H"), None);
     assert_eq!(parse_period("PT10M"), Some(600_000));
 }
+
+#[test]
+fn ir_celsius_lut_matches_reference_across_greys_and_rgb_samples() {
+    // All 256 greyscale levels (including cold greys, interpolated ramp, and endpoints).
+    for v in 0..=255u8 {
+        let rgb = [v, v, v];
+        assert_eq!(
+            ir_celsius(rgb).to_bits(),
+            ref_ir_celsius(rgb).to_bits(),
+            "grey mismatch at {v}"
+        );
+    }
+
+    // All 237 palette entries and nearby 1-channel/2-channel resampled perturbations.
+    for &(c, _) in &palette_ir::IR_PALETTE {
+        assert_eq!(
+            ir_celsius(c).to_bits(),
+            ref_ir_celsius(c).to_bits(),
+            "{c:?}"
+        );
+        for dr in [-2i16, -1, 0, 1, 2] {
+            for dg in [-2i16, 0, 2] {
+                for db in [-2i16, 0, 2] {
+                    let rgb = [
+                        (i16::from(c[0]) + dr).clamp(0, 255) as u8,
+                        (i16::from(c[1]) + dg).clamp(0, 255) as u8,
+                        (i16::from(c[2]) + db).clamp(0, 255) as u8,
+                    ];
+                    assert_eq!(
+                        ir_celsius(rgb).to_bits(),
+                        ref_ir_celsius(rgb).to_bits(),
+                        "perturbed palette mismatch at {rgb:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    // Dense 32×32×32 + cube-corner sample grid across the full RGB cube (32^3 * 2 = 65,536 colors).
+    for cr in 0..32u8 {
+        for cg in 0..32u8 {
+            for cb in 0..32u8 {
+                for off in [0u8, 7u8] {
+                    let rgb = [cr * 8 + off, cg * 8 + off, cb * 8 + (7 - off)];
+                    assert_eq!(
+                        ir_celsius(rgb).to_bits(),
+                        ref_ir_celsius(rgb).to_bits(),
+                        "grid mismatch at {rgb:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    // Every pixel in the recorded GIBS tiles / crop.
+    for png_bytes in [BAND13_CROP, BAND13_NIGHT] {
+        let img = decode_png(png_bytes).unwrap();
+        for px in img.rgba.as_chunks::<4>().0 {
+            if px[3] > 0 {
+                let rgb = [px[0], px[1], px[2]];
+                assert_eq!(
+                    ir_celsius(rgb).to_bits(),
+                    ref_ir_celsius(rgb).to_bits(),
+                    "tile pixel mismatch at {rgb:?}"
+                );
+            }
+        }
+    }
+}

@@ -21,6 +21,7 @@
 //! ships.
 
 use std::{
+    borrow::Cow,
     collections::HashMap,
     fmt::Write as _,
     future::Future,
@@ -36,7 +37,10 @@ use itaverso_proto::{
     live::{Aircraft, Entity, Payload},
     pos_from_lonlat,
 };
-use serde::Deserialize;
+use serde::{
+    Deserialize, Deserializer,
+    de::{IgnoredAny, MapAccess, SeqAccess, Visitor},
+};
 use tokio::{sync::watch, time::Instant};
 use tracing::{debug, info, warn};
 
@@ -170,12 +174,12 @@ pub async fn fetch(client: &reqwest::Client, source: Source) -> Result<String, F
 // readsb JSON → entities
 // ---------------------------------------------------------------------------------------------
 
-/// A readsb `/v3/lat/…` or `/v2/point/…` answer. Aircraft are kept as raw JSON and read one by
-/// one, so a single odd record does not throw away the whole poll.
+/// A readsb `/v3/lat/…` or `/v2/point/…` answer. Each element in `ac` is parsed directly into
+/// [`Ac`] in a single pass; individual odd records are skipped without failing the whole poll.
 #[derive(Debug, Deserialize)]
 pub struct Response {
-    #[serde(default, alias = "aircraft")]
-    pub ac: Vec<serde_json::Value>,
+    #[serde(default, alias = "aircraft", deserialize_with = "deserialize_ac_vec")]
+    pub ac: Vec<Ac>,
     /// Server time of the answer, Unix ms.
     pub now: Option<f64>,
 }
@@ -207,6 +211,348 @@ pub struct Ac {
 pub enum AltBaro {
     Feet(f64),
     Text(String),
+}
+
+enum Lenient<T> {
+    Value(Option<T>),
+    Bad,
+}
+
+fn drain_seq<'de, A: SeqAccess<'de>>(mut seq: A) -> Result<(), A::Error> {
+    while seq.next_element::<IgnoredAny>()?.is_some() {}
+    Ok(())
+}
+
+fn drain_map<'de, A: MapAccess<'de>>(mut map: A) -> Result<(), A::Error> {
+    while map.next_entry::<IgnoredAny, IgnoredAny>()?.is_some() {}
+    Ok(())
+}
+
+struct LenientString(Lenient<String>);
+
+impl<'de> Deserialize<'de> for LenientString {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct V;
+        impl<'de> Visitor<'de> for V {
+            type Value = LenientString;
+            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str("optional string")
+            }
+            fn visit_unit<E>(self) -> Result<Self::Value, E> {
+                Ok(LenientString(Lenient::Value(None)))
+            }
+            fn visit_none<E>(self) -> Result<Self::Value, E> {
+                Ok(LenientString(Lenient::Value(None)))
+            }
+            fn visit_str<E>(self, v: &str) -> Result<Self::Value, E> {
+                Ok(LenientString(Lenient::Value(Some(v.to_owned()))))
+            }
+            fn visit_string<E>(self, v: String) -> Result<Self::Value, E> {
+                Ok(LenientString(Lenient::Value(Some(v))))
+            }
+            fn visit_bool<E>(self, _: bool) -> Result<Self::Value, E> {
+                Ok(LenientString(Lenient::Bad))
+            }
+            fn visit_i64<E>(self, _: i64) -> Result<Self::Value, E> {
+                Ok(LenientString(Lenient::Bad))
+            }
+            fn visit_u64<E>(self, _: u64) -> Result<Self::Value, E> {
+                Ok(LenientString(Lenient::Bad))
+            }
+            fn visit_f64<E>(self, _: f64) -> Result<Self::Value, E> {
+                Ok(LenientString(Lenient::Bad))
+            }
+            fn visit_seq<A: SeqAccess<'de>>(self, seq: A) -> Result<Self::Value, A::Error> {
+                drain_seq(seq)?;
+                Ok(LenientString(Lenient::Bad))
+            }
+            fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<Self::Value, A::Error> {
+                drain_map(map)?;
+                Ok(LenientString(Lenient::Bad))
+            }
+        }
+        deserializer.deserialize_any(V)
+    }
+}
+
+struct LenientBool(Lenient<bool>);
+
+impl<'de> Deserialize<'de> for LenientBool {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct V;
+        impl<'de> Visitor<'de> for V {
+            type Value = LenientBool;
+            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str("optional bool")
+            }
+            fn visit_unit<E>(self) -> Result<Self::Value, E> {
+                Ok(LenientBool(Lenient::Value(None)))
+            }
+            fn visit_none<E>(self) -> Result<Self::Value, E> {
+                Ok(LenientBool(Lenient::Value(None)))
+            }
+            fn visit_bool<E>(self, v: bool) -> Result<Self::Value, E> {
+                Ok(LenientBool(Lenient::Value(Some(v))))
+            }
+            fn visit_str<E>(self, _: &str) -> Result<Self::Value, E> {
+                Ok(LenientBool(Lenient::Bad))
+            }
+            fn visit_i64<E>(self, _: i64) -> Result<Self::Value, E> {
+                Ok(LenientBool(Lenient::Bad))
+            }
+            fn visit_u64<E>(self, _: u64) -> Result<Self::Value, E> {
+                Ok(LenientBool(Lenient::Bad))
+            }
+            fn visit_f64<E>(self, _: f64) -> Result<Self::Value, E> {
+                Ok(LenientBool(Lenient::Bad))
+            }
+            fn visit_seq<A: SeqAccess<'de>>(self, seq: A) -> Result<Self::Value, A::Error> {
+                drain_seq(seq)?;
+                Ok(LenientBool(Lenient::Bad))
+            }
+            fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<Self::Value, A::Error> {
+                drain_map(map)?;
+                Ok(LenientBool(Lenient::Bad))
+            }
+        }
+        deserializer.deserialize_any(V)
+    }
+}
+
+struct LenientF64(Lenient<f64>);
+
+impl<'de> Deserialize<'de> for LenientF64 {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct V;
+        impl<'de> Visitor<'de> for V {
+            type Value = LenientF64;
+            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str("optional f64")
+            }
+            fn visit_unit<E>(self) -> Result<Self::Value, E> {
+                Ok(LenientF64(Lenient::Value(None)))
+            }
+            fn visit_none<E>(self) -> Result<Self::Value, E> {
+                Ok(LenientF64(Lenient::Value(None)))
+            }
+            fn visit_i64<E>(self, v: i64) -> Result<Self::Value, E> {
+                Ok(LenientF64(Lenient::Value(Some(v as f64))))
+            }
+            fn visit_u64<E>(self, v: u64) -> Result<Self::Value, E> {
+                Ok(LenientF64(Lenient::Value(Some(v as f64))))
+            }
+            fn visit_f64<E>(self, v: f64) -> Result<Self::Value, E> {
+                Ok(LenientF64(Lenient::Value(Some(v))))
+            }
+            fn visit_str<E>(self, _: &str) -> Result<Self::Value, E> {
+                Ok(LenientF64(Lenient::Bad))
+            }
+            fn visit_bool<E>(self, _: bool) -> Result<Self::Value, E> {
+                Ok(LenientF64(Lenient::Bad))
+            }
+            fn visit_seq<A: SeqAccess<'de>>(self, seq: A) -> Result<Self::Value, A::Error> {
+                drain_seq(seq)?;
+                Ok(LenientF64(Lenient::Bad))
+            }
+            fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<Self::Value, A::Error> {
+                drain_map(map)?;
+                Ok(LenientF64(Lenient::Bad))
+            }
+        }
+        deserializer.deserialize_any(V)
+    }
+}
+
+struct LenientAltBaro(Lenient<AltBaro>);
+
+impl<'de> Deserialize<'de> for LenientAltBaro {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct V;
+        impl<'de> Visitor<'de> for V {
+            type Value = LenientAltBaro;
+            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str("optional alt_baro")
+            }
+            fn visit_unit<E>(self) -> Result<Self::Value, E> {
+                Ok(LenientAltBaro(Lenient::Value(None)))
+            }
+            fn visit_none<E>(self) -> Result<Self::Value, E> {
+                Ok(LenientAltBaro(Lenient::Value(None)))
+            }
+            fn visit_i64<E>(self, v: i64) -> Result<Self::Value, E> {
+                Ok(LenientAltBaro(Lenient::Value(Some(AltBaro::Feet(
+                    v as f64,
+                )))))
+            }
+            fn visit_u64<E>(self, v: u64) -> Result<Self::Value, E> {
+                Ok(LenientAltBaro(Lenient::Value(Some(AltBaro::Feet(
+                    v as f64,
+                )))))
+            }
+            fn visit_f64<E>(self, v: f64) -> Result<Self::Value, E> {
+                Ok(LenientAltBaro(Lenient::Value(Some(AltBaro::Feet(v)))))
+            }
+            fn visit_str<E>(self, v: &str) -> Result<Self::Value, E> {
+                Ok(LenientAltBaro(Lenient::Value(Some(AltBaro::Text(
+                    v.to_owned(),
+                )))))
+            }
+            fn visit_string<E>(self, v: String) -> Result<Self::Value, E> {
+                Ok(LenientAltBaro(Lenient::Value(Some(AltBaro::Text(v)))))
+            }
+            fn visit_bool<E>(self, _: bool) -> Result<Self::Value, E> {
+                Ok(LenientAltBaro(Lenient::Bad))
+            }
+            fn visit_seq<A: SeqAccess<'de>>(self, seq: A) -> Result<Self::Value, A::Error> {
+                drain_seq(seq)?;
+                Ok(LenientAltBaro(Lenient::Bad))
+            }
+            fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<Self::Value, A::Error> {
+                drain_map(map)?;
+                Ok(LenientAltBaro(Lenient::Bad))
+            }
+        }
+        deserializer.deserialize_any(V)
+    }
+}
+
+struct MaybeAc(Option<Ac>);
+
+impl<'de> Deserialize<'de> for MaybeAc {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct V;
+        impl<'de> Visitor<'de> for V {
+            type Value = MaybeAc;
+            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str("aircraft object")
+            }
+            fn visit_unit<E>(self) -> Result<Self::Value, E> {
+                Ok(MaybeAc(None))
+            }
+            fn visit_none<E>(self) -> Result<Self::Value, E> {
+                Ok(MaybeAc(None))
+            }
+            fn visit_bool<E>(self, _: bool) -> Result<Self::Value, E> {
+                Ok(MaybeAc(None))
+            }
+            fn visit_i64<E>(self, _: i64) -> Result<Self::Value, E> {
+                Ok(MaybeAc(None))
+            }
+            fn visit_u64<E>(self, _: u64) -> Result<Self::Value, E> {
+                Ok(MaybeAc(None))
+            }
+            fn visit_f64<E>(self, _: f64) -> Result<Self::Value, E> {
+                Ok(MaybeAc(None))
+            }
+            fn visit_str<E>(self, _: &str) -> Result<Self::Value, E> {
+                Ok(MaybeAc(None))
+            }
+            fn visit_seq<A: SeqAccess<'de>>(self, seq: A) -> Result<Self::Value, A::Error> {
+                drain_seq(seq)?;
+                Ok(MaybeAc(None))
+            }
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+                let mut hex: Option<String> = None;
+                let mut flight: Option<String> = None;
+                let mut t: Option<String> = None;
+                let mut alt_baro: Option<AltBaro> = None;
+                let mut ground: Option<bool> = None;
+                let mut gs: Option<f64> = None;
+                let mut track: Option<f64> = None;
+                let mut lat: Option<f64> = None;
+                let mut lon: Option<f64> = None;
+                let mut seen_pos: Option<f64> = None;
+                let mut valid = true;
+
+                fn assign<T>(dst: &mut Option<T>, got: Lenient<T>, valid: &mut bool) {
+                    match got {
+                        Lenient::Value(v) => *dst = v,
+                        Lenient::Bad => *valid = false,
+                    }
+                }
+
+                while let Some(key) = map.next_key::<Cow<'de, str>>()? {
+                    match key.as_ref() {
+                        "hex" => {
+                            let v = map.next_value::<LenientString>()?.0;
+                            match v {
+                                Lenient::Value(Some(s)) => hex = Some(s),
+                                Lenient::Value(None) | Lenient::Bad => valid = false,
+                            }
+                        }
+                        "flight" => assign(
+                            &mut flight,
+                            map.next_value::<LenientString>()?.0,
+                            &mut valid,
+                        ),
+                        "t" => assign(&mut t, map.next_value::<LenientString>()?.0, &mut valid),
+                        "alt_baro" => {
+                            assign(
+                                &mut alt_baro,
+                                map.next_value::<LenientAltBaro>()?.0,
+                                &mut valid,
+                            );
+                        }
+                        "ground" => {
+                            assign(&mut ground, map.next_value::<LenientBool>()?.0, &mut valid)
+                        }
+                        "gs" => assign(&mut gs, map.next_value::<LenientF64>()?.0, &mut valid),
+                        "track" => {
+                            assign(&mut track, map.next_value::<LenientF64>()?.0, &mut valid)
+                        }
+                        "lat" => assign(&mut lat, map.next_value::<LenientF64>()?.0, &mut valid),
+                        "lon" => assign(&mut lon, map.next_value::<LenientF64>()?.0, &mut valid),
+                        "seen_pos" => {
+                            assign(&mut seen_pos, map.next_value::<LenientF64>()?.0, &mut valid);
+                        }
+                        _ => {
+                            let _ = map.next_value::<IgnoredAny>()?;
+                        }
+                    }
+                }
+
+                if !valid {
+                    return Ok(MaybeAc(None));
+                }
+                let Some(hex) = hex else {
+                    return Ok(MaybeAc(None));
+                };
+                Ok(MaybeAc(Some(Ac {
+                    hex,
+                    flight,
+                    t,
+                    alt_baro,
+                    ground,
+                    gs,
+                    track,
+                    lat,
+                    lon,
+                    seen_pos,
+                })))
+            }
+        }
+        deserializer.deserialize_any(V)
+    }
+}
+
+fn deserialize_ac_vec<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<Ac>, D::Error> {
+    struct V;
+    impl<'de> Visitor<'de> for V {
+        type Value = Vec<Ac>;
+        fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("aircraft array")
+        }
+        fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
+            let mut out = Vec::with_capacity(seq.size_hint().unwrap_or(0).min(1024));
+            while let Some(MaybeAc(item)) = seq.next_element()? {
+                if let Some(ac) = item {
+                    out.push(ac);
+                }
+            }
+            Ok(out)
+        }
+    }
+    deserializer.deserialize_seq(V)
 }
 
 /// An aircraft's id and ICAO address from readsb's `hex`. A leading `~` marks a non-ICAO
@@ -285,8 +631,7 @@ pub fn observations(resp: &Response, fallback_now_ms: u64) -> Vec<Observation> {
         .map_or(fallback_now_ms, |n| n as u64);
     resp.ac
         .iter()
-        .filter_map(|v| Ac::deserialize(v).ok())
-        .filter_map(|ac| to_observation(&ac, now_ms))
+        .filter_map(|ac| to_observation(ac, now_ms))
         .collect()
 }
 
@@ -297,8 +642,8 @@ pub fn observations(resp: &Response, fallback_now_ms: u64) -> Vec<Observation> {
 /// What the feed wrote into the world, so it can expire aircraft and skip unchanged ones.
 #[derive(Default)]
 pub struct Tracker {
-    /// id → (when its last fresh position was taken, what the world has).
-    known: HashMap<u64, (Instant, Entity)>,
+    /// id → (when its last fresh position was taken, last `updated_ms` written to the world).
+    known: HashMap<u64, (Instant, u64)>,
 }
 
 impl Tracker {
@@ -310,9 +655,15 @@ impl Tracker {
             match self.known.get_mut(&entity.id) {
                 // The same or an older report (e.g. the other source lagging behind): keep ours,
                 // and its age, so a position that stops changing still expires.
-                Some((_, known)) if known.updated_ms >= entity.updated_ms => {}
-                _ => {
-                    self.known.insert(entity.id, (fresh_at, entity.clone()));
+                Some((_, updated_ms)) if *updated_ms >= entity.updated_ms => {}
+                Some((slot_at, slot_ms)) => {
+                    *slot_at = fresh_at;
+                    *slot_ms = entity.updated_ms;
+                    world.upsert(entity);
+                    changed += 1;
+                }
+                None => {
+                    self.known.insert(entity.id, (fresh_at, entity.updated_ms));
                     world.upsert(entity);
                     changed += 1;
                 }
@@ -726,10 +1077,6 @@ mod tests {
             .collect()
     }
 
-    fn raw(v: &serde_json::Value) -> Ac {
-        Ac::deserialize(v).unwrap()
-    }
-
     fn plane(e: &Entity) -> &Aircraft {
         match e.payload.as_ref().unwrap() {
             Payload::Aircraft(a) => a,
@@ -749,7 +1096,6 @@ mod tests {
             let usable = resp
                 .ac
                 .iter()
-                .map(raw)
                 .filter(|a| a.lat.is_some() && a.seen_pos.unwrap_or(0.0) <= 60.0)
                 .count();
             assert_eq!(obs.len(), usable);
@@ -782,7 +1128,7 @@ mod tests {
         let now = resp.now.unwrap() as u64;
         // {"hex":"e493b9","flight":"AZU8202 ","t":"A20N","alt_baro":23950,"gs":402.1,
         //  "track":194.11,"lat":-23.908624,"lon":-47.417873,"seen_pos":0.183}
-        let o = to_observation(&raw(&resp.ac[0]), now).unwrap();
+        let o = to_observation(&resp.ac[0], now).unwrap();
         let e = &o.entity;
         assert_eq!(e.id, entity_id(Kind::Aircraft, 0xe4_93_b9));
         assert_eq!(e.pos, Some(pos_from_lonlat(-47.417873, -23.908624)));
@@ -875,6 +1221,9 @@ mod tests {
     fn odd_records_do_not_spoil_the_poll() {
         let body = r#"{"ac":[{"hex":"e493b9","lat":-24,"lon":-46.7,"seen_pos":1},
             {"lat":-24},{"hex":42},{"hex":"e49821","lat":null,"lon":-46.7},
+            {"hex":"e49823","lat":-24.1,"lon":-46.8,"gs":"bad"},
+            {"hex":"e49824","lat":-24.1,"lon":-46.8,"flight":{"nested":1}},
+            null,123,
             {"hex":"e49822","lat":-24.1,"lon":-46.8,"alt_baro":"ground","gs":null}],
             "now":1000000,"msg":"No error"}"#;
         let resp = Response::parse(body).unwrap();

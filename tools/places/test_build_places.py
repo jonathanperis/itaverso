@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Unit tests for Overpass fallback behavior in build_places.py."""
 
+import copy
 import http.server
 import json
 import pathlib
+import random
 import sys
 import tempfile
 import threading
@@ -140,8 +142,121 @@ class BuildPlacesFallbackTest(unittest.TestCase):
             self.assertEqual(empty_cuts, [])
 
 
-if __name__ == "__main__":
-    unittest.main()
+def _brute_force_attach(buildings, points):
+    for f in buildings:
+        f["_area"] = abs(sum(build_places.ring_area(r) for r in f["g"][:1]))
+        xs = [x for r in f["g"] for x, _ in r]
+        ys = [y for r in f["g"] for _, y in r]
+        f["_bb"] = (min(xs), min(ys), max(xs), max(ys))
+    kept = []
+    for p in points:
+        x, y = p["p"]
+        host = None
+        for f in buildings:
+            bb = f["_bb"]
+            if bb[0] <= x <= bb[2] and bb[1] <= y <= bb[3] and build_places.in_rings((x, y), f["g"]):
+                if host is None or f["_area"] < host["_area"]:
+                    host = f
+        if host and "n" not in host and "t" not in host:
+            for k in ("n", "t", "a", "s", "q"):
+                if k in p and k not in host:
+                    host[k] = p[k]
+            host.setdefault("m", []).append(p["id"])
+        else:
+            kept.append(p)
+    return kept
+
+
+def _rect_ring(x0, y0, x1, y1):
+    return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+
+
+class AttachPoisToBuildingsTest(unittest.TestCase):
+    def _assert_matches_brute_force(self, buildings, points):
+        ref_buildings = copy.deepcopy(buildings)
+        ref_points = copy.deepcopy(points)
+        opt_buildings = copy.deepcopy(buildings)
+        opt_points = copy.deepcopy(points)
+
+        ref_kept = _brute_force_attach(ref_buildings, ref_points)
+        opt_kept = build_places.attach_pois_to_buildings(opt_buildings, opt_points)
+
+        self.assertEqual(opt_buildings, ref_buildings)
+        self.assertEqual(opt_kept, ref_kept)
+
+    def test_overlapping_nested_holes_boundaries_and_tie_breaking(self):
+        outer_courtyard = {
+            "id": "w1",
+            "g": [_rect_ring(0, 0, 600, 600), _rect_ring(200, 200, 400, 400)],
+        }
+        inner_courtyard_hut = {
+            "id": "w2",
+            "g": [_rect_ring(250, 250, 310, 310)],
+        }
+        nested_named = {
+            "id": "w3",
+            "n": "Already Named",
+            "g": [_rect_ring(50, 50, 120, 120)],
+        }
+        tie_a = {
+            "id": "w4",
+            "g": [_rect_ring(-300, -100, -200, 0)],
+        }
+        tie_b = {
+            "id": "w5",
+            "g": [_rect_ring(-280, -80, -180, 20)],
+        }
+        boundary_bldg = {
+            "id": "w6",
+            "g": [_rect_ring(256, 512, 512, 768)],
+        }
+
+        points = [
+            {"id": "n1", "p": [280, 280], "n": "Hut POI", "t": "amenity=cafe"},
+            {"id": "n2", "p": [220, 220], "n": "In Hole Only", "t": "shop=bakery"},
+            {"id": "n3", "p": [80, 80], "n": "Inside Named", "t": "shop=books"},
+            {"id": "n4", "p": [20, 20], "n": "Outer Card 1", "t": "amenity=school", "a": "Rua A, 1"},
+            {"id": "n5", "p": [30, 30], "n": "Outer Card 2", "t": "amenity=clinic", "s": "Centro", "q": "Q123"},
+            {"id": "n6", "p": [-256, -50], "n": "Tie Winner", "t": "shop=gift"},
+            {"id": "n7", "p": [256, 512], "n": "Grid Corner"},
+        ]
+
+        self._assert_matches_brute_force(
+            [outer_courtyard, inner_courtyard_hut, nested_named, tie_a, tie_b, boundary_bldg],
+            points,
+        )
+        # Reverse order tests smallest-area and tie-breaking invariance against ordering
+        self._assert_matches_brute_force(
+            [boundary_bldg, tie_b, tie_a, nested_named, inner_courtyard_hut, outer_courtyard],
+            points,
+        )
+
+    def test_randomized_overlapping_and_nested_matches_brute_force(self):
+        rng = random.Random(42)
+        buildings = []
+        for idx in range(80):
+            x0 = rng.randint(-300, 900)
+            y0 = rng.randint(-300, 900)
+            w = rng.choice((40, 40, 80, 140, 320))
+            h = rng.choice((40, 40, 80, 140, 320))
+            b = {"id": f"w{idx}", "g": [_rect_ring(x0, y0, x0 + w, y0 + h)]}
+            if idx % 7 == 0:
+                b["n"] = f"Preset {idx}"
+            elif idx % 11 == 0:
+                b["t"] = "amenity=bank"
+            buildings.append(b)
+
+        points = []
+        for idx in range(300):
+            points.append({
+                "id": f"n{idx}",
+                "p": [rng.randint(-350, 1250), rng.randint(-350, 1250)],
+                "n": f"POI {idx}",
+                "t": "shop=convenience",
+                "a": f"Rua {idx}",
+            })
+
+        self._assert_matches_brute_force(buildings, points)
 
 
 if __name__ == "__main__":

@@ -555,6 +555,43 @@ def search_index(feats, ids, kw, art_dir=None):
 
 # ---------------------------------------------------------------- build
 
+POI_GRID_PX = 256
+
+
+def attach_pois_to_buildings(buildings, points, cell_px=POI_GRID_PX):
+    """Merge each POI node into the smallest-area containing building that has no card yet."""
+    buckets = {}
+    for f in buildings:
+        f["_area"] = abs(sum(ring_area(r) for r in f["g"][:1]))
+        xs = [x for r in f["g"] for x, _ in r]
+        ys = [y for r in f["g"] for _, y in r]
+        bb = (min(xs), min(ys), max(xs), max(ys))
+        f["_bb"] = bb
+        x0, y0, x1, y1 = bb
+        for gx in range(int(x0 // cell_px), int(x1 // cell_px) + 1):
+            for gy in range(int(y0 // cell_px), int(y1 // cell_px) + 1):
+                buckets.setdefault((gx, gy), []).append(f)
+
+    kept = []
+    for p in points:
+        x, y = p["p"]
+        host = None
+        for f in buckets.get((int(x // cell_px), int(y // cell_px)), ()):
+            if host is not None and f["_area"] >= host["_area"]:
+                continue
+            bb = f["_bb"]
+            if bb[0] <= x <= bb[2] and bb[1] <= y <= bb[3] and in_rings((x, y), f["g"]):
+                host = f
+        if host and "n" not in host and "t" not in host:
+            for k in ("n", "t", "a", "s", "q"):
+                if k in p and k not in host:
+                    host[k] = p[k]
+            host.setdefault("m", []).append(p["id"])
+        else:
+            kept.append(p)
+    return kept
+
+
 def build(args):
     kw = {"max_age_days": args.max_age_days, "offline": args.offline}
     osm = fetch("overpass", OVERPASS, OVERPASS_QUERY, **kw)
@@ -607,28 +644,7 @@ def build(args):
             areas.append(f)
 
     # POI nodes inside a building become that building's card when it has none of its own
-    for f in buildings:
-        f["_area"] = abs(sum(ring_area(r) for r in f["g"][:1]))
-        xs = [x for r in f["g"] for x, _ in r]
-        ys = [y for r in f["g"] for _, y in r]
-        f["_bb"] = (min(xs), min(ys), max(xs), max(ys))
-    kept = []
-    for p in points:
-        x, y = p["p"]
-        host = None
-        for f in buildings:
-            bb = f["_bb"]
-            if bb[0] <= x <= bb[2] and bb[1] <= y <= bb[3] and in_rings((x, y), f["g"]):
-                if host is None or f["_area"] < host["_area"]:
-                    host = f
-        if host and "n" not in host and "t" not in host:
-            for k in ("n", "t", "a", "s", "q"):
-                if k in p and k not in host:
-                    host[k] = p[k]
-            host.setdefault("m", []).append(p["id"])
-        else:
-            kept.append(p)
-    points = kept
+    points = attach_pois_to_buildings(buildings, points)
 
     # landmarks
     feats = buildings + areas + points

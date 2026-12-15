@@ -20,7 +20,9 @@ Python stdlib only, no network.
     python3 pipeline/build_river.py
 """
 
+from bisect import bisect_left
 import json
+import math
 import os
 import sys
 
@@ -154,26 +156,123 @@ def main():
             rings_px.append([(round(x, 1), round(y, 1)) for x, y in pr])
     cells = json.load(open(os.path.join(HERE, "cells.json"), encoding="utf-8"))
     boxes = [(min(p[0] for p in r), min(p[1] for p in r), max(p[0] for p in r), max(p[1] for p in r)) for r in rings_px]
+    area_cells = [(a["key"], i, j) for a in cells["areas"] for i, j in a["cells"]]
     out_cells = []
-    for a in cells["areas"]:
-        for i, j in a["cells"]:
-            fx0, fy0 = i * g.CELL_PX - g.FRAME_PX / 2, j * g.CELL_PX - g.FRAME_PX / 2
-            fx1, fy1 = fx0 + g.FRAME_PX, fy0 + g.FRAME_PX
-            near = [r for r, b in zip(rings_px, boxes) if b[2] >= fx0 and b[0] <= fx1 and b[3] >= fy0 and b[1] <= fy1]
-            hits = sum(point_in(near, fx0 + 16 + 32 * u, fy0 + 16 + 32 * v) for u in range(32) for v in range(32)) if near else 0
-            crossing = [ln["kind"] for ln in lines if seg_hits(ln["pts"], fx0, fy0, fx1, fy1)]
-            if hits or crossing:
-                out_cells.append({"id": f"x{i}_y{j}", "area": a["key"], "water_share": round(hits / 1024, 3),
-                                  "waterways": sorted(set(crossing))})
-    # keep only rings near covered cells
     used = []
-    for r, b in zip(rings_px, boxes):
-        for c in out_cells:
-            i, j = (int(v) for v in c["id"][1:].split("_y"))
-            fx0, fy0 = i * g.CELL_PX - g.FRAME_PX / 2, j * g.CELL_PX - g.FRAME_PX / 2
-            if b[2] >= fx0 and b[0] <= fx0 + g.FRAME_PX and b[3] >= fy0 and b[1] <= fy0 + g.FRAME_PX:
-                used.append(r)
-                break
+    used_lines = []
+    if area_cells:
+        min_i = min(i for _, i, _ in area_cells)
+        max_i = max(i for _, i, _ in area_cells)
+        min_j = min(j for _, _, j in area_cells)
+        max_j = max(j for _, _, j in area_cells)
+        half_f = g.FRAME_PX / 2
+
+        cell_rings = {}
+        for r_idx, (bx0, by0, bx1, by1) in enumerate(boxes):
+            ci0 = max(min_i, math.floor((bx0 - half_f) / g.CELL_PX))
+            ci1 = min(max_i, math.ceil((bx1 + half_f) / g.CELL_PX))
+            cj0 = max(min_j, math.floor((by0 - half_f) / g.CELL_PX))
+            cj1 = min(max_j, math.ceil((by1 + half_f) / g.CELL_PX))
+            for ii in range(ci0, ci1 + 1):
+                fx0 = ii * g.CELL_PX - half_f
+                if bx1 >= fx0 and bx0 <= fx0 + g.FRAME_PX:
+                    for jj in range(cj0, cj1 + 1):
+                        fy0 = jj * g.CELL_PX - half_f
+                        if by1 >= fy0 and by0 <= fy0 + g.FRAME_PX:
+                            cell_rings.setdefault((ii, jj), []).append(r_idx)
+
+        active_js = {j for _, i, j in area_cells if (i, j) in cell_rings}
+        unique_ys = sorted({j * g.CELL_PX - half_f + 16 + 32 * v for j in active_js for v in range(32)})
+        y_to_row = {y: idx for idx, y in enumerate(unique_ys)}
+
+        active_ring_ids = {r_idx for _, i, j in area_cells for r_idx in cell_rings.get((i, j), ())}
+        ring_rows = {}
+        for r_idx in active_ring_ids:
+            r = rings_px[r_idx]
+            rr = {}
+            for (x1, y1), (x2, y2) in zip(r, r[1:]):
+                if y1 == y2:
+                    continue
+                ylo, yhi = (y1, y2) if y1 < y2 else (y2, y1)
+                row0 = bisect_left(unique_ys, ylo)
+                row1 = bisect_left(unique_ys, yhi)
+                if row0 < row1:
+                    dx = x2 - x1
+                    dy = y2 - y1
+                    for row in range(row0, row1):
+                        rr.setdefault(row, []).append(x1 + (unique_ys[row] - y1) * dx / dy)
+            ring_rows[r_idx] = rr
+
+        pad = 16
+        pad_half = half_f + pad
+        cell_lines = {}
+        for ln_idx, ln in enumerate(lines):
+            pts = ln["pts"]
+            touched = set()
+            for (ax, ay), (bx, by) in zip(pts, pts[1:]):
+                sx0, sx1 = (ax, bx) if ax < bx else (bx, ax)
+                sy0, sy1 = (ay, by) if ay < by else (by, ay)
+                ci0 = max(min_i, math.floor((sx0 - pad_half) / g.CELL_PX))
+                ci1 = min(max_i, math.ceil((sx1 + pad_half) / g.CELL_PX))
+                cj0 = max(min_j, math.floor((sy0 - pad_half) / g.CELL_PX))
+                cj1 = min(max_j, math.ceil((sy1 + pad_half) / g.CELL_PX))
+                for ii in range(ci0, ci1 + 1):
+                    fx0 = ii * g.CELL_PX - half_f
+                    if sx1 >= fx0 - pad and sx0 <= fx0 + g.FRAME_PX + pad:
+                        for jj in range(cj0, cj1 + 1):
+                            fy0 = jj * g.CELL_PX - half_f
+                            if sy1 >= fy0 - pad and sy0 <= fy0 + g.FRAME_PX + pad:
+                                touched.add((ii, jj))
+            for c in touched:
+                cell_lines.setdefault(c, []).append(ln_idx)
+
+        used_ring_ids = set()
+        used_line_ids = set()
+        col_xs_u = {}
+        for area_key, i, j in area_cells:
+            near_ids = cell_rings.get((i, j))
+            hits = 0
+            if near_ids:
+                fx0 = i * g.CELL_PX - half_f
+                fy0 = j * g.CELL_PX - half_f
+                xs_u = col_xs_u.get(i)
+                if xs_u is None:
+                    xs_u = [fx0 + 16 + 32 * u for u in range(32)]
+                    col_xs_u[i] = xs_u
+                for v in range(32):
+                    row = y_to_row[fy0 + 16 + 32 * v]
+                    xs = []
+                    for r_idx in near_ids:
+                        rxs = ring_rows[r_idx].get(row)
+                        if rxs:
+                            xs.extend(rxs)
+                    if not xs:
+                        continue
+                    xs.sort()
+                    m = len(xs)
+                    k = 0
+                    if m & 1:
+                        hits += bisect_left(xs_u, xs[0])
+                        k = 1
+                    while k < m:
+                        a_x, b_x = xs[k], xs[k + 1]
+                        if a_x < b_x:
+                            u0 = bisect_left(xs_u, a_x)
+                            u1 = bisect_left(xs_u, b_x)
+                            if u1 > u0:
+                                hits += u1 - u0
+                        k += 2
+            line_ids = cell_lines.get((i, j))
+            if hits or line_ids:
+                waterways = sorted({lines[idx]["kind"] for idx in line_ids}) if line_ids else []
+                out_cells.append({"id": f"x{i}_y{j}", "area": area_key, "water_share": round(hits / 1024, 3),
+                                  "waterways": waterways})
+                if near_ids:
+                    used_ring_ids.update(near_ids)
+                if line_ids:
+                    used_line_ids.update(line_ids)
+        used = [r for idx, r in enumerate(rings_px) if idx in used_ring_ids]
+        used_lines = [ln for idx, ln in enumerate(lines) if idx in used_line_ids]
     out = {
         "source": "OSM natural=water (water=river|estuary|stream|canal|oxbow|lagoon) and waterway=riverbank (tools/grid/cache/overpass3.json, query3.overpassql), (c) OpenStreetMap contributors, ODbL",
         "osm_timestamp": data["osm3s"]["timestamp_osm_base"],
@@ -181,7 +280,7 @@ def main():
         "rule": "cells whose 1024 px frame overlaps the river water (sampled every 32 px)",
         "cells": sorted(out_cells, key=lambda c: c["id"]),
         "rings_px": used,
-        "lines_px": [ln for ln in lines if any(seg_hits(ln["pts"], *frame(c)) for c in out_cells)],
+        "lines_px": used_lines,
     }
     with open(os.path.join(HERE, "river.json"), "w", encoding="utf-8") as fh:
         json.dump(out, fh, separators=(",", ":"))

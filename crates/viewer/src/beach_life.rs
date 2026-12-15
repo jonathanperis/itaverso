@@ -171,6 +171,122 @@ impl BeachStats {
 
 // ---------------------------------------------------------------- beach areas asset
 
+const BEACH_SLABS: usize = 32;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct SlabEdge {
+    a: Vec2,
+    b: Vec2,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct SlabIndex {
+    y_min: f32,
+    inv_h: f32,
+    ranges: [(u32, u32); BEACH_SLABS],
+    edges: Vec<SlabEdge>,
+}
+
+impl SlabIndex {
+    fn build(ring: &[Vec2]) -> Self {
+        let n = ring.len();
+        if n < 3 {
+            return Self {
+                y_min: 0.0,
+                inv_h: 0.0,
+                ranges: [(0, 0); BEACH_SLABS],
+                edges: Vec::new(),
+            };
+        }
+        let mut y_min = f32::INFINITY;
+        let mut y_max = f32::NEG_INFINITY;
+        for &p in ring {
+            y_min = y_min.min(p.y);
+            y_max = y_max.max(p.y);
+        }
+        let span = y_max - y_min;
+        let inv_h = if span > 0.0 {
+            BEACH_SLABS as f32 / span
+        } else {
+            0.0
+        };
+        if !(inv_h > 0.0 && inv_h.is_finite()) {
+            return Self {
+                y_min: 0.0,
+                inv_h: 0.0,
+                ranges: [(0, 0); BEACH_SLABS],
+                edges: Vec::new(),
+            };
+        }
+        let slab_of = |y: f32| -> usize {
+            (((y - y_min) * inv_h).floor() as isize).clamp(0, (BEACH_SLABS - 1) as isize) as usize
+        };
+        let mut counts = [0u32; BEACH_SLABS];
+        let mut raw_edges = Vec::with_capacity(n);
+        let mut j = n - 1;
+        for i in 0..n {
+            let a = ring[i];
+            let b = ring[j];
+            j = i;
+            if a.y == b.y {
+                continue;
+            }
+            let s0 = slab_of(a.y.min(b.y));
+            let s1 = slab_of(a.y.max(b.y));
+            for c in &mut counts[s0..=s1] {
+                *c += 1;
+            }
+            raw_edges.push((s0, s1, SlabEdge { a, b }));
+        }
+        let mut ranges = [(0u32, 0u32); BEACH_SLABS];
+        let mut cursor = [0u32; BEACH_SLABS];
+        let mut total = 0u32;
+        for s in 0..BEACH_SLABS {
+            let start = total;
+            total += counts[s];
+            ranges[s] = (start, total);
+            cursor[s] = start;
+        }
+        let mut edges = vec![
+            SlabEdge {
+                a: Vec2::ZERO,
+                b: Vec2::ZERO
+            };
+            total as usize
+        ];
+        for (s0, s1, edge) in raw_edges {
+            for c in &mut cursor[s0..=s1] {
+                edges[*c as usize] = edge;
+                *c += 1;
+            }
+        }
+        Self {
+            y_min,
+            inv_h,
+            ranges,
+            edges,
+        }
+    }
+
+    #[inline]
+    fn contains(&self, p: Vec2) -> bool {
+        if self.edges.is_empty() || self.inv_h <= 0.0 {
+            return false;
+        }
+        let s = (((p.y - self.y_min) * self.inv_h).floor() as isize)
+            .clamp(0, (BEACH_SLABS - 1) as isize) as usize;
+        let (start, end) = self.ranges[s];
+        let mut inside = false;
+        for e in &self.edges[start as usize..end as usize] {
+            let (a, b) = (e.a, e.b);
+            if (a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x {
+                inside = !inside;
+            }
+        }
+        inside
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct BeachArea {
     pub name: String,
@@ -179,6 +295,8 @@ pub struct BeachArea {
     pub area_px2: f32,
     pub outer: Vec<Vec2>,
     pub holes: Vec<Vec<Vec2>>,
+    outer_slabs: SlabIndex,
+    hole_slabs: Vec<SlabIndex>,
 }
 
 impl BeachArea {
@@ -190,13 +308,14 @@ impl BeachArea {
         if p.x < self.min.x || p.x > self.max.x || p.y < self.min.y || p.y > self.max.y {
             return false;
         }
-        if !in_ring(p, &self.outer) {
+        if !self.outer_slabs.contains(p) {
             return false;
         }
-        !self.holes.iter().any(|h| in_ring(p, h))
+        !self.hole_slabs.iter().any(|h| h.contains(p))
     }
 }
 
+#[cfg(test)]
 fn in_ring(p: Vec2, ring: &[Vec2]) -> bool {
     let mut inside = false;
     let n = ring.len();
@@ -282,6 +401,8 @@ pub fn parse_beach_areas(bytes: &[u8]) -> Option<Vec<BeachArea>> {
             }
             holes.push(ring_at(&mut rest, hm)?);
         }
+        let outer_slabs = SlabIndex::build(&outer);
+        let hole_slabs = holes.iter().map(|h| SlabIndex::build(h)).collect();
         out.push(BeachArea {
             name,
             min,
@@ -289,6 +410,8 @@ pub fn parse_beach_areas(bytes: &[u8]) -> Option<Vec<BeachArea>> {
             area_px2,
             outer,
             holes,
+            outer_slabs,
+            hole_slabs,
         });
     }
     rest.is_empty().then_some(out)
@@ -781,7 +904,7 @@ impl DailyPlan {
                     rng.range(area.min.x, area.max.x),
                     rng.range(area.min.y, area.max.y),
                 );
-                if !area.contains(p) || !in_drawn_cell(set, p) {
+                if !in_drawn_cell(set, p) || !area.contains(p) {
                     continue;
                 }
                 if !is_sonhos && !along_beach_keep(p.x, &mut rng) {
@@ -834,7 +957,7 @@ impl DailyPlan {
                     rng.range(area.min.x, area.max.x),
                     rng.range(area.min.y, area.max.y),
                 );
-                if !area.contains(p) || !in_drawn_cell(set, p) {
+                if !in_drawn_cell(set, p) || !area.contains(p) {
                     continue;
                 }
                 if !is_sonhos && !along_beach_keep(p.x, &mut rng) {
@@ -895,7 +1018,7 @@ impl DailyPlan {
                     }
                     (cand, None)
                 };
-                if !area.contains(p) || !in_drawn_cell(set, p) {
+                if !in_drawn_cell(set, p) || !area.contains(p) {
                     continue;
                 }
                 let (d_shore, d_sand) = shore.landward_m(p).unwrap_or((10.0, 10.0));
@@ -1244,7 +1367,12 @@ pub fn update(
 
     let mut fade = fade_for_scale(cam.scale);
     fade.tint = Vec3::from(light.tint).extend(light.sun_factor);
-    if let Some(mut mat) = materials.get_mut(&layer.material) {
+    let depth_changed = materials
+        .get(&layer.material)
+        .is_some_and(|mat| mat.depth != occlusion.target);
+    if (fade != layer.last_fade || depth_changed)
+        && let Some(mut mat) = materials.get_mut(&layer.material)
+    {
         if fade != layer.last_fade {
             mat.params = fade;
             layer.last_fade = fade;
@@ -1643,5 +1771,49 @@ mod tests {
         assert!(KIOSK_CELLS.iter().all(|&c| is_kiosk_cell(c)));
         assert!(UMBRELLA_CELLS.iter().all(|&c| is_umbrella_cell(c)));
         assert!(PERSON_CELLS.iter().all(|&c| is_person_cell(c)));
+    }
+
+    #[test]
+    fn slab_index_contains_matches_full_ring_scan() {
+        let areas = parse_beach_areas(BEACH_AREAS_BIN).expect("beach_areas.bin parses");
+        let mut rng = Rng::from_seed(0xBEEF_CAFE_1234_5678);
+        for area in &areas {
+            let brute = |p: Vec2| -> bool {
+                if p.x < area.min.x || p.x > area.max.x || p.y < area.min.y || p.y > area.max.y {
+                    return false;
+                }
+                in_ring(p, &area.outer) && !area.holes.iter().any(|h| in_ring(p, h))
+            };
+            // Random points inside and slightly outside bbox, plus vertices and midpoints
+            for _ in 0..500 {
+                let p = Vec2::new(
+                    rng.range(area.min.x - 10.0, area.max.x + 10.0),
+                    rng.range(area.min.y - 10.0, area.max.y + 10.0),
+                );
+                assert_eq!(
+                    area.contains(p),
+                    brute(p),
+                    "mismatch at {p:?} in {}",
+                    area.name
+                );
+            }
+            for w in area.outer.windows(2) {
+                let mid = (w[0] + w[1]) * 0.5;
+                for d in [
+                    Vec2::ZERO,
+                    Vec2::new(0.0, 0.01),
+                    Vec2::new(0.0, -0.01),
+                    Vec2::new(0.5, 0.0),
+                ] {
+                    let p = mid + d;
+                    assert_eq!(
+                        area.contains(p),
+                        brute(p),
+                        "edge mismatch at {p:?} in {}",
+                        area.name
+                    );
+                }
+            }
+        }
     }
 }

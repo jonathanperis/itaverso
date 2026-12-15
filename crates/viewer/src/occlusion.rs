@@ -36,6 +36,7 @@ const PINNED_DEPTH_Z: u32 = 3;
 pub struct DepthSet {
     have: HashSet<TileKey>,
     levels: Vec<u32>,
+    coarsest_tiles: Vec<TileKey>,
 }
 
 impl DepthSet {
@@ -56,9 +57,20 @@ impl DepthSet {
             have.insert(TileKey { z, x, y });
             levels.insert(z);
         }
+        let levels: Vec<u32> = levels.into_iter().collect();
+        let coarsest_tiles = if let Some(&coarsest) = levels.first()
+            && coarsest <= PINNED_DEPTH_Z
+        {
+            let mut out: Vec<TileKey> = have.iter().copied().filter(|k| k.z == coarsest).collect();
+            out.sort_by_key(|k| (k.y, k.x));
+            out
+        } else {
+            Vec::new()
+        };
         Self {
             have,
-            levels: levels.into_iter().collect(),
+            levels,
+            coarsest_tiles,
         }
     }
 
@@ -136,6 +148,7 @@ pub struct DepthCache {
     entries: HashMap<TileKey, DepthEntry>,
     sent: Vec<u32>,
     frame: u64,
+    last_view: Option<(Vec2, Vec2, f32)>,
 }
 
 fn tile_world_size(key: TileKey) -> f32 {
@@ -197,12 +210,6 @@ fn cover_sparse(set: &DepthSet, dz: u32, rect: Rect, center: Vec2) -> Vec<TileKe
     out
 }
 
-fn tiles_at_level(set: &DepthSet, z: u32) -> Vec<TileKey> {
-    let mut out: Vec<TileKey> = set.have.iter().copied().filter(|k| k.z == z).collect();
-    out.sort_by_key(|k| (k.y, k.x));
-    out
-}
-
 pub fn setup(mut commands: Commands, params: Res<Params>, mut images: ResMut<Assets<Image>>) {
     let set = DepthSet::parse(&depth_manifest());
     let blank = images.add(Image::new_target_texture(
@@ -238,7 +245,7 @@ pub fn update(
     mut state: ResMut<OcclusionState>,
     mut cache: ResMut<DepthCache>,
     mut images: ResMut<Assets<Image>>,
-    mut cams: Query<(Entity, &mut RenderTarget), With<DepthCam>>,
+    mut cams: Query<(Entity, &mut RenderTarget, &mut Camera), With<DepthCam>>,
     mut sprites: Query<(&mut Visibility, &mut Transform), With<DepthTileSprite>>,
 ) {
     let should_run = params.occlusion && !set.is_empty();
@@ -249,7 +256,8 @@ pub fn update(
         }
         state.size = UVec2::ZERO;
         state.tiles_visible = 0;
-        if let Ok((e, _)) = cams.single() {
+        cache.last_view = None;
+        if let Ok((e, _, _)) = cams.single() {
             commands.entity(e).despawn();
         }
         for (mut vis, _) in &mut sprites {
@@ -261,6 +269,7 @@ pub fn update(
     }
 
     // 1. Keep off-screen depth render target aligned with the viewport at `params.depth_scale`.
+    let mut target_changed = false;
     if let Ok(win) = windows.single()
         && win.physical_width() > 0
     {
@@ -277,7 +286,8 @@ pub fn update(
             ));
             state.size = size;
             state.target = image.clone();
-            if let Ok((_, mut rt)) = cams.single_mut() {
+            target_changed = true;
+            if let Ok((_, mut rt, _)) = cams.single_mut() {
                 *rt = RenderTarget::Image(image.into());
             } else {
                 commands.spawn((
@@ -362,11 +372,7 @@ pub fn update(
     let visible = cover_sparse(&set, dz, view, cam.center);
     let pad = (TILE << (DEPTH_MAX_Z - dz)) as f32;
     let mut order = visible.clone();
-    if let Some(&coarsest) = set.levels.first()
-        && coarsest <= PINNED_DEPTH_Z
-    {
-        order.extend(tiles_at_level(&set, coarsest));
-    }
+    order.extend_from_slice(&set.coarsest_tiles);
     order.extend(cover_sparse(&set, dz, view.inflate(pad), cam.center));
 
     let mut seen = HashSet::new();
@@ -403,23 +409,38 @@ pub fn update(
         }
     }
 
+    let mut sprites_changed = false;
     for (key, e) in cache.entries.iter_mut() {
-        let Ok((mut vis, mut tf)) = sprites.get_mut(e.entity) else {
+        let Ok((cur_vis, cur_tf)) = sprites.get(e.entity) else {
             continue;
         };
         if let Some(&z_ord) = show.get(key) {
             e.last_used = frame;
-            if *vis != Visibility::Inherited {
-                *vis = Visibility::Inherited;
+            if *cur_vis != Visibility::Inherited || cur_tf.translation.z != z_ord {
+                if let Ok((mut vis, mut tf)) = sprites.get_mut(e.entity) {
+                    *vis = Visibility::Inherited;
+                    tf.translation.z = z_ord;
+                }
+                sprites_changed = true;
             }
-            if tf.translation.z != z_ord {
-                tf.translation.z = z_ord;
+        } else if *cur_vis != Visibility::Hidden {
+            if let Ok((mut vis, _)) = sprites.get_mut(e.entity) {
+                *vis = Visibility::Hidden;
             }
-        } else if *vis != Visibility::Hidden {
-            *vis = Visibility::Hidden;
+            sprites_changed = true;
         }
     }
     state.tiles_visible = show.len();
+
+    // Skip idle 60 Hz DepthCam off-screen re-renders when target, visible depth tiles, and view are unchanged.
+    let view_key = (cam.render_center(), cam.viewport, cam.scale);
+    let dirty = target_changed || sprites_changed || cache.last_view != Some(view_key);
+    cache.last_view = Some(view_key);
+    if let Ok((_, _, mut depth_cam)) = cams.single_mut()
+        && depth_cam.is_active != dirty
+    {
+        depth_cam.is_active = dirty;
+    }
 
     // 5. LRU eviction above cap (pinned coarse overview stays cached).
     let depth_cap = params.effective_depth_cache();

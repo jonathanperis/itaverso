@@ -271,8 +271,14 @@ pub fn simulate(
     if fleet.vehicles.is_empty() {
         return;
     }
-    if let Some(mut m) = materials.get_mut(&fleet.material) {
-        if !fleet.atlas_loaded && tiles.first_full_sent {
+    let need_atlas = !fleet.atlas_loaded && tiles.first_full_sent;
+    let need_depth = materials
+        .get(&fleet.material)
+        .is_some_and(|m| m.depth != occlusion.target);
+    if (need_atlas || need_depth)
+        && let Some(mut m) = materials.get_mut(&fleet.material)
+    {
+        if need_atlas {
             m.atlas = assets.load("sprites.png");
             fleet.atlas_loaded = true;
         }

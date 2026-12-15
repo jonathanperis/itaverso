@@ -45,43 +45,56 @@ fn hash2(c: vec2<i32>) -> f32 {
 fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     let has_aux = p.aux_uv.w;
     let has_night = p.night_uv.w;
-    let raw_a_uv = in.uv * p.aux_uv.z + p.aux_uv.xy;
-    let a_uv0 = clamp(raw_a_uv, vec2<f32>(0.0), vec2<f32>(1.0));
-    let aux_uv_per_w = fwidth(raw_a_uv) / max(fwidth(in.world_position.xy), vec2<f32>(1e-4));
-    let aux0 = read_aux(a_uv0);
-    let cls0 = decode_cls(aux0.b);
+    let aux_on = has_aux > 0.5;
 
-    // Neighbor-guarded foliage wind sway: shift UVs only inside foliage masks so edges never shear
     var sample_uv = in.uv;
-    var aux = aux0;
-    if has_aux > 0.5 && cls0 == 3u && p.env.z > 1.5 && p.env.w > 0.0 {
-        let w_m = in.world_position.xy * 0.25;
-        let gust = smoothstep(1.5, 12.0, p.env.z);
-        let phase = p.env.w * 2.1 + w_m.x * 0.23 + w_m.y * 0.19;
-        let delta = vec2<f32>(sin(phase), cos(phase * 0.87) * 0.5) * (0.0020 * gust);
-        let shifted_uv = clamp(in.uv + delta, vec2<f32>(0.001), vec2<f32>(0.999));
-        let a_uv1 = clamp(shifted_uv * p.aux_uv.z + p.aux_uv.xy, vec2<f32>(0.0), vec2<f32>(1.0));
-        let aux1 = read_aux(a_uv1);
-        if decode_cls(aux1.b) == 3u {
-            sample_uv = shifted_uv;
-            aux = aux1;
+    var a_uv0 = vec2<f32>(0.0);
+    var aux_uv_per_w = vec2<f32>(0.0);
+    var cls = 0u;
+    var rough = 4.0 / 7.0;
+    var puddle = 0u;
+    var window_glass = 0u;
+    var n = vec3<f32>(0.0, 0.0, 1.0);
+
+    // Gate fwidth + aux texture reads on uniform `aux_on` so coarse/low-tier tiles skip them.
+    if aux_on {
+        let raw_a_uv = in.uv * p.aux_uv.z + p.aux_uv.xy;
+        a_uv0 = clamp(raw_a_uv, vec2<f32>(0.0), vec2<f32>(1.0));
+        aux_uv_per_w = fwidth(raw_a_uv) / max(fwidth(in.world_position.xy), vec2<f32>(1e-4));
+        var aux = read_aux(a_uv0);
+        let cls0 = decode_cls(aux.b);
+
+        // Neighbor-guarded foliage wind sway: shift UVs only inside foliage masks so edges never shear
+        if cls0 == 3u && p.env.z > 1.5 && p.env.w > 0.0 {
+            let w_m = in.world_position.xy * 0.25;
+            let gust = smoothstep(1.5, 12.0, p.env.z);
+            let phase = p.env.w * 2.1 + w_m.x * 0.23 + w_m.y * 0.19;
+            let delta = vec2<f32>(sin(phase), cos(phase * 0.87) * 0.5) * (0.0020 * gust);
+            let shifted_uv = clamp(in.uv + delta, vec2<f32>(0.001), vec2<f32>(0.999));
+            let a_uv1 = clamp(shifted_uv * p.aux_uv.z + p.aux_uv.xy, vec2<f32>(0.0), vec2<f32>(1.0));
+            let aux1 = read_aux(a_uv1);
+            if decode_cls(aux1.b) == 3u {
+                sample_uv = shifted_uv;
+                aux = aux1;
+            }
         }
+
+        let b_u = u32(round(clamp(aux.b, 0.0, 1.0) * 255.0));
+        cls = (b_u >> 5u) & 7u;
+        rough = f32((b_u >> 2u) & 7u) / 7.0;
+        puddle = (b_u >> 1u) & 1u;
+        window_glass = b_u & 1u;
+
+        let nxy = aux.rg * 2.0 - 1.0;
+        n = normalize(vec3<f32>(nxy, sqrt(max(1.0 - dot(nxy, nxy), 0.06))));
     }
 
     let c = textureSampleLevel(color_tex, color_sampler, sample_uv, 0.0);
-    let b_u = u32(round(clamp(aux.b, 0.0, 1.0) * 255.0));
-    let cls = (b_u >> 5u) & 7u;
-    let rough = f32((b_u >> 2u) & 7u) / 7.0;
-    let puddle = (b_u >> 1u) & 1u;
-    let window_glass = b_u & 1u;
-
-    let nxy = aux.rg * 2.0 - 1.0;
-    let n = normalize(vec3<f32>(nxy, sqrt(max(1.0 - dot(nxy, nxy), 0.06))));
 
     // 1. Directional sun relighting + low-sun window glint
     var rgb = c.rgb;
     let sun_factor = clamp(p.sun.w, 0.0, 1.0);
-    if has_aux > 0.5 && sun_factor > 0.005 {
+    if aux_on && sun_factor > 0.005 {
         let tilt = clamp(1.0 + dot(n.xy, p.sun.xy) * (0.42 - 0.18 * rough) * sun_factor, 0.82, 1.18);
         rgb *= tilt;
         if window_glass == 1u {

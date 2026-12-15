@@ -19,8 +19,22 @@ export const MAX_LIST = 30;
 
 // ---------------------------------------------------------------- pure helpers (tested in smoke.mjs)
 
-/** Lower case, no accents, letters and digits only, single spaces. */
-export function fold(s) {
+const LATIN_EXTRA = 'aaaaaaæceeeeiiiiðnooooo øuuuuyþßaaaaaaæceeeeiiiiðnooooo øuuuuyþy'
+  + 'aaaaaaccccccccddđđeeeeeeeeeegggggggghhħħiiiiiiiiiıĳĳjjkkĸllllllŀŀłłnnnnnnŉŋŋooooooœœrrrrrrssssssssttttŧŧuuuuuuuuuuuuwwyyyzzzzzzſ'
+  + 'ƀɓƃƃƅƅɔƈƈɖɗƌƌƍǝəɛƒƒɠɣƕɩɨƙƙƚƛɯɲƞɵooƣƣƥƥʀƨƨʃƪƫƭƭʈuuʊʋƴƴƶƶʒƹƹƺƻƽƽƾƿǀǁǂǃǆǆǆǉǉǉǌǌǌaaiioouuuuuuuuuuǝaaaaææǥǥggkkooooʒʒjǳǳǳggƕƿnnaaææøøaaaaeeeeiiiioooorrrruuuussttȝȝhhƞȡȣȣȥȥaaeeooooooooyyȴȵȶȷȸȹⱥȼȼƚⱦȿɀɂɂƀʉʌɇɇɉɉɋɋɍɍɏɏ';
+
+const FOLD_LUT = new Uint16Array(0x0250);
+FOLD_LUT.fill(32);
+for (let c = 48; c <= 57; c++) FOLD_LUT[c] = c;
+for (let c = 65; c <= 90; c++) FOLD_LUT[c] = c + 32;
+for (let c = 97; c <= 122; c++) FOLD_LUT[c] = c;
+FOLD_LUT[0x27] = 0; // '
+FOLD_LUT[0x60] = 0; // `
+FOLD_LUT[0xB4] = 0; // ´
+for (const c of [0xAA, 0xB2, 0xB3, 0xB5, 0xB9, 0xBA, 0xBC, 0xBD, 0xBE]) FOLD_LUT[c] = c;
+for (let c = 0xC0; c <= 0x024F; c++) FOLD_LUT[c] = LATIN_EXTRA.charCodeAt(c - 0xC0);
+
+function foldSlow(s) {
   return String(s ?? '')
     .normalize('NFD')
     .replace(/\p{M}+/gu, '')
@@ -29,7 +43,36 @@ export function fold(s) {
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim();
 }
-const words = (s) => (s ? fold(s).split(' ').filter(Boolean) : []);
+
+/** Lower case, no accents, letters and digits only, single spaces. */
+export function fold(s) {
+  const str = String(s ?? '');
+  const len = str.length;
+  if (len === 0) return '';
+  let out = '';
+  let pendingSpace = false;
+  for (let i = 0; i < len; i++) {
+    const code = str.charCodeAt(i);
+    if (code === 0x2019) continue; // ’
+    if (code >= 0x0250) return foldSlow(str);
+    const mapped = FOLD_LUT[code];
+    if (mapped === 0) continue;
+    if (mapped === 32) {
+      if (out.length > 0) pendingSpace = true;
+      continue;
+    }
+    if (pendingSpace) {
+      out += ' ';
+      pendingSpace = false;
+    }
+    out += String.fromCharCode(mapped);
+  }
+  return out;
+}
+const words = (s) => {
+  const f = fold(s);
+  return f ? f.split(' ') : [];
+};
 
 // [pt, en] for the things that have no place panel (`k` in the index)
 const KINDS = {
@@ -55,12 +98,116 @@ export function entryName(e, en) {
   return (en && e.e) || e.n || kindLabel(e, en);
 }
 
+const KIND_WORDS_CACHE = new Map();
+
+function kindWords(e) {
+  const key = `${e.k ?? ''}\0${e.t ?? ''}\0${e.b ?? ''}`;
+  let kw = KIND_WORDS_CACHE.get(key);
+  if (!kw) {
+    kw = words(kindLabel(e, false)).concat(words(kindLabel(e, true)));
+    KIND_WORDS_CACHE.set(key, kw);
+  }
+  return kw;
+}
+
 function prepareEntry(e) {
   if (e._n) return e;
-  e._n = words([e.n, e.e, ...(e.o ?? [])].filter(Boolean).join(' '));
   e._f = fold(e.n || '');
-  e._x = words([kindLabel(e, false), kindLabel(e, true), e.a, e.s].filter(Boolean).join(' '));
+  const n = e._f ? e._f.split(' ') : [];
+  if (e.e) {
+    const fe = fold(e.e);
+    if (fe) for (const w of fe.split(' ')) n.push(w);
+  }
+  if (e.o) {
+    for (const alias of e.o) {
+      if (!alias) continue;
+      const fa = fold(alias);
+      if (fa) for (const w of fa.split(' ')) n.push(w);
+    }
+  }
+  e._n = n;
+  const x = kindWords(e).slice();
+  if (e.a) {
+    const fa = fold(e.a);
+    if (fa) for (const w of fa.split(' ')) x.push(w);
+  }
+  if (e.s) {
+    const fs = fold(e.s);
+    if (fs) for (const w of fs.split(' ')) x.push(w);
+  }
+  e._x = x;
   return e;
+}
+
+const INDEX_CACHE = new WeakMap();
+
+function indexEntry(state, e) {
+  prepareEntry(e);
+  const { b2 } = state;
+  const add = (w) => {
+    if (w.length < 2) return;
+    const k2 = w.slice(0, 2);
+    let arr = b2.get(k2);
+    if (!arr) b2.set(k2, [e]);
+    else if (arr[arr.length - 1] !== e) arr.push(e);
+  };
+  for (const w of e._n) add(w);
+  for (const w of e._x) add(w);
+}
+
+function ensureB1(state, entries) {
+  if (state.b1) return state.b1;
+  const b1 = new Map();
+  for (const e of entries) {
+    const add = (w) => {
+      const k1 = w[0];
+      let arr = b1.get(k1);
+      if (!arr) b1.set(k1, [e]);
+      else if (arr[arr.length - 1] !== e) arr.push(e);
+    };
+    for (const w of e._n) add(w);
+    for (const w of e._x) add(w);
+  }
+  state.b1 = b1;
+  return b1;
+}
+
+function getIndex(entries) {
+  let state = INDEX_CACHE.get(entries);
+  if (!state || state.len !== entries.length) {
+    state = { idx: 0, len: entries.length, b1: null, b2: new Map() };
+    INDEX_CACHE.set(entries, state);
+  }
+  if (state.idx < entries.length) state.b1 = null;
+  while (state.idx < entries.length) {
+    indexEntry(state, entries[state.idx++]);
+  }
+  return state;
+}
+
+function scheduleIndex(entries) {
+  if (!entries.length) return;
+  let state = INDEX_CACHE.get(entries);
+  if (!state || state.len !== entries.length) {
+    state = { idx: 0, len: entries.length, b1: null, b2: new Map() };
+    INDEX_CACHE.set(entries, state);
+  }
+  if (state.idx >= entries.length) return;
+  const idle = typeof requestIdleCallback === 'function'
+    ? (fn) => requestIdleCallback(fn)
+    : (fn) => setTimeout(() => {
+      const endMs = performance.now() + 8;
+      fn({ timeRemaining: () => endMs - performance.now() });
+    }, 0);
+  function step(deadline) {
+    if (INDEX_CACHE.get(entries) !== state || state.len !== entries.length) return;
+    do {
+      const end = Math.min(entries.length, state.idx + 250);
+      while (state.idx < end) indexEntry(state, entries[state.idx++]);
+    } while (state.idx < entries.length && deadline.timeRemaining() > 2);
+    if (state.idx < entries.length) idle(step);
+  }
+  idle(step);
 }
 
 /**
@@ -71,11 +218,22 @@ function prepareEntry(e) {
  */
 export function search(entries, query, { limit = MAX_RESULTS } = {}) {
   const q = words(query);
-  if (!q.length) return [];
+  if (!q.length || !entries.length) return [];
+  const state = getIndex(entries);
+  let pool = null;
+  for (const t of q) {
+    let bucket;
+    if (t.length >= 2) {
+      bucket = state.b2.get(t.slice(0, 2));
+    } else {
+      bucket = ensureB1(state, entries).get(t[0]);
+    }
+    if (!bucket) return [];
+    if (!pool || bucket.length < pool.length) pool = bucket;
+  }
   const fq = q.join(' ');
   const out = [];
-  for (const e of entries) {
-    prepareEntry(e);
+  for (const e of pool) {
     let score = 0;
     let ok = true;
     for (const t of q) {
@@ -155,6 +313,7 @@ export function initSearch(opts) {
         .then((j) => {
           const all = j && j.v === 1 && Array.isArray(j.f) ? j.f : [];
           data = { all, byId: new Map(all.map((e) => [e.i, e])), list: Array.isArray(j.list) ? j.list : [] };
+          scheduleIndex(all);
           return data;
         })
         .catch((e) => { loading = null; throw e; });

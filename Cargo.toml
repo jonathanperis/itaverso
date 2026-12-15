@@ -45,6 +45,25 @@ codegen-units = 1
 panic = "abort"
 strip = "debuginfo"
 
+# Pure-Rust PNG/deflate crates run on the main thread after load (sprite atlases): compile for speed.
+[profile.wasm-release.package.png]
+opt-level = 3
+
+[profile.wasm-release.package.fdeflate]
+opt-level = 3
+
+[profile.wasm-release.package.flate2]
+opt-level = 3
+
+[profile.wasm-release.package.miniz_oxide]
+opt-level = 3
+
+[profile.wasm-release.package.image]
+opt-level = 3
+
+[profile.wasm-release.package.simd-adler32]
+opt-level = 3
+
 # Keep debug builds usable.
 [profile.dev]
 opt-level = 1

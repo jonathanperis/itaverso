@@ -442,7 +442,7 @@ function startTileChannel({ base, pathPrefix, concurrency, premultiply = false, 
         clearTimeout(timer);
         resolve({
           want: (keys) => w.postMessage({ type: 'want', keys }),
-          setManifest: (text) => w.postMessage({ type: 'manifest', text }),
+          setManifest: (text) => { if (host) w.postMessage({ type: 'manifest', text }); },
         });
       } else if (m.type === 'unsupported') giveUp();
     };
@@ -561,15 +561,45 @@ const writePlaceUrl = (id) => writeParam('b', id);
 // ---------------------------------------------------------------- places (#42)
 // z 8 tiles that exist: a tap on undrawn paper selects nothing
 let drawn = null;
-function isDrawn(x, y) {
-  if (!drawn) {
-    drawn = new Set();
-    for (const line of window.itaverso.manifestText.split('\n')) {
-      const [z, tx, ty] = line.split(/\s+/);
-      if (z === '8') drawn.add(`${tx}/${ty}`);
+let drawnFor = null;
+function parseDrawn(text) {
+  const set = new Set();
+  const len = text.length;
+  let pos = 0;
+  while (pos < len) {
+    let nl = text.indexOf('\n', pos);
+    if (nl === -1) nl = len;
+    let i = pos;
+    pos = nl + 1;
+    while (i < nl && text.charCodeAt(i) <= 32) i++;
+    if (i >= nl || text.charCodeAt(i) !== 56 /* '8' */) continue;
+    i++;
+    if (i >= nl || text.charCodeAt(i) > 32) continue;
+    while (i < nl && text.charCodeAt(i) <= 32) i++;
+    const x0 = i;
+    while (i < nl && text.charCodeAt(i) > 32) i++;
+    if (i === x0) continue;
+    const tx = Number(text.slice(x0, i));
+    while (i < nl && text.charCodeAt(i) <= 32) i++;
+    const y0 = i;
+    while (i < nl && text.charCodeAt(i) > 32) i++;
+    if (i === y0) continue;
+    const ty = Number(text.slice(y0, i));
+    if (Number.isInteger(tx) && Number.isInteger(ty) && tx >= 0 && ty >= 0 && tx < 65536 && ty < 65536) {
+      set.add((tx << 16) | ty);
     }
   }
-  return drawn.has(`${Math.floor(x / 512)}/${Math.floor(y / 512)}`);
+  return set;
+}
+function isDrawn(x, y) {
+  const text = window.itaverso.manifestText;
+  if (drawnFor !== text) {
+    drawnFor = text;
+    drawn = parseDrawn(text);
+  }
+  const tx = Math.floor(x / 512);
+  const ty = Math.floor(y / 512);
+  return tx >= 0 && ty >= 0 && tx < 65536 && ty < 65536 && drawn.has((tx << 16) | ty);
 }
 const places = initPlaces({
   base: new URL('./assets/places/', location.href).href,
@@ -713,6 +743,9 @@ window.itaverso = {
   // the tide drawn, for the About sheet (#61): {"level":m|null,"wave":m,"trend":1|-1|0}
   tide(json) { setTide(json); },
   marks: state.marks,
+  goTo(x, y, scale, animate = false) {
+    state.mod?.go_to?.(x, y, scale, animate);
+  },
   stats(json) {
     if (!debug) return;
     try { state.stats = JSON.parse(json); } catch (e) { state.errors.push(`bad stats json: ${e}`); }
@@ -733,6 +766,9 @@ window.itaverso = {
       clearTimeout(revealTimer);
       reveal();
       reporter.timing('viewport_complete', state.backend, state.marks.viewport_complete);
+    }
+    if (name === 'view_complete') {
+      try { state.marks.view_complete_seq = JSON.parse(json).seq; } catch { /* ignore */ }
     }
     if (name === 'bench_done') {
       try { showBench(JSON.parse(json)); } catch (e) { state.errors.push(String(e)); }
@@ -1131,11 +1167,10 @@ async function pickBackend() {
   }
 }
 
-// Downloads the wasm with progress (decoded bytes against the raw size in sizes.json).
-async function fetchWasm(url, expected) {
-  const r = await fetch(url);
-  if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
-  if (!r.body || !expected) return r.arrayBuffer();
+// Streams the wasm through a TransformStream progress wrapper for instantiateStreaming when supported,
+// falling back to buffered ArrayBuffer chunks so progress updates in either path.
+async function readWasmBytes(r, getExpected) {
+  if (!r.body) return r.arrayBuffer();
   const reader = r.body.getReader();
   const chunks = [];
   let got = 0;
@@ -1144,12 +1179,51 @@ async function fetchWasm(url, expected) {
     if (done) break;
     chunks.push(value);
     got += value.length;
-    progress(0.2 + 0.6 * Math.min(got / expected, 1));
+    const expected = getExpected();
+    if (expected) progress(0.2 + 0.65 * Math.min(got / expected, 1));
   }
   const out = new Uint8Array(got);
   let at = 0;
   for (const c of chunks) { out.set(c, at); at += c.length; }
   return out;
+}
+
+async function prepareWasmInput(r, getExpected) {
+  const ct = r.headers.get('content-type') || '';
+  if (
+    typeof WebAssembly.instantiateStreaming === 'function'
+    && typeof TransformStream === 'function'
+    && r.body
+    && /^application\/wasm\b/i.test(ct)
+  ) {
+    let got = 0;
+    const ts = new TransformStream({
+      transform(chunk, controller) {
+        got += chunk.byteLength;
+        const expected = getExpected();
+        if (expected) progress(0.2 + 0.65 * Math.min(got / expected, 1));
+        controller.enqueue(chunk);
+      },
+    });
+    return new Response(r.body.pipeThrough(ts), {
+      status: r.status,
+      statusText: r.statusText,
+      headers: { 'Content-Type': ct },
+    });
+  }
+  return readWasmBytes(r, getExpected);
+}
+
+function fetchSubManifests(manifestText) {
+  const optText = (flag, url) => (flag.test(manifestText)
+    ? fetch(url).then((r) => (r.ok ? r.text() : '')).catch(() => '')
+    : Promise.resolve(''));
+  return Promise.all([
+    optText(/^# depth\b/m, './assets/tiles/depth/manifest.txt'),
+    optText(/^# aux\b/m, './assets/tiles/aux/manifest.txt'),
+    optText(/^# night\b/m, './assets/tiles/e/manifest.txt'),
+    optText(/^# fg\b/m, './assets/tiles/fg/manifest.txt'),
+  ]);
 }
 
 async function main() {
@@ -1158,9 +1232,15 @@ async function main() {
     buildBar();
     render();
   }
-  const sizes = fetch('./sizes.json').then((r) => (r.ok ? r.json() : null)).catch(() => null);
-  const manifest = fetch('./assets/tiles/manifest.txt')
-    .then((r) => (r.ok ? r.text() : Promise.reject(new Error(`manifest.txt: HTTP ${r.status}`))));
+  const sizesP = fetch('./sizes.json').then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  const manifestsP = fetch('./assets/tiles/manifest.txt')
+    .then((r) => (r.ok ? r.text() : Promise.reject(new Error(`manifest.txt: HTTP ${r.status}`))))
+    .then((text) => {
+      window.itaverso.manifestText = text;
+      if (tileLoader) tileLoader.setManifest(text);
+      else pendingManifest = text;
+      return fetchSubManifests(text);
+    });
   [state.backend, state.reason] = await pickBackend();
   if (state.backend === 'webgl2' && !hasWebGL2()) {
     fail('no WebGL2 context');
@@ -1171,18 +1251,18 @@ async function main() {
     return;
   }
   progress(0.1);
-  window.itaverso.manifestText = await manifest;
-  if (tileLoader) tileLoader.setManifest(window.itaverso.manifestText);
-  else pendingManifest = window.itaverso.manifestText;
-  const optText = (flag, url) => (flag.test(window.itaverso.manifestText)
-    ? fetch(url).then((r) => (r.ok ? r.text() : '')).catch(() => '')
-    : Promise.resolve(''));
-  const [depthText, auxText, nightText, fgText] = await Promise.all([
-    optText(/^# depth\b/m, './assets/tiles/depth/manifest.txt'),
-    optText(/^# aux\b/m, './assets/tiles/aux/manifest.txt'),
-    optText(/^# night\b/m, './assets/tiles/e/manifest.txt'),
-    optText(/^# fg\b/m, './assets/tiles/fg/manifest.txt'),
-  ]);
+  state.marks.backend_picked = Math.round(performance.now());
+  render();
+
+  const modP = import(`./${state.backend}/viewer.js`);
+  const wasmUrl = `./${state.backend}/viewer_bg.wasm`;
+  const wasmResP = fetch(wasmUrl).then((r) => {
+    if (!r.ok) throw new Error(`${wasmUrl}: HTTP ${r.status}`);
+    return r;
+  });
+  const [mod, wasmRes, subManifests, sizes] = await Promise.all([modP, wasmResP, manifestsP, sizesP]);
+  const [depthText, auxText, nightText, fgText] = subManifests;
+  state.sizes = sizes;
   if (depthText) {
     window.itaverso.depthManifestText = depthText;
     pendingDepthManifest = depthText;
@@ -1202,17 +1282,17 @@ async function main() {
   if (auxText) auxChannel.setManifest(auxText);
   if (nightText) nightChannel.setManifest(nightText);
   if (fgText) fgChannel.setManifest(fgText);
-  state.sizes = await sizes;
-  state.marks.backend_picked = Math.round(performance.now());
-  render();
-  const modP = import(`./${state.backend}/viewer.js`);
-  const size = state.sizes?.[state.backend];
-  // raw = wasm + js; the js is ~1 % of it
-  const bytes = await fetchWasm(`./${state.backend}/viewer_bg.wasm`, size ? size.raw * 0.99 : 0);
-  state.mod = await modP;
+  state.mod = mod;
   state.marks.js_loaded = Math.round(performance.now());
+  render();
+
+  const expected = () => {
+    const raw = state.sizes?.[state.backend]?.raw;
+    return raw ? raw * 0.99 : 0;
+  };
+  const wasmInput = await prepareWasmInput(wasmRes, expected);
+  state.wasm = await state.mod.default({ module_or_path: wasmInput });
   progress(0.85);
-  state.wasm = await state.mod.default({ module_or_path: bytes });
   state.marks.wasm_started = Math.round(performance.now());
   render();
 }

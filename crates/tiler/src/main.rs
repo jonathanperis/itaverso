@@ -114,13 +114,19 @@ fn load_source(
     tiles: &std::path::Path,
     args: &[String],
 ) -> Result<Box<dyn source::Source>, String> {
+    let mut shared_tones = None;
     let src: Box<dyn source::Source> = match opt(args, "--source").as_deref() {
         Some("frames") => Box::new(source::CellFrames::load(tiles)?),
         Some("stitched") => {
-            Box::new(source::StitchedCores::load(tiles)?.ok_or("no stitched/index.json")?)
+            let s = source::StitchedCores::load(tiles)?.ok_or("no stitched/index.json")?;
+            shared_tones = Some(std::sync::Arc::clone(s.tones()));
+            Box::new(s)
         }
         None | Some("auto") => match source::StitchedCores::load(tiles)? {
-            Some(s) => Box::new(s),
+            Some(s) => {
+                shared_tones = Some(std::sync::Arc::clone(s.tones()));
+                Box::new(s)
+            }
             None => Box::new(source::CellFrames::load(tiles)?),
         },
         Some(o) => return Err(format!("--source {o}: use auto, stitched or frames")),
@@ -136,7 +142,11 @@ fn load_source(
         },
         Some(o) => return Err(format!("--base {o}: use auto, on or off")),
     };
-    Ok(match source::HiResCores::load(tiles)? {
+    let hires = match shared_tones {
+        Some(t) => source::HiResCores::load_with_tones(tiles, Some(t))?,
+        None => source::HiResCores::load(tiles)?,
+    };
+    Ok(match hires {
         Some(h) => Box::new(source::WithHiRes::new(base_src, h)),
         None => base_src,
     })

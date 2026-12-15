@@ -11,7 +11,7 @@
 //! * `Fg`: `512 × 512` transparent RGBA WebP (q90) at `[7, 8]` with premultiplied 2×2 halving at
 //!   `z 7`, omitting empty (`< 0.2%` opaque) tiles.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use itaverso_shared::depth::{DEPTH_LEVELS, DEPTH_TILE_PX};
@@ -20,11 +20,14 @@ use itaverso_shared::pyramid::{ORIGIN_PX, TILE_PX, TileId, WORLD_LEVEL, tiles_to
 use rayon::prelude::*;
 
 use crate::build::{Hashes, LevelReport, read_manifest};
+use crate::depth::read_empty_bands;
 use crate::hash::Fnv;
 use crate::img::{
     Rgb, Rgba, decode_webp, decode_webp_rgba, encode_webp, encode_webp_rgba,
     encode_webp_rgba_lossless,
 };
+use crate::source::CellCache;
+use crate::tone::LegacyToneMap;
 
 const AUX_LEVELS: [u8; 4] = [3, 5, 6, 7];
 const FG_LEVELS: [u8; 2] = [7, 8];
@@ -33,6 +36,7 @@ const FG_QUALITY: f32 = 90.0;
 const FG_MIN_OPAQUE_SHARE_NUM: usize = 1;
 const FG_MIN_OPAQUE_SHARE_DEN: usize = 500; // 0.2% of 512x512 = 524 px
 const AUX_EMPTY_PX: [u8; 4] = [128, 128, 4 << 2, 255];
+const LAYER_CACHE_CAP: usize = 128;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LayerKind {
@@ -76,9 +80,9 @@ impl LayerKind {
 
     fn version(self) -> &'static str {
         match self {
-            Self::Aux => "aux-pyr-v1",
-            Self::Night => "night-pyr-v1",
-            Self::Fg => "fg-pyr-v3",
+            Self::Aux => "aux-pyr-v2",
+            Self::Night => "night-pyr-v2",
+            Self::Fg => "fg-pyr-v4",
         }
     }
 
@@ -103,9 +107,21 @@ struct CellInput {
     cell: Cell,
     rel: String,
     file: PathBuf,
+    input_hash: u64,
 }
 
-fn load_inputs(kind: LayerKind, tiles_dir: &Path) -> Result<Vec<CellInput>, String> {
+fn fnv_file_hash(path: &Path) -> Result<u64, String> {
+    let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut h = Fnv::new();
+    h.bytes(&bytes);
+    Ok(h.finish())
+}
+
+fn load_inputs(
+    kind: LayerKind,
+    tiles_dir: &Path,
+    tones: Option<&LegacyToneMap>,
+) -> Result<Vec<CellInput>, String> {
     let src_root = tiles_dir.join(kind.name());
     let idx_path = src_root.join("index.json");
     let text =
@@ -113,7 +129,7 @@ fn load_inputs(kind: LayerKind, tiles_dir: &Path) -> Result<Vec<CellInput>, Stri
     let idx: serde_json::Value =
         serde_json::from_str(&text).map_err(|e| format!("{}: {e}", idx_path.display()))?;
 
-    let mut cells = BTreeMap::new();
+    let mut raw = BTreeMap::new();
     if let Some(obj) = idx["cells"].as_object() {
         for (id, entry) in obj {
             let (Some(i), Some(j), Some(rel)) = (
@@ -127,10 +143,53 @@ fn load_inputs(kind: LayerKind, tiles_dir: &Path) -> Result<Vec<CellInput>, Stri
             let rel = rel.strip_prefix(&prefix).unwrap_or(rel).to_string();
             let file = src_root.join(&rel);
             let cell = Cell::new(i as i32, j as i32);
-            cells.insert(cell, CellInput { cell, rel, file });
+            raw.insert(cell, (cell, rel, file));
         }
     }
-    Ok(cells.into_values().collect())
+
+    let items: Vec<(Cell, String, PathBuf)> = raw.into_values().collect();
+    let hashed: Vec<Result<CellInput, String>> = items
+        .into_par_iter()
+        .map(|(cell, rel, file)| {
+            let mut h = Fnv::new();
+            h.u64(fnv_file_hash(&file)?);
+            if kind == LayerKind::Fg {
+                let stitched_path = tiles_dir.join("stitched").join(&rel);
+                let stitched_exists = stitched_path.exists();
+                let tone_spec = tones.and_then(|t| t.get(cell));
+                if stitched_exists {
+                    h.u64(1);
+                    h.u64(fnv_file_hash(&stitched_path)?);
+                } else {
+                    h.u64(0);
+                }
+                if stitched_exists || tone_spec.is_some() {
+                    let aux_path = tiles_dir.join("aux").join(&rel);
+                    if aux_path.exists() {
+                        h.u64(1);
+                        h.u64(fnv_file_hash(&aux_path)?);
+                    } else {
+                        h.u64(0);
+                    }
+                } else {
+                    h.u64(0);
+                }
+                if let Some(spec) = tone_spec {
+                    h.u64(1);
+                    h.u64(spec.hash);
+                } else {
+                    h.u64(0);
+                }
+            }
+            Ok(CellInput {
+                cell,
+                rel,
+                file,
+                input_hash: h.finish(),
+            })
+        })
+        .collect();
+    hashed.into_iter().collect()
 }
 
 fn z8_sources(cells: &[CellInput]) -> BTreeMap<TileId, Vec<usize>> {
@@ -147,20 +206,6 @@ fn z8_sources(cells: &[CellInput]) -> BTreeMap<TileId, Vec<usize>> {
         }
     }
     sources
-}
-
-/// Groups level `(z + 1)` tiles by parent at level `z`.
-fn group_by_parent<T>(children: &BTreeMap<TileId, T>) -> BTreeMap<TileId, Vec<(u32, u32, &T)>> {
-    let mut groups: BTreeMap<TileId, Vec<(u32, u32, &T)>> = BTreeMap::new();
-    for (&cid, data) in children {
-        if let Some(p) = cid.parent() {
-            groups
-                .entry(p)
-                .or_default()
-                .push((cid.x % 2, cid.y % 2, data));
-        }
-    }
-    groups
 }
 
 /// Halves a `256x256` `aux` grid (`Option<[u8; 4]>`) preserving majority semantic class and
@@ -263,119 +308,53 @@ fn decode_cell_file<T>(
     decode(&bytes)
 }
 
-#[allow(clippy::too_many_arguments)]
-fn sample_z8<T, G>(
+/// Samples a single `z 8` tile using a bounded `CellCache` so memory stays bounded.
+fn sample_z8_tile<T, G>(
+    tid: TileId,
+    indices: &[usize],
     cells: &[CellInput],
-    sources: &BTreeMap<TileId, Vec<usize>>,
+    cache: &CellCache<usize, T>,
     tile_px: u32,
-    load: impl Fn(&CellInput) -> Result<T, String> + Sync + Send,
-    init: impl Fn() -> G + Sync,
-    write_px: impl Fn(&T, f64, f64, f64, f64, &mut G, usize) + Sync,
-    keep: impl Fn(G) -> Option<G> + Sync,
-) -> Result<BTreeMap<TileId, G>, String>
+    load: &(impl Fn(&CellInput) -> Result<T, String> + Sync + Send),
+    init: &(impl Fn() -> G + Sync),
+    write_px: &(impl Fn(&T, f64, f64, f64, f64, &mut G, usize) + Sync),
+    keep: &(impl Fn(G) -> Option<G> + Sync),
+) -> Result<Option<G>, String>
 where
     T: Send + Sync,
-    G: Send,
 {
-    let decoded: Vec<T> = cells.par_iter().map(load).collect::<Result<Vec<_>, _>>()?;
     let n = tile_px as usize;
     let step = f64::from(TILE_PX / tile_px);
-    Ok(sources
-        .par_iter()
-        .filter_map(|(&tid, indices)| {
-            let tile_x0 = f64::from(tid.x) * f64::from(TILE_PX) + ORIGIN_PX.0 as f64;
-            let tile_y0 = f64::from(tid.y) * f64::from(TILE_PX) + ORIGIN_PX.1 as f64;
-            let mut grid = init();
-            for dy in 0..n {
-                let cy = tile_y0 + (dy as f64 + 0.5) * step;
-                for dx in 0..n {
-                    let cx = tile_x0 + (dx as f64 + 0.5) * step;
-                    for &cidx in indices {
-                        let core = cell_core_px(cells[cidx].cell);
-                        if cx >= core.x0 && cx < core.x1 && cy >= core.y0 && cy < core.y1 {
-                            write_px(
-                                &decoded[cidx],
-                                cx,
-                                cy,
-                                core.x0,
-                                core.y0,
-                                &mut grid,
-                                dy * n + dx,
-                            );
-                            break;
-                        }
-                    }
+    let tile_x0 = f64::from(tid.x) * f64::from(TILE_PX) + ORIGIN_PX.0 as f64;
+    let tile_y0 = f64::from(tid.y) * f64::from(TILE_PX) + ORIGIN_PX.1 as f64;
+    let mut loaded = Vec::with_capacity(indices.len());
+    for &cidx in indices {
+        let arc = cache.get_or_load(cidx, || load(&cells[cidx]))?;
+        loaded.push((cell_core_px(cells[cidx].cell), arc));
+    }
+    let mut grid = init();
+    for dy in 0..n {
+        let cy = tile_y0 + (dy as f64 + 0.5) * step;
+        for dx in 0..n {
+            let cx = tile_x0 + (dx as f64 + 0.5) * step;
+            for (core, cell_img) in &loaded {
+                if cx >= core.x0 && cx < core.x1 && cy >= core.y0 && cy < core.y1 {
+                    write_px(cell_img, cx, cy, core.x0, core.y0, &mut grid, dy * n + dx);
+                    break;
                 }
             }
-            keep(grid).map(|g| (tid, g))
-        })
-        .collect())
+        }
+    }
+    Ok(keep(grid))
 }
 
-fn build_aux(
-    cells: &[CellInput],
-    sources: &BTreeMap<TileId, Vec<usize>>,
-) -> Result<BTreeMap<u8, BTreeMap<TileId, Vec<u8>>>, String> {
-    let n = DEPTH_TILE_PX as usize;
-    let z8_opt = sample_z8(
-        cells,
-        sources,
-        DEPTH_TILE_PX,
-        |c| decode_cell_file(c, decode_webp_rgba),
-        || vec![None; n * n],
-        |img, cx, cy, x0, y0, grid, slot| {
-            let sz = img.size as usize;
-            let (lx, ly) = nearest_cell_xy(cx, cy, x0, y0, sz);
-            let p = (ly * sz + lx) * 4;
-            grid[slot] = Some([
-                img.data[p] & 0xfe,
-                img.data[p + 1] & 0xfe,
-                img.data[p + 2],
-                255,
-            ]);
-        },
-        |grid| grid.iter().any(Option::is_some).then_some(grid),
-    )?;
-
-    let mut grids: BTreeMap<u8, BTreeMap<TileId, Vec<Option<[u8; 4]>>>> = BTreeMap::new();
-    if !z8_opt.is_empty() {
-        grids.insert(WORLD_LEVEL, z8_opt);
-        for z in [7u8, 6, 5, 4, 3] {
-            let children = grids.get(&(z + 1)).expect("aux child level present");
-            let built: BTreeMap<TileId, Vec<Option<[u8; 4]>>> = group_by_parent(children)
-                .into_par_iter()
-                .filter_map(|(pid, kids)| {
-                    let mut grid = vec![None; n * n];
-                    for (qx, qy, child) in kids {
-                        let half = downsample_aux_half(child, n);
-                        paste_opt_quadrant(&mut grid, &half, n, qx, qy);
-                    }
-                    grid.iter().any(Option::is_some).then_some((pid, grid))
-                })
-                .collect();
-            if built.is_empty() {
-                break;
-            }
-            grids.insert(z, built);
-        }
+fn write_webp_tile(out_dir: &Path, tid: TileId, encoded: &[u8]) -> Result<u64, String> {
+    let out_file = out_dir.join(tid.path("webp"));
+    if let Some(dir) = out_file.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
-
-    let mut out = BTreeMap::new();
-    for &z in &AUX_LEVELS {
-        let Some(lvl) = grids.get(&z) else {
-            continue;
-        };
-        let mut raw_map = BTreeMap::new();
-        for (&tid, grid) in lvl {
-            let mut rgba = Vec::with_capacity(n * n * 4);
-            for slot in grid {
-                rgba.extend_from_slice(&slot.unwrap_or(AUX_EMPTY_PX));
-            }
-            raw_map.insert(tid, rgba);
-        }
-        out.insert(z, raw_map);
-    }
-    Ok(out)
+    std::fs::write(&out_file, encoded).map_err(|e| e.to_string())?;
+    Ok(encoded.len() as u64)
 }
 
 fn sample_bilinear_rgb(img: &Rgb, fx: f64, fy: f64) -> [u8; 3] {
@@ -404,63 +383,6 @@ fn sample_bilinear_rgb(img: &Rgb, fx: f64, fy: f64) -> [u8; 3] {
 
 fn is_black_rgb(data: &[u8]) -> bool {
     data.iter().all(|&c| c <= 3)
-}
-
-fn build_night(
-    cells: &[CellInput],
-    sources: &BTreeMap<TileId, Vec<usize>>,
-) -> Result<BTreeMap<u8, BTreeMap<TileId, Vec<u8>>>, String> {
-    let z8 = sample_z8(
-        cells,
-        sources,
-        DEPTH_TILE_PX,
-        |c| decode_cell_file(c, decode_webp),
-        || Rgb::filled(DEPTH_TILE_PX, [0, 0, 0]),
-        |img, cx, cy, x0, y0, rgb, slot| {
-            let fx = ((cx - x0) / CELL_PX) * img.size as f64 - 0.5;
-            let fy = ((cy - y0) / CELL_PX) * img.size as f64 - 0.5;
-            let p = slot * 3;
-            rgb.data[p..p + 3].copy_from_slice(&sample_bilinear_rgb(img, fx, fy));
-        },
-        |rgb| (!is_black_rgb(&rgb.data)).then_some(rgb),
-    )?;
-
-    let mut levels: BTreeMap<u8, BTreeMap<TileId, Rgb>> = BTreeMap::new();
-    if !z8.is_empty() {
-        levels.insert(WORLD_LEVEL, z8);
-        for z in [7u8, 6, 5, 4, 3] {
-            let children = levels.get(&(z + 1)).expect("night child level present");
-            let built: BTreeMap<TileId, Rgb> = group_by_parent(children)
-                .into_par_iter()
-                .filter_map(|(pid, kids)| {
-                    let mut rgb = Rgb::filled(DEPTH_TILE_PX, [0, 0, 0]);
-                    for (qx, qy, child) in kids {
-                        rgb.paste(
-                            &child.half(),
-                            qx * DEPTH_TILE_PX / 2,
-                            qy * DEPTH_TILE_PX / 2,
-                        );
-                    }
-                    (!is_black_rgb(&rgb.data)).then_some((pid, rgb))
-                })
-                .collect();
-            if built.is_empty() {
-                break;
-            }
-            levels.insert(z, built);
-        }
-    }
-
-    let mut out = BTreeMap::new();
-    for &z in &DEPTH_LEVELS {
-        if let Some(lvl) = levels.remove(&z) {
-            out.insert(
-                z,
-                lvl.into_iter().map(|(tid, rgb)| (tid, rgb.data)).collect(),
-            );
-        }
-    }
-    Ok(out)
 }
 
 const FG_ALPHA_CHECK: u8 = 64;
@@ -597,83 +519,12 @@ fn fg_opaque_ok(rgba: &[u8]) -> bool {
     count >= min_px
 }
 
-fn build_fg(
-    tiles_dir: &Path,
-    cells: &[CellInput],
-    sources: &BTreeMap<TileId, Vec<usize>>,
-) -> Result<BTreeMap<u8, BTreeMap<TileId, Vec<u8>>>, String> {
-    let tones = crate::tone::LegacyToneMap::load(tiles_dir)?;
-    let z8 = sample_z8(
-        cells,
-        sources,
-        TILE_PX,
-        |c| {
-            let mut fg = decode_cell_file(c, decode_webp_rgba)?;
-            let stitched_path = tiles_dir.join("stitched").join(&c.rel);
-            let tone_spec = tones.get(c.cell);
-            let aux = if stitched_path.exists() || tone_spec.is_some() {
-                let aux_path = tiles_dir.join("aux").join(&c.rel);
-                if aux_path.exists() {
-                    let aux_bytes = std::fs::read(&aux_path)
-                        .map_err(|e| format!("{}: {e}", aux_path.display()))?;
-                    Some(decode_webp_rgba(&aux_bytes)?)
-                } else {
-                    None
-                }
-            } else {
-                None
-            };
-            if stitched_path.exists() {
-                let stitched_bytes = std::fs::read(&stitched_path)
-                    .map_err(|e| format!("{}: {e}", stitched_path.display()))?;
-                let stitched = decode_webp(&stitched_bytes)?;
-                sanitize_fg_cell(&mut fg, &stitched, aux.as_ref());
-            }
-            if let Some(spec) = tone_spec {
-                crate::tone::debullseye_rgba(&mut fg.data, fg.size, spec, aux.as_ref());
-            }
-            Ok(fg)
-        },
-        || Rgba::filled(TILE_PX, [0, 0, 0, 0]),
-        |img, cx, cy, x0, y0, rgba, slot| {
-            let sz = img.size as usize;
-            let (lx, ly) = nearest_cell_xy(cx, cy, x0, y0, sz);
-            let sp = (ly * sz + lx) * 4;
-            let dp = slot * 4;
-            rgba.data[dp..dp + 4].copy_from_slice(&img.data[sp..sp + 4]);
-        },
-        |rgba| fg_opaque_ok(&rgba.data).then_some(rgba),
-    )?;
-
-    let mut out = BTreeMap::new();
-    if !z8.is_empty() {
-        let z7: BTreeMap<TileId, Vec<u8>> = group_by_parent(&z8)
-            .into_par_iter()
-            .filter_map(|(pid, kids)| {
-                let mut rgba = Rgba::filled(TILE_PX, [0, 0, 0, 0]);
-                for (qx, qy, child) in kids {
-                    rgba.paste(&child.half_premul(), qx * TILE_PX / 2, qy * TILE_PX / 2);
-                }
-                rgba.data
-                    .as_chunks::<4>()
-                    .0
-                    .iter()
-                    .any(|p| p[3] > 8)
-                    .then_some((pid, rgba.data))
-            })
-            .collect();
-        out.insert(
-            WORLD_LEVEL,
-            z8.into_iter().map(|(tid, rgba)| (tid, rgba.data)).collect(),
-        );
-        if !z7.is_empty() {
-            out.insert(7, z7);
-        }
-    }
-    Ok(out)
-}
-
-fn write_layer_manifest(kind: LayerKind, path: &Path, hashes: &Hashes) -> std::io::Result<()> {
+fn write_layer_manifest(
+    kind: LayerKind,
+    path: &Path,
+    hashes: &Hashes,
+    empty_bands: &BTreeMap<(u8, u32), u64>,
+) -> std::io::Result<()> {
     let levels = kind
         .levels()
         .iter()
@@ -690,48 +541,635 @@ fn write_layer_manifest(kind: LayerKind, path: &Path, hashes: &Hashes) -> std::i
         kind.tile_px(),
         levels,
     );
+    for (&(z, ry), &h) in empty_bands {
+        s.push_str(&format!("# empty-band {z} {ry} {h:016x}\n"));
+    }
     for (t, h) in hashes {
         s.push_str(&format!("{} {} {} {h:016x}\n", t.z, t.x, t.y));
     }
     std::fs::write(path, s)
 }
 
+fn has_dirty_self_or_ancestor(mut tid: TileId, dirty: &HashSet<TileId>) -> bool {
+    loop {
+        if dirty.contains(&tid) {
+            return true;
+        }
+        let Some(p) = tid.parent() else {
+            return false;
+        };
+        tid = p;
+    }
+}
+
+fn build_aux_dirty(
+    cells: &[CellInput],
+    sources: &BTreeMap<TileId, Vec<usize>>,
+    dirty_tiles: &HashSet<TileId>,
+    out_dir: &Path,
+) -> Result<(HashMap<TileId, u64>, HashSet<TileId>), String> {
+    let n = DEPTH_TILE_PX as usize;
+    let cache: CellCache<usize, Rgba> = CellCache::new(LAYER_CACHE_CAP);
+
+    let mut need_z7: BTreeSet<TileId> = BTreeSet::new();
+    for &tid in dirty_tiles {
+        match tid.z {
+            7 => {
+                need_z7.insert(tid);
+            }
+            6 | 5 | 3 => {
+                for &z8t in sources.keys() {
+                    let mut p = z8t;
+                    while p.z > tid.z {
+                        p = p.parent().expect("z > 0");
+                    }
+                    if p == tid {
+                        need_z7.insert(z8t.parent().expect("z 8 parent"));
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    // Stream needed `z 7` rows row-by-row so `z 8` opt grids are never stored globally.
+    let mut z7_by_py: BTreeMap<u32, Vec<TileId>> = BTreeMap::new();
+    for tid in need_z7 {
+        z7_by_py.entry(tid.y).or_default().push(tid);
+    }
+
+    let load_aux = |c: &CellInput| decode_cell_file(c, decode_webp_rgba);
+    let write_aux_px = |img: &Rgba,
+                        cx: f64,
+                        cy: f64,
+                        x0: f64,
+                        y0: f64,
+                        grid: &mut Vec<Option<[u8; 4]>>,
+                        slot: usize| {
+        let sz = img.size as usize;
+        let (lx, ly) = nearest_cell_xy(cx, cy, x0, y0, sz);
+        let p = (ly * sz + lx) * 4;
+        grid[slot] = Some([
+            img.data[p] & 0xfe,
+            img.data[p + 1] & 0xfe,
+            img.data[p + 2],
+            255,
+        ]);
+    };
+
+    let mut grids: BTreeMap<u8, BTreeMap<TileId, Vec<Option<[u8; 4]>>>> = BTreeMap::new();
+    let mut z7_map: BTreeMap<TileId, Vec<Option<[u8; 4]>>> = BTreeMap::new();
+    for (_py, row_tids) in z7_by_py {
+        let built_row: Vec<Result<Option<(TileId, Vec<Option<[u8; 4]>>)>, String>> = row_tids
+            .into_par_iter()
+            .map(|pid| {
+                let mut grid = vec![None; n * n];
+                let mut any = false;
+                for (cid, qx, qy) in pid.children() {
+                    let Some(indices) = sources.get(&cid) else {
+                        continue;
+                    };
+                    let Some(z8_opt) = sample_z8_tile(
+                        cid,
+                        indices,
+                        cells,
+                        &cache,
+                        DEPTH_TILE_PX,
+                        &load_aux,
+                        &|| vec![None; n * n],
+                        &write_aux_px,
+                        &|g| g.iter().any(Option::is_some).then_some(g),
+                    )?
+                    else {
+                        continue;
+                    };
+                    let half = downsample_aux_half(&z8_opt, n);
+                    paste_opt_quadrant(&mut grid, &half, n, qx, qy);
+                    any = true;
+                }
+                Ok(any.then_some((pid, grid)))
+            })
+            .collect();
+        for res in built_row {
+            if let Some((pid, grid)) = res? {
+                z7_map.insert(pid, grid);
+            }
+        }
+    }
+    if !z7_map.is_empty() {
+        grids.insert(7, z7_map);
+        for z in [6u8, 5, 4, 3] {
+            let children = grids.get(&(z + 1)).expect("aux child level present");
+            let mut groups: BTreeMap<TileId, Vec<(u32, u32, &Vec<Option<[u8; 4]>>)>> =
+                BTreeMap::new();
+            for (&cid, data) in children {
+                if let Some(p) = cid.parent()
+                    && has_dirty_self_or_ancestor(p, dirty_tiles)
+                {
+                    groups
+                        .entry(p)
+                        .or_default()
+                        .push((cid.x % 2, cid.y % 2, data));
+                }
+            }
+            let built: BTreeMap<TileId, Vec<Option<[u8; 4]>>> = groups
+                .into_par_iter()
+                .filter_map(|(pid, kids)| {
+                    let mut grid = vec![None; n * n];
+                    for (qx, qy, child) in kids {
+                        let half = downsample_aux_half(child, n);
+                        paste_opt_quadrant(&mut grid, &half, n, qx, qy);
+                    }
+                    grid.iter().any(Option::is_some).then_some((pid, grid))
+                })
+                .collect();
+            if built.is_empty() {
+                break;
+            }
+            grids.insert(z, built);
+        }
+    }
+
+    let mut to_encode: Vec<(TileId, Vec<Option<[u8; 4]>>)> = Vec::new();
+    let mut kept_dirty: HashSet<TileId> = HashSet::new();
+    for &z in &AUX_LEVELS {
+        if let Some(mut lvl) = grids.remove(&z) {
+            for &tid in dirty_tiles.iter().filter(|t| t.z == z) {
+                if let Some(grid) = lvl.remove(&tid) {
+                    kept_dirty.insert(tid);
+                    to_encode.push((tid, grid));
+                }
+            }
+        }
+    }
+
+    let written_results: Vec<Result<(TileId, u64), String>> = to_encode
+        .into_par_iter()
+        .map(|(tid, grid)| {
+            let mut rgba = Vec::with_capacity(n * n * 4);
+            for slot in grid {
+                rgba.extend_from_slice(&slot.unwrap_or(AUX_EMPTY_PX));
+            }
+            let encoded = encode_webp_rgba_lossless(&Rgba {
+                size: DEPTH_TILE_PX,
+                data: rgba,
+            })?;
+            let sz = write_webp_tile(out_dir, tid, &encoded)?;
+            Ok((tid, sz))
+        })
+        .collect();
+    let mut written_map = HashMap::new();
+    for res in written_results {
+        let (tid, sz) = res?;
+        written_map.insert(tid, sz);
+    }
+    Ok((written_map, kept_dirty))
+}
+
+fn build_night_dirty(
+    cells: &[CellInput],
+    sources: &BTreeMap<TileId, Vec<usize>>,
+    dirty_tiles: &HashSet<TileId>,
+    out_dir: &Path,
+) -> Result<(HashMap<TileId, u64>, HashSet<TileId>), String> {
+    let cache: CellCache<usize, Rgb> = CellCache::new(LAYER_CACHE_CAP);
+    let mut need_z8: BTreeSet<TileId> = BTreeSet::new();
+    let mut need_for_z7: HashSet<TileId> = HashSet::new();
+    for &z8t in sources.keys() {
+        let mut p = z8t;
+        let mut ancestor_dirty = dirty_tiles.contains(&z8t);
+        while let Some(up) = p.parent() {
+            if dirty_tiles.contains(&up) {
+                ancestor_dirty = true;
+                need_for_z7.insert(z8t);
+                break;
+            }
+            p = up;
+        }
+        if ancestor_dirty {
+            need_z8.insert(z8t);
+        }
+    }
+
+    let load_night = |c: &CellInput| decode_cell_file(c, decode_webp);
+    let write_night_px =
+        |img: &Rgb, cx: f64, cy: f64, x0: f64, y0: f64, rgb: &mut Rgb, slot: usize| {
+            let fx = ((cx - x0) / CELL_PX) * img.size as f64 - 0.5;
+            let fy = ((cy - y0) / CELL_PX) * img.size as f64 - 0.5;
+            let p = slot * 3;
+            rgb.data[p..p + 3].copy_from_slice(&sample_bilinear_rgb(img, fx, fy));
+        };
+
+    // Process `z 8` row-by-row: encode dirty `z 8` immediately and keep only `z 7` parent
+    // quadrants for tiles that have a dirty ancestor.
+    let mut z8_by_py: BTreeMap<u32, Vec<TileId>> = BTreeMap::new();
+    for tid in need_z8 {
+        z8_by_py.entry(tid.y / 2).or_default().push(tid);
+    }
+
+    let mut written_map: HashMap<TileId, u64> = HashMap::new();
+    let mut kept_dirty: HashSet<TileId> = HashSet::new();
+    let mut z7_groups: BTreeMap<TileId, Vec<(u32, u32, Rgb)>> = BTreeMap::new();
+
+    for (_py, row_tids) in z8_by_py {
+        type NightZ8Out = (TileId, bool, Option<(TileId, u32, u32, Rgb)>, Option<u64>);
+        let res_vec: Vec<Result<NightZ8Out, String>> = row_tids
+            .into_par_iter()
+            .map(|tid| {
+                let indices = &sources[&tid];
+                let Some(rgb) = sample_z8_tile(
+                    tid,
+                    indices,
+                    cells,
+                    &cache,
+                    DEPTH_TILE_PX,
+                    &load_night,
+                    &|| Rgb::filled(DEPTH_TILE_PX, [0, 0, 0]),
+                    &write_night_px,
+                    &|r| (!is_black_rgb(&r.data)).then_some(r),
+                )?
+                else {
+                    return Ok((tid, false, None, None));
+                };
+                let sz = if dirty_tiles.contains(&tid) {
+                    let enc = encode_webp(&rgb, NIGHT_QUALITY)?;
+                    Some(write_webp_tile(out_dir, tid, &enc)?)
+                } else {
+                    None
+                };
+                let parent_quad = if need_for_z7.contains(&tid) {
+                    tid.parent().map(|p| (p, tid.x % 2, tid.y % 2, rgb.half()))
+                } else {
+                    None
+                };
+                Ok((tid, true, parent_quad, sz))
+            })
+            .collect();
+        for res in res_vec {
+            let (tid, non_empty, parent_quad, sz) = res?;
+            if non_empty && dirty_tiles.contains(&tid) {
+                kept_dirty.insert(tid);
+            }
+            if let Some(sz) = sz {
+                written_map.insert(tid, sz);
+            }
+            if let Some((p, qx, qy, half)) = parent_quad {
+                z7_groups.entry(p).or_default().push((qx, qy, half));
+            }
+        }
+    }
+
+    let mut levels: BTreeMap<u8, BTreeMap<TileId, Rgb>> = BTreeMap::new();
+    if !z7_groups.is_empty() {
+        let z7: BTreeMap<TileId, Rgb> = z7_groups
+            .into_par_iter()
+            .filter_map(|(pid, kids)| {
+                let mut rgb = Rgb::filled(DEPTH_TILE_PX, [0, 0, 0]);
+                for (qx, qy, half) in kids {
+                    rgb.paste(&half, qx * DEPTH_TILE_PX / 2, qy * DEPTH_TILE_PX / 2);
+                }
+                (!is_black_rgb(&rgb.data)).then_some((pid, rgb))
+            })
+            .collect();
+        if !z7.is_empty() {
+            levels.insert(7, z7);
+            for z in [6u8, 5, 4, 3] {
+                let children = levels.get(&(z + 1)).expect("night child level present");
+                let mut groups: BTreeMap<TileId, Vec<(u32, u32, &Rgb)>> = BTreeMap::new();
+                for (&cid, data) in children {
+                    if let Some(p) = cid.parent()
+                        && has_dirty_self_or_ancestor(p, dirty_tiles)
+                    {
+                        groups
+                            .entry(p)
+                            .or_default()
+                            .push((cid.x % 2, cid.y % 2, data));
+                    }
+                }
+                let built: BTreeMap<TileId, Rgb> = groups
+                    .into_par_iter()
+                    .filter_map(|(pid, kids)| {
+                        let mut rgb = Rgb::filled(DEPTH_TILE_PX, [0, 0, 0]);
+                        for (qx, qy, child) in kids {
+                            rgb.paste(
+                                &child.half(),
+                                qx * DEPTH_TILE_PX / 2,
+                                qy * DEPTH_TILE_PX / 2,
+                            );
+                        }
+                        (!is_black_rgb(&rgb.data)).then_some((pid, rgb))
+                    })
+                    .collect();
+                if built.is_empty() {
+                    break;
+                }
+                levels.insert(z, built);
+            }
+        }
+    }
+
+    let mut to_encode: Vec<(TileId, Rgb)> = Vec::new();
+    for &z in &DEPTH_LEVELS {
+        if z == WORLD_LEVEL {
+            continue;
+        }
+        if let Some(mut map) = levels.remove(&z) {
+            for &tid in dirty_tiles.iter().filter(|t| t.z == z) {
+                if let Some(rgb) = map.remove(&tid) {
+                    kept_dirty.insert(tid);
+                    to_encode.push((tid, rgb));
+                }
+            }
+        }
+    }
+
+    let enc_res: Vec<Result<(TileId, u64), String>> = to_encode
+        .into_par_iter()
+        .map(|(tid, rgb)| {
+            let encoded = encode_webp(&rgb, NIGHT_QUALITY)?;
+            let sz = write_webp_tile(out_dir, tid, &encoded)?;
+            Ok((tid, sz))
+        })
+        .collect();
+    for res in enc_res {
+        let (tid, sz) = res?;
+        written_map.insert(tid, sz);
+    }
+    Ok((written_map, kept_dirty))
+}
+
+fn build_fg_dirty(
+    tiles_dir: &Path,
+    cells: &[CellInput],
+    sources: &BTreeMap<TileId, Vec<usize>>,
+    tones: &LegacyToneMap,
+    dirty_tiles: &HashSet<TileId>,
+    out_dir: &Path,
+) -> Result<(HashMap<TileId, u64>, HashSet<TileId>), String> {
+    let cache: CellCache<usize, Rgba> = CellCache::new(LAYER_CACHE_CAP);
+
+    // Group work by `z 7` tile `(px, py)` so each `2x2` `z 8` block shares decoded cells and
+    // streams row-band by row-band without holding all 2,332 decoded `fg` cells or `z 8` grids.
+    let mut blocks_by_py: BTreeMap<u32, BTreeMap<u32, (bool, Vec<TileId>)>> = BTreeMap::new();
+    for &tid in dirty_tiles {
+        match tid.z {
+            7 => {
+                blocks_by_py
+                    .entry(tid.y)
+                    .or_default()
+                    .entry(tid.x)
+                    .or_insert_with(|| (false, Vec::new()))
+                    .0 = true;
+            }
+            8 => {
+                let p = tid.parent().expect("z 8 parent");
+                blocks_by_py
+                    .entry(p.y)
+                    .or_default()
+                    .entry(p.x)
+                    .or_insert_with(|| (false, Vec::new()))
+                    .1
+                    .push(tid);
+            }
+            _ => {}
+        }
+    }
+
+    let load_fg = |c: &CellInput| -> Result<Rgba, String> {
+        let mut fg = decode_cell_file(c, decode_webp_rgba)?;
+        let stitched_path = tiles_dir.join("stitched").join(&c.rel);
+        let tone_spec = tones.get(c.cell);
+        let aux = if stitched_path.exists() || tone_spec.is_some() {
+            let aux_path = tiles_dir.join("aux").join(&c.rel);
+            if aux_path.exists() {
+                let aux_bytes =
+                    std::fs::read(&aux_path).map_err(|e| format!("{}: {e}", aux_path.display()))?;
+                Some(decode_webp_rgba(&aux_bytes)?)
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        if stitched_path.exists() {
+            let stitched_bytes = std::fs::read(&stitched_path)
+                .map_err(|e| format!("{}: {e}", stitched_path.display()))?;
+            let stitched = decode_webp(&stitched_bytes)?;
+            sanitize_fg_cell(&mut fg, &stitched, aux.as_ref());
+        }
+        if let Some(spec) = tone_spec {
+            crate::tone::debullseye_rgba(&mut fg.data, fg.size, spec, aux.as_ref());
+        }
+        Ok(fg)
+    };
+    let write_fg_px =
+        |img: &Rgba, cx: f64, cy: f64, x0: f64, y0: f64, rgba: &mut Rgba, slot: usize| {
+            let sz = img.size as usize;
+            let (lx, ly) = nearest_cell_xy(cx, cy, x0, y0, sz);
+            let sp = (ly * sz + lx) * 4;
+            let dp = slot * 4;
+            rgba.data[dp..dp + 4].copy_from_slice(&img.data[sp..sp + 4]);
+        };
+
+    let mut written_map: HashMap<TileId, u64> = HashMap::new();
+    let mut kept_dirty: HashSet<TileId> = HashSet::new();
+
+    for (py, row_blocks) in blocks_by_py {
+        let jobs: Vec<(u32, bool, Vec<TileId>)> = row_blocks
+            .into_iter()
+            .map(|(px, (dirty_z7, dirty_z8s))| (px, dirty_z7, dirty_z8s))
+            .collect();
+        let results: Vec<Result<Vec<(TileId, Option<u64>)>, String>> = jobs
+            .into_par_iter()
+            .map(|(px, dirty_z7, dirty_z8s)| {
+                let p7 = TileId::new(7, px, py);
+                let mut block_out = Vec::new();
+                let mut z7_img = dirty_z7.then(|| Rgba::filled(TILE_PX, [0, 0, 0, 0]));
+                let mut z7_any = false;
+
+                for (cid, qx, qy) in p7.children() {
+                    let z8_dirty = dirty_z8s.contains(&cid);
+                    if !z8_dirty && !dirty_z7 {
+                        continue;
+                    }
+                    let Some(indices) = sources.get(&cid) else {
+                        continue;
+                    };
+                    let Some(z8_rgba) = sample_z8_tile(
+                        cid,
+                        indices,
+                        cells,
+                        &cache,
+                        TILE_PX,
+                        &load_fg,
+                        &|| Rgba::filled(TILE_PX, [0, 0, 0, 0]),
+                        &write_fg_px,
+                        &|r| fg_opaque_ok(&r.data).then_some(r),
+                    )?
+                    else {
+                        continue;
+                    };
+                    if z8_dirty {
+                        let enc = encode_webp_rgba(&z8_rgba, FG_QUALITY)?;
+                        let sz = write_webp_tile(out_dir, cid, &enc)?;
+                        block_out.push((cid, Some(sz)));
+                    }
+                    if let Some(ref mut parent_rgba) = z7_img {
+                        parent_rgba.paste(
+                            &z8_rgba.half_premul(),
+                            qx * TILE_PX / 2,
+                            qy * TILE_PX / 2,
+                        );
+                        z7_any = true;
+                    }
+                }
+
+                if let Some(parent_rgba) = z7_img
+                    && z7_any
+                    && parent_rgba.data.as_chunks::<4>().0.iter().any(|p| p[3] > 8)
+                {
+                    let enc = encode_webp_rgba(&parent_rgba, FG_QUALITY)?;
+                    let sz = write_webp_tile(out_dir, p7, &enc)?;
+                    block_out.push((p7, Some(sz)));
+                }
+                Ok(block_out)
+            })
+            .collect();
+
+        for res in results {
+            for (tid, sz) in res? {
+                kept_dirty.insert(tid);
+                if let Some(sz) = sz {
+                    written_map.insert(tid, sz);
+                }
+            }
+        }
+    }
+
+    Ok((written_map, kept_dirty))
+}
+
 pub fn build(kind: LayerKind, tiles_dir: &Path, out_dir: &Path) -> Result<LayerSummary, String> {
-    let cells = load_inputs(kind, tiles_dir)?;
+    let tones = if kind == LayerKind::Fg {
+        Some(LegacyToneMap::load(tiles_dir)?)
+    } else {
+        None
+    };
+    let cells = load_inputs(kind, tiles_dir, tones.as_ref())?;
     std::fs::create_dir_all(out_dir).map_err(|e| e.to_string())?;
     let sources = z8_sources(&cells);
-
-    let tiles_by_level = match kind {
-        LayerKind::Aux => build_aux(&cells, &sources)?,
-        LayerKind::Night => build_night(&cells, &sources)?,
-        LayerKind::Fg => build_fg(tiles_dir, &cells, &sources)?,
-    };
 
     let mut settings = Fnv::new();
     settings.str(kind.version());
     settings.u64(u64::from(kind.tile_px()));
     let settings = settings.finish();
 
-    let manifest_path = out_dir.join("manifest.txt");
-    let old = read_manifest(&manifest_path);
-    let mut new_hashes = Hashes::new();
-    let mut to_encode: Vec<(TileId, &Vec<u8>)> = Vec::new();
-    for &z in kind.levels() {
-        let Some(map) = tiles_by_level.get(&z) else {
-            continue;
-        };
-        for (&tid, buf) in map {
+    // Compute per-tile spatial input hashes bottom-up from z 8 without decoding any WebPs.
+    let mut cand_hashes: BTreeMap<TileId, u64> = BTreeMap::new();
+    for (&tid, indices) in &sources {
+        let mut h = Fnv::new();
+        h.u64(settings);
+        h.u64(u64::from(WORLD_LEVEL));
+        h.u64(u64::from(tid.x));
+        h.u64(u64::from(tid.y));
+        h.u64(indices.len() as u64);
+        for &cidx in indices {
+            let c = &cells[cidx];
+            h.i64(c.cell.i.into());
+            h.i64(c.cell.j.into());
+            h.u64(c.input_hash);
+        }
+        cand_hashes.insert(tid, h.finish());
+    }
+    for z in (3..WORLD_LEVEL).rev() {
+        let children: Vec<(TileId, u64)> = cand_hashes
+            .range(TileId::new(z + 1, 0, 0)..TileId::new(z + 2, 0, 0))
+            .map(|(&t, &h)| (t, h))
+            .collect();
+        let mut groups: BTreeMap<TileId, Vec<(u32, u32, u64)>> = BTreeMap::new();
+        for (cid, chash) in children {
+            if let Some(p) = cid.parent() {
+                groups
+                    .entry(p)
+                    .or_default()
+                    .push((cid.x % 2, cid.y % 2, chash));
+            }
+        }
+        for (pid, kids) in groups {
             let mut h = Fnv::new();
             h.u64(settings);
             h.u64(u64::from(z));
-            h.u64(u64::from(tid.x));
-            h.u64(u64::from(tid.y));
-            h.bytes(buf);
-            let hash = h.finish();
-            new_hashes.insert(tid, hash);
-            let file = out_dir.join(tid.path("webp"));
-            if old.get(&tid) != Some(&hash) || !file.exists() {
-                to_encode.push((tid, buf));
+            h.u64(u64::from(pid.x));
+            h.u64(u64::from(pid.y));
+            for (qx, qy, ch) in kids {
+                h.u64(u64::from(qx) | (u64::from(qy) << 1));
+                h.u64(ch);
+            }
+            cand_hashes.insert(pid, h.finish());
+        }
+    }
+
+    let mut row_band_hashers: BTreeMap<(u8, u32), Fnv> = BTreeMap::new();
+    let mut layer_candidates: Vec<(TileId, u64)> = Vec::new();
+    for &z in kind.levels() {
+        for (&tid, &h) in cand_hashes.range(TileId::new(z, 0, 0)..TileId::new(z + 1, 0, 0)) {
+            layer_candidates.push((tid, h));
+            let rh = row_band_hashers.entry((z, tid.y)).or_default();
+            rh.u64(u64::from(tid.x));
+            rh.u64(h);
+        }
+    }
+    let row_band_hashes: BTreeMap<(u8, u32), u64> = row_band_hashers
+        .into_iter()
+        .map(|(k, f)| (k, f.finish()))
+        .collect();
+
+    let manifest_path = out_dir.join("manifest.txt");
+    let old = read_manifest(&manifest_path);
+    let old_empty_bands = read_empty_bands(&manifest_path);
+
+    let mut dirty_tiles: HashSet<TileId> = HashSet::new();
+    let mut new_hashes = Hashes::new();
+    let mut empty_bands: BTreeMap<(u8, u32), u64> = BTreeMap::new();
+    let mut cand_map: HashMap<TileId, u64> = HashMap::with_capacity(layer_candidates.len());
+
+    for (tid, h) in layer_candidates {
+        cand_map.insert(tid, h);
+        if old.get(&tid) == Some(&h) {
+            if out_dir.join(tid.path("webp")).exists() {
+                new_hashes.insert(tid, h);
+            } else {
+                dirty_tiles.insert(tid);
+            }
+        } else if !old.contains_key(&tid)
+            && old_empty_bands.get(&(tid.z, tid.y)) == row_band_hashes.get(&(tid.z, tid.y))
+        {
+            empty_bands.insert((tid.z, tid.y), row_band_hashes[&(tid.z, tid.y)]);
+        } else {
+            dirty_tiles.insert(tid);
+        }
+    }
+
+    let mut written_map: HashMap<TileId, u64> = HashMap::new();
+    if !dirty_tiles.is_empty() {
+        let (wm, kept_dirty) = match kind {
+            LayerKind::Aux => build_aux_dirty(&cells, &sources, &dirty_tiles, out_dir)?,
+            LayerKind::Night => build_night_dirty(&cells, &sources, &dirty_tiles, out_dir)?,
+            LayerKind::Fg => build_fg_dirty(
+                tiles_dir,
+                &cells,
+                &sources,
+                tones.as_ref().expect("fg tones loaded"),
+                &dirty_tiles,
+                out_dir,
+            )?,
+        };
+        written_map = wm;
+        for &tid in &dirty_tiles {
+            if kept_dirty.contains(&tid) {
+                new_hashes.insert(tid, cand_map[&tid]);
+            } else {
+                empty_bands.insert((tid.z, tid.y), row_band_hashes[&(tid.z, tid.y)]);
             }
         }
     }
@@ -749,54 +1187,20 @@ pub fn build(kind: LayerKind, tiles_dir: &Path, out_dir: &Path) -> Result<LayerS
     }
 
     let tile_px = kind.tile_px();
-    let written_results: Vec<Result<(TileId, u64), String>> = to_encode
-        .into_par_iter()
-        .map(|(tid, buf)| {
-            let encoded = match kind {
-                LayerKind::Aux => encode_webp_rgba_lossless(&Rgba {
-                    size: tile_px,
-                    data: buf.clone(),
-                })?,
-                LayerKind::Night => encode_webp(
-                    &Rgb {
-                        size: tile_px,
-                        data: buf.clone(),
-                    },
-                    NIGHT_QUALITY,
-                )?,
-                LayerKind::Fg => encode_webp_rgba(
-                    &Rgba {
-                        size: tile_px,
-                        data: buf.clone(),
-                    },
-                    FG_QUALITY,
-                )?,
-            };
-            let out_file = out_dir.join(tid.path("webp"));
-            if let Some(dir) = out_file.parent() {
-                std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-            }
-            std::fs::write(&out_file, &encoded).map_err(|e| e.to_string())?;
-            Ok((tid, encoded.len() as u64))
-        })
-        .collect();
-
-    let mut written_map: HashMap<TileId, u64> = HashMap::new();
-    for res in written_results {
-        let (tid, len) = res?;
-        written_map.insert(tid, len);
-    }
-
     let mut reports = Vec::new();
     let (mut total_tiles, mut total_written, mut total_bytes) = (0usize, 0usize, 0u64);
     for &z in kind.levels() {
-        let Some(map) = tiles_by_level.get(&z) else {
+        let tiles_at_z: Vec<TileId> = new_hashes
+            .range(TileId::new(z, 0, 0)..TileId::new(z + 1, 0, 0))
+            .map(|(&t, _)| t)
+            .collect();
+        if tiles_at_z.is_empty() {
             continue;
-        };
+        }
         let mut rep = LevelReport::default();
-        for tid in map.keys() {
+        for tid in tiles_at_z {
             rep.tiles += 1;
-            if let Some(&sz) = written_map.get(tid) {
+            if let Some(&sz) = written_map.get(&tid) {
                 rep.written += 1;
                 rep.bytes += sz;
             } else {
@@ -811,7 +1215,8 @@ pub fn build(kind: LayerKind, tiles_dir: &Path, out_dir: &Path) -> Result<LayerS
         reports.push((z, rep));
     }
 
-    write_layer_manifest(kind, &manifest_path, &new_hashes).map_err(|e| e.to_string())?;
+    write_layer_manifest(kind, &manifest_path, &new_hashes, &empty_bands)
+        .map_err(|e| e.to_string())?;
     let meta = serde_json::json!({
         "layer": kind.name(),
         "tile_px": tile_px,
@@ -1109,6 +1514,163 @@ mod tests {
         let levels: Vec<u8> = sum_mixed.reports.iter().map(|(z, _)| *z).collect();
         assert_eq!(levels, vec![7, 8]);
         assert!(sum_mixed.total_tiles > 0);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn layers_incremental_hashing_skips_unchanged_and_tracks_stitched_deps() {
+        let root = tmp_dir("incremental");
+        let tiles = root.join("tiles");
+        std::fs::create_dir_all(tiles.join("night/centro")).unwrap();
+        std::fs::create_dir_all(tiles.join("fg/centro")).unwrap();
+        std::fs::create_dir_all(tiles.join("stitched/centro")).unwrap();
+
+        let lit_a = Rgb::filled(256, [240, 180, 90]);
+        let lit_b = Rgb::filled(256, [220, 160, 80]);
+        let dark = Rgb::filled(256, [0, 0, 0]);
+        std::fs::write(
+            tiles.join("night/centro/x0_y0.webp"),
+            encode_webp(&lit_a, 90.0).unwrap(),
+        )
+        .unwrap();
+        std::fs::write(
+            tiles.join("night/centro/x8_y0.webp"),
+            encode_webp(&lit_b, 90.0).unwrap(),
+        )
+        .unwrap();
+        std::fs::write(
+            tiles.join("night/centro/x0_y-10.webp"),
+            encode_webp(&dark, 90.0).unwrap(),
+        )
+        .unwrap();
+        std::fs::write(
+            tiles.join("night/index.json"),
+            serde_json::json!({
+                "version": "night-v1",
+                "core_px": 256,
+                "cells": {
+                    "x0_y0": { "i": 0, "j": 0, "area": "centro", "file": "centro/x0_y0.webp" },
+                    "x8_y0": { "i": 8, "j": 0, "area": "centro", "file": "centro/x8_y0.webp" },
+                    "x0_y-10": { "i": 0, "j": -10, "area": "centro", "file": "centro/x0_y-10.webp" }
+                }
+            })
+            .to_string(),
+        )
+        .unwrap();
+
+        let out_night = root.join("out-night");
+        let sum1 = build(LayerKind::Night, &tiles, &out_night).unwrap();
+        assert_eq!(sum1.total_written, sum1.total_tiles);
+        let night_manifest = std::fs::read_to_string(out_night.join("manifest.txt")).unwrap();
+        assert!(
+            night_manifest.contains("# empty-band "),
+            "dark cell row-band must be cached as # empty-band"
+        );
+
+        let sum2 = build(LayerKind::Night, &tiles, &out_night).unwrap();
+        assert_eq!(
+            sum2.total_written, 0,
+            "unchanged night build writes 0 tiles"
+        );
+
+        // Strictly interior z=8 tile of cell (8, 0) must stay untouched when only cell (0, 0) changes.
+        let x8_z8_tid = {
+            let (mut xs, mut ys) = tiles_touching(8, cell_core_px(Cell::new(8, 0)));
+            let tx = xs.nth(1).unwrap();
+            let ty = ys.nth(1).unwrap();
+            TileId::new(8, tx, ty)
+        };
+        let x8_z8_path = out_night.join(x8_z8_tid.path("webp"));
+        assert!(x8_z8_path.exists());
+        std::fs::write(&x8_z8_path, b"KEEP-NIGHT").unwrap();
+
+        let lit_a2 = Rgb::filled(256, [255, 200, 110]);
+        std::fs::write(
+            tiles.join("night/centro/x0_y0.webp"),
+            encode_webp(&lit_a2, 90.0).unwrap(),
+        )
+        .unwrap();
+        let sum3 = build(LayerKind::Night, &tiles, &out_night).unwrap();
+        assert!(sum3.total_written > 0 && sum3.total_written < sum1.total_written);
+        assert_eq!(
+            std::fs::read(&x8_z8_path).unwrap(),
+            b"KEEP-NIGHT",
+            "distant untouched night z=8 tile must not be rewritten"
+        );
+
+        // Foreground: changing only stitched base without editing fg files must trigger re-sanitize.
+        let mut roof_stitched = Rgb::filled(CELL_PX as u32, [26, 142, 166]);
+        let mut good_fg = Rgba::filled(CELL_PX as u32, [0, 0, 0, 0]);
+        for y in 200..650usize {
+            for x in 200..650usize {
+                let ps = (y * CELL_PX as usize + x) * 3;
+                roof_stitched.data[ps..ps + 3].copy_from_slice(&[200, 105, 61]);
+                let pf = (y * CELL_PX as usize + x) * 4;
+                good_fg.data[pf..pf + 4].copy_from_slice(&[200, 105, 61, 255]);
+            }
+        }
+        std::fs::write(
+            tiles.join("stitched/centro/x0_y0.webp"),
+            encode_webp_lossless(&roof_stitched).unwrap(),
+        )
+        .unwrap();
+        std::fs::write(
+            tiles.join("stitched/centro/x8_y0.webp"),
+            encode_webp_lossless(&roof_stitched).unwrap(),
+        )
+        .unwrap();
+        std::fs::write(
+            tiles.join("fg/centro/x0_y0.webp"),
+            encode_webp_rgba_lossless(&good_fg).unwrap(),
+        )
+        .unwrap();
+        std::fs::write(
+            tiles.join("fg/centro/x8_y0.webp"),
+            encode_webp_rgba_lossless(&good_fg).unwrap(),
+        )
+        .unwrap();
+        std::fs::write(
+            tiles.join("fg/index.json"),
+            serde_json::json!({
+                "version": "fg-v1",
+                "core_px": 896,
+                "cells": {
+                    "x0_y0": { "i": 0, "j": 0, "area": "centro", "file": "centro/x0_y0.webp" },
+                    "x8_y0": { "i": 8, "j": 0, "area": "centro", "file": "centro/x8_y0.webp" }
+                }
+            })
+            .to_string(),
+        )
+        .unwrap();
+
+        let out_fg = root.join("out-fg");
+        let fg1 = build(LayerKind::Fg, &tiles, &out_fg).unwrap();
+        assert!(fg1.total_written > 0);
+        let fg2 = build(LayerKind::Fg, &tiles, &out_fg).unwrap();
+        assert_eq!(fg2.total_written, 0, "unchanged fg build writes 0 tiles");
+
+        let fg_x8_path = out_fg.join(x8_z8_tid.path("webp"));
+        assert!(fg_x8_path.exists());
+        std::fs::write(&fg_x8_path, b"KEEP-FG").unwrap();
+
+        // Replace (0, 0) stitched base with sea so (0, 0) fg becomes hallucinated & gets dropped.
+        let sea = Rgb::filled(CELL_PX as u32, [26, 142, 166]);
+        std::fs::write(
+            tiles.join("stitched/centro/x0_y0.webp"),
+            encode_webp_lossless(&sea).unwrap(),
+        )
+        .unwrap();
+        let fg3 = build(LayerKind::Fg, &tiles, &out_fg).unwrap();
+        assert!(
+            fg3.total_tiles < fg1.total_tiles,
+            "stitched change must re-sanitize x0_y0 and drop its tiles"
+        );
+        assert_eq!(
+            std::fs::read(&fg_x8_path).unwrap(),
+            b"KEEP-FG",
+            "distant untouched fg z=8 tile must not be rewritten"
+        );
+
         let _ = std::fs::remove_dir_all(&root);
     }
 }

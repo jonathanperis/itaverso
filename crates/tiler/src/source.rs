@@ -9,17 +9,137 @@
 //!   `coverage.json`) stitched with the v0 rule of `pipeline/seams.mjs`: each frame keeps its
 //!   896 px core and neighbours are cross-faded over 14 px on each side of the core edge.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
+use std::hash::Hash;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use itaverso_shared::grid::{
     CELL_PX, Cell, FEATHER_PX, FRAME_PX, OVERLAP_PX, PxRect, cell_core_px, cell_frame_px,
 };
 use itaverso_shared::pyramid::{MAX_LEVEL, TILE_PX, TileId, WORLD_LEVEL, tiles_touching};
+use rayon::prelude::*;
 
 use crate::hash::Fnv;
 use crate::img::Rgb;
 use crate::tone::{LegacyToneMap, debullseye_rgb};
+
+/// Bounded decoded-cell cache sizes (keeps memory bounded across 2,332+ cell builds;
+/// `128` exceeds the ~106-cell canvas width so consecutive `z 8` tile rows hit cache).
+const DETAIL_CACHE_CAP: usize = 128;
+const HIRES_CACHE_CAP: usize = 64;
+const PARENT_CACHE_CAP: usize = 64;
+
+struct InflightLoad<V> {
+    cell: OnceLock<Result<Arc<V>, String>>,
+    settled: AtomicBool,
+}
+
+struct LruState<K, V> {
+    stamp: u64,
+    map: HashMap<K, (u64, Arc<V>)>,
+    order: VecDeque<(K, u64)>,
+    inflight: HashMap<K, Arc<InflightLoad<V>>>,
+}
+
+/// Thread-safe bounded LRU cache with single-flight concurrent load deduplication.
+pub(crate) struct CellCache<K, V> {
+    cap: usize,
+    state: Mutex<LruState<K, V>>,
+}
+
+impl<K, V> CellCache<K, V>
+where
+    K: Eq + Hash + Clone,
+{
+    pub fn new(cap: usize) -> Self {
+        Self {
+            cap: cap.max(1),
+            state: Mutex::new(LruState {
+                stamp: 0,
+                map: HashMap::new(),
+                order: VecDeque::new(),
+                inflight: HashMap::new(),
+            }),
+        }
+    }
+
+    pub fn get_or_load(
+        &self,
+        key: K,
+        load: impl FnOnce() -> Result<V, String>,
+    ) -> Result<Arc<V>, String> {
+        let slot = {
+            let st = &mut *self.state.lock().expect("cache");
+            if let Some(val) = st.map.get(&key).map(|e| Arc::clone(&e.1)) {
+                st.stamp += 1;
+                let s = st.stamp;
+                if let Some((stamp, _)) = st.map.get_mut(&key) {
+                    *stamp = s;
+                }
+                st.order.push_back((key, s));
+                if st.order.len() > self.cap * 4 {
+                    let map = &st.map;
+                    st.order
+                        .retain(|(k, ts)| map.get(k).is_some_and(|e| e.0 == *ts));
+                }
+                return Ok(val);
+            }
+            st.inflight
+                .entry(key.clone())
+                .or_insert_with(|| {
+                    Arc::new(InflightLoad {
+                        cell: OnceLock::new(),
+                        settled: AtomicBool::new(false),
+                    })
+                })
+                .clone()
+        };
+
+        let res = slot.cell.get_or_init(|| load().map(Arc::new));
+        if !slot.settled.swap(true, Ordering::AcqRel) {
+            let st = &mut *self.state.lock().expect("cache");
+            if st
+                .inflight
+                .get(&key)
+                .is_some_and(|cur| Arc::ptr_eq(cur, &slot))
+            {
+                st.inflight.remove(&key);
+            }
+            if let Ok(val) = res {
+                if st.map.contains_key(&key) {
+                    st.stamp += 1;
+                    let s = st.stamp;
+                    if let Some((stamp, existing)) = st.map.get_mut(&key) {
+                        *stamp = s;
+                        *existing = Arc::clone(val);
+                    }
+                    st.order.push_back((key, s));
+                } else {
+                    while st.map.len() >= self.cap {
+                        let Some((old_k, old_s)) = st.order.pop_front() else {
+                            break;
+                        };
+                        if st.map.get(&old_k).is_some_and(|e| e.0 == old_s) {
+                            st.map.remove(&old_k);
+                        }
+                    }
+                    st.stamp += 1;
+                    let s = st.stamp;
+                    st.map.insert(key.clone(), (s, Arc::clone(val)));
+                    st.order.push_back((key, s));
+                }
+            }
+        }
+        res.clone()
+    }
+
+    #[cfg(test)]
+    pub fn len(&self) -> usize {
+        self.state.lock().expect("cache").map.len()
+    }
+}
 
 /// High-resolution (`0.125 m/px`, `z 9`) core side length in px (`2 * CELL_PX`).
 pub const HIRES_CORE_PX: u32 = (CELL_PX as u32) * 2;
@@ -110,6 +230,7 @@ pub struct CellFrames {
     frames: Vec<Frame>,
     /// z 8 tile → indices into `frames` that paint some of it.
     by_tile: BTreeMap<TileId, Vec<usize>>,
+    cache: CellCache<Cell, Vec<u8>>,
 }
 
 /// Statuses whose frame is drawn and goes on the map. `flagged` cells are drawn but wait for
@@ -127,7 +248,7 @@ impl CellFrames {
         let cells = cov["cells"]
             .as_object()
             .ok_or("coverage.json has no `cells` object")?;
-        let mut frames = Vec::new();
+        let mut raw = Vec::new();
         for (id, c) in cells {
             let status = c["status"].as_str().unwrap_or("");
             let Some(file) = c["file"].as_str() else {
@@ -139,16 +260,22 @@ impl CellFrames {
             let (Some(i), Some(j)) = (c["i"].as_i64(), c["j"].as_i64()) else {
                 return Err(format!("cell {id}: no i/j"));
             };
-            let path = tiles_dir.join(file);
-            let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-            let mut h = Fnv::new();
-            h.bytes(&bytes);
-            frames.push(Frame {
-                cell: Cell::new(i as i32, j as i32),
-                path,
-                hash: h.finish(),
-            });
+            raw.push((Cell::new(i as i32, j as i32), tiles_dir.join(file)));
         }
+        let frames: Vec<Result<Frame, String>> = raw
+            .into_par_iter()
+            .map(|(cell, path)| {
+                let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+                let mut h = Fnv::new();
+                h.bytes(&bytes);
+                Ok(Frame {
+                    cell,
+                    path,
+                    hash: h.finish(),
+                })
+            })
+            .collect();
+        let frames: Vec<Frame> = frames.into_iter().collect::<Result<Vec<_>, _>>()?;
         Ok(Self::from_frames(frames))
     }
 
@@ -166,7 +293,11 @@ impl CellFrames {
                 }
             }
         }
-        Self { frames, by_tile }
+        Self {
+            frames,
+            by_tile,
+            cache: CellCache::new(DETAIL_CACHE_CAP),
+        }
     }
 }
 
@@ -235,7 +366,7 @@ impl Source for CellFrames {
         let tr = t.canvas_rect();
         for &k in self.by_tile.get(&t).map(Vec::as_slice).unwrap_or(&[]) {
             let f = &self.frames[k];
-            let px = decode_frame(&f.path)?;
+            let px = self.cache.get_or_load(f.cell, || decode_frame(&f.path))?;
             let fr = cell_frame_px(f.cell);
             // frame px = tile px + (tile origin - frame origin)
             let (dx, dy) = ((tr.x0 - fr.x0) as i64, (tr.y0 - fr.y0) as i64);
@@ -285,12 +416,21 @@ pub struct StitchedCores {
     version: String,
     frames: Vec<Frame>,
     by_tile: BTreeMap<TileId, Vec<usize>>,
-    tones: LegacyToneMap,
+    tones: Arc<LegacyToneMap>,
+    cache: CellCache<Cell, Vec<u8>>,
 }
 
 impl StitchedCores {
     /// `Ok(None)` if `<tiles_dir>/stitched/index.json` does not exist.
     pub fn load(tiles_dir: &Path) -> Result<Option<Self>, String> {
+        Self::load_with_tones(tiles_dir, None)
+    }
+
+    /// Loads `stitched/index.json`, optionally reusing an already-loaded [`LegacyToneMap`].
+    pub fn load_with_tones(
+        tiles_dir: &Path,
+        shared_tones: Option<Arc<LegacyToneMap>>,
+    ) -> Result<Option<Self>, String> {
         let dir = tiles_dir.join("stitched");
         let idx_path = dir.join("index.json");
         let Ok(text) = std::fs::read_to_string(&idx_path) else {
@@ -304,32 +444,44 @@ impl StitchedCores {
         let cells = idx["cells"]
             .as_object()
             .ok_or("index.json has no `cells`")?;
-        let tones = LegacyToneMap::load(tiles_dir)?;
-        let mut frames = Vec::new();
+        let tones = match shared_tones {
+            Some(t) => t,
+            None => Arc::new(LegacyToneMap::load(tiles_dir)?),
+        };
+        let mut raw = Vec::with_capacity(cells.len());
         for (id, c) in cells {
             let (Some(i), Some(j), Some(file)) =
                 (c["i"].as_i64(), c["j"].as_i64(), c["file"].as_str())
             else {
                 return Err(format!("stitched cell {id}: no i/j/file"));
             };
-            let cell = Cell::new(i as i32, j as i32);
-            let path = dir.join(file);
-            let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-            let mut h = Fnv::new();
-            h.bytes(&bytes);
-            if let Some(spec) = tones.get(cell) {
-                h.u64(spec.hash);
-            }
-            frames.push(Frame {
-                cell,
-                path,
-                hash: h.finish(),
-            });
+            raw.push((Cell::new(i as i32, j as i32), dir.join(file)));
         }
+        let frames: Vec<Result<Frame, String>> = raw
+            .into_par_iter()
+            .map(|(cell, path)| {
+                let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+                let mut h = Fnv::new();
+                h.bytes(&bytes);
+                if let Some(spec) = tones.get(cell) {
+                    h.u64(spec.hash);
+                }
+                Ok(Frame {
+                    cell,
+                    path,
+                    hash: h.finish(),
+                })
+            })
+            .collect();
+        let frames: Vec<Frame> = frames.into_iter().collect::<Result<Vec<_>, _>>()?;
         let version = idx["version"].as_str().unwrap_or("stitch-?").to_string();
         let mut loaded = Self::from_frames(version, frames);
         loaded.tones = tones;
         Ok(Some(loaded))
+    }
+
+    pub fn tones(&self) -> &Arc<LegacyToneMap> {
+        &self.tones
     }
 
     pub fn from_frames(version: String, mut frames: Vec<Frame>) -> Self {
@@ -350,7 +502,8 @@ impl StitchedCores {
             version,
             frames,
             by_tile,
-            tones: LegacyToneMap::default(),
+            tones: Arc::new(LegacyToneMap::default()),
+            cache: CellCache::new(DETAIL_CACHE_CAP),
         }
     }
 }
@@ -396,11 +549,14 @@ impl Source for StitchedCores {
         let c = CELL_PX as i64;
         for &k in self.by_tile.get(&t).map(Vec::as_slice).unwrap_or(&[]) {
             let f = &self.frames[k];
-            let mut core = decode_square(&f.path, CELL_PX as u32)?;
-            if let Some(spec) = self.tones.get(f.cell) {
-                let aux = spec.load_aux()?;
-                debullseye_rgb(&mut core, CELL_PX as u32, spec, aux.as_ref());
-            }
+            let core = self.cache.get_or_load(f.cell, || {
+                let mut buf = decode_square(&f.path, CELL_PX as u32)?;
+                if let Some(spec) = self.tones.get(f.cell) {
+                    let aux = spec.load_aux()?;
+                    debullseye_rgb(&mut buf, CELL_PX as u32, spec, aux.as_ref());
+                }
+                Ok(buf)
+            })?;
             let cr = cell_core_px(f.cell);
             // core px = tile px + (tile origin - core origin)
             let (dx, dy) = ((tr.x0 - cr.x0) as i64, (tr.y0 - cr.y0) as i64);
@@ -461,12 +617,21 @@ pub struct HiResCores {
     frames: Vec<Frame>,
     cells: BTreeSet<Cell>,
     by_tile: BTreeMap<TileId, Vec<usize>>,
-    tones: LegacyToneMap,
+    tones: Arc<LegacyToneMap>,
+    cache: CellCache<Cell, Vec<u8>>,
 }
 
 impl HiResCores {
     /// `Ok(None)` if `<tiles_dir>/stitched-2k/index.json` does not exist.
     pub fn load(tiles_dir: &Path) -> Result<Option<Self>, String> {
+        Self::load_with_tones(tiles_dir, None)
+    }
+
+    /// Loads `stitched-2k/index.json`, optionally reusing an already-loaded [`LegacyToneMap`].
+    pub fn load_with_tones(
+        tiles_dir: &Path,
+        shared_tones: Option<Arc<LegacyToneMap>>,
+    ) -> Result<Option<Self>, String> {
         let dir = tiles_dir.join("stitched-2k");
         let idx_path = dir.join("index.json");
         let Ok(text) = std::fs::read_to_string(&idx_path) else {
@@ -483,28 +648,36 @@ impl HiResCores {
         let cells = idx["cells"]
             .as_object()
             .ok_or("stitched-2k/index.json has no `cells`")?;
-        let tones = LegacyToneMap::load(tiles_dir)?;
-        let mut frames = Vec::new();
+        let tones = match shared_tones {
+            Some(t) => t,
+            None => Arc::new(LegacyToneMap::load(tiles_dir)?),
+        };
+        let mut raw = Vec::with_capacity(cells.len());
         for (id, c) in cells {
             let (Some(i), Some(j), Some(file)) =
                 (c["i"].as_i64(), c["j"].as_i64(), c["file"].as_str())
             else {
                 return Err(format!("hires cell {id}: no i/j/file"));
             };
-            let cell = Cell::new(i as i32, j as i32);
-            let path = dir.join(file);
-            let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-            let mut h = Fnv::new();
-            h.bytes(&bytes);
-            if let Some(spec) = tones.get(cell) {
-                h.u64(spec.hash);
-            }
-            frames.push(Frame {
-                cell,
-                path,
-                hash: h.finish(),
-            });
+            raw.push((Cell::new(i as i32, j as i32), dir.join(file)));
         }
+        let frames: Vec<Result<Frame, String>> = raw
+            .into_par_iter()
+            .map(|(cell, path)| {
+                let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+                let mut h = Fnv::new();
+                h.bytes(&bytes);
+                if let Some(spec) = tones.get(cell) {
+                    h.u64(spec.hash);
+                }
+                Ok(Frame {
+                    cell,
+                    path,
+                    hash: h.finish(),
+                })
+            })
+            .collect();
+        let frames: Vec<Frame> = frames.into_iter().collect::<Result<Vec<_>, _>>()?;
         let mut loaded = Self::from_frames(frames);
         loaded.tones = tones;
         Ok(Some(loaded))
@@ -529,7 +702,8 @@ impl HiResCores {
             frames,
             cells,
             by_tile,
-            tones: LegacyToneMap::default(),
+            tones: Arc::new(LegacyToneMap::default()),
+            cache: CellCache::new(HIRES_CACHE_CAP),
         }
     }
 }
@@ -539,6 +713,7 @@ pub struct WithHiRes {
     pub detail: Box<dyn Source>,
     pub hires: HiResCores,
     detail_tiles: BTreeSet<TileId>,
+    parent_cache: CellCache<(TileId, [u8; 3]), Option<Rgb>>,
 }
 
 impl WithHiRes {
@@ -548,6 +723,7 @@ impl WithHiRes {
             detail,
             hires,
             detail_tiles,
+            parent_cache: CellCache::new(PARENT_CACHE_CAP),
         }
     }
 
@@ -672,13 +848,15 @@ impl Source for WithHiRes {
         let mut out = if !self.fully_covered(t)
             && let Some(parent) = t.parent()
         {
-            let parent_img = if self.detail_tiles.contains(&parent) {
-                Some(self.detail.render(parent, bg)?)
-            } else {
-                self.detail.render_base(parent, bg)?
-            };
-            match parent_img {
-                Some(img) => Self::upsample_parent_quadrant(&img, t.x % 2, t.y % 2),
+            let parent_img = self.parent_cache.get_or_load((parent, bg), || {
+                if self.detail_tiles.contains(&parent) {
+                    self.detail.render(parent, bg).map(Some)
+                } else {
+                    self.detail.render_base(parent, bg)
+                }
+            })?;
+            match parent_img.as_ref() {
+                Some(img) => Self::upsample_parent_quadrant(img, t.x % 2, t.y % 2),
                 None => Rgb::filled(TILE_PX, bg),
             }
         } else {
@@ -692,11 +870,14 @@ impl Source for WithHiRes {
         let ty0 = (tr.y0 * 2.0).round() as i64;
         for &k in self.hires.by_tile.get(&t).map(Vec::as_slice).unwrap_or(&[]) {
             let f = &self.hires.frames[k];
-            let mut core = decode_square(&f.path, HIRES_CORE_PX)?;
-            if let Some(spec) = self.hires.tones.get(f.cell) {
-                let aux = spec.load_aux()?;
-                debullseye_rgb(&mut core, HIRES_CORE_PX, spec, aux.as_ref());
-            }
+            let core = self.hires.cache.get_or_load(f.cell, || {
+                let mut buf = decode_square(&f.path, HIRES_CORE_PX)?;
+                if let Some(spec) = self.hires.tones.get(f.cell) {
+                    let aux = spec.load_aux()?;
+                    debullseye_rgb(&mut buf, HIRES_CORE_PX, spec, aux.as_ref());
+                }
+                Ok(buf)
+            })?;
             let cr = cell_core_px(f.cell);
             let cx0 = (cr.x0 * 2.0).round() as i64;
             let cy0 = (cr.y0 * 2.0).round() as i64;
@@ -803,6 +984,112 @@ mod tests {
         assert!(px(384, 10).abs_diff(200) < 4, "core 1 from canvas x 448");
         // canvas y -448 is the top of row 0: everything in this tile is inside it
         assert!(src.tiles().contains(&t));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn cell_cache_bounds_eviction_dedups_and_caches_parents() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        // 1. CellCache bounds size and deduplicates concurrent misses via single-flight load.
+        let cache: CellCache<u32, u32> = CellCache::new(4);
+        let loads = AtomicUsize::new(0);
+        rayon::scope(|s| {
+            for _ in 0..8 {
+                s.spawn(|_| {
+                    let v = cache
+                        .get_or_load(42, || {
+                            loads.fetch_add(1, Ordering::Relaxed);
+                            std::thread::sleep(std::time::Duration::from_millis(5));
+                            Ok(4200)
+                        })
+                        .unwrap();
+                    assert_eq!(*v, 4200);
+                });
+            }
+        });
+        assert_eq!(loads.load(Ordering::Relaxed), 1, "single-flight load once");
+        for k in 1..=10u32 {
+            cache.get_or_load(k, || Ok(k * 10)).unwrap();
+            assert!(cache.len() <= 4, "bounded capacity enforced");
+        }
+
+        // 2. StitchedCores caches decoded cell so rendering multiple tiles touching cell (0, 0)
+        //    succeeds even after deleting the file after the first render.
+        let dir = std::env::temp_dir().join(format!("itaverso-src-cache-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("x0_y0.webp");
+        std::fs::write(
+            &path,
+            crate::img::encode_webp(&Rgb::filled(896, [90, 120, 150]), 90.0).unwrap(),
+        )
+        .unwrap();
+        let src = StitchedCores::from_frames(
+            "test".into(),
+            vec![Frame {
+                cell: Cell::new(0, 0),
+                path: path.clone(),
+                hash: 1,
+            }],
+        );
+        let tiles = src.tiles();
+        assert!(tiles.len() >= 4);
+        let first = src.render(tiles[0], [0, 0, 0]).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        for &t in &tiles[1..] {
+            let img = src.render(t, [0, 0, 0]).unwrap();
+            assert_eq!(img.size, TILE_PX);
+        }
+        assert_eq!(first.size, TILE_PX);
+
+        // 3. WithHiRes::render_hires caches z 8 parent tile across sibling z 9 boundary children.
+        struct CountedDetail(AtomicUsize);
+        impl Source for CountedDetail {
+            fn name(&self) -> String {
+                "counted".into()
+            }
+            fn tiles(&self) -> Vec<TileId> {
+                vec![TileId::new(8, 113, 30)]
+            }
+            fn tile_hash(&self, _t: TileId) -> u64 {
+                1
+            }
+            fn render(&self, _t: TileId, _bg: [u8; 3]) -> Result<Rgb, String> {
+                self.0.fetch_add(1, Ordering::Relaxed);
+                Ok(Rgb::filled(TILE_PX, [40, 50, 60]))
+            }
+        }
+        let hpath = dir.join("h0_0.webp");
+        std::fs::write(
+            &hpath,
+            crate::img::encode_webp(&Rgb::filled(HIRES_CORE_PX, [200, 100, 50]), 90.0).unwrap(),
+        )
+        .unwrap();
+        let hires = HiResCores::from_frames(vec![Frame {
+            cell: Cell::new(0, 0),
+            path: hpath,
+            hash: 2,
+        }]);
+        let with_hi = WithHiRes::new(Box::new(CountedDetail(AtomicUsize::new(0))), hires);
+        // Sibling z 9 children of (8, 113, 30) are (9, 226, 60) and (9, 227, 60);
+        // cell (0, 0) spans x -448..448 -> z 9 x 225..227, so (9, 226, 60) & (9, 227, 60) share
+        // parent (8, 113, 30), and (9, 227, 60) is partially uncovered so it renders parent once.
+        let p = TileId::new(8, 113, 30);
+        let children: Vec<TileId> = with_hi
+            .hires_tiles()
+            .into_iter()
+            .filter(|t| t.parent() == Some(p) && !with_hi.fully_covered(*t))
+            .collect();
+        assert!(
+            children.len() >= 2,
+            "need >= 2 boundary children sharing z 8 parent"
+        );
+        for t in children {
+            with_hi.render_hires(t, [0, 0, 0]).unwrap();
+        }
+        // Check cache size is 1 (one z 8 parent rendered and reused across all boundary children).
+        assert_eq!(with_hi.parent_cache.len(), 1);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

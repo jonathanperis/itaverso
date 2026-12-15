@@ -277,23 +277,157 @@ pub fn build(src: &dyn Source, opt: &Options) -> Result<Vec<LevelReport>, String
             .filter(|t| dirty[t] || near_dirty_parent(**t))
             .map(|&t| (t, made.remove(&t)))
             .collect();
-        // pass 1: paint and write the dirty tiles; keep every touched tile's edges, and the
-        // images of dirty tiles below z 8 (as many as `made` held; z 8 is read back instead)
+
+        if z == WORLD_LEVEL {
+            // Strip-wise z 8 -> z 7: keep at most 2 rows of decoded z 8 images and <= 4 rows of
+            // Edges live, reusing decoded WebP pixels/edges directly for z 7 without re-reading
+            // or re-decoding 7,254 z 8 tiles in Pass 2.
+            let mut touch_by_ry: BTreeMap<u32, Vec<TileId>> = BTreeMap::new();
+            for (t, _) in touch {
+                touch_by_ry.entry(t.y).or_default().push(t);
+            }
+            let mut parents_by_py: BTreeMap<u32, BTreeSet<TileId>> = BTreeMap::new();
+            for p in level.iter().filter_map(|t| t.parent()).filter(|p| dirty[p]) {
+                parents_by_py.entry(p.y).or_default().insert(p);
+            }
+
+            let min_ry = touch_by_ry.keys().next().copied();
+            let max_ry = touch_by_ry.keys().next_back().copied();
+            let mut edges: HashMap<TileId, Edges> = HashMap::new();
+            let mut raw_by_ry: HashMap<u32, HashMap<TileId, Rgb>> = HashMap::new();
+            let mut written = 0usize;
+
+            if let (Some(lo), Some(hi)) = (min_ry, max_ry) {
+                for ry in lo..=hi + 2 {
+                    if let Some(row_tiles) = touch_by_ry.remove(&ry) {
+                        type Pass1Z8 = (TileId, bool, Option<Edges>, Option<Rgb>);
+                        let results: Vec<Result<Pass1Z8, String>> = row_tiles
+                            .into_par_iter()
+                            .map(|t| {
+                                let path = file(t);
+                                let parent_dirty = t.parent().is_some_and(|p| dirty[&p]);
+                                let keep_edges = parent_dirty || near_dirty_parent(t);
+                                if !dirty[&t] {
+                                    let bytes = std::fs::read(&path)
+                                        .map_err(|e| format!("{}: {e}", path.display()))?;
+                                    let img = decode_webp(&bytes)
+                                        .map_err(|e| format!("{}: {e}", path.display()))?;
+                                    let e = keep_edges.then(|| Edges::of(&img));
+                                    return Ok((t, false, e, parent_dirty.then_some(img)));
+                                }
+                                let img = src.render(t, opt.background)?;
+                                let bytes = encode_webp(&img, opt.quality)?;
+                                if let Some(dir) = path.parent() {
+                                    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+                                }
+                                let (e, kept) = if keep_edges {
+                                    // Read back from WebP bytes once so edges & z 7 children match
+                                    // the exact quantized pixels stored on disk.
+                                    let dec = decode_webp(&bytes)
+                                        .map_err(|e| format!("{}: {e}", path.display()))?;
+                                    let e = Edges::of(&dec);
+                                    (Some(e), parent_dirty.then_some(dec))
+                                } else {
+                                    (None, None)
+                                };
+                                std::fs::write(&path, bytes)
+                                    .map_err(|e| format!("{}: {e}", path.display()))?;
+                                Ok((t, true, e, kept))
+                            })
+                            .collect();
+                        let mut row_raw = HashMap::new();
+                        for res in results {
+                            let (t, w, e, img) = res?;
+                            written += usize::from(w);
+                            if let Some(e) = e {
+                                edges.insert(t, e);
+                            }
+                            if let Some(img) = img {
+                                row_raw.insert(t, img);
+                            }
+                        }
+                        if !row_raw.is_empty() {
+                            raw_by_ry.insert(ry, row_raw);
+                        }
+                    }
+
+                    if ry >= 2 && (ry - 2).is_multiple_of(2) {
+                        let py = (ry - 2) / 2;
+                        if let Some(parents) = parents_by_py.remove(&py) {
+                            let mut jobs: Vec<(TileId, Vec<(TileId, Rgb)>)> =
+                                Vec::with_capacity(parents.len());
+                            for p in parents {
+                                let mut kids = Vec::with_capacity(4);
+                                for (c, _, _) in p.children() {
+                                    if !new.contains_key(&c) {
+                                        continue;
+                                    }
+                                    let img = match raw_by_ry
+                                        .get_mut(&c.y)
+                                        .and_then(|m| m.remove(&c))
+                                    {
+                                        Some(img) => img,
+                                        None => {
+                                            let path = file(c);
+                                            let bytes = std::fs::read(&path)
+                                                .map_err(|e| format!("{}: {e}", path.display()))?;
+                                            decode_webp(&bytes)
+                                                .map_err(|e| format!("{}: {e}", path.display()))?
+                                        }
+                                    };
+                                    kids.push((c, img));
+                                }
+                                jobs.push((p, kids));
+                            }
+                            let out: Vec<Result<(TileId, Rgb), String>> = jobs
+                                .into_par_iter()
+                                .map(|(p, kids)| Ok((p, make_parent(src, opt, p, &kids, &edges)?)))
+                                .collect();
+                            for res in out {
+                                let (p, img) = res?;
+                                made.insert(p, img);
+                            }
+                        }
+                        raw_by_ry.remove(&(2 * py));
+                        raw_by_ry.remove(&(2 * py + 1));
+                        if let Some(prev_odd) = (2 * py).checked_sub(1) {
+                            edges.retain(|t, _| t.y != prev_odd && t.y != 2 * py);
+                        } else {
+                            edges.retain(|t, _| t.y != 2 * py);
+                        }
+                    }
+                }
+            }
+
+            let r = &mut reports[usize::from(z)];
+            r.written = written;
+            r.tiles = level.len();
+            r.bytes = level
+                .iter()
+                .map(|t| std::fs::metadata(file(*t)).map_or(0, |m| m.len()))
+                .sum();
+            continue;
+        }
+
+        // pass 1 (z < 8): paint and write the dirty tiles; keep every touched tile's edges and
+        // images needed by dirty parents so Pass 2 avoids re-decoding clean children too.
         type Pass1 = (TileId, bool, Edges, Option<Rgb>);
         let results: Vec<Result<Pass1, String>> = touch
             .into_par_iter()
             .map(|(t, pre)| {
                 let path = file(t);
+                let parent_dirty = t
+                    .parent()
+                    .is_some_and(|p| dirty.get(&p).copied().unwrap_or(false));
                 if !dirty[&t] {
                     let bytes =
                         std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
                     let img =
                         decode_webp(&bytes).map_err(|e| format!("{}: {e}", path.display()))?;
-                    return Ok((t, false, Edges::of(&img), None));
+                    return Ok((t, false, Edges::of(&img), parent_dirty.then_some(img)));
                 }
                 let img = match pre {
                     Some(img) => img,
-                    None if z == WORLD_LEVEL => src.render(t, opt.background)?,
                     // a dirty tile with no child to make it from: its base, or nothing
                     None => src
                         .render_base(t, opt.background)?
@@ -303,15 +437,9 @@ pub fn build(src: &dyn Source, opt: &Options) -> Result<Vec<LevelReport>, String
                 if let Some(dir) = path.parent() {
                     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
                 }
-                // a tile pass 2 reads back from WebP (every z 8 tile) gives its edges from the
-                // same decoded pixels, so both parents along an edge mosaic identical pixels
-                let e = if z == WORLD_LEVEL {
-                    Edges::of(&decode_webp(&bytes).map_err(|e| format!("{}: {e}", path.display()))?)
-                } else {
-                    Edges::of(&img)
-                };
+                let e = Edges::of(&img);
                 std::fs::write(&path, bytes).map_err(|e| format!("{}: {e}", path.display()))?;
-                Ok((t, true, e, (z < WORLD_LEVEL).then_some(img)))
+                Ok((t, true, e, Some(img)))
             })
             .collect();
         let mut edges: HashMap<TileId, Edges> = HashMap::new();
@@ -332,28 +460,29 @@ pub fn build(src: &dyn Source, opt: &Options) -> Result<Vec<LevelReport>, String
                 .filter_map(|t| t.parent())
                 .filter(|p| dirty[p])
                 .collect();
-            let out: Vec<Result<(TileId, Rgb), String>> = parents
-                .into_par_iter()
-                .map(|p| {
-                    let mut kids = Vec::with_capacity(4);
-                    for (c, _, _) in p.children() {
-                        if !new.contains_key(&c) {
-                            continue;
-                        }
-                        let img = match raw.get(&c) {
-                            Some(img) => img.clone(),
-                            None => {
-                                let path = file(c);
-                                let bytes = std::fs::read(&path)
-                                    .map_err(|e| format!("{}: {e}", path.display()))?;
-                                decode_webp(&bytes)
-                                    .map_err(|e| format!("{}: {e}", path.display()))?
-                            }
-                        };
-                        kids.push((c, img));
+            let mut jobs: Vec<(TileId, Vec<(TileId, Rgb)>)> = Vec::with_capacity(parents.len());
+            for p in parents {
+                let mut kids = Vec::with_capacity(4);
+                for (c, _, _) in p.children() {
+                    if !new.contains_key(&c) {
+                        continue;
                     }
-                    Ok((p, make_parent(src, opt, p, &kids, &edges)?))
-                })
+                    let img = match raw.remove(&c) {
+                        Some(img) => img,
+                        None => {
+                            let path = file(c);
+                            let bytes = std::fs::read(&path)
+                                .map_err(|e| format!("{}: {e}", path.display()))?;
+                            decode_webp(&bytes).map_err(|e| format!("{}: {e}", path.display()))?
+                        }
+                    };
+                    kids.push((c, img));
+                }
+                jobs.push((p, kids));
+            }
+            let out: Vec<Result<(TileId, Rgb), String>> = jobs
+                .into_par_iter()
+                .map(|(p, kids)| Ok((p, make_parent(src, opt, p, &kids, &edges)?)))
                 .collect();
             for res in out {
                 let (p, img) = res?;
@@ -411,15 +540,25 @@ fn make_parent(
     kids: &[(TileId, Rgb)],
     edges: &HashMap<TileId, Edges>,
 ) -> Result<Rgb, String> {
-    let mut img = src
-        .render_base(p, opt.background)?
-        .unwrap_or_else(|| Rgb::filled(TILE_PX, opt.background));
     let quadrant = |t: TileId| (t.x % 2, t.y % 2);
     let (t, m) = (TILE_PX as usize, MARGIN as usize);
-    let mut inner = if kids.len() == 4 {
-        Rgb::filled(2 * TILE_PX, opt.background)
+    let (mut img, mut inner) = if kids.len() == 4 {
+        (
+            Rgb {
+                size: TILE_PX,
+                data: vec![0u8; t * t * 3],
+            },
+            Rgb {
+                size: 2 * TILE_PX,
+                data: vec![0u8; 4 * t * t * 3],
+            },
+        )
     } else {
-        double(&img)
+        let base = src
+            .render_base(p, opt.background)?
+            .unwrap_or_else(|| Rgb::filled(TILE_PX, opt.background));
+        let inner = double(&base);
+        (base, inner)
     };
     for (c, k) in kids {
         let (qx, qy) = quadrant(*c);

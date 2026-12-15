@@ -13,8 +13,10 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 use itaverso_shared::grid::Cell;
+use rayon::prelude::*;
 
 use crate::hash::Fnv;
 use crate::img::{Rgba, decode_webp_rgba};
@@ -98,7 +100,15 @@ impl LegacyToneMap {
             return Ok(Self::default());
         };
 
-        let mut cells = BTreeMap::new();
+        struct RawLegacyCell {
+            cell: Cell,
+            entries: Vec<ToneEntry>,
+            center_gain: [f32; 3],
+            center_offset: [f32; 3],
+            aux_candidate: Option<PathBuf>,
+        }
+
+        let mut candidates = Vec::new();
         for c in cells_obj.values() {
             if c["model"]
                 .as_str()
@@ -151,36 +161,54 @@ impl LegacyToneMap {
             if max_delta < MIN_DELTA_AT_96 {
                 continue;
             }
-            let aux_path = c["file"]
+            let aux_candidate = c["file"]
                 .as_str()
-                .map(|rel| tiles_dir.join("aux").join(rel))
-                .filter(|p| p.exists());
+                .map(|rel| tiles_dir.join("aux").join(rel));
+            candidates.push(RawLegacyCell {
+                cell: Cell::new(i as i32, j as i32),
+                entries,
+                center_gain,
+                center_offset,
+                aux_candidate,
+            });
+        }
 
-            let mut h = Fnv::new();
-            h.str(DE_BULLSEYE_VERSION);
-            for e in &entries {
-                h.i64(i64::from(e.di));
-                h.i64(i64::from(e.dj));
-                for ch in 0..3 {
-                    h.u64(u64::from(e.gain[ch].to_bits()));
-                    h.u64(u64::from(e.offset[ch].to_bits()));
+        let built: Vec<Result<(Cell, LegacyToneSpec), String>> = candidates
+            .into_par_iter()
+            .map(|item| {
+                let aux_path = item.aux_candidate.filter(|p| p.exists());
+                let mut h = Fnv::new();
+                h.str(DE_BULLSEYE_VERSION);
+                for e in &item.entries {
+                    h.i64(i64::from(e.di));
+                    h.i64(i64::from(e.dj));
+                    for ch in 0..3 {
+                        h.u64(u64::from(e.gain[ch].to_bits()));
+                        h.u64(u64::from(e.offset[ch].to_bits()));
+                    }
                 }
-            }
-            if let Some(ref ap) = aux_path {
-                let bytes = std::fs::read(ap).map_err(|e| format!("{}: {e}", ap.display()))?;
-                h.u64(1);
-                h.bytes(&bytes);
-            }
-            cells.insert(
-                Cell::new(i as i32, j as i32),
-                LegacyToneSpec {
-                    entries,
-                    center_gain,
-                    center_offset,
-                    aux_path,
-                    hash: h.finish(),
-                },
-            );
+                if let Some(ref ap) = aux_path {
+                    let bytes = std::fs::read(ap).map_err(|e| format!("{}: {e}", ap.display()))?;
+                    h.u64(1);
+                    h.bytes(&bytes);
+                }
+                Ok((
+                    item.cell,
+                    LegacyToneSpec {
+                        entries: item.entries,
+                        center_gain: item.center_gain,
+                        center_offset: item.center_offset,
+                        aux_path,
+                        hash: h.finish(),
+                    },
+                ))
+            })
+            .collect();
+
+        let mut cells = BTreeMap::new();
+        for res in built {
+            let (cell, spec) = res?;
+            cells.insert(cell, spec);
         }
         Ok(Self { cells })
     }
@@ -190,7 +218,10 @@ impl LegacyToneMap {
     }
 }
 
-fn fall_legacy(d: f32) -> f32 {
+const FALL_LUT_STEPS: usize = 1536; // 384 px * 4 (0.25 px step: exact at 896 and 1792 px)
+static FALL_LUT: OnceLock<Box<[f32; FALL_LUT_STEPS + 1]>> = OnceLock::new();
+
+fn fall_legacy_exact(d: f32) -> f32 {
     if d <= FULL_PX {
         1.0
     } else if d >= ZERO_PX {
@@ -200,13 +231,37 @@ fn fall_legacy(d: f32) -> f32 {
     }
 }
 
-fn land_weight(aux: &Rgba, x: usize, y: usize, sz: usize) -> f32 {
+fn fall_legacy(d: f32) -> f32 {
+    if d <= FULL_PX {
+        return 1.0;
+    }
+    if d >= ZERO_PX {
+        return 0.0;
+    }
+    let lut = FALL_LUT.get_or_init(|| {
+        let mut table = vec![0.0f32; FALL_LUT_STEPS + 1];
+        for (i, slot) in table.iter_mut().enumerate() {
+            let x = FULL_PX + (i as f32) * 0.25;
+            *slot = fall_legacy_exact(x);
+        }
+        table.into_boxed_slice().try_into().expect("lut len")
+    });
+    let pos = (d - FULL_PX) * 4.0;
+    let i = (pos as usize).min(FALL_LUT_STEPS - 1);
+    let frac = pos - i as f32;
+    if frac == 0.0 {
+        lut[i]
+    } else {
+        lut[i] + (lut[i + 1] - lut[i]) * frac
+    }
+}
+
+fn land_weight_row(aux: &Rgba, x: usize, ay: usize, ay_m2: usize, ay_p2: usize, sz: usize) -> f32 {
     let a_sz = aux.size as usize;
     if a_sz == 0 {
         return 1.0;
     }
     let ax = ((x * a_sz) / sz).min(a_sz - 1);
-    let ay = ((y * a_sz) / sz).min(a_sz - 1);
     let not_water = |tx: usize, ty: usize| -> f32 {
         let cls = (aux.data[(ty * a_sz + tx) * 4 + 2] >> 5) & 0x07;
         if cls == 1 { 0.0 } else { 1.0 }
@@ -214,8 +269,8 @@ fn land_weight(aux: &Rgba, x: usize, y: usize, sz: usize) -> f32 {
     let s = not_water(ax, ay)
         + not_water(ax.saturating_sub(2), ay)
         + not_water((ax + 2).min(a_sz - 1), ay)
-        + not_water(ax, ay.saturating_sub(2))
-        + not_water(ax, (ay + 2).min(a_sz - 1));
+        + not_water(ax, ay_m2)
+        + not_water(ax, ay_p2);
     s * 0.2
 }
 
@@ -231,8 +286,27 @@ fn debullseye_pixels(
         return;
     }
     let scale = CORE_SPAN / size as f32;
+    let mut row_dy = Vec::with_capacity(spec.entries.len());
+    let a_sz = aux.map_or(0, |a| a.size as usize);
     for y in 0..sz {
         let fy = CORE_OFFSET + (y as f32 + 0.5) * scale;
+        row_dy.clear();
+        for e in &spec.entries {
+            let dy = if e.dj < 0 {
+                fy
+            } else if e.dj > 0 {
+                FRAME_W - 1.0 - fy
+            } else {
+                -1.0
+            };
+            row_dy.push(dy);
+        }
+        let (ay, ay_m2, ay_p2) = if a_sz > 0 {
+            let ay = ((y * a_sz) / sz).min(a_sz - 1);
+            (ay, ay.saturating_sub(2), (ay + 2).min(a_sz - 1))
+        } else {
+            (0, 0, 0)
+        };
         for x in 0..sz {
             let p = (y * sz + x) * stride;
             if stride == 4 && data[p + 3] == 0 {
@@ -242,18 +316,11 @@ fn debullseye_pixels(
             let mut wsum = 0.0f32;
             let mut gsum = [0.0f32; 3];
             let mut osum = [0.0f32; 3];
-            for e in &spec.entries {
+            for (e, &dy) in spec.entries.iter().zip(&row_dy) {
                 let dx = if e.di < 0 {
                     fx
                 } else if e.di > 0 {
                     FRAME_W - 1.0 - fx
-                } else {
-                    -1.0
-                };
-                let dy = if e.dj < 0 {
-                    fy
-                } else if e.dj > 0 {
-                    FRAME_W - 1.0 - fy
                 } else {
                     -1.0
                 };
@@ -273,7 +340,7 @@ fn debullseye_pixels(
             if wsum >= 1.0 {
                 continue;
             }
-            let lw = aux.map_or(1.0, |a| land_weight(a, x, y, sz));
+            let lw = aux.map_or(1.0, |a| land_weight_row(a, x, ay, ay_m2, ay_p2, sz));
             if lw <= 0.0 {
                 continue;
             }
@@ -471,5 +538,24 @@ mod tests {
         assert!(map.get(Cell::new(-5, -2)).is_none(), "tone-v2 skipped");
         assert!(map.get(Cell::new(0, 2)).is_none(), "procedural-sea skipped");
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn fall_legacy_lut_matches_exact_cosine() {
+        // Exact match at 0.25 px steps (used by both 896 and 1792 px cores).
+        for q in 0..=2400 {
+            let d = q as f32 * 0.25;
+            assert_eq!(
+                fall_legacy(d),
+                fall_legacy_exact(d),
+                "quarter-px step d={d}"
+            );
+        }
+        // Arbitrary fractional positions match within 1e-6.
+        for s in 0..=6000 {
+            let d = s as f32 * 0.1;
+            let err = (fall_legacy(d) - fall_legacy_exact(d)).abs();
+            assert!(err < 1e-6, "d={d} err={err}");
+        }
     }
 }

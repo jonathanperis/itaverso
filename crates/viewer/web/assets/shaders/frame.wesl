@@ -14,11 +14,12 @@ struct FrameParams {
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> f: FrameParams;
 
-// sRGB (0..255) to the linear RGB the sRGB render target expects
-fn lin(c: vec3<f32>) -> vec3<f32> {
-    let s = c / 255.0;
-    return select(pow((s + 0.055) / 1.055, vec3<f32>(2.4)), s / 12.92, s <= vec3<f32>(0.04045));
-}
+// Precomputed linear RGB values for sRGB (0..255) table & grid colours.
+const NEAR_BROWN: vec3<f32> = vec3<f32>(0.03433981, 0.02028856, 0.01298303); // sRGB(52, 39, 30)
+const FAR_BROWN: vec3<f32> = vec3<f32>(0.01520852, 0.00972122, 0.00699541);  // sRGB(33, 25, 20)
+const NEAR_OCEAN: vec3<f32> = vec3<f32>(0.00518152, 0.04373503, 0.04518620); // sRGB(16, 59, 60)
+const FAR_OCEAN: vec3<f32> = vec3<f32>(0.00303527, 0.01938236, 0.02121901);  // sRGB(10, 38, 40)
+const GRID_COLOR: vec3<f32> = vec3<f32>(0.18782078, 0.11697067, 0.07227185); // sRGB(120, 96, 76)
 
 @fragment
 fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
@@ -41,13 +42,9 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
 
     // the table: warm dark brown from the ink token (#3b2a1e), softening smoothly into deep
     // ocean teal (#103b3c) along the southern coast edge
-    let near_brown = lin(vec3<f32>(52.0, 39.0, 30.0));
-    let far_brown = lin(vec3<f32>(33.0, 25.0, 20.0));
-    let brown_table = mix(near_brown, far_brown, smoothstep(0.0, 6.0 * cell, outside));
+    let brown_table = mix(NEAR_BROWN, FAR_BROWN, smoothstep(0.0, 6.0 * cell, outside));
 
-    let near_ocean = lin(vec3<f32>(16.0, 59.0, 60.0));
-    let far_ocean = lin(vec3<f32>(10.0, 38.0, 40.0));
-    let ocean_table = mix(near_ocean, far_ocean, smoothstep(0.0, 6.0 * cell, outside));
+    let ocean_table = mix(NEAR_OCEAN, FAR_OCEAN, smoothstep(0.0, 6.0 * cell, outside));
     let south_w = smoothstep(f.rect.w - 1.5 * cell, f.rect.w + 0.25 * cell, pyr.y);
     var table = mix(brown_table, ocean_table, south_w);
 
@@ -56,8 +53,7 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     let lw = 0.5 * f.p.x;
     let line = 1.0 - smoothstep(lw - 0.5, lw + 0.75, min(g.x, g.y));
     let show = smoothstep(24.0, 72.0, cell / css) * smoothstep(0.0, 0.5 * w, outside);
-    let grid = lin(vec3<f32>(120.0, 96.0, 76.0));
-    table = mix(table, grid, line * 0.16 * show);
+    table = mix(table, GRID_COLOR, line * 0.16 * show);
 
     return vec4<f32>(table, a);
 }

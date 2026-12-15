@@ -14,6 +14,7 @@
 //!    sync `TileMaterial` / `FgMaterial` uniforms with [`Daylight`], [`SkyLayer`], and cursor hover.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
+use std::sync::OnceLock;
 
 use bevy::asset::RenderAssetUsages;
 use bevy::camera::visibility::RenderLayers;
@@ -298,6 +299,7 @@ impl TileKey {
 pub struct LayerSet {
     have: HashSet<TileKey>,
     levels: Vec<u32>,
+    coarse: Vec<TileKey>,
 }
 
 impl LayerSet {
@@ -318,9 +320,12 @@ impl LayerSet {
             have.insert(TileKey { z, x, y });
             levels.insert(z);
         }
+        let mut coarse: Vec<TileKey> = have.iter().copied().filter(|k| k.z <= COARSE_Z).collect();
+        coarse.sort_unstable_by_key(|k| (k.z, k.y, k.x));
         Self {
             have,
             levels: levels.into_iter().collect(),
+            coarse,
         }
     }
 
@@ -386,20 +391,42 @@ fn linear_to_srgb(c: f32) -> f32 {
     }
 }
 
+fn premultiply_lut() -> &'static [u8; 65536] {
+    static LUT: OnceLock<Box<[u8; 65536]>> = OnceLock::new();
+    LUT.get_or_init(|| {
+        let mut srgb_lin = [0.0f32; 256];
+        for (i, lin) in srgb_lin.iter_mut().enumerate() {
+            *lin = srgb_to_linear(i as f32 / 255.0);
+        }
+        let mut table = vec![0u8; 65536].into_boxed_slice();
+        for (ch, &ch_lin) in srgb_lin.iter().enumerate() {
+            table[(255 << 8) | ch] = ch as u8;
+            for a in 1..255usize {
+                let af = f32::from(a as u8) / 255.0;
+                let lin = ch_lin * af;
+                table[(a << 8) | ch] = (linear_to_srgb(lin).clamp(0.0, 1.0) * 255.0).round() as u8;
+            }
+        }
+        table.try_into().expect("65536 bytes")
+    })
+}
+
 /// Converts unpremultiplied sRGB RGBA8 bytes into linear-premultiplied sRGB RGBA8 bytes
 /// so `BlendFactor::One / OneMinusSrcAlpha` avoids dark/bright fringes along cutout edges.
 pub fn premultiply_srgb_rgba(px: &mut [u8]) {
+    let mut lut: Option<&'static [u8; 65536]> = None;
     for c in px.as_chunks_mut::<4>().0 {
-        if c[3] == 0 {
+        let a = c[3];
+        if a == 0 {
             c[0] = 0;
             c[1] = 0;
             c[2] = 0;
-        } else if c[3] < 255 {
-            let a = f32::from(c[3]) / 255.0;
-            for ch in &mut c[..3] {
-                let lin = srgb_to_linear(f32::from(*ch) / 255.0) * a;
-                *ch = (linear_to_srgb(lin).clamp(0.0, 1.0) * 255.0).round() as u8;
-            }
+        } else if a < 255 {
+            let table = *lut.get_or_insert_with(premultiply_lut);
+            let row = usize::from(a) << 8;
+            c[0] = table[row | usize::from(c[0])];
+            c[1] = table[row | usize::from(c[1])];
+            c[2] = table[row | usize::from(c[2])];
         }
     }
 }
@@ -660,6 +687,8 @@ pub struct TileCache {
     pub frames_after_full: u64,
     /// Requests the shell still has to serve (last list length).
     pub pending: usize,
+    last_jump_seq: u64,
+    jump_complete_sent: bool,
 }
 
 impl TileCache {
@@ -847,6 +876,10 @@ pub fn stream_tiles(
 ) {
     cache.frame += 1;
     let frame = cache.frame;
+    if cache.last_jump_seq != cam.jump_seq {
+        cache.last_jump_seq = cam.jump_seq;
+        cache.jump_complete_sent = false;
+    }
     let layers = &mut *layers;
     let now = time.elapsed_secs_f64();
     let dt = time.delta_secs().max(1e-4);
@@ -1027,6 +1060,17 @@ pub fn stream_tiles(
             &format!("{{\"t\":{now:.3},\"tiles\":{}}}", visible.len()),
         );
     }
+    if cache.last_jump_seq != 0 && !cache.jump_complete_sent && all_loaded {
+        cache.jump_complete_sent = true;
+        send_event(
+            "view_complete",
+            &format!(
+                "{{\"t\":{now:.3},\"seq\":{},\"tiles\":{}}}",
+                cache.last_jump_seq,
+                visible.len()
+            ),
+        );
+    }
 
     // draw order: current level on top, then children, then ancestors nearest first
     for (key, e) in cache.entries.iter_mut() {
@@ -1178,15 +1222,9 @@ fn sync_layer_cache(
         );
     }
 
-    let mut coarse: Vec<TileKey> = set
-        .have
-        .iter()
-        .copied()
-        .filter(|k| k.z <= COARSE_Z)
-        .collect();
-    coarse.sort_unstable_by_key(|k| (k.z, k.y, k.x));
-    let mut order: Vec<TileKey> = visible.to_vec();
-    order.extend(coarse);
+    let mut order: Vec<TileKey> = Vec::with_capacity(visible.len() + set.coarse.len());
+    order.extend_from_slice(visible);
+    order.extend_from_slice(&set.coarse);
     let mut seen = HashSet::new();
     let mut want = Vec::new();
     for k in order {
@@ -1756,5 +1794,32 @@ mod tests {
         assert_eq!(px[8], px[9]);
         assert_eq!(px[9], px[10]);
         assert_eq!(px[11], 128);
+    }
+
+    #[test]
+    fn premultiply_lut_matches_exact_powf_for_all_alpha_srgb_pairs() {
+        let mut buf = [0u8; 256 * 4];
+        for a in 0..=255u8 {
+            for (c, px) in buf.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+                let v = c as u8;
+                *px = [v, v, v, a];
+            }
+            premultiply_srgb_rgba(&mut buf);
+            for (c, px) in buf.as_chunks::<4>().0.iter().enumerate() {
+                let v = c as u8;
+                let expected = if a == 0 {
+                    0
+                } else if a == 255 {
+                    v
+                } else {
+                    let lin = srgb_to_linear(f32::from(v) / 255.0) * (f32::from(a) / 255.0);
+                    (linear_to_srgb(lin).clamp(0.0, 1.0) * 255.0).round() as u8
+                };
+                assert_eq!(px[0], expected, "mismatch at a={a}, srgb={v}");
+                assert_eq!(px[1], expected);
+                assert_eq!(px[2], expected);
+                assert_eq!(px[3], a);
+            }
+        }
     }
 }

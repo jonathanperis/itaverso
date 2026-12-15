@@ -20,6 +20,7 @@ import { CELL_PX, lonlatToPx, cellId } from "./grid.mjs";
 import { loadCells, buildOrder } from "./order.mjs";
 import { writeCoverage, loadRuns, readLedger as ledgerRows, rerollCounts, rerollMax, loadRerollApprovals } from "./coverage.mjs";
 const REROLL_APPROVALS = loadRerollApprovals();
+import { defaultThreads } from "./seapool.mjs";
 import { codeHash, sha256 } from "./stitchcache.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -95,10 +96,12 @@ export function mark({ cells, markValue, note = "", pick = "" }) {
 }
 
 // ---------------- OSM overlay ----------------
+const OSM_BUCKET_PX = 1024;
 let osmCache = null;
 function osm() {
   if (osmCache) return osmCache;
   const lines = [];
+  const buckets = new Map();
   for (const f of ["overpass1.json", "overpass2.json"]) {
     const p = path.join(here, "..", "tools", "grid", "cache", f);
     if (!fs.existsSync(p)) continue;
@@ -107,24 +110,56 @@ function osm() {
       const t = e.tags || {};
       const kind = t.natural === "coastline" ? "coast" : t.waterway === "river" ? "river" : t.highway ? "road" : t.landuse === "residential" ? "residential" : null;
       if (!kind) continue;
-      lines.push({ kind, pts: e.geometry.map((g) => lonlatToPx(g.lon, g.lat, 0)) });
+      const pts = e.geometry.map((g) => lonlatToPx(g.lon, g.lat, 0));
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const [x, y] of pts) { if (x < minX) minX = x; if (y < minY) minY = y; if (x > maxX) maxX = x; if (y > maxY) maxY = y; }
+      const item = { idx: lines.length, kind, pts, minX, minY, maxX, maxY };
+      lines.push(item);
+      const bx0 = Math.floor(minX / OSM_BUCKET_PX), bx1 = Math.floor(maxX / OSM_BUCKET_PX);
+      const by0 = Math.floor(minY / OSM_BUCKET_PX), by1 = Math.floor(maxY / OSM_BUCKET_PX);
+      for (let by = by0; by <= by1; by++) for (let bx = bx0; bx <= bx1; bx++) {
+        const key = `${bx},${by}`;
+        let arr = buckets.get(key);
+        if (!arr) { arr = []; buckets.set(key, arr); }
+        arr.push(item);
+      }
     }
   }
-  return (osmCache = lines);
+  return (osmCache = { lines, buckets });
 }
 const OSM_STYLE = { coast: "#00e5ff", river: "#2979ff", road: "#ffb300", residential: "#ff4081" };
 
 /** SVG overlay for a canvas window [x0, x0 + size) x [y0, y0 + size) drawn at `scale`. */
 function osmSvg(x0, y0, size, scale) {
   const S = Math.round(size * scale);
-  const parts = [];
-  for (const l of osm()) {
-    const xs = l.pts.map((p) => p[0]), ys = l.pts.map((p) => p[1]);
-    if (Math.max(...xs) < x0 || Math.min(...xs) > x0 + size || Math.max(...ys) < y0 || Math.min(...ys) > y0 + size) continue;
-    const pts = l.pts.map(([x, y]) => `${((x - x0) * scale).toFixed(1)},${((y - y0) * scale).toFixed(1)}`).join(" ");
-    parts.push(`<polyline fill="none" stroke="${OSM_STYLE[l.kind]}" stroke-width="${l.kind === "residential" ? 1.2 : 2}" ${l.kind === "residential" ? 'stroke-dasharray="4 3"' : ""} points="${pts}"/>`);
+  const { buckets } = osm();
+  const bx0 = Math.floor(x0 / OSM_BUCKET_PX), bx1 = Math.floor((x0 + size) / OSM_BUCKET_PX);
+  const by0 = Math.floor(y0 / OSM_BUCKET_PX), by1 = Math.floor((y0 + size) / OSM_BUCKET_PX);
+  const seen = new Set();
+  const hits = [];
+  for (let by = by0; by <= by1; by++) for (let bx = bx0; bx <= bx1; bx++) {
+    const arr = buckets.get(`${bx},${by}`);
+    if (!arr) continue;
+    for (const l of arr) {
+      if (seen.has(l.idx)) continue;
+      seen.add(l.idx);
+      if (l.maxX < x0 || l.minX > x0 + size || l.maxY < y0 || l.minY > y0 + size) continue;
+      hits.push(l);
+    }
   }
+  hits.sort((a, b) => a.idx - b.idx);
+  const parts = hits.map((l) => {
+    const pts = l.pts.map(([x, y]) => `${((x - x0) * scale).toFixed(1)},${((y - y0) * scale).toFixed(1)}`).join(" ");
+    return `<polyline fill="none" stroke="${OSM_STYLE[l.kind]}" stroke-width="${l.kind === "residential" ? 1.2 : 2}" ${l.kind === "residential" ? 'stroke-dasharray="4 3"' : ""} points="${pts}"/>`;
+  });
   return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${S}" height="${S}">${parts.join("")}</svg>`);
+}
+
+function blitRgb(dst, dstW, src, srcW, srcH, left, top) {
+  const rowBytes = srcW * 3;
+  for (let y = 0; y < srcH; y++) {
+    src.copy(dst, ((top + y) * dstW + left) * 3, y * rowBytes, (y + 1) * rowBytes);
+  }
 }
 
 // ---------------- sheet ----------------
@@ -133,7 +168,7 @@ async function neighbourhood(id, index, scale) {
   const [i, j] = [byId.get(id).i, byId.get(id).j];
   const size = CELL_PX + 2 * CTX, S = Math.round(size * scale);
   const x0 = i * CELL_PX - CELL_PX / 2 - CTX, y0 = j * CELL_PX - CELL_PX / 2 - CTX;
-  const comps = [];
+  const jobs = [];
   for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
     const e = index.cells[cellId(i + di, j + dj)];
     if (!e) continue;
@@ -146,17 +181,25 @@ async function neighbourhood(id, index, scale) {
     const L = Math.round((ax - x0) * scale), Tp = Math.round((ay - y0) * scale);
     const Wd = Math.round((bx - x0) * scale) - L, Ht = Math.round((by - y0) * scale) - Tp;
     if (Wd <= 0 || Ht <= 0) continue;
-    const buf = await sharp(f).extract({ left: ax - cx0, top: ay - cy0, width: bx - ax, height: by - ay }).resize(Wd, Ht, { fit: "fill" }).png().toBuffer();
-    comps.push({ input: buf, left: L, top: Tp });
+    jobs.push({ f, left: ax - cx0, top: ay - cy0, width: bx - ax, height: by - ay, Wd, Ht, L, Tp });
   }
+  const baseBuf = Buffer.alloc(S * S * 3, 60);
+  const tiles = await Promise.all(jobs.map((jb) =>
+    sharp(jb.f).extract({ left: jb.left, top: jb.top, width: jb.width, height: jb.height }).removeAlpha().resize(jb.Wd, jb.Ht, { fit: "fill" }).raw().toBuffer()
+  ));
+  tiles.forEach((buf, k) => blitRgb(baseBuf, S, buf, jobs[k].Wd, jobs[k].Ht, jobs[k].L, jobs[k].Tp));
   const c0 = Math.round(CTX * scale), c1 = Math.round((CTX + CELL_PX) * scale);
   const frame = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${S}" height="${S}"><rect x="${c0}" y="${c0}" width="${c1 - c0}" height="${c1 - c0}" fill="none" stroke="#fff" stroke-width="2" stroke-dasharray="6 4"/></svg>`);
-  const base = await sharp({ create: { width: S, height: S, channels: 3, background: { r: 60, g: 60, b: 60 } } }).composite([...comps, { input: frame, left: 0, top: 0 }]).png().toBuffer();
-  const overlay = await sharp(base).composite([{ input: osmSvg(x0, y0, size, scale), left: 0, top: 0 }]).png().toBuffer();
-  return { base, overlay, S };
+  const osmOverlay = osmSvg(x0, y0, size, scale);
+  const [baseRaw, overlayRaw] = await Promise.all([
+    sharp(baseBuf, { raw: { width: S, height: S, channels: 3 } }).composite([{ input: frame, left: 0, top: 0 }]).removeAlpha().raw().toBuffer(),
+    sharp(baseBuf, { raw: { width: S, height: S, channels: 3 } }).composite([{ input: frame, left: 0, top: 0 }, { input: osmOverlay, left: 0, top: 0 }]).removeAlpha().raw().toBuffer(),
+  ]);
+  return { baseRaw, overlayRaw, S };
 }
 
-const label = (w, h, lines, bg = "#1f1f1f", op = 1) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="100%" height="100%" fill="${bg}" fill-opacity="${op}"/>${lines.map((t, k) => `<text x="6" y="${16 + k * 17}" font-family="DejaVu Sans, Arial, sans-serif" font-size="${k ? 12 : 14}" fill="${op === 0 ? "#222" : k ? "#ddd" : "#fff"}">${esc(t)}</text>`).join("")}</svg>`);
+const labelInner = (x, y, w, h, lines, bg = "#1f1f1f", op = 1) =>
+  `<svg x="${x}" y="${y}" width="${w}" height="${h}"><rect width="100%" height="100%" fill="${bg}" fill-opacity="${op}"/>${lines.map((t, k) => `<text x="6" y="${16 + k * 17}" font-family="DejaVu Sans, Arial, sans-serif" font-size="${k ? 12 : 14}" fill="${op === 0 ? "#222" : k ? "#ddd" : "#fff"}">${esc(t)}</text>`).join("")}</svg>`;
 
 function needsReview(s) {
   if (s.review?.mark === "reject") return 0;
@@ -215,11 +258,11 @@ export async function sheet() {
       review.map((c) => [c.id, [-1, 0, 1].flatMap((dj) => [-1, 0, 1].map((di) => coreOf(cellId(c.i + di, c.j + dj)))), histOf(c)])]));
     sheets.areas[a.key] = hash;
     const draw = full || prevSheets?.areas?.[a.key] !== hash || !fs.existsSync(path.join(T, "qa", `${a.key}.jpg`));
-    const comps = [];
+    const labels = [], thumbJobs = [], reviewJobs = [];
     const P = 304, scale = P / (CELL_PX + 2 * CTX), HEAD = 58, TH = 150, GAP = 12, ENTRY_W = 3 * P + 2 * 4, PER_ROW = 2;
     const W = PER_ROW * ENTRY_W + (PER_ROW + 1) * GAP;
     let y = GAP;
-    comps.push({ input: label(W - 2 * GAP, 26, [`${a.name} (${a.key}): ${review.length} to review, ${rest.length} other cells`], "#000", 0), left: GAP, top: y });
+    labels.push({ left: GAP, top: y, w: W - 2 * GAP, h: 26, lines: [`${a.name} (${a.key}): ${review.length} to review, ${rest.length} other cells`], bg: "#000", op: 0 });
     y += 30;
     const breaks = [];
     // the sheets live in the private source bucket (#142), not on the branch: a presigned link opens one
@@ -230,20 +273,19 @@ export async function sheet() {
       const x = GAP + (k % PER_ROW) * (ENTRY_W + GAP);
       if (k && k % PER_ROW === 0) y += HEAD + P + GAP;
       if (k % PER_ROW === 0) breaks.push(y);
-      const n = draw ? await neighbourhood(c.id, index, scale) : null;
       const histDir = path.join(T, c.area, "history");
       const hist = fs.existsSync(histDir) ? fs.readdirSync(histDir).filter((f) => f.startsWith(`${c.id}__`)).sort().reverse() : [];
       const cands = [{ name: "current", file: path.join(T, s.file) }, ...hist.slice(0, 3).map((h) => ({ name: h.replace(`${c.id}__`, "").replace(".webp", ""), file: path.join(histDir, h) }))];
-      comps.push({ input: label(ENTRY_W, HEAD, [
+      labels.push({ left: x, top: y, w: ENTRY_W, h: HEAD, lines: [
         `${c.id}  ${s.status.toUpperCase()}${s.review ? `, ${s.review.mark}ed` : ""}  [${(s.reasons || []).join(", ") || "no check failed"}]`,
         `${s.model || ""} ${s.prompt_version || ""}, ${s.attempts ?? "?"} attempt(s), ${s.rerolls || 0} manual re-roll(s) of ${rerollMax(REROLL_APPROVALS, c.id, c.phase)}`,
         `${s.review?.note ? `note: ${s.review.note}` : `left: stitched neighbourhood; middle: OSM overlay; right: current + ${Math.min(3, hist.length)} kept`}`,
-      ]), left: x, top: y });
-      if (draw) comps.push({ input: n.base, left: x, top: y + HEAD }, { input: n.overlay, left: x + P + 4, top: y + HEAD });
+      ], bg: "#1f1f1f", op: 1 });
+      if (draw) reviewJobs.push({ id: c.id, left: x, top: y + HEAD });
       for (let q = 0; draw && q < cands.length; q++) {
         const tx = x + 2 * (P + 4) + (q % 2) * (TH + 4), ty = y + HEAD + Math.floor(q / 2) * (TH + 4);
-        comps.push({ input: await sharp(cands[q].file).resize(TH, TH).png().toBuffer(), left: tx, top: ty });
-        comps.push({ input: label(TH, 18, [cands[q].name.slice(0, 26)], "#000", 0.65), left: tx, top: ty + TH - 18 });
+        thumbJobs.push({ file: cands[q].file, size: TH, left: tx, top: ty });
+        labels.push({ left: tx, top: ty + TH - 18, w: TH, h: 18, lines: [cands[q].name.slice(0, 26)], bg: "#000", op: 0.65 });
       }
       md.push(`| ${c.id} | ${s.status} | ${(s.reasons || []).join(", ") || "-"} | ${s.prompt_version || "-"} | ${s.rerolls || 0} of ${rerollMax(REROLL_APPROVALS, c.id, c.phase)} | ${s.review ? `${s.review.mark}${s.review.note ? `: ${s.review.note}` : ""}` : "not reviewed"} | ${hist.map((h) => `\`${h}\``).join("<br>") || "-"} |`);
     }
@@ -255,17 +297,43 @@ export async function sheet() {
       const c = rest[k], s = cov.cells[c.id];
       const x = GAP + (k % perRow) * (RT + 6), ty = y + Math.floor(k / perRow) * (RT + 6);
       if (k % perRow === 0) breaks.push(ty);
-      comps.push({ input: await sharp(path.join(T, "stitched", index.cells[c.id].file)).resize(RT, RT).png().toBuffer(), left: x, top: ty });
-      comps.push({ input: label(RT, 18, [`${c.id}${s.review?.mark === "accept" ? " (accepted)" : ""}`], "#000", 0.65), left: x, top: ty + RT - 18 });
+      thumbJobs.push({ file: path.join(T, "stitched", index.cells[c.id].file), size: RT, left: x, top: ty });
+      labels.push({ left: x, top: ty + RT - 18, w: RT, h: 18, lines: [`${c.id}${s.review?.mark === "accept" ? " (accepted)" : ""}`], bg: "#000", op: 0.65 });
     }
     y += Math.ceil(rest.length / perRow) * (RT + 6) + GAP;
     if (!draw) { console.log(`qa/${a.key}.jpg: unchanged`); continue; }
     const pages = sheetPages(breaks, y);
+    const conc = Math.max(4, Math.min(12, defaultThreads() * 2));
     for (let n = 0; n < pages.length; n++) {
-      const { top, bottom } = pages[n], name = `${a.key}${n ? `-${n + 1}` : ""}.jpg`;
-      const part = comps.filter((c) => c.top >= top && c.top < bottom).map((c) => ({ ...c, top: c.top - top }));
-      await sharp({ create: { width: W, height: bottom - top, channels: 3, background: { r: 245, g: 243, b: 238 } } }).composite(part).jpeg({ quality: 82 }).toFile(path.join(T, "qa", name));
-      console.log(`qa/${name}: ${review.length} to review, ${rest.length} other in the area (${W}x${bottom - top})`);
+      const { top, bottom } = pages[n], pageH = bottom - top, name = `${a.key}${n ? `-${n + 1}` : ""}.jpg`;
+      const pageBuf = Buffer.alloc(W * pageH * 3, Buffer.from([245, 243, 238]));
+      const pageRevs = reviewJobs.filter((r) => r.top >= top && r.top < bottom);
+      let rIdx = 0;
+      await Promise.all(Array.from({ length: Math.min(4, pageRevs.length) }, async () => {
+        while (rIdx < pageRevs.length) {
+          const rj = pageRevs[rIdx++];
+          const nb = await neighbourhood(rj.id, index, scale);
+          blitRgb(pageBuf, W, nb.baseRaw, nb.S, nb.S, rj.left, rj.top - top);
+          blitRgb(pageBuf, W, nb.overlayRaw, nb.S, nb.S, rj.left + P + 4, rj.top - top);
+        }
+      }));
+      const pageThumbs = thumbJobs.filter((t) => t.top >= top && t.top < bottom);
+      let tIdx = 0;
+      await Promise.all(Array.from({ length: Math.min(conc, pageThumbs.length) }, async () => {
+        while (tIdx < pageThumbs.length) {
+          const tj = pageThumbs[tIdx++];
+          const raw = await sharp(tj.file).removeAlpha().resize(tj.size, tj.size).raw().toBuffer();
+          blitRgb(pageBuf, W, raw, tj.size, tj.size, tj.left, tj.top - top);
+        }
+      }));
+      const pageLabels = labels.filter((l) => l.top >= top && l.top < bottom);
+      let img = sharp(pageBuf, { raw: { width: W, height: pageH, channels: 3 } });
+      if (pageLabels.length) {
+        const svg = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${pageH}">${pageLabels.map((l) => labelInner(l.left, l.top - top, l.w, l.h, l.lines, l.bg, l.op)).join("")}</svg>`);
+        img = img.composite([{ input: svg, left: 0, top: 0 }]);
+      }
+      await img.jpeg({ quality: 82 }).toFile(path.join(T, "qa", name));
+      console.log(`qa/${name}: ${review.length} to review, ${rest.length} other in the area (${W}x${pageH})`);
     }
     // a sheet that got shorter must not leave an old last page behind
     for (let n = pages.length + 1; fs.existsSync(path.join(T, "qa", `${a.key}-${n}.jpg`)); n++) fs.rmSync(path.join(T, "qa", `${a.key}-${n}.jpg`));

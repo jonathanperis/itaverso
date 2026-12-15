@@ -12,7 +12,7 @@
 //!
 //! The constants mirror `tools/grid/params.json`; a test checks they still match.
 
-use std::f64::consts::PI;
+use std::{f64::consts::PI, sync::OnceLock};
 
 /// A point in geodetic coordinates (WGS84).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -103,44 +103,65 @@ struct Frame {
     right: Vec3,
     up: Vec3,
     dir: Vec3,
+    sh: f64,
+    ch: f64,
+    st: f64,
+    ct: f64,
 }
 
-fn frame() -> Frame {
-    let (sl, cl) = rad(ORIGIN.lat).sin_cos();
-    let (so, co) = rad(ORIGIN.lon).sin_cos();
-    let (sh, ch) = rad(HEADING_DEG).sin_cos();
-    let (st, ct) = rad(-PITCH_DEG).sin_cos();
-    Frame {
-        origin: geodetic_to_ecef(ORIGIN),
-        enu: [
-            [-so, co, 0.0],
-            [-sl * co, -sl * so, cl],
-            [cl * co, cl * so, sl],
-        ],
-        right: [ch, -sh, 0.0],
-        up: [sh * st, ch * st, ct],
-        dir: [sh * ct, ch * ct, -st],
-    }
+static FRAME: OnceLock<Frame> = OnceLock::new();
+
+fn frame() -> &'static Frame {
+    FRAME.get_or_init(|| {
+        let (sl, cl) = rad(ORIGIN.lat).sin_cos();
+        let (so, co) = rad(ORIGIN.lon).sin_cos();
+        let (sh, ch) = rad(HEADING_DEG).sin_cos();
+        let (st, ct) = rad(-PITCH_DEG).sin_cos();
+        Frame {
+            origin: geodetic_to_ecef(ORIGIN),
+            enu: [
+                [-so, co, 0.0],
+                [-sl * co, -sl * so, cl],
+                [cl * co, cl * so, sl],
+            ],
+            right: [ch, -sh, 0.0],
+            up: [sh * st, ch * st, ct],
+            dir: [sh * ct, ch * ct, -st],
+            sh,
+            ch,
+            st,
+            ct,
+        }
+    })
 }
 
-/// ECEF → ENU at [`ORIGIN`] (step 2).
-pub fn ecef_to_enu(x: Vec3) -> Vec3 {
-    let f = frame();
+fn ecef_to_enu_with(f: &Frame, x: Vec3) -> Vec3 {
     let d = [x[0] - f.origin[0], x[1] - f.origin[1], x[2] - f.origin[2]];
     [dot(f.enu[0], d), dot(f.enu[1], d), dot(f.enu[2], d)]
 }
 
+fn enu_vec_to_ecef_with(f: &Frame, v: Vec3) -> Vec3 {
+    std::array::from_fn(|k| v[0] * f.enu[0][k] + v[1] * f.enu[1][k] + v[2] * f.enu[2][k])
+}
+
+fn enu_to_ecef_with(f: &Frame, v: Vec3) -> Vec3 {
+    let d = enu_vec_to_ecef_with(f, v);
+    std::array::from_fn(|k| f.origin[k] + d[k])
+}
+
+/// ECEF → ENU at [`ORIGIN`] (step 2).
+pub fn ecef_to_enu(x: Vec3) -> Vec3 {
+    ecef_to_enu_with(frame(), x)
+}
+
 /// ENU direction → ECEF direction (no translation).
 pub fn enu_vec_to_ecef(v: Vec3) -> Vec3 {
-    let f = frame();
-    std::array::from_fn(|k| v[0] * f.enu[0][k] + v[1] * f.enu[1][k] + v[2] * f.enu[2][k])
+    enu_vec_to_ecef_with(frame(), v)
 }
 
 /// ENU point → ECEF point.
 pub fn enu_to_ecef(v: Vec3) -> Vec3 {
-    let f = frame();
-    let d = enu_vec_to_ecef(v);
-    std::array::from_fn(|k| f.origin[k] + d[k])
+    enu_to_ecef_with(frame(), v)
 }
 
 /// Camera right, up and view direction in ENU (step 3).
@@ -174,7 +195,7 @@ pub struct ImagePoint {
 /// Geodetic → image plane (steps 1–3).
 pub fn lonlat_to_image(p: LonLat) -> ImagePoint {
     let f = frame();
-    let enu = ecef_to_enu(geodetic_to_ecef(p));
+    let enu = ecef_to_enu_with(f, geodetic_to_ecef(p));
     ImagePoint {
         x: dot(enu, f.right),
         y: dot(enu, f.up),
@@ -219,16 +240,14 @@ pub fn lonlat_to_cell(p: LonLat) -> Cell {
 /// Four iterations round-trip to well under 1 mm inside the coverage area.
 pub fn px_to_lonlat(px: f64, py: f64, h: f64) -> LonLat {
     let f = frame();
-    let (sh, ch) = rad(HEADING_DEG).sin_cos();
-    let (st, ct) = rad(-PITCH_DEG).sin_cos();
     let (x, y) = (px * METRES_PER_PX, -py * METRES_PER_PX);
     let mut u = h;
     let mut out = ORIGIN;
     for _ in 0..4 {
-        let s = (y - u * ct) / st; // ground distance along the view heading
-        let e = x * f.right[0] + s * sh;
-        let n = x * f.right[1] + s * ch;
-        let g = ecef_to_geodetic(enu_to_ecef([e, n, u]));
+        let s = (y - u * f.ct) / f.st; // ground distance along the view heading
+        let e = x * f.right[0] + s * f.sh;
+        let n = x * f.right[1] + s * f.ch;
+        let g = ecef_to_geodetic(enu_to_ecef_with(f, [e, n, u]));
         out = LonLat::new(g.lon, g.lat, h);
         u += h - g.h;
     }
@@ -283,9 +302,9 @@ pub fn cell_camera(c: Cell, back_m: f64) -> CellCamera {
     let y = -f64::from(c.j) * CELL_PX * METRES_PER_PX;
     let enu: Vec3 = std::array::from_fn(|k| x * f.right[k] + y * f.up[k] - back_m * f.dir[k]);
     CellCamera {
-        position: enu_to_ecef(enu),
-        direction: enu_vec_to_ecef(f.dir),
-        up: enu_vec_to_ecef(f.up),
+        position: enu_to_ecef_with(f, enu),
+        direction: enu_vec_to_ecef_with(f, f.dir),
+        up: enu_vec_to_ecef_with(f, f.up),
         frustum_width_m: FRAME_PX * METRES_PER_PX,
     }
 }

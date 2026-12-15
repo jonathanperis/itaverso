@@ -31,6 +31,7 @@
 //! sheet only when the ship layer (#57) ships.
 
 use std::{
+    borrow::Cow,
     collections::HashMap,
     fmt::Write as _,
     sync::{
@@ -46,7 +47,10 @@ use itaverso_proto::{
     live::{Entity, Payload, Vessel},
     pos_from_lonlat,
 };
-use serde::Deserialize;
+use serde::{
+    Deserialize, Deserializer,
+    de::{IgnoredAny, MapAccess, Visitor},
+};
 use tokio::{sync::watch, time::Instant};
 use tracing::{debug, info, warn};
 use yawc::{Frame, OpCode, Options, WebSocket};
@@ -193,29 +197,91 @@ impl std::fmt::Display for ParseError {
 }
 
 #[derive(Debug, Default, Deserialize)]
-struct Envelope {
-    #[serde(rename = "MessageType")]
-    message_type: Option<String>,
-    #[serde(rename = "MetaData", default)]
-    meta: Meta,
-    #[serde(rename = "Message", default)]
-    message: HashMap<String, serde_json::Value>,
-    #[serde(default)]
-    error: Option<String>,
+struct Envelope<'a> {
+    #[serde(borrow, rename = "MessageType")]
+    message_type: Option<Cow<'a, str>>,
+    #[serde(borrow, rename = "MetaData", default)]
+    meta: Meta<'a>,
+    #[serde(borrow, rename = "Message", default)]
+    message: RawMessage<'a>,
+    #[serde(borrow, default)]
+    error: Option<Cow<'a, str>>,
 }
 
 #[derive(Debug, Default, Deserialize)]
-struct Meta {
+struct Meta<'a> {
     #[serde(rename = "MMSI")]
     mmsi: Option<u64>,
-    #[serde(rename = "ShipName")]
-    ship_name: Option<String>,
+    #[serde(borrow, rename = "ShipName")]
+    ship_name: Option<Cow<'a, str>>,
+}
+
+#[derive(Debug, Default)]
+struct RawMessage<'a> {
+    position_report: Option<RawPosition<'a>>,
+    standard_class_b: Option<RawPosition<'a>>,
+    extended_class_b: Option<RawPosition<'a>>,
+    ship_static_data: Option<RawShipStatic<'a>>,
+    static_data_report: Option<RawStaticDataReport<'a>>,
+    other_key: Option<Cow<'a, str>>,
+    other_extra: Vec<Cow<'a, str>>,
+}
+
+impl<'a> RawMessage<'a> {
+    fn has_other(&self, kind: &str) -> bool {
+        self.other_key.as_deref() == Some(kind)
+            || self.other_extra.iter().any(|k| k.as_ref() == kind)
+    }
+}
+
+impl<'de: 'a, 'a> Deserialize<'de> for RawMessage<'a> {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct V<'a>(std::marker::PhantomData<&'a ()>);
+        impl<'de: 'a, 'a> Visitor<'de> for V<'a> {
+            type Value = RawMessage<'a>;
+            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str("aisstream Message object")
+            }
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+                let mut out = RawMessage::default();
+                while let Some(key) = map.next_key::<Cow<'de, str>>()? {
+                    match key.as_ref() {
+                        "PositionReport" => {
+                            out.position_report = Some(map.next_value()?);
+                        }
+                        "StandardClassBPositionReport" => {
+                            out.standard_class_b = Some(map.next_value()?);
+                        }
+                        "ExtendedClassBPositionReport" => {
+                            out.extended_class_b = Some(map.next_value()?);
+                        }
+                        "ShipStaticData" => {
+                            out.ship_static_data = Some(map.next_value()?);
+                        }
+                        "StaticDataReport" => {
+                            out.static_data_report = Some(map.next_value()?);
+                        }
+                        _ => {
+                            let _ = map.next_value::<IgnoredAny>()?;
+                            if out.other_key.is_none() {
+                                out.other_key = Some(key);
+                            } else {
+                                out.other_extra.push(key);
+                            }
+                        }
+                    }
+                }
+                Ok(out)
+            }
+        }
+        deserializer.deserialize_map(V(std::marker::PhantomData))
+    }
 }
 
 /// The fields of the three position report types that the feed uses.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "PascalCase")]
-struct RawPosition {
+struct RawPosition<'a> {
     #[serde(rename = "UserID")]
     user_id: Option<u64>,
     latitude: Option<f64>,
@@ -227,7 +293,8 @@ struct RawPosition {
     navigational_status: Option<u8>,
     valid: Option<bool>,
     /// Extended class B only.
-    name: Option<String>,
+    #[serde(borrow)]
+    name: Option<Cow<'a, str>>,
     /// Extended class B only.
     #[serde(rename = "Type")]
     ship_type: Option<u16>,
@@ -235,10 +302,11 @@ struct RawPosition {
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "PascalCase")]
-struct RawShipStatic {
+struct RawShipStatic<'a> {
     #[serde(rename = "UserID")]
     user_id: Option<u64>,
-    name: Option<String>,
+    #[serde(borrow)]
+    name: Option<Cow<'a, str>>,
     #[serde(rename = "Type")]
     ship_type: Option<u16>,
     valid: Option<bool>,
@@ -247,18 +315,20 @@ struct RawShipStatic {
 /// Message 24: part A carries the name, part B the ship type.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "PascalCase")]
-struct RawStaticDataReport {
+struct RawStaticDataReport<'a> {
     #[serde(rename = "UserID")]
     user_id: Option<u64>,
     valid: Option<bool>,
-    report_a: Option<RawReportA>,
+    #[serde(borrow)]
+    report_a: Option<RawReportA<'a>>,
     report_b: Option<RawReportB>,
 }
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "PascalCase")]
-struct RawReportA {
-    name: Option<String>,
+struct RawReportA<'a> {
+    #[serde(borrow)]
+    name: Option<Cow<'a, str>>,
     valid: Option<bool>,
 }
 
@@ -270,7 +340,7 @@ struct RawReportB {
 }
 
 /// A 9-digit MMSI (0 is "not available").
-fn mmsi(id: Option<u64>, meta: &Meta) -> Option<u32> {
+fn mmsi(id: Option<u64>, meta: &Meta<'_>) -> Option<u32> {
     let id = id.filter(|&v| v != 0).or(meta.mmsi)?;
     (1..=999_999_999).contains(&id).then_some(id as u32)
 }
@@ -299,7 +369,7 @@ pub fn heading_deg(true_heading: Option<f64>, cog: Option<f64>) -> Option<f32> {
     heading.or(cog).map(|d| d as f32)
 }
 
-fn position(raw: RawPosition, meta: &Meta, class_a: bool) -> Vec<Report> {
+fn position(raw: RawPosition<'_>, meta: &Meta<'_>, class_a: bool) -> Vec<Report> {
     let Some(mmsi) = mmsi(raw.user_id, meta) else {
         return vec![];
     };
@@ -344,25 +414,31 @@ fn position(raw: RawPosition, meta: &Meta, class_a: bool) -> Vec<Report> {
 
 /// One aisstream text frame → what it says. Message types the feed does not use give nothing.
 pub fn parse_frame(text: &str) -> Result<Vec<Report>, ParseError> {
-    let env: Envelope = serde_json::from_str(text).map_err(|e| ParseError::Bad(e.to_string()))?;
+    let env: Envelope<'_> =
+        serde_json::from_str(text).map_err(|e| ParseError::Bad(e.to_string()))?;
     if let Some(e) = env.error {
-        return Err(ParseError::Server(e));
+        return Err(ParseError::Server(e.into_owned()));
     }
     let Some(kind) = env.message_type.as_deref() else {
         return Err(ParseError::Bad("no MessageType".into()));
     };
-    let Some(body) = env.message.get(kind) else {
-        return Err(ParseError::Bad(format!("no Message.{kind}")));
-    };
-    let de = |e: serde_json::Error| ParseError::Bad(format!("{kind}: {e}"));
     let meta = &env.meta;
+    let missing = || ParseError::Bad(format!("no Message.{kind}"));
     Ok(match kind {
-        "PositionReport" => position(RawPosition::deserialize(body).map_err(de)?, meta, true),
-        "StandardClassBPositionReport" | "ExtendedClassBPositionReport" => {
-            position(RawPosition::deserialize(body).map_err(de)?, meta, false)
+        "PositionReport" => {
+            let raw = env.message.position_report.ok_or_else(missing)?;
+            position(raw, meta, true)
+        }
+        "StandardClassBPositionReport" => {
+            let raw = env.message.standard_class_b.ok_or_else(missing)?;
+            position(raw, meta, false)
+        }
+        "ExtendedClassBPositionReport" => {
+            let raw = env.message.extended_class_b.ok_or_else(missing)?;
+            position(raw, meta, false)
         }
         "ShipStaticData" => {
-            let raw = RawShipStatic::deserialize(body).map_err(de)?;
+            let raw = env.message.ship_static_data.ok_or_else(missing)?;
             match mmsi(raw.user_id, meta) {
                 Some(mmsi) if raw.valid != Some(false) => vec![Report::Static(StaticReport {
                     mmsi,
@@ -373,7 +449,7 @@ pub fn parse_frame(text: &str) -> Result<Vec<Report>, ParseError> {
             }
         }
         "StaticDataReport" => {
-            let raw = RawStaticDataReport::deserialize(body).map_err(de)?;
+            let raw = env.message.static_data_report.ok_or_else(missing)?;
             match mmsi(raw.user_id, meta) {
                 Some(mmsi) if raw.valid != Some(false) => {
                     let name = raw
@@ -397,7 +473,12 @@ pub fn parse_frame(text: &str) -> Result<Vec<Report>, ParseError> {
                 _ => vec![],
             }
         }
-        _ => vec![],
+        _ => {
+            if !env.message.has_other(kind) {
+                return Err(missing());
+            }
+            vec![]
+        }
     })
 }
 
@@ -441,6 +522,7 @@ pub fn ttl(nav_status: u8) -> Duration {
 #[derive(Default)]
 pub struct Tracker {
     tracks: HashMap<u32, Track>,
+    vessels_count: usize,
 }
 
 impl Tracker {
@@ -476,12 +558,30 @@ impl Tracker {
             fix: None,
             static_at: at,
         });
-        let before = Self::entity(mmsi, track);
-        match report {
+        let changed = match report {
             Report::Position(p) => {
+                let name_changed = track.name.is_none()
+                    && p.meta_name.is_some()
+                    && track.meta_name.as_deref() != p.meta_name.as_deref();
                 if p.meta_name.is_some() {
                     track.meta_name = p.meta_name;
                 }
+                let changed = match &track.fix {
+                    None => {
+                        self.vessels_count += 1;
+                        true
+                    }
+                    Some(prev) => {
+                        name_changed
+                            || prev.speed_ms != p.speed_ms
+                            || prev.heading_deg != p.heading_deg
+                            || prev.nav_status != p.nav_status
+                            || prev.at_ms != at_ms
+                            || ((prev.lat != p.lat || prev.lon != p.lon)
+                                && pos_from_lonlat(prev.lon, prev.lat)
+                                    != pos_from_lonlat(p.lon, p.lat))
+                    }
+                };
                 track.fix = Some(Fix {
                     lat: p.lat,
                     lon: p.lon,
@@ -491,23 +591,32 @@ impl Tracker {
                     at,
                     at_ms,
                 });
+                changed
             }
             Report::Static(s) => {
                 track.static_at = at;
+                let mut entity_changed = false;
                 if s.name.is_some() {
+                    if track.fix.is_some() {
+                        let old_eff = track.name.as_deref().or(track.meta_name.as_deref());
+                        entity_changed |= old_eff != s.name.as_deref();
+                    }
                     track.name = s.name;
                 }
                 if s.ship_type.is_some() {
+                    if track.fix.is_some() {
+                        entity_changed |= track.ship_type.unwrap_or(0) != s.ship_type.unwrap_or(0);
+                    }
                     track.ship_type = s.ship_type;
                 }
+                entity_changed
             }
-        }
-        match Self::entity(mmsi, track) {
-            Some(e) if Some(&e) != before.as_ref() => {
-                world.upsert(e);
-                true
-            }
-            _ => false,
+        };
+        if changed && let Some(e) = Self::entity(mmsi, track) {
+            world.upsert(e);
+            true
+        } else {
+            false
         }
     }
 
@@ -515,6 +624,7 @@ impl Tracker {
     /// static-only MMSIs after [`STATIC_TTL`]. Returns how many vessels left the world.
     pub fn expire(&mut self, world: &World, now: Instant) -> usize {
         let mut removed = 0;
+        let vessels_count = &mut self.vessels_count;
         self.tracks.retain(|mmsi, t| {
             let keep = match &t.fix {
                 Some(f) => now.saturating_duration_since(f.at) <= ttl(f.nav_status),
@@ -522,6 +632,7 @@ impl Tracker {
             };
             if !keep && t.fix.is_some() {
                 world.remove(entity_id(Kind::Vessel, u64::from(*mmsi)));
+                *vessels_count -= 1;
                 removed += 1;
             }
             keep
@@ -531,7 +642,7 @@ impl Tracker {
 
     /// Vessels with a position (the ones in the world).
     pub fn vessels(&self) -> usize {
-        self.tracks.values().filter(|t| t.fix.is_some()).count()
+        self.vessels_count
     }
 }
 
@@ -1200,5 +1311,18 @@ mod tests {
         assert!(out.contains("itaverso_ais_connected 0\n"));
         assert!(out.contains("itaverso_ais_reconnects_total 3\n"));
         assert!(out.contains("# TYPE itaverso_ais_last_message_timestamp_ms gauge\n"));
+    }
+
+    #[test]
+    fn escaped_strings_parse_cleanly() {
+        let frame = r#"{"Message":{"ShipStaticData":{"Name":"BARCO \"SOL\"\u0020","Type":70,"UserID":710000099,"Valid":true}},"MessageType":"ShipStaticData","MetaData":{"MMSI":710000099,"ShipName":"SOL\u0040"}}"#;
+        assert_eq!(
+            one(frame),
+            Report::Static(StaticReport {
+                mmsi: 710_000_099,
+                name: Some("BARCO \"SOL\"".into()),
+                ship_type: Some(70),
+            })
+        );
     }
 }

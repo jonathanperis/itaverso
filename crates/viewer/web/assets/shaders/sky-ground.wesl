@@ -71,20 +71,27 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         let cover = s.r;
         let low = s.g;
 
-        // soft patches, 300 m and 75 m octaves (z 8 px are 0.25 m), drifting with the wind;
-        // the share of ground in shadow follows the cover
-        let p = (w - g.drift.xy) / 1200.0;
-        let n = 0.7 * noise(p, 256, 17u) + 0.3 * noise(p * 4.0, 1024, 91u);
-        let edge = 1.0 - cover;
-        let blot = smoothstep(edge - 0.08, edge + 0.08, n) * step(0.02, cover);
-        // an overcast sky has no crisp shadows, just dimmer light
-        let overcast = smoothstep(0.65, 1.0, cover);
-        let shadow_max = SHADOW_MAX * clamp(g.tint.w, 0.0, 1.0);
-        shade = 1.0 - (1.0 - shade) * (1.0 - shadow_max * blot * (1.0 - 0.6 * overcast)) * (1.0 - OVERCAST_DIM * overcast);
+        // Skip expensive procedural noise octaves where neither cloud shadow nor fog contributes.
+        if cover > 0.02 || low > 0.08 {
+            // soft patches, 300 m and 75 m octaves (z 8 px are 0.25 m), drifting with the wind;
+            // the share of ground in shadow follows the cover
+            let p = (w - g.drift.xy) / 1200.0;
+            if cover > 0.02 {
+                let n = 0.7 * noise(p, 256, 17u) + 0.3 * noise(p * 4.0, 1024, 91u);
+                let edge = 1.0 - cover;
+                let blot = smoothstep(edge - 0.08, edge + 0.08, n);
+                // an overcast sky has no crisp shadows, just dimmer light
+                let overcast = smoothstep(0.65, 1.0, cover);
+                let shadow_max = SHADOW_MAX * clamp(g.tint.w, 0.0, 1.0);
+                shade = 1.0 - (1.0 - shade) * (1.0 - shadow_max * blot * (1.0 - 0.6 * overcast)) * (1.0 - OVERCAST_DIM * overcast);
+            }
 
-        // fog: a light veil, thicker in slow-moving banks
-        let f = noise(p * FOG_SCALE + vec2<f32>(31.0, 7.0), 180, 53u);
-        fog = FOG_MAX * smoothstep(0.08, 0.9, low) * (0.7 + 0.3 * f);
+            if low > 0.08 {
+                // fog: a light veil, thicker in slow-moving banks
+                let f = noise(p * FOG_SCALE + vec2<f32>(31.0, 7.0), 180, 53u);
+                fog = FOG_MAX * smoothstep(0.08, 0.9, low) * (0.7 + 0.3 * f);
+            }
+        }
     }
     let a = 1.0 - (1.0 - shade) * (1.0 - fog);
     if a < 0.002 {

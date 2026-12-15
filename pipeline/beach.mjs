@@ -45,31 +45,53 @@ export function beachLine(X) {
   cache.set(X, r);
   return r;
 }
-/** The sand zone at (X, Y), `d` px seaward of the line (negative: landward): strength 0..1 and repaint of sand; stream 0..1. Null off the zones. */
-export function sandZone(X, Y, d) {
+/** The sand zone at (X, Y), `d` px seaward of the line (negative: landward): writes [w, stream, full] into `out` and returns true, or returns false off the zones. */
+export function sandZoneInto(X, Y, d, out) {
   let w = 0, full = 0, any = false;
   // each zone gives its own strength at this depth; the strongest counts, so overlaps have no step
-  for (const [a, b, m, all] of ZONES) {
+  for (let i = 0; i < ZONES.length; i++) {
+    const z = ZONES[i], a = z[0], b = z[1];
     if (X <= a || X >= b) continue;
     any = true;
-    const e = s01(Math.min(X - a, b - X) / 120) * s01((m + d) / 48);
-    w = Math.max(w, e); full = Math.max(full, all * e);
+    const e = s01(Math.min(X - a, b - X) / 120) * s01((z[2] + d) / 48);
+    if (e > w) w = e;
+    const fe = z[3] * e;
+    if (fe > full) full = fe;
   }
-  if (!any) return null;
+  if (!any) return false;
   let stream = 0;
   // narrow, meandering and of uneven width, with soft banks; wider at the sea (d near 0)
-  for (const s of STREAMS) {
+  for (let i = 0; i < STREAMS.length; i++) {
+    const s = STREAMS[i];
     const mid = s + 20 * Math.sin(Y / 61 + s) + 9 * Math.sin(Y / 23.7) + 3 * Math.sin(Y / 9.1);
     const half = 5 + 3 * Math.sin(Y / 37 + s) + 8 * s01((d + 60) / 60);
-    stream = Math.max(stream, 1 - s01((Math.abs(X - mid) - half) / 16));
+    const st = 1 - s01((Math.abs(X - mid) - half) / 16);
+    if (st > stream) stream = st;
   }
-  return { w, stream, full };
+  out[0] = w; out[1] = stream; out[2] = full;
+  return true;
+}
+/** The sand zone at (X, Y), `d` px seaward of the line (negative: landward): strength 0..1 and repaint of sand; stream 0..1. Null off the zones. */
+export function sandZone(X, Y, d) {
+  const tmp = [0, 0, 0];
+  return sandZoneInto(X, Y, d, tmp) ? { w: tmp[0], stream: tmp[1], full: tmp[2] } : null;
 }
 const hash = (x, y) => { let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+/** Zero-alloc beach sand colour into `out` [r, g, b]. */
+export function sandColourInto(X, Y, d, out) {
+  const wet = 1 - 0.08 * (1 - s01(d / 90)), n = (hash(X >> 1, Y >> 1) - 0.5) * 6 + (hash(X >> 4, Y >> 3) - 0.5) * 4;
+  out[0] = 250 * wet + n; out[1] = 205 * wet + n; out[2] = 122 * wet + n;
+}
 /** Beach sand, wetter and darker towards the line (`d` px landward of it). */
 export function sandColour(X, Y, d) {
-  const wet = 1 - 0.08 * (1 - s01(d / 90)), n = (hash(X >> 1, Y >> 1) - 0.5) * 6 + (hash(X >> 4, Y >> 3) - 0.5) * 4;
-  return [250 * wet + n, 205 * wet + n, 122 * wet + n];
+  const out = [0, 0, 0];
+  sandColourInto(X, Y, d, out);
+  return out;
+}
+
+/** Pre-fetched beachLine variant of swellOrigin (avoids per-pixel Map lookup). */
+export function swellOriginFromLine(Y, coastY, l) {
+  return l ? coastY + (l.y - coastY) * l.w * (1 - s01((Y - l.y) / 600)) : coastY;
 }
 
 /**
@@ -78,6 +100,5 @@ export function sandColour(X, Y, d) {
  * two wave fields agree where they blend.
  */
 export function swellOrigin(X, Y, coastY = coastPy(X)) {
-  const l = beachLine(X);
-  return l ? coastY + (l.y - coastY) * l.w * (1 - s01((Y - l.y) / 600)) : coastY;
+  return swellOriginFromLine(Y, coastY, beachLine(X));
 }

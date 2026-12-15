@@ -14,56 +14,157 @@ use std::io::BufWriter;
 use std::path::{Path, PathBuf};
 
 fn main() {
-    match std::env::args().nth(1).as_deref() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    run_cli(&args);
+}
+
+fn run_cli(args: &[String]) {
+    if args.iter().any(|a| a == "--only-benchmark") {
+        let out = args
+            .iter()
+            .find(|a| *a != "--only-benchmark")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("assets"));
+        write_atlas(&out.join("sprites.png"));
+        return;
+    }
+    match args.first().map(String::as_str) {
         Some("--planes") => {
             // only the plane atlas, e.g. `gen-tiles --planes out/planes.png`
-            let p = PathBuf::from(
-                std::env::args()
-                    .nth(2)
-                    .unwrap_or_else(|| "planes.png".into()),
-            );
+            let p = PathBuf::from(args.get(1).map(String::as_str).unwrap_or("planes.png"));
             write_plane_atlas(&p);
         }
         Some("--ships") => {
             // only the ship atlas, e.g. `gen-tiles --ships out/ships.png`
-            let p = PathBuf::from(
-                std::env::args()
-                    .nth(2)
-                    .unwrap_or_else(|| "ships.png".into()),
-            );
+            let p = PathBuf::from(args.get(1).map(String::as_str).unwrap_or("ships.png"));
             write_ship_atlas(&p);
         }
         Some("--easter-eggs") => {
             // only the easter-eggs atlas, e.g. `gen-tiles --easter-eggs out/easter_eggs.png`
-            let p = PathBuf::from(
-                std::env::args()
-                    .nth(2)
-                    .unwrap_or_else(|| "easter_eggs.png".into()),
-            );
+            let p = PathBuf::from(args.get(1).map(String::as_str).unwrap_or("easter_eggs.png"));
             write_easter_egg_atlas(&p);
         }
         Some("--beach") => {
             // only the beach atlas, e.g. `gen-tiles --beach out/beach.png`
-            let p = PathBuf::from(
-                std::env::args()
-                    .nth(2)
-                    .unwrap_or_else(|| "beach.png".into()),
-            );
+            let p = PathBuf::from(args.get(1).map(String::as_str).unwrap_or("beach.png"));
             write_beach_atlas(&p);
         }
         arg => {
             let out = PathBuf::from(arg.unwrap_or("assets"));
             write_atlas(&out.join("sprites.png"));
-            write_plane_atlas(&out.join("planes.png"));
-            write_plane_atlas_sized(&out.join("planes_low.png"), LOW_CELL_PX);
-            write_ship_atlas(&out.join("ships.png"));
-            write_ship_atlas_sized(&out.join("ships_low.png"), LOW_CELL_PX);
-            write_easter_egg_atlas(&out.join("easter_eggs.png"));
-            write_easter_egg_atlas_sized(&out.join("easter_eggs_low.png"), LOW_CELL_PX);
-            write_beach_atlas(&out.join("beach.png"));
-            write_beach_atlas_sized(&out.join("beach_low.png"), BEACH_CELL);
+
+            let planes_hd = render_plane_atlas_buf(CELL_PX);
+            let pw = (6 * CELL_PX) as u32;
+            let ph = (9 * CELL_PX) as u32;
+            write_png(
+                &out.join("planes.png"),
+                pw,
+                ph,
+                png::ColorType::Rgba,
+                &planes_hd,
+            );
+            let planes_low = half_premul_rgba(&planes_hd, pw as usize, ph as usize);
+            write_png(
+                &out.join("planes_low.png"),
+                pw / 2,
+                ph / 2,
+                png::ColorType::Rgba,
+                &planes_low,
+            );
+
+            let ships_shapes = ship_shapes();
+            let ships_hd = render_octant_grid(CELL_PX, 8, 2.4, &ships_shapes);
+            let sw = (ships_shapes.len() * CELL_PX) as u32;
+            let sh = (8 * CELL_PX) as u32;
+            write_png(
+                &out.join("ships.png"),
+                sw,
+                sh,
+                png::ColorType::Rgba,
+                &ships_hd,
+            );
+            let ships_low = half_premul_rgba(&ships_hd, sw as usize, sh as usize);
+            write_png(
+                &out.join("ships_low.png"),
+                sw / 2,
+                sh / 2,
+                png::ColorType::Rgba,
+                &ships_low,
+            );
+
+            let ee_shapes = easter_egg_shapes();
+            let ee_hd = render_tiled_grid(CELL_PX, CELL_PX, 8, 4, 2.4, &ee_shapes);
+            let ew = (8 * CELL_PX) as u32;
+            let eh = (4 * CELL_PX) as u32;
+            write_png(
+                &out.join("easter_eggs.png"),
+                ew,
+                eh,
+                png::ColorType::Rgba,
+                &ee_hd,
+            );
+            let ee_low = half_premul_rgba(&ee_hd, ew as usize, eh as usize);
+            write_png(
+                &out.join("easter_eggs_low.png"),
+                ew / 2,
+                eh / 2,
+                png::ColorType::Rgba,
+                &ee_low,
+            );
+
+            let beach_hd = render_beach_atlas_buf(BEACH_HD_CELL);
+            let bw = (4 * BEACH_HD_CELL) as u32;
+            let bh = (4 * BEACH_HD_CELL) as u32;
+            write_png(
+                &out.join("beach.png"),
+                bw,
+                bh,
+                png::ColorType::Rgba,
+                &beach_hd,
+            );
+            let beach_low = half_premul_rgba(&beach_hd, bw as usize, bh as usize);
+            write_png(
+                &out.join("beach_low.png"),
+                bw / 2,
+                bh / 2,
+                png::ColorType::Rgba,
+                &beach_low,
+            );
         }
     }
+}
+
+/// Premultiplied 2x2 box downsample for `*_low.png` atlases (avoids dark alpha fringes and
+/// eliminates redundant full SDF evaluations).
+fn half_premul_rgba(src: &[u8], w: usize, h: usize) -> Vec<u8> {
+    let hw = w / 2;
+    let hh = h / 2;
+    let mut out = vec![0u8; hw * hh * 4];
+    for y in 0..hh {
+        for x in 0..hw {
+            let mut sum_rgb = [0u32; 3];
+            let mut sum_a = 0u32;
+            for dy in 0..2 {
+                for dx in 0..2 {
+                    let p = ((2 * y + dy) * w + (2 * x + dx)) * 4;
+                    let a = u32::from(src[p + 3]);
+                    sum_a += a;
+                    for (k, acc) in sum_rgb.iter_mut().enumerate() {
+                        *acc += u32::from(src[p + k]) * a;
+                    }
+                }
+            }
+            let q = (y * hw + x) * 4;
+            if sum_a == 0 {
+                continue;
+            }
+            for (k, &acc) in sum_rgb.iter().enumerate() {
+                out[q + k] = (acc + sum_a / 2).checked_div(sum_a).unwrap_or(0).min(255) as u8;
+            }
+            out[q + 3] = ((sum_a + 2) / 4).min(255) as u8;
+        }
+    }
+    out
 }
 
 fn write_png(path: &Path, w: u32, h: u32, ct: png::ColorType, data: &[u8]) {
@@ -174,8 +275,6 @@ fn write_atlas(path: &Path) {
 
 /// One cell of `planes.png` and `ships.png`, px (`Standard` tier).
 const CELL_PX: usize = 128;
-/// Half-resolution cell size for `DeviceTier::Low` mobile GPUs (#70, #264).
-const LOW_CELL_PX: usize = 64;
 
 /// Screen-space target directions (radians clockwise from `+x` with `+y` down) for compass
 /// octants `0..8` (N, NE, E, SE, S, SW, W, NW). Shapes are defined facing `+x`.
@@ -213,13 +312,20 @@ fn ell_hit(x: f32, y: f32, rx: f32, ry: f32) -> bool {
     (x / rx).powi(2) + (y / ry).powi(2) <= 1.0
 }
 
+fn outline_offsets(outline: f32) -> [(f32, f32); 12] {
+    std::array::from_fn(|i| {
+        let (s, co) = (i as f32 * std::f32::consts::TAU / 12.0).sin_cos();
+        (co * outline, s * outline)
+    })
+}
+
 /// Samples `shape` at canvas pixel `(px, py)` with 4x4 supersampling and dark warm outline.
 fn sample_outline_pixel(
     px: usize,
     py: usize,
     half: f32,
     scale: f32,
-    outline: f32,
+    offsets: &[(f32, f32); 12],
     ang: Option<f32>,
     shape: Shape,
 ) -> [u8; 4] {
@@ -237,10 +343,7 @@ fn sample_outline_pixel(
             };
             let Some(mut col) = shape(x, y) else { continue };
             if col[3] == 255 {
-                let edge = (0..12).any(|i| {
-                    let (s, co) = (i as f32 * std::f32::consts::TAU / 12.0).sin_cos();
-                    !solid(x + co * outline, y + s * outline)
-                });
+                let edge = offsets.iter().any(|&(ox, oy)| !solid(x + ox, y + oy));
                 if edge {
                     col = LINE;
                 }
@@ -262,6 +365,60 @@ fn sample_outline_pixel(
     out
 }
 
+fn render_cell_buf(
+    cell_px: usize,
+    half: f32,
+    scale: f32,
+    offsets: &[(f32, f32); 12],
+    ang: Option<f32>,
+    shape: Shape,
+) -> Vec<u8> {
+    let mut buf = vec![0u8; cell_px * cell_px * 4];
+    for py in 0..cell_px {
+        for px in 0..cell_px {
+            let p = sample_outline_pixel(px, py, half, scale, offsets, ang, shape);
+            let i = (py * cell_px + px) * 4;
+            buf[i..i + 4].copy_from_slice(&p);
+        }
+    }
+    buf
+}
+
+fn parallel_map<T: Sync, R: Send>(items: &[T], f: impl Fn(usize, &T) -> R + Sync) -> Vec<R> {
+    let n = items.len();
+    if n <= 1 {
+        return items.iter().enumerate().map(|(i, x)| f(i, x)).collect();
+    }
+    let workers = std::thread::available_parallelism()
+        .map(std::num::NonZeroUsize::get)
+        .unwrap_or(1)
+        .min(n);
+    if workers <= 1 {
+        return items.iter().enumerate().map(|(i, x)| f(i, x)).collect();
+    }
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let slots: Vec<std::sync::Mutex<Option<R>>> =
+        (0..n).map(|_| std::sync::Mutex::new(None)).collect();
+    std::thread::scope(|s| {
+        for _ in 0..workers {
+            s.spawn(|| {
+                loop {
+                    let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    if i >= n {
+                        break;
+                    }
+                    let res = f(i, &items[i]);
+                    *slots[i].lock().unwrap() = Some(res);
+                }
+            });
+        }
+    });
+    slots
+        .into_iter()
+        .map(|m| m.into_inner().unwrap().unwrap())
+        .collect()
+}
+
 /// Renders `cols` shapes rotated through `rows` rows (rows `0..8` follow [`OCTANT_ANGLES`],
 /// optional row `8` duplicates row `0` as a plane shadow silhouette reference) in normalized
 /// [`CELL_PX`] coordinates scaled down cleanly to `cell_px`.
@@ -270,20 +427,43 @@ fn render_octant_grid(cell_px: usize, rows: usize, outline: f32, shapes: &[Shape
     let mut img = vec![0u8; 4 * cols * cell_px * rows * cell_px];
     let half = cell_px as f32 / 2.0;
     let scale = CELL_PX as f32 / cell_px as f32;
-    for row in 0..rows {
-        let ang = Some(OCTANT_ANGLES[row % 8]);
-        for (cell, &shape) in shapes.iter().enumerate() {
-            for py in 0..cell_px {
-                for px in 0..cell_px {
-                    let mut p = sample_outline_pixel(px, py, half, scale, outline, ang, shape);
-                    if row >= 8 && p[3] > 0 {
-                        p[0] = 48;
-                        p[1] = 42;
-                        p[2] = 38;
-                    }
-                    let gy = row * cell_px + py;
-                    let i = (gy * cols * cell_px + cell * cell_px + px) * 4;
-                    img[i..i + 4].copy_from_slice(&p);
+    let offsets = outline_offsets(outline);
+
+    let render_rows = rows.min(8);
+    let mut jobs = Vec::with_capacity(render_rows * cols);
+    for row in 0..render_rows {
+        for col in 0..cols {
+            jobs.push((row, col));
+        }
+    }
+    let rendered = parallel_map(&jobs, |_, &(row, col)| {
+        let ang = Some(OCTANT_ANGLES[row]);
+        render_cell_buf(cell_px, half, scale, &offsets, ang, shapes[col])
+    });
+    let stride = cols * cell_px * 4;
+    for (&(row, col), cell_buf) in jobs.iter().zip(&rendered) {
+        for py in 0..cell_px {
+            let gy = row * cell_px + py;
+            let dst = gy * stride + col * cell_px * 4;
+            let src = py * cell_px * 4;
+            img[dst..dst + cell_px * 4].copy_from_slice(&cell_buf[src..src + cell_px * 4]);
+        }
+    }
+
+    // Row >= 8 reuses row (row % 8) silhouette directly, recolored to dark shadow ink.
+    for row in 8..rows {
+        let src_row = row % 8;
+        for py in 0..cell_px {
+            let src_gy = src_row * cell_px + py;
+            let dst_gy = row * cell_px + py;
+            let s0 = src_gy * stride;
+            let d0 = dst_gy * stride;
+            img.copy_within(s0..s0 + stride, d0);
+            for px in img[d0..d0 + stride].as_chunks_mut::<4>().0 {
+                if px[3] > 0 {
+                    px[0] = 48;
+                    px[1] = 42;
+                    px[2] = 38;
                 }
             }
         }
@@ -292,6 +472,7 @@ fn render_octant_grid(cell_px: usize, rows: usize, outline: f32, shapes: &[Shape
 }
 
 /// Renders `cols * rows` cells scaled from `base_cell_px` down to `out_cell_px`.
+/// Renders each unique shape in `shapes` once and copies across repeated tiles.
 fn render_tiled_grid(
     out_cell_px: usize,
     base_cell_px: usize,
@@ -303,36 +484,43 @@ fn render_tiled_grid(
     let mut img = vec![0u8; 4 * cols * out_cell_px * rows * out_cell_px];
     let half = out_cell_px as f32 / 2.0;
     let scale = base_cell_px as f32 / out_cell_px as f32;
+    let offsets = outline_offsets(outline);
+
+    let unique_cells = parallel_map(shapes, |_, &shape| {
+        render_cell_buf(out_cell_px, half, scale, &offsets, None, shape)
+    });
+    let stride = cols * out_cell_px * 4;
     for row in 0..rows {
         for col_idx in 0..cols {
-            let shape = shapes[(row * cols + col_idx) % shapes.len()];
+            let cell_buf = &unique_cells[(row * cols + col_idx) % shapes.len()];
             for py in 0..out_cell_px {
-                for px in 0..out_cell_px {
-                    let p = sample_outline_pixel(px, py, half, scale, outline, None, shape);
-                    let gy = row * out_cell_px + py;
-                    let i = (gy * cols * out_cell_px + col_idx * out_cell_px + px) * 4;
-                    img[i..i + 4].copy_from_slice(&p);
-                }
+                let gy = row * out_cell_px + py;
+                let dst = gy * stride + col_idx * out_cell_px * 4;
+                let src = py * out_cell_px * 4;
+                img[dst..dst + out_cell_px * 4]
+                    .copy_from_slice(&cell_buf[src..src + out_cell_px * 4]);
             }
         }
     }
     img
 }
 
-fn write_plane_atlas_sized(path: &Path, cell_px: usize) {
-    write_plane_atlas_grid(path, cell_px);
-}
-
-/// `planes.png`: 6 x 128 px cells, one per sprite group, in the order of
-/// `itaverso_shared::aircraft::Group::ALL`: narrow-body, wide-body, turboprop, light,
-/// helicopter, unknown. Seen from above, nose towards +x, in the map's palette: warm off-white
-/// with a dark warm outline and the terracotta accent on the tail. The viewer foreshortens and
-/// rotates them onto the ground, and uses the same alpha (blurred) for the shadow.
 fn write_plane_atlas(path: &Path) {
     write_plane_atlas_grid(path, CELL_PX);
 }
 
 fn write_plane_atlas_grid(path: &Path, cell_px: usize) {
+    let img = render_plane_atlas_buf(cell_px);
+    write_png(
+        path,
+        (6 * cell_px) as u32,
+        (9 * cell_px) as u32,
+        png::ColorType::Rgba,
+        &img,
+    );
+}
+
+fn render_plane_atlas_buf(cell_px: usize) -> Vec<u8> {
     /// A tapered, swept wing pair: leading edge at `x0` on the centre line, swept back by
     /// `sweep` at the tip, `span` per side, chord `c0` at the root and `c1` at the tip.
     fn wing(x: f32, y: f32, x0: f32, span: f32, sweep: f32, c0: f32, c1: f32) -> bool {
@@ -471,14 +659,7 @@ fn write_plane_atlas_grid(path: &Path, cell_px: usize) {
             None
         },
     ];
-    let img = render_octant_grid(cell_px, 9, 2.4, &shapes);
-    write_png(
-        path,
-        (shapes.len() * cell_px) as u32,
-        (9 * cell_px) as u32,
-        png::ColorType::Rgba,
-        &img,
-    );
+    render_octant_grid(cell_px, 9, 2.4, &shapes)
 }
 
 /// `ships.png`: 7 x 128 px cells, one per AIS vessel group, in the order of
@@ -712,16 +893,12 @@ fn ship_shapes() -> [Shape; 7] {
 }
 
 fn write_ship_atlas(path: &Path) {
-    write_ship_atlas_sized(path, CELL_PX);
-}
-
-fn write_ship_atlas_sized(path: &Path, cell_px: usize) {
     let shapes = ship_shapes();
-    let img = render_octant_grid(cell_px, 8, 2.4, &shapes);
+    let img = render_octant_grid(CELL_PX, 8, 2.4, &shapes);
     write_png(
         path,
-        (shapes.len() * cell_px) as u32,
-        (8 * cell_px) as u32,
+        (shapes.len() * CELL_PX) as u32,
+        (8 * CELL_PX) as u32,
         png::ColorType::Rgba,
         &img,
     );
@@ -872,16 +1049,12 @@ fn easter_egg_shapes() -> [Shape; 4] {
 }
 
 fn write_easter_egg_atlas(path: &Path) {
-    write_easter_egg_atlas_sized(path, CELL_PX);
-}
-
-fn write_easter_egg_atlas_sized(path: &Path, cell_px: usize) {
     let shapes = easter_egg_shapes();
-    let img = render_tiled_grid(cell_px, CELL_PX, 8, 4, 2.4, &shapes);
+    let img = render_tiled_grid(CELL_PX, CELL_PX, 8, 4, 2.4, &shapes);
     write_png(
         path,
-        (8 * cell_px) as u32,
-        (4 * cell_px) as u32,
+        (8 * CELL_PX) as u32,
+        (4 * CELL_PX) as u32,
         png::ColorType::Rgba,
         &img,
     );
@@ -890,6 +1063,7 @@ fn write_easter_egg_atlas_sized(path: &Path, cell_px: usize) {
 // ---------------------------------------------------------------- beach life atlas (#67)
 
 /// One cell of `beach.png`, px.
+#[allow(dead_code)]
 const BEACH_CELL: usize = 64;
 
 /// `beach.png`: 4 x 4 grid of 128 px cells (`64 px` on low tier) in the illustrated palette:
@@ -899,10 +1073,17 @@ const BEACH_CELL: usize = 64;
 const BEACH_HD_CELL: usize = 128;
 
 fn write_beach_atlas(path: &Path) {
-    write_beach_atlas_sized(path, BEACH_HD_CELL);
+    let img = render_beach_atlas_buf(BEACH_HD_CELL);
+    write_png(
+        path,
+        (4 * BEACH_HD_CELL) as u32,
+        (4 * BEACH_HD_CELL) as u32,
+        png::ColorType::Rgba,
+        &img,
+    );
 }
 
-fn write_beach_atlas_sized(path: &Path, cell_px: usize) {
+fn render_beach_atlas_buf(cell_px: usize) -> Vec<u8> {
     const CREAM: [u8; 4] = [246, 240, 226, 255];
     const TERRACOTTA: [u8; 4] = [180, 83, 46, 255];
     const BLUE: [u8; 4] = [46, 118, 168, 255];
@@ -1145,14 +1326,7 @@ fn write_beach_atlas_sized(path: &Path, cell_px: usize) {
         },
     ];
 
-    let img = render_tiled_grid(cell_px, BEACH_CELL, 4, 4, 1.8, &shapes);
-    write_png(
-        path,
-        (4 * cell_px) as u32,
-        (4 * cell_px) as u32,
-        png::ColorType::Rgba,
-        &img,
-    );
+    render_tiled_grid(cell_px, BEACH_CELL, 4, 4, 1.8, &shapes)
 }
 
 #[cfg(test)]
@@ -1240,6 +1414,78 @@ mod tests {
             (preader.info().width, preader.info().height),
             (6 * CELL_PX as u32, 9 * CELL_PX as u32)
         );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn only_benchmark_writes_only_sprites_and_default_writes_low_atlases() {
+        let dir = std::env::temp_dir().join(format!("itaverso-gen-bench-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+
+        let only_dir = dir.join("only");
+        run_cli(&[
+            "--only-benchmark".into(),
+            only_dir.to_string_lossy().into_owned(),
+        ]);
+        assert!(only_dir.join("sprites.png").exists());
+        assert!(!only_dir.join("planes.png").exists());
+        assert!(!only_dir.join("ships.png").exists());
+        assert!(!only_dir.join("easter_eggs.png").exists());
+        assert!(!only_dir.join("beach.png").exists());
+
+        let all_dir = dir.join("all");
+        run_cli(&[all_dir.to_string_lossy().into_owned()]);
+        for (hd, low) in [
+            ("planes.png", "planes_low.png"),
+            ("ships.png", "ships_low.png"),
+            ("easter_eggs.png", "easter_eggs_low.png"),
+            ("beach.png", "beach_low.png"),
+        ] {
+            let hd_dec =
+                png::Decoder::new(BufReader::new(fs::File::open(all_dir.join(hd)).unwrap()));
+            let low_dec =
+                png::Decoder::new(BufReader::new(fs::File::open(all_dir.join(low)).unwrap()));
+            let hd_r = hd_dec.read_info().unwrap();
+            let low_r = low_dec.read_info().unwrap();
+            assert_eq!(hd_r.info().width, low_r.info().width * 2, "{hd}");
+            assert_eq!(hd_r.info().height, low_r.info().height * 2, "{hd}");
+        }
+
+        // Verify planes row 8 is an exact shadow recoloring of row 0, and easter_eggs repeats 4 cells.
+        let p_buf = render_plane_atlas_buf(CELL_PX);
+        let p_stride = 6 * CELL_PX * 4;
+        for py in 0..CELL_PX {
+            for px in 0..6 * CELL_PX {
+                let r0 = &p_buf[(py * p_stride + px * 4)..][..4];
+                let r8 = &p_buf[((8 * CELL_PX + py) * p_stride + px * 4)..][..4];
+                assert_eq!(r0[3], r8[3]);
+                if r0[3] > 0 {
+                    assert_eq!(&r8[..3], &[48, 42, 38]);
+                }
+            }
+        }
+        let ee_shapes = easter_egg_shapes();
+        let ee_buf = render_tiled_grid(CELL_PX, CELL_PX, 8, 4, 2.4, &ee_shapes);
+        let ee_stride = 8 * CELL_PX * 4;
+        for k in 0..4usize {
+            for rep in 1..8usize {
+                let slot_a = k;
+                let slot_b = rep * 4 + k;
+                let (ra, ca) = (slot_a / 8, slot_a % 8);
+                let (rb, cb) = (slot_b / 8, slot_b % 8);
+                for py in 0..CELL_PX {
+                    let a0 = (ra * CELL_PX + py) * ee_stride + ca * CELL_PX * 4;
+                    let b0 = (rb * CELL_PX + py) * ee_stride + cb * CELL_PX * 4;
+                    assert_eq!(
+                        &ee_buf[a0..a0 + CELL_PX * 4],
+                        &ee_buf[b0..b0 + CELL_PX * 4],
+                        "easter_eggs cell {k} rep {rep}"
+                    );
+                }
+            }
+        }
+
         let _ = fs::remove_dir_all(&dir);
     }
 }

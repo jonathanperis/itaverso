@@ -90,11 +90,34 @@ PY
 
   mkdir -p "$work/up-$prefix"
   if (( new > 0 )); then
-    awk 'NR==FNR { m[$1]=1; next } ($1 in m) { print $1 "\t" $2 }' "$work/missing-$prefix" "$work/map-$prefix" \
-      | while IFS=$'\t' read -r key src_rel; do
-          mkdir -p "$work/up-$prefix/$(dirname "$key")"
-          cp "$src_dir/$src_rel" "$work/up-$prefix/$key"
-        done
+    python3 - "$work/missing-$prefix" "$work/map-$prefix" "$src_dir" "$work/up-$prefix" <<'PY'
+import os, shutil, sys
+
+missing_path, map_path, src_dir, dst_root = sys.argv[1:5]
+with open(missing_path, "r", encoding="utf-8") as f:
+    missing = {line.rstrip("\n") for line in f if line.rstrip("\n")}
+
+made_dirs = set()
+with open(map_path, "r", encoding="utf-8") as f:
+    for line in f:
+        line = line.rstrip("\n")
+        if not line:
+            continue
+        key, src_rel = line.split("\t", 1)
+        if key not in missing:
+            continue
+        missing.remove(key)
+        dst = os.path.join(dst_root, key)
+        parent = os.path.dirname(dst)
+        if parent not in made_dirs:
+            os.makedirs(parent, exist_ok=True)
+            made_dirs.add(parent)
+        src = os.path.join(src_dir, src_rel)
+        try:
+            os.link(src, dst)
+        except OSError:
+            shutil.copy2(src, dst)
+PY
   fi
   echo "prefix $prefix/: $total in the manifest, $new to upload, $((total - new)) already in R2"
 

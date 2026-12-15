@@ -343,3 +343,116 @@ async fn shutdown(mut srv: Server, ws: &mut Ws) {
         .unwrap()
         .unwrap();
 }
+
+#[tokio::test]
+async fn high_fanout_coalesced_broadcast_delivers_exact_filtered_deltas() {
+    use itaverso_proto::live::Weather;
+
+    let srv = start(1024).await;
+    let w_id = entity_id(Kind::Weather, 1);
+    srv.world.upsert(plane(A, 0.0, 0.0));
+    srv.world.upsert(plane(B, 50_000.0, 0.0));
+
+    // Connect 64 concurrent clients: 48 watching viewport A ([-1000..1000]), 16 watching viewport B
+    // ([49000..51000]).
+    let mut clients = Vec::with_capacity(64);
+    for i in 0..64 {
+        let mut ws = connect(srv.addr).await;
+        if i < 48 {
+            subscribe(&mut ws, -1000.0, -1000.0, 1000.0, 1000.0).await;
+        } else {
+            subscribe(&mut ws, 49_000.0, -1000.0, 51_000.0, 1000.0).await;
+        }
+        let snap = snapshot(&mut ws).await;
+        assert_eq!(snap.seq, 1);
+        let want = if i < 48 { [A] } else { [B] };
+        assert_eq!(ids(&snap.entities), want);
+        clients.push(ws);
+    }
+
+    // Multiple rapid mutations in one tick: A moves multiple times (last wins), C enters A,
+    // global Weather appears (passes EVERY viewport).
+    srv.world.upsert(plane(A, 5.0, 5.0));
+    srv.world.upsert(plane(A, 25.0, 35.0));
+    srv.world.upsert(plane(C, 200.0, 200.0));
+    srv.world.upsert(Entity {
+        id: w_id,
+        pos: Some(Vec2 { x: 0.0, y: 0.0 }),
+        heading_deg: None,
+        speed_ms: None,
+        altitude_m: None,
+        updated_ms: 1_700_000_000_000,
+        payload: Some(Payload::Weather(Box::new(Weather {
+            temperature_c: Some(25.0),
+            ..Weather::default()
+        }))),
+    });
+
+    let mut seqs = vec![1u64; 64];
+    for (idx, ws) in clients.iter_mut().enumerate() {
+        let mut got = HashSet::new();
+        while !got.contains(&w_id) || (idx < 48 && (!got.contains(&A) || !got.contains(&C))) {
+            let d = delta(ws).await;
+            seqs[idx] += 1;
+            assert_eq!(d.seq, seqs[idx]);
+            for e in d.upserts.iter().flatten() {
+                if idx < 48 {
+                    assert_ne!(e.id, B);
+                    if e.id == A {
+                        // Latest coalesced position (25.0, 35.0) wins if in final tick
+                        assert!(e.pos.unwrap().x >= 5.0);
+                    }
+                } else {
+                    assert!(e.id == w_id || e.id == B);
+                }
+                got.insert(e.id);
+            }
+        }
+    }
+
+    // Pure global Weather update reaches all 64 clients with sequential seqs.
+    srv.world.upsert(Entity {
+        id: w_id,
+        pos: Some(Vec2 { x: 0.0, y: 0.0 }),
+        heading_deg: None,
+        speed_ms: None,
+        altitude_m: None,
+        updated_ms: 1_700_000_001_000,
+        payload: Some(Payload::Weather(Box::new(Weather {
+            temperature_c: Some(26.5),
+            ..Weather::default()
+        }))),
+    });
+    for (idx, ws) in clients.iter_mut().enumerate() {
+        let d = delta(ws).await;
+        seqs[idx] += 1;
+        assert_eq!(d.seq, seqs[idx]);
+        assert_eq!(ids(&d.upserts), [w_id]);
+    }
+
+    // Graceful shutdown notifies every client.
+    srv.stop.unwrap().send(()).unwrap();
+    for ws in &mut clients {
+        let mut got_closing = false;
+        loop {
+            match timeout(Duration::from_secs(5), ws.next()).await.unwrap() {
+                Some(Ok(Message::Binary(b))) => {
+                    if let Some(ServerBody::Error(e)) = decode_server(&b).unwrap().body {
+                        got_closing |= e.code == ErrorCode::Closing;
+                    }
+                }
+                Some(Ok(Message::Close(Some(f)))) => {
+                    assert_eq!(u16::from(f.code), 1001);
+                    break;
+                }
+                other => panic!("expected close frame, got {other:?}"),
+            }
+        }
+        assert!(got_closing);
+    }
+    timeout(Duration::from_secs(5), srv.task)
+        .await
+        .expect("serve returns after shutdown")
+        .unwrap()
+        .unwrap();
+}

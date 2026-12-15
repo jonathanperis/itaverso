@@ -46,17 +46,39 @@ page.on('response', (r) => {
 });
 page.on('requestfailed', (r) => { if (cur && /\.webp/.test(r.url()) && r.failure()?.errorText !== 'net::ERR_ABORTED') cur.badTiles.push(`failed ${r.url().slice(-60)}`); });
 
+let booted = false;
+let canJump = false;
 for (let r = 0; r < rows; r++) {
   for (let c = 0; c < cols; c++) {
     const x = Math.round((c + 0.5) * (RECT.w / cols));
     const y = Math.round((r + 0.5) * (RECT.h / rows));
     cur = { r, c, view: `${x},${y},${SCALE}`, tiles: 0, badTiles: [], otherHost: [], console: [], errors: [] };
-    await page.goto(`${url}?view=${cur.view}&lang=pt`);
-    await page.waitForFunction(() => document.documentElement.dataset.phase === 'map', null, { timeout: 90_000 }).catch(() => cur.errors.push('map never loaded'));
-    // tiles settle: no new tile response for 1.5 s (max 15 s)
-    let last = -1, still = 0;
-    for (let k = 0; k < 30 && still < 3; k++) { await page.waitForTimeout(500); if (cur.tiles === last) still++; else { still = 0; last = cur.tiles; } }
-    await page.waitForTimeout(800); // fade-ins
+    if (!booted || !canJump) {
+      await page.goto(`${url}?view=${cur.view}&lang=pt`);
+      await page.waitForFunction(() => document.documentElement.dataset.phase === 'map', null, { timeout: 90_000 }).catch(() => cur.errors.push('map never loaded'));
+      if (!booted) {
+        canJump = await page.evaluate(() => typeof window.itaverso?.goTo === 'function');
+        booted = true;
+      }
+      const hasComplete = canJump && await page.evaluate(() => Boolean(window.itaverso?.marks?.viewport_complete));
+      if (hasComplete) {
+        await page.waitForTimeout(250);
+      } else {
+        // tiles settle: no new tile response for 1.5 s (max 15 s)
+        let last = -1, still = 0;
+        for (let k = 0; k < 30 && still < 3; k++) { await page.waitForTimeout(500); if (cur.tiles === last) still++; else { still = 0; last = cur.tiles; } }
+        await page.waitForTimeout(800); // fade-ins
+      }
+    } else {
+      const prevSeq = await page.evaluate(() => window.itaverso.marks.view_complete_seq ?? 0);
+      await page.evaluate(([gx, gy, gs]) => window.itaverso.goTo(gx, gy, gs, false), [x, y, SCALE]);
+      await page.waitForFunction(
+        (s) => (window.itaverso?.marks?.view_complete_seq ?? 0) > s,
+        prevSeq,
+        { timeout: 15_000 },
+      ).catch(() => cur.errors.push('view_complete timeout'));
+      await page.waitForTimeout(200); // 150 ms tile fade-in
+    }
     const shot = `${out}/v${String(r).padStart(2, '0')}_${String(c).padStart(2, '0')}.jpg`;
     const buf = await page.screenshot({ type: 'jpeg', quality: 70 });
     await writeFile(shot, buf);

@@ -80,6 +80,35 @@ async function luma(png) {
   return { y, w, h };
 }
 
+function quickselect(arr, k) {
+  let left = 0;
+  let right = arr.length - 1;
+  while (left < right) {
+    const mid = (left + right) >>> 1;
+    if (arr[mid] < arr[left]) { const t = arr[left]; arr[left] = arr[mid]; arr[mid] = t; }
+    if (arr[right] < arr[left]) { const t = arr[left]; arr[left] = arr[right]; arr[right] = t; }
+    if (arr[right] < arr[mid]) { const t = arr[mid]; arr[mid] = arr[right]; arr[right] = t; }
+    const pivot = arr[mid];
+    // 3-way partition handles large flat regions (many zeros) in strict O(N).
+    let lt = left, i = left, gt = right;
+    while (i <= gt) {
+      const v = arr[i];
+      if (v < pivot) {
+        arr[i] = arr[lt]; arr[lt] = v;
+        lt++; i++;
+      } else if (v > pivot) {
+        arr[i] = arr[gt]; arr[gt] = v;
+        gt--;
+      } else {
+        i++;
+      }
+    }
+    if (k < lt) right = lt - 1;
+    else if (k > gt) left = gt + 1;
+    else return;
+  }
+}
+
 export function metrics({ y, w, h }) {
   let s = 0, s2 = 0, n = 0;
   const g = new Float32Array((w - 2) * (h - 2));
@@ -90,15 +119,15 @@ export function metrics({ y, w, h }) {
       s += lap; s2 += lap * lap; n++;
       const gx = y[i - w + 1] + 2 * y[i + 1] + y[i + w + 1] - y[i - w - 1] - 2 * y[i - 1] - y[i + w - 1];
       const gy = y[i + w - 1] + 2 * y[i + w] + y[i + w + 1] - y[i - w - 1] - 2 * y[i - w] - y[i - w + 1];
-      g[(r - 1) * (w - 2) + c - 1] = Math.hypot(gx, gy) / 8; // Sobel / 8: px-to-px step in 0..255
+      g[(r - 1) * (w - 2) + c - 1] = Math.sqrt(gx * gx + gy * gy) * 0.125; // Sobel / 8: px-to-px step in 0..255
     }
   }
   const lapVar = s2 / n - (s / n) ** 2;
-  g.sort();
-  const top = g.subarray(Math.floor(g.length * 0.9));
+  const k = Math.floor(g.length * 0.9);
+  quickselect(g, k);
   let a = 0;
-  for (const v of top) a += v;
-  return { lap: +((lapVar * 1000) / 255 ** 2).toFixed(2), acut: +(a / top.length).toFixed(2) };
+  for (let i = k; i < g.length; i++) a += g[i];
+  return { lap: +((lapVar * 1000) / 255 ** 2).toFixed(2), acut: +(a / (g.length - k)).toFixed(2) };
 }
 
 const median = (xs) => { const s = [...xs].sort((a, b) => a - b); return s[Math.floor(s.length / 2)]; };
@@ -121,18 +150,33 @@ for (const [pname, profile] of Object.entries(PROFILES)) {
     tiles++;
     tileBytes += Number(r.headers()['content-length'] ?? 0) || (await r.body().catch(() => Buffer.alloc(0))).length;
   });
+  let booted = false;
   for (const v of VIEWS.filter((v) => !pick || pick.includes(v.key))) {
+    const [vx, vy, vs] = v.view.split(',').map(Number);
     const per = [];
     let level = null;
     for (let k = 0; k < runs; k++) {
       tiles = 0; tileBytes = 0;
-      await page.goto(`http://127.0.0.1:${port}/?backend=webgl2&debug=1&lang=pt&view=${v.view}${extra}`);
-      await page.addStyleTag({ content: '#hud, #bar, #result { display: none !important; }' });
-      await page.waitForFunction(() => document.documentElement.dataset.phase === 'map', null, { timeout: 90_000 });
-      // tiles settle: no new tile response for 1.5 s (max 15 s), then the 150 ms fade-ins
-      let last = -1, still = 0;
-      for (let i = 0; i < 30 && still < 3; i++) { await page.waitForTimeout(500); if (tiles === last) still++; else { still = 0; last = tiles; } }
-      await page.waitForTimeout(800);
+      if (!booted) {
+        await page.goto(`http://127.0.0.1:${port}/?backend=webgl2&debug=1&lang=pt&view=${v.view}${extra}`);
+        await page.addStyleTag({ content: '#hud, #bar, #result { display: none !important; }' });
+        await page.waitForFunction(
+          () => window.itaverso?.marks?.viewport_complete && document.documentElement.dataset.phase === 'map',
+          null,
+          { timeout: 90_000 },
+        );
+        await page.waitForTimeout(250);
+        booted = true;
+      } else {
+        const prevSeq = await page.evaluate(() => window.itaverso.marks.view_complete_seq ?? 0);
+        await page.evaluate(([x, y, s]) => window.itaverso.goTo(x, y, s, false), [vx, vy, vs]);
+        await page.waitForFunction(
+          (s) => (window.itaverso?.marks?.view_complete_seq ?? 0) > s,
+          prevSeq,
+          { timeout: 30_000 },
+        );
+        await page.waitForTimeout(250);
+      }
       const png = await page.screenshot({ type: 'png' });
       // the level the wasm drew and whether every wanted tile was loaded (debug stats, 2 Hz)
       const st = await page.evaluate(() => new Promise((resolve) => {

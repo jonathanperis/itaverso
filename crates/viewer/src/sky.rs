@@ -111,7 +111,7 @@ const TEST_BOX: [f64; 4] = [-47.10, -24.35, -46.55, -23.95];
 const TEST_COLS: u16 = 50;
 const TEST_ROWS: u16 = 40;
 
-#[derive(ShaderType, Debug, Clone, Copy, Default)]
+#[derive(ShaderType, Debug, Clone, Copy, Default, PartialEq)]
 pub struct GroundParams {
     /// Mask u = x·a + y·b + c over Bevy world px (xyz).
     pub to_u: Vec4,
@@ -173,7 +173,7 @@ impl Material2d for GroundMaterial {
     }
 }
 
-#[derive(ShaderType, Debug, Clone, Copy, Default)]
+#[derive(ShaderType, Debug, Clone, Copy, Default, PartialEq)]
 pub struct AirParams {
     /// xy: viewport, CSS px; z: device pixel ratio; w: clock, s (wrapped).
     pub view: Vec4,
@@ -445,6 +445,7 @@ pub struct SkyLayer {
     speck_off: Vec2,
     rain_off: Vec2,
     last_center: Option<Vec2>,
+    last_bbox: Option<([f64; 4], Vec3, Vec3)>,
     pub ground_on: bool,
     pub air_on: bool,
 }
@@ -570,6 +571,7 @@ pub fn setup(
         speck_off: Vec2::ZERO,
         rain_off: Vec2::ZERO,
         last_center: None,
+        last_bbox: None,
         ground_on: false,
         air_on: false,
     });
@@ -694,29 +696,39 @@ pub fn update(
             layer.advect += (target - layer.advect) * (dt / ADVECT_EASE_S).min(1.0);
             layer.drift = wrap(layer.drift + cloud_vel * dt, NOISE_PERIOD_PX);
         }
-        if let Some(mut mat) = ground_mats.get_mut(&layer.ground_mat) {
-            let (u, v) = mask.map_or((Vec3::ZERO, Vec3::ZERO), |m| mask_affine(m.bbox));
-            let p = GroundParams {
-                to_u: u.extend(0.0),
-                to_v: v.extend(0.0),
-                mask: Vec4::new(
-                    layer.advect.x,
-                    layer.advect.y,
-                    if mask.is_some() { 1.0 } else { 0.0 },
-                    darken,
-                ),
-                drift: Vec4::new(layer.drift.x, layer.drift.y, cam.dpr, 0.0),
-                tint: Vec3::from(light.tint).extend(light.sun_factor),
-            };
-            // touching the asset re-uploads its uniform: only when something changed
-            if mat.params.mask != p.mask
-                || mat.params.drift != p.drift
-                || mat.params.to_u != p.to_u
-                || mat.params.to_v != p.to_v
-                || mat.params.tint != p.tint
-            {
-                mat.params = p;
+        let (u, v) = match mask {
+            Some(m) => {
+                if let Some((bbox, u, v)) = layer.last_bbox
+                    && bbox == m.bbox
+                {
+                    (u, v)
+                } else {
+                    let (u, v) = mask_affine(m.bbox);
+                    layer.last_bbox = Some((m.bbox, u, v));
+                    (u, v)
+                }
             }
+            None => (Vec3::ZERO, Vec3::ZERO),
+        };
+        let p = GroundParams {
+            to_u: u.extend(0.0),
+            to_v: v.extend(0.0),
+            mask: Vec4::new(
+                layer.advect.x,
+                layer.advect.y,
+                if mask.is_some() { 1.0 } else { 0.0 },
+                darken,
+            ),
+            drift: Vec4::new(layer.drift.x, layer.drift.y, cam.dpr, 0.0),
+            tint: Vec3::from(light.tint).extend(light.sun_factor),
+        };
+        // touching the asset re-uploads its uniform: only call get_mut when something changed
+        if ground_mats
+            .get(&layer.ground_mat)
+            .is_some_and(|mat| mat.params != p)
+            && let Some(mut mat) = ground_mats.get_mut(&layer.ground_mat)
+        {
+            mat.params = p;
         }
     }
 
@@ -742,36 +754,45 @@ pub fn update(
     if air_on {
         let clock = (time.elapsed_secs_f64() % CLOCK_PERIOD_S) as f32;
         let [r, g, b] = light.tint;
-        if let Some(mut mat) = air_mats.get_mut(&layer.air_mat) {
-            mat.params = AirParams {
-                // the quad's real CSS size (overscanned), so the pattern pans 1:1 with the map
-                view: Vec4::new(
-                    cam.viewport.x * AIR_OVERSCAN,
-                    cam.viewport.y * AIR_OVERSCAN,
-                    cam.dpr,
-                    clock,
-                ),
-                offset: Vec4::new(
-                    layer.speck_off.x,
-                    layer.speck_off.y,
-                    layer.rain_off.x,
-                    layer.rain_off.y,
-                ),
-                rain: Vec4::new(rain, 0.3 + 0.15 * (rain / 0.75), fall.x, fall.y),
-                wind: Vec4::new(
-                    specks,
-                    smoothstep(WIND_MIN_MS, 12.0, sky.wind_ms),
-                    dir.x,
-                    dir.y,
-                ),
-                tint: Vec4::new(r, g, b, 1.0),
-            };
+        let p = AirParams {
+            // the quad's real CSS size (overscanned), so the pattern pans 1:1 with the map
+            view: Vec4::new(
+                cam.viewport.x * AIR_OVERSCAN,
+                cam.viewport.y * AIR_OVERSCAN,
+                cam.dpr,
+                clock,
+            ),
+            offset: Vec4::new(
+                layer.speck_off.x,
+                layer.speck_off.y,
+                layer.rain_off.x,
+                layer.rain_off.y,
+            ),
+            rain: Vec4::new(rain, 0.3 + 0.15 * (rain / 0.75), fall.x, fall.y),
+            wind: Vec4::new(
+                specks,
+                smoothstep(WIND_MIN_MS, 12.0, sky.wind_ms),
+                dir.x,
+                dir.y,
+            ),
+            tint: Vec4::new(r, g, b, 1.0),
+        };
+        if air_mats
+            .get(&layer.air_mat)
+            .is_some_and(|mat| mat.params != p)
+            && let Some(mut mat) = air_mats.get_mut(&layer.air_mat)
+        {
+            mat.params = p;
         }
-        if let Ok((mut tf, _)) = q.get_mut(layer.air) {
-            let c = cam.render_center();
-            tf.translation = Vec3::new(c.x, c.y, AIR_Z);
+        let target_pos = Vec3::new(cam.render_center().x, cam.render_center().y, AIR_Z);
+        let target_scale = (cam.viewport * cam.scale * AIR_OVERSCAN).extend(1.0);
+        if q.get(layer.air)
+            .is_ok_and(|(tf, _)| tf.translation != target_pos || tf.scale != target_scale)
+            && let Ok((mut tf, _)) = q.get_mut(layer.air)
+        {
+            tf.translation = target_pos;
             // a little larger than the screen, so a pixel-snapped edge never shows
-            tf.scale = (cam.viewport * cam.scale * AIR_OVERSCAN).extend(1.0);
+            tf.scale = target_scale;
         }
     }
 

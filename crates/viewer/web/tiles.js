@@ -11,18 +11,48 @@
 // `host` (the R2 bucket behind the CDN), they are content-addressed and immutable, at
 // `<host>/t/z/x/y-<hash>.webp`, where the hash is the tile's input hash from `manifest.txt`. A
 // redeploy then uploads only tiles that changed, and browsers and the CDN can cache them forever.
+const HASH_CACHE = new Map();
+
 export function tileHashes(manifestText) {
+  if (!manifestText) return new Map();
+  const cached = HASH_CACHE.get(manifestText);
+  if (cached) return cached;
   const m = new Map();
-  for (const line of manifestText.split('\n')) {
-    if (!line || line.startsWith('#')) continue;
-    const [z, x, y, h] = line.trim().split(/\s+/);
-    if (h) m.set(`${z}/${x}/${y}`, h);
+  const len = manifestText.length;
+  let pos = 0;
+  while (pos < len) {
+    let nl = manifestText.indexOf('\n', pos);
+    if (nl === -1) nl = len;
+    let i = pos;
+    pos = nl + 1;
+    while (i < nl && manifestText.charCodeAt(i) <= 32) i++;
+    if (i >= nl || manifestText.charCodeAt(i) === 35 /* '#' */) continue;
+    const z0 = i;
+    while (i < nl && manifestText.charCodeAt(i) > 32) i++;
+    const z1 = i;
+    while (i < nl && manifestText.charCodeAt(i) <= 32) i++;
+    const x0 = i;
+    while (i < nl && manifestText.charCodeAt(i) > 32) i++;
+    const x1 = i;
+    while (i < nl && manifestText.charCodeAt(i) <= 32) i++;
+    const y0 = i;
+    while (i < nl && manifestText.charCodeAt(i) > 32) i++;
+    const y1 = i;
+    while (i < nl && manifestText.charCodeAt(i) <= 32) i++;
+    const h0 = i;
+    while (i < nl && manifestText.charCodeAt(i) > 32) i++;
+    if (i > h0) {
+      m.set(`${manifestText.slice(z0, z1)}/${manifestText.slice(x0, x1)}/${manifestText.slice(y0, y1)}`, manifestText.slice(h0, i));
+    }
   }
+  if (HASH_CACHE.size > 8) HASH_CACHE.clear();
+  HASH_CACHE.set(manifestText, m);
   return m;
 }
 
 export function createTileLoader({ base, host = '', pathPrefix = 't', concurrency = 6, premultiply = false, onTile, onError }) {
   let hashes = null; // from manifest.txt, needed only with a host
+  let lastManifest = null;
   const urlFor = (key) => {
     const h = host && hashes?.get(key);
     return h ? `${host}/${pathPrefix}/${key}-${h}.webp` : `${base}${key}.webp`;
@@ -92,7 +122,13 @@ export function createTileLoader({ base, host = '', pathPrefix = 't', concurrenc
   }
 
   return {
-    setManifest(text) { hashes = tileHashes(text); },
+    setManifest(textOrMap) {
+      if (!host) return;
+      if (textOrMap instanceof Map) { hashes = textOrMap; lastManifest = null; return; }
+      if (textOrMap === lastManifest) return;
+      lastManifest = textOrMap;
+      hashes = tileHashes(textOrMap);
+    },
     // flat [z, x, y, ...]
     want(flat) {
       want = [];

@@ -26,7 +26,7 @@ use std::{
     fmt::Write as _,
     future::Future,
     sync::{
-        Arc,
+        Arc, OnceLock,
         atomic::{AtomicU64, Ordering::Relaxed},
     },
     time::Duration,
@@ -353,36 +353,42 @@ pub fn cell_centre(col: u16, row: u16) -> (f64, f64) {
     )
 }
 
-/// Band 13 brightness temperature (°C) of a pixel colour, from GIBS' colormap: the exact entry,
-/// else the nearest colour (a resampled edge).
-pub fn ir_celsius(rgb: [u8; 3]) -> f32 {
-    // Greys are read along the warm grey ramp only. The palette's few cold greys (its −70 °C
-    // band) interleave with the warm ramp's values (e.g. 102 is a −74.6 °C entry between the warm
-    // 101 and 103), so a grey alone can't tell them apart, and a warm surface misread as a
-    // deep-convection top would invent storm cloud. A real −70 °C top over Itanhaém is rare and
-    // sits inside coloured cold pixels, which are still matched below.
-    if rgb[0] == rgb[1]
-        && rgb[1] == rgb[2]
-        && let Some(t) = warm_grey(rgb[0])
-    {
-        return t;
-    }
-    let d = |c: [u8; 3]| -> u32 {
-        c.iter()
-            .zip(rgb)
-            .map(|(&a, b)| (i32::from(a) - i32::from(b)).unsigned_abs().pow(2))
-            .sum()
-    };
-    let (_, tenths) = palette_ir::IR_PALETTE
-        .iter()
-        .min_by_key(|(c, _)| d(*c))
-        .expect("the palette is not empty");
-    f32::from(*tenths) / 10.0
+const LUT_SIDE: usize = 32;
+const LUT_SHIFT: u8 = 3;
+const LUT_CUBE_SIZE: i32 = 1 << LUT_SHIFT;
+
+struct IrLut {
+    /// Exact temperature (°C) for every greyscale `[v, v, v]` pixel (`v in 0..=255`).
+    grey: [f32; 256],
+    /// Precomputed temperature (°C) for each entry of `IR_PALETTE`.
+    palette_c: [f32; palette_ir::IR_PALETTE.len()],
+    /// Per `32×32×32` cube (`8×8×8` RGB box): `< 237` is the unique winning palette index for the
+    /// entire cube; `>= 237` indexes `ranges[tag - 237]` in `candidates`.
+    cells: Box<[u16; LUT_SIDE * LUT_SIDE * LUT_SIDE]>,
+    ranges: Vec<(u32, u16)>,
+    candidates: Vec<u8>,
 }
 
-/// Cloud-top °C of grey `v` on the palette's warm grey ramp (grey entries warmer than −50 °C),
-/// interpolated between its two nearest ramp entries; `None` outside the ramp.
-fn warm_grey(v: u8) -> Option<f32> {
+static IR_LUT: OnceLock<IrLut> = OnceLock::new();
+
+#[inline]
+fn rgb_dist_sq(a: [u8; 3], b: [u8; 3]) -> u32 {
+    let dr = i32::from(a[0]) - i32::from(b[0]);
+    let dg = i32::from(a[1]) - i32::from(b[1]);
+    let db = i32::from(a[2]) - i32::from(b[2]);
+    (dr * dr + dg * dg + db * db) as u32
+}
+
+fn nearest_palette_idx(rgb: [u8; 3]) -> usize {
+    palette_ir::IR_PALETTE
+        .iter()
+        .enumerate()
+        .min_by_key(|(_, (c, _))| rgb_dist_sq(*c, rgb))
+        .expect("the palette is not empty")
+        .0
+}
+
+fn ref_warm_grey(v: u8) -> Option<f32> {
     let ramp = || {
         palette_ir::IR_PALETTE
             .iter()
@@ -396,6 +402,145 @@ fn warm_grey(v: u8) -> Option<f32> {
     }
     let f = f32::from(v - below.0) / f32::from(above.0 - below.0);
     Some(below.1 + (above.1 - below.1) * f)
+}
+
+#[cfg(test)]
+pub(crate) fn ref_ir_celsius(rgb: [u8; 3]) -> f32 {
+    if rgb[0] == rgb[1]
+        && rgb[1] == rgb[2]
+        && let Some(t) = ref_warm_grey(rgb[0])
+    {
+        return t;
+    }
+    let idx = nearest_palette_idx(rgb);
+    f32::from(palette_ir::IR_PALETTE[idx].1) / 10.0
+}
+
+impl IrLut {
+    fn build() -> Self {
+        let n = palette_ir::IR_PALETTE.len();
+        let mut palette_c = [0.0f32; palette_ir::IR_PALETTE.len()];
+        for (i, (_, tenths)) in palette_ir::IR_PALETTE.iter().enumerate() {
+            palette_c[i] = f32::from(*tenths) / 10.0;
+        }
+        let mut grey = [0.0f32; 256];
+        for (v, slot) in grey.iter_mut().enumerate() {
+            let v_u8 = v as u8;
+            *slot = ref_warm_grey(v_u8)
+                .unwrap_or_else(|| palette_c[nearest_palette_idx([v_u8, v_u8, v_u8])]);
+        }
+
+        let mut cells: Box<[u16; LUT_SIDE * LUT_SIDE * LUT_SIDE]> =
+            vec![0u16; LUT_SIDE * LUT_SIDE * LUT_SIDE]
+                .into_boxed_slice()
+                .try_into()
+                .expect("exact LUT size");
+        let mut ranges = Vec::new();
+        let mut candidates = Vec::new();
+        let mut cube_cands = Vec::with_capacity(n);
+
+        for cr in 0..LUT_SIDE {
+            let r0 = (cr as i32) * LUT_CUBE_SIZE;
+            let r1 = r0 + LUT_CUBE_SIZE - 1;
+            for cg in 0..LUT_SIDE {
+                let g0 = (cg as i32) * LUT_CUBE_SIZE;
+                let g1 = g0 + LUT_CUBE_SIZE - 1;
+                for cb in 0..LUT_SIDE {
+                    let b0 = (cb as i32) * LUT_CUBE_SIZE;
+                    let b1 = b0 + LUT_CUBE_SIZE - 1;
+                    let best =
+                        nearest_palette_idx([(r0 + 4) as u8, (g0 + 4) as u8, (b0 + 4) as u8]);
+                    let p = palette_ir::IR_PALETTE[best].0;
+                    let (pr, pg, pb) = (i32::from(p[0]), i32::from(p[1]), i32::from(p[2]));
+                    let p_norm = pr * pr + pg * pg + pb * pb;
+
+                    cube_cands.clear();
+                    for (j, (q, _)) in palette_ir::IR_PALETTE.iter().enumerate() {
+                        if j == best {
+                            cube_cands.push(j as u8);
+                            continue;
+                        }
+                        let (qr, qg, qb) = (i32::from(q[0]), i32::from(q[1]), i32::from(q[2]));
+                        let q_norm = qr * qr + qg * qg + qb * qb;
+                        // Minimize ||x - Q||^2 - ||x - P||^2 over the box [r0..=r1]×[g0..=g1]×[b0..=b1].
+                        let xr = if qr > pr { r1 } else { r0 };
+                        let xg = if qg > pg { g1 } else { g0 };
+                        let xb = if qb > pb { b1 } else { b0 };
+                        let min_diff = (q_norm - p_norm)
+                            - 2 * ((qr - pr) * xr + (qg - pg) * xg + (qb - pb) * xb);
+                        let can_win = if j < best {
+                            min_diff <= 0
+                        } else {
+                            min_diff < 0
+                        };
+                        if can_win {
+                            cube_cands.push(j as u8);
+                        }
+                    }
+
+                    let cell_idx = (cr << 10) | (cg << 5) | cb;
+                    if cube_cands.len() == 1 {
+                        cells[cell_idx] = u16::from(cube_cands[0]);
+                    } else {
+                        let start = candidates.len() as u32;
+                        let len = cube_cands.len() as u16;
+                        candidates.extend_from_slice(&cube_cands);
+                        let tag = n + ranges.len();
+                        ranges.push((start, len));
+                        cells[cell_idx] = tag as u16;
+                    }
+                }
+            }
+        }
+
+        Self {
+            grey,
+            palette_c,
+            cells,
+            ranges,
+            candidates,
+        }
+    }
+}
+
+#[inline]
+fn ir_lut() -> &'static IrLut {
+    IR_LUT.get_or_init(IrLut::build)
+}
+
+/// Band 13 brightness temperature (°C) of a pixel colour, from GIBS' colormap: the exact entry,
+/// else the nearest colour (a resampled edge).
+pub fn ir_celsius(rgb: [u8; 3]) -> f32 {
+    let lut = ir_lut();
+    // Greys are read along the warm grey ramp only. The palette's few cold greys (its −70 °C
+    // band) interleave with the warm ramp's values (e.g. 102 is a −74.6 °C entry between the warm
+    // 101 and 103), so a grey alone can't tell them apart, and a warm surface misread as a
+    // deep-convection top would invent storm cloud. A real −70 °C top over Itanhaém is rare and
+    // sits inside coloured cold pixels, which are still matched below.
+    if rgb[0] == rgb[1] && rgb[1] == rgb[2] {
+        return lut.grey[usize::from(rgb[0])];
+    }
+    let cell_idx = (usize::from(rgb[0] >> LUT_SHIFT) << 10)
+        | (usize::from(rgb[1] >> LUT_SHIFT) << 5)
+        | usize::from(rgb[2] >> LUT_SHIFT);
+    let tag = usize::from(lut.cells[cell_idx]);
+    let palette_len = palette_ir::IR_PALETTE.len();
+    if tag < palette_len {
+        return lut.palette_c[tag];
+    }
+    let (start, len) = lut.ranges[tag - palette_len];
+    let slice = &lut.candidates[start as usize..start as usize + usize::from(len)];
+    let mut best_idx = usize::from(slice[0]);
+    let mut best_dist = rgb_dist_sq(palette_ir::IR_PALETTE[best_idx].0, rgb);
+    for &idx in &slice[1..] {
+        let i = usize::from(idx);
+        let dist = rgb_dist_sq(palette_ir::IR_PALETTE[i].0, rgb);
+        if dist < best_dist {
+            best_dist = dist;
+            best_idx = i;
+        }
+    }
+    lut.palette_c[best_idx]
 }
 
 // ---------------------------------------------------------------------------------------------

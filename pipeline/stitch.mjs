@@ -40,10 +40,10 @@ import sharp from "sharp";
 import { CELL_PX, FRAME_PX, FEATHER_PX, cellId } from "./grid.mjs";
 import { loadCells, buildOrder } from "./order.mjs";
 import { baseOrder, baseRect, BASE_STEP, BASE_MPP } from "./base.mjs";
-import { seaRegions } from "./seapool.mjs";
+import { createWorkerPool, defaultThreads, seaRegions } from "./seapool.mjs";
 import { SEA, SEA_IDS, SEA_MODEL, drawSea, drawSeaRegion } from "./sea.mjs";
 import { RIVER_IDS, RIVER_RECOLOUR, recolourRiver } from "./river.mjs";
-import { OSM_WATER_MODEL, SEA_CELL_SHARE, isWater, isSurf, classifyCore, WATER_MARGIN, cellWater, cellSeaShare, compositeWater, fitWaterTints, offsetSampler } from "./water.mjs";
+import { OSM_WATER_MODEL, SEA_CELL_SHARE, LINE_R, isWater, isSurf, classifyCore, isCellWet, WATER_MARGIN, buildCompositeClasses, extractCompositeCoreRgb, compositeWater, tintFieldGrid, solveOffsetField, extentOf, cellWater, cellSeaShare, fitWaterTints, offsetSampler } from "./water.mjs";
 import { EVEN_TONE, evenTone, applyShifts } from "./eventone.mjs";
 import { BEACH_MODEL } from "./beach.mjs";
 import { StepCache, stitchCodeHash, sha256 } from "./stitchcache.mjs";
@@ -197,55 +197,97 @@ function sampleField(f, x, y) {
  * from the nearest overlap block.
  */
 export function toneMatchField(px, c, filled, { FALL_PX = 768 } = {}) {
-  const known = new Array(NB * NB).fill(false);
-  const sums = Array.from({ length: NB * NB }, () => ({ n: 0, a: [0, 0, 0], aa: [0, 0, 0], b: [0, 0, 0], bb: [0, 0, 0] }));
+  const NB2 = NB * NB;
+  const known = new Uint8Array(NB2);
+  const sn = new Int32Array(NB2);
+  const sa0 = new Float64Array(NB2), sa1 = new Float64Array(NB2), sa2 = new Float64Array(NB2);
+  const saa0 = new Float64Array(NB2), saa1 = new Float64Array(NB2), saa2 = new Float64Array(NB2);
+  const sb0 = new Float64Array(NB2), sb1 = new Float64Array(NB2), sb2 = new Float64Array(NB2);
+  const sbb0 = new Float64Array(NB2), sbb1 = new Float64Array(NB2), sbb2 = new Float64Array(NB2);
+  let knownCount = 0;
   for (let by = 0; by < NB; by++) for (let bx = 0; bx < NB; bx++) {
-    const s = sums[by * NB + bx];
+    const bk = by * NB + bx;
+    let n = 0, a0 = 0, a1 = 0, a2 = 0, aa0 = 0, aa1 = 0, aa2 = 0;
+    let b0 = 0, b1 = 0, b2 = 0, bb0 = 0, bb1 = 0, bb2 = 0;
     for (let y = by * B; y < by * B + B; y += 2) for (let x = bx * B; x < bx * B + B; x += 2) {
       const p = y * W + x; if (!filled[p]) continue;
-      s.n++;
-      for (let ch = 0; ch < 3; ch++) { const a = px[p * 3 + ch], b = c[p * 3 + ch]; s.a[ch] += a; s.aa[ch] += a * a; s.b[ch] += b; s.bb[ch] += b * b; }
+      n++;
+      const p3 = p * 3;
+      const va0 = px[p3], va1 = px[p3 + 1], va2 = px[p3 + 2];
+      const vb0 = c[p3], vb1 = c[p3 + 1], vb2 = c[p3 + 2];
+      a0 += va0; aa0 += va0 * va0; b0 += vb0; bb0 += vb0 * vb0;
+      a1 += va1; aa1 += va1 * va1; b1 += vb1; bb1 += vb1 * vb1;
+      a2 += va2; aa2 += va2 * va2; b2 += vb2; bb2 += vb2 * vb2;
     }
-    known[by * NB + bx] = s.n >= (B * B) / 4 / 2; // at least half the block in the overlap
+    sn[bk] = n;
+    sa0[bk] = a0; sa1[bk] = a1; sa2[bk] = a2;
+    saa0[bk] = aa0; saa1[bk] = aa1; saa2[bk] = aa2;
+    sb0[bk] = b0; sb1[bk] = b1; sb2[bk] = b2;
+    sbb0[bk] = bb0; sbb1[bk] = bb1; sbb2[bk] = bb2;
+    if (n >= (B * B) / 4 / 2) { known[bk] = 1; knownCount++; } // at least half the block in the overlap
   }
-  if (!known.some(Boolean)) return { px, stats: null };
-  const gain = [0, 1, 2].map(() => new Float64Array(NB * NB).fill(1)), off = [0, 1, 2].map(() => new Float64Array(NB * NB));
+  if (!knownCount) return { px, stats: null };
+  const gain = [0, 1, 2].map(() => new Float64Array(NB2).fill(1)), off = [0, 1, 2].map(() => new Float64Array(NB2));
   for (let by = 0; by < NB; by++) for (let bx = 0; bx < NB; bx++) {
     const k = by * NB + bx; if (!known[k]) continue;
     // pool moments over the 3 x 3 known neighbourhood (96 px windows)
-    const t = { n: 0, a: [0, 0, 0], aa: [0, 0, 0], b: [0, 0, 0], bb: [0, 0, 0] };
+    let tn = 0, ta0 = 0, ta1 = 0, ta2 = 0, taa0 = 0, taa1 = 0, taa2 = 0;
+    let tb0 = 0, tb1 = 0, tb2 = 0, tbb0 = 0, tbb1 = 0, tbb2 = 0;
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-      const X = bx + dx, Y = by + dy; if (X < 0 || Y < 0 || X >= NB || Y >= NB || !known[Y * NB + X]) continue;
-      const s = sums[Y * NB + X]; t.n += s.n;
-      for (let ch = 0; ch < 3; ch++) { t.a[ch] += s.a[ch]; t.aa[ch] += s.aa[ch]; t.b[ch] += s.b[ch]; t.bb[ch] += s.bb[ch]; }
+      const X = bx + dx, Y = by + dy; if (X < 0 || Y < 0 || X >= NB || Y >= NB) continue;
+      const nbk = Y * NB + X; if (!known[nbk]) continue;
+      tn += sn[nbk];
+      ta0 += sa0[nbk]; taa0 += saa0[nbk]; tb0 += sb0[nbk]; tbb0 += sbb0[nbk];
+      ta1 += sa1[nbk]; taa1 += saa1[nbk]; tb1 += sb1[nbk]; tbb1 += sbb1[nbk];
+      ta2 += sa2[nbk]; taa2 += saa2[nbk]; tb2 += sb2[nbk]; tbb2 += sbb2[nbk];
     }
+    const ta = [ta0, ta1, ta2], taa = [taa0, taa1, taa2], tb = [tb0, tb1, tb2], tbb = [tbb0, tbb1, tbb2];
     for (let ch = 0; ch < 3; ch++) {
-      const ma = t.a[ch] / t.n, mb = t.b[ch] / t.n;
-      const sa = Math.sqrt(Math.max(0, t.aa[ch] / t.n - ma * ma)), sb = Math.sqrt(Math.max(0, t.bb[ch] / t.n - mb * mb));
+      const ma = ta[ch] / tn, mb = tb[ch] / tn;
+      const sa = Math.sqrt(Math.max(0, taa[ch] / tn - ma * ma)), sb = Math.sqrt(Math.max(0, tbb[ch] / tn - mb * mb));
       const g = sa > 6 ? clamp(sb / sa, 0.85, 1.18) : 1;
       gain[ch][k] = g; off[ch][k] = mb - g * ma;
     }
   }
   const G = gain.map((f) => fillField(f, known)), O = off.map((f) => fillField(f, known));
   // fade: distance (px) from the nearest known block
-  const dist = new Float64Array(NB * NB).fill(Infinity);
-  for (let k = 0; k < NB * NB; k++) if (known[k]) {
+  const dist = new Float64Array(NB2).fill(Infinity);
+  for (let k = 0; k < NB2; k++) if (known[k]) {
     const kx = k % NB, ky = Math.floor(k / NB);
-    for (let q = 0; q < NB * NB; q++) { const d = Math.hypot((q % NB) - kx, Math.floor(q / NB) - ky) * B; if (d < dist[q]) dist[q] = d; }
+    for (let q = 0; q < NB2; q++) { const d = Math.hypot((q % NB) - kx, Math.floor(q / NB) - ky) * B; if (d < dist[q]) dist[q] = d; }
   }
   const A = Float64Array.from(dist, (d) => (d >= FALL_PX ? 0 : 0.5 * (1 + Math.cos((Math.PI * d) / FALL_PX))));
   const out = new Uint8Array(px.length);
+  const G0 = G[0], G1 = G[1], G2 = G[2], O0 = O[0], O1 = O[1], O2 = O[2];
   let sumAbs = 0;
-  for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
-    const a = sampleField(A, x, y), p = (y * W + x) * 3;
-    for (let ch = 0; ch < 3; ch++) {
-      const v = px[p + ch], t = sampleField(G[ch], x, y) * v + sampleField(O[ch], x, y);
-      const r = v + a * (t - v);
-      sumAbs += Math.abs(r - v);
-      out[p + ch] = r < 0 ? 0 : r > 255 ? 255 : Math.round(r);
+  for (let y = 0; y < W; y++) {
+    const v = clamp((y + 0.5) / B - 0.5, 0, NB - 1);
+    const y0 = Math.min(NB - 2, Math.floor(v)), fy = v - y0, mfy = 1 - fy, row = y0 * NB;
+    for (let x = 0; x < W; x++) {
+      const u = clamp((x + 0.5) / B - 0.5, 0, NB - 1);
+      const x0 = Math.min(NB - 2, Math.floor(u)), fx = u - x0, mfx = 1 - fx;
+      const k00 = row + x0, k01 = k00 + 1, k10 = k00 + NB, k11 = k10 + 1;
+      const a = (A[k00] * mfx + A[k01] * fx) * mfy + (A[k10] * mfx + A[k11] * fx) * fy;
+      const p = (y * W + x) * 3;
+      const v0 = px[p], v1 = px[p + 1], v2 = px[p + 2];
+      const g0 = (G0[k00] * mfx + G0[k01] * fx) * mfy + (G0[k10] * mfx + G0[k11] * fx) * fy;
+      const o0 = (O0[k00] * mfx + O0[k01] * fx) * mfy + (O0[k10] * mfx + O0[k11] * fx) * fy;
+      const r0 = v0 + a * (g0 * v0 + o0 - v0);
+      sumAbs += Math.abs(r0 - v0);
+      out[p] = r0 < 0 ? 0 : r0 > 255 ? 255 : Math.round(r0);
+      const g1 = (G1[k00] * mfx + G1[k01] * fx) * mfy + (G1[k10] * mfx + G1[k11] * fx) * fy;
+      const o1 = (O1[k00] * mfx + O1[k01] * fx) * mfy + (O1[k10] * mfx + O1[k11] * fx) * fy;
+      const r1 = v1 + a * (g1 * v1 + o1 - v1);
+      sumAbs += Math.abs(r1 - v1);
+      out[p + 1] = r1 < 0 ? 0 : r1 > 255 ? 255 : Math.round(r1);
+      const g2 = (G2[k00] * mfx + G2[k01] * fx) * mfy + (G2[k10] * mfx + G2[k11] * fx) * fy;
+      const o2 = (O2[k00] * mfx + O2[k01] * fx) * mfy + (O2[k10] * mfx + O2[k11] * fx) * fy;
+      const r2 = v2 + a * (g2 * v2 + o2 - v2);
+      sumAbs += Math.abs(r2 - v2);
+      out[p + 2] = r2 < 0 ? 0 : r2 > 255 ? 255 : Math.round(r2);
     }
   }
-  return { px: out, stats: { known_blocks: known.filter(Boolean).length, mean_abs_change: +(sumAbs / (W * W * 3)).toFixed(2) } };
+  return { px: out, stats: { known_blocks: knownCount, mean_abs_change: +(sumAbs / (W * W * 3)).toFixed(2) } };
 }
 
 // ---------------- minimum-cost seam ----------------
@@ -269,16 +311,19 @@ function gradMag(L, x, y) {
  * clamp((k - cut + F) / 2F, 0, 1): canvas toward the edge, the new frame inside.
  */
 function sideSeam(side, T, C, filled, LT, LC) {
-  const map = SIDES[side];
+  const isTop = side === "top", isBottom = side === "bottom", isLeft = side === "left";
+  const xOf = (p, k) => (isTop || isBottom ? p : isLeft ? k : W - 1 - k);
+  const yOf = (p, k) => (isTop ? k : isBottom ? W - 1 - k : p);
   let any = 0;
-  for (let p = 0; p < W; p += 8) for (let k = 0; k < K; k += 8) { const [x, y] = map(p, k); any += filled[y * W + x]; }
+  for (let p = 0; p < W; p += 8) for (let k = 0; k < K; k += 8) { any += filled[yOf(p, k) * W + xOf(p, k)]; }
   if (!any) return null;
   // per-pixel difference in the strip
   const D = new Float32Array(W * K);
   for (let p = 0; p < W; p++) for (let k = 0; k < K; k++) {
-    const [x, y] = map(p, k), q = y * W + x;
+    const x = xOf(p, k), y = yOf(p, k), q = y * W + x;
     if (!filled[q]) { D[p * K + k] = 40; continue; }
-    const d = (Math.abs(T[q * 3] - C[q * 3]) + Math.abs(T[q * 3 + 1] - C[q * 3 + 1]) + Math.abs(T[q * 3 + 2] - C[q * 3 + 2])) / 3;
+    const q3 = q * 3;
+    const d = (Math.abs(T[q3] - C[q3]) + Math.abs(T[q3 + 1] - C[q3 + 1]) + Math.abs(T[q3 + 2] - C[q3 + 2])) / 3;
     D[p * K + k] = d + 0.5 * Math.abs(gradMag(LT, x, y) - gradMag(LC, x, y));
   }
   // cost of a cut at depth c: mean difference over the feather window [c-F, c+F]
@@ -310,7 +355,7 @@ function sideSeam(side, T, C, filled, LT, LC) {
   const real = new Uint8Array(W);
   let sum = 0, n = 0;
   for (let p = 0; p < W; p++) {
-    const [x, y] = map(p, cut[p]);
+    const x = xOf(p, cut[p]), y = yOf(p, cut[p]);
     if (filled[y * W + x]) { real[p] = 1; sum += cost[p * NC + cut[p] - cMin]; n++; }
   }
   return { cut, real, cost: n ? +(sum / n).toFixed(2) : null, overlap_share: +(n / W).toFixed(3) };
@@ -352,26 +397,34 @@ export function placeTile(canvas, i, j, px, { tone = true, coreOnly = false } = 
   for (const side of Object.keys(SIDES)) {
     const s = sideSeam(side, T, C, filled, LT, LC);
     if (!s) continue;
-    const map = SIDES[side];
-    for (let p = 0; p < W; p++) for (let k = 0; k < K; k++) {
-      const w = clamp((k - s.cut[p] + F) / (2 * F), 0, 1);
-      const [x, y] = map(p, k), q = y * W + x;
-      if (w < wT[q]) wT[q] = w;
+    const isTop = side === "top", isBottom = side === "bottom", isLeft = side === "left";
+    const inv2F = 1 / (2 * F);
+    for (let p = 0; p < W; p++) {
+      const cutP = s.cut[p];
+      for (let k = 0; k < K; k++) {
+        const w = clamp((k - cutP + F) * inv2F, 0, 1);
+        const x = isTop || isBottom ? p : isLeft ? k : W - 1 - k;
+        const y = isTop ? k : isBottom ? W - 1 - k : p;
+        const q = y * W + x;
+        if (w < wT[q]) wT[q] = w;
+      }
     }
-    // path every 16 px, for the index and the seam QA view
-    // path every 16 px (null where it does not cross the canvas), for the index and the seam QA view
     if (s.cost !== null) seams[side] = { cost: s.cost, overlap_share: s.overlap_share,
       cut: Array.from({ length: W / 16 + 1 }, (_, n) => { const p = Math.min(W - 1, n * 16); return s.real[p] ? s.cut[p] : null; }) };
   }
   const dU = distToUnfilled(filled, 2 * F);
   const out = new Uint8Array(W * W * 3);
-  const inCore = (q) => { const x = q % W, y = (q - x) / W; return x >= HALF && x < HALF + CELL_PX && y >= HALF && y < HALF + CELL_PX; };
-  for (let q = 0; q < W * W; q++) {
-    // coreOnly (a sea cell, whose drawing the OSM water composite discards): its frame margin
-    // never paints over a neighbour already drawn there, so an invented village in the sea
-    // cannot leak into the beach cell next to it as "land" (owner's #178 spot 4, ghost houses)
-    const cw = filled[q] ? (coreOnly && !inCore(q) ? 1 : (1 - wT[q]) * (dU[q] / (2 * F))) : 0;
-    for (let ch = 0; ch < 3; ch++) out[q * 3 + ch] = Math.round(T[q * 3 + ch] * (1 - cw) + C[q * 3 + ch] * cw);
+  const inv2F = 1 / (2 * F), coreEnd = HALF + CELL_PX;
+  for (let y = 0; y < W; y++) {
+    const yIn = y >= HALF && y < coreEnd;
+    for (let x = 0; x < W; x++) {
+      const q = y * W + x;
+      const cw = filled[q] ? (coreOnly && !(yIn && x >= HALF && x < coreEnd) ? 1 : (1 - wT[q]) * (dU[q] * inv2F)) : 0;
+      const q3 = q * 3, m = 1 - cw;
+      out[q3] = Math.round(T[q3] * m + C[q3] * cw);
+      out[q3 + 1] = Math.round(T[q3 + 1] * m + C[q3 + 1] * cw);
+      out[q3 + 2] = Math.round(T[q3 + 2] * m + C[q3 + 2] * cw);
+    }
   }
   canvas.write(x0, y0, W, W, out);
   return { tone: toneStats, seams, out };
@@ -444,7 +497,7 @@ export function fitSeaTint(canvas, seaCells) {
         let s2 = 0, n = 0;
         for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
           const X = x + dx, Y = y + dy; if (X < 0 || Y < 0 || X >= GW || Y >= GH) continue;
-          const w = (dx ? 1 : 2) * (dy ? 1 : 2); s2 += w * a[Y * GW + X]; n += w;
+          const wt = (dx ? 1 : 2) * (dy ? 1 : 2); s2 += wt * a[Y * GW + X]; n += wt;
         }
         b[y * GW + x] = s2 / n;
       }
@@ -452,12 +505,7 @@ export function fitSeaTint(canvas, seaCells) {
     }
     return a;
   });
-  return (X, Y) => {
-    const u = clamp(X / S - gx0 - 0.5, 0, GW - 1.001), v = clamp(Y / S - gy0 - 0.5, 0, GH - 1.001);
-    const x0 = Math.floor(u), y0 = Math.floor(v), fx = u - x0, fy = v - y0, k = y0 * GW + x0;
-    const x1 = Math.min(GW - 1, x0 + 1) - x0, y1 = (Math.min(GH - 1, y0 + 1) - y0) * GW;
-    return fields.map((f) => (f[k] * (1 - fx) + f[k + x1] * fx) * (1 - fy) + (f[k + y1] * (1 - fx) + f[k + y1 + x1] * fx) * fy);
-  };
+  return offsetSampler({ S, gx0, gy0, GW, GH, fields });
 }
 
 /**
@@ -529,12 +577,6 @@ export async function stitchAll(cells, { log = () => {}, osmWater = true, cache 
   timings.place = Date.now() - t;
   log(`placement: ${model.length} model cells, ${computed} stitched, ${model.length - computed} from the cache (${(timings.place / 1000).toFixed(1)} s) [rss ${(process.memoryUsage().rss / 2 ** 30).toFixed(2)} GB]`);
   t = Date.now();
-  // water from OSM (#138, water.mjs): procedural water over the OSM water of model cells.
-  // Incremental (#125): the tint fields are keyed by the cores they are fitted to; each
-  // composite and each open-sea cell by the canvas region it reads. A stored result is
-  // reused when its key matches and the tint it was made with differs from this run's by
-  // at most `tintEps` over the pixels it covers (0 = only where the fields are identical,
-  // which is exact).
   const regionSha = (x0, y0, w, h) => { const { rgb, filled } = canvas.read(x0, y0, w, h); return sha256(rgb, filled); };
   const tintCache = new Map();
   const tintsOf = (key) => {
@@ -545,131 +587,255 @@ export async function stitchAll(cells, { log = () => {}, osmWater = true, cache 
   const stats = { water: [0, 0], open: [0, 0], blend: [0, 0] }; // [reused, computed]
   let tint = null, tk = null, cur = null;
   const waterKeyOf = new Map(), seaKeyOf = new Map();
-  if (osmWater) {
-    // model cells, and the open-sea cells too: their cores already hold the margins of the
-    // model frames around them, which must become the same procedural water before the
-    // open sea is blended over them
-    const wetKey = sha256(JSON.stringify(["wetcells", code]));
-    const wetMap = cache.getJson(wetKey) ?? {};
-    let wetNew = false;
-    for (const c of model) if (!(c.id in wetMap)) { wetMap[c.id] = !!cellWater(c.i, c.j); wetNew = true; }
-    if (wetNew || !cache.read) cache.putJson(wetKey, wetMap); else cache.keep(wetKey);
-    const wetModel = model.filter((c) => wetMap[c.id]);
-    // open-sea cells next to a model cell hold the margins of its frame (cells with no
-    // model neighbour hold only procedural water already)
-    const wet = [...wetModel, ...sea.filter((c) => nextToModel(c))];
-    const extent = [...wetModel, ...sea];
-    tk = sha256(JSON.stringify(["tints", code, extent.map((c) => c.id), wetModel.map((c) => [c.id, regionSha(c.i * CELL_PX - CELL_PX / 2, c.j * CELL_PX - CELL_PX / 2, CELL_PX, CELL_PX)])]));
-    cur = tintsOf(tk);
-    if (!cur) { cur = fitWaterTints(canvas, wetModel, extent); saveTints(cache, tk, cur); tintCache.set(tk, cur); }
-    tint = cur.seaTint;
-    timings.tints = Date.now() - t;
-    // keys and reuse decisions before any composite is written (each reads the canvas as
-    // the model cells left it, like the classification below)
-    const wetIds = new Set(wet.map((c) => c.id)), M = WATER_MARGIN;
-    const plan = wet.map((c) => {
-      const nb = [];
-      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) nb.push(wetIds.has(cellId(c.i + di, c.j + dj)) ? 1 : 0);
-      const key = sha256(JSON.stringify(["water", code, c.id, !!c.sea, nb, regionSha(c.i * CELL_PX - CELL_PX / 2 - M, c.j * CELL_PX - CELL_PX / 2 - M, CELL_PX + 2 * M, CELL_PX + 2 * M)]));
-      const e = cache.getJson(key);
-      const reuse = !!e && tintOk(tintsOf(e.extra?.tint), cur, c.i * CELL_PX - CELL_PX / 2, c.j * CELL_PX - CELL_PX / 2, CELL_PX, CELL_PX, ["seaTint", "riverTint"]);
-      return { c, key, reuse };
-    });
-    // the "foreign" classes are taken before any composite, for the cells recomputed and
-    // their wet neighbours (the only ones a composite reads)
-    const need = new Set();
-    for (const p of plan) if (!p.reuse) for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) need.add(cellId(p.c.i + di, p.c.j + dj));
-    const classes = new Map(wet.filter((c) => need.has(c.id)).map((c) => [c.id, classifyCore(canvas, c.i, c.j)]));
-    // a wet cell that is not classified here is only ever read by reused composites, which
-    // do not read it; recomputed composites see every wet neighbour classified
-    for (const { c, key, reuse } of plan) {
-      const x0 = c.i * CELL_PX - CELL_PX / 2, y0 = c.j * CELL_PX - CELL_PX / 2;
-      let r;
-      if (reuse) {
-        const hit = await cache.get(key, CELL_PX, CELL_PX);
-        if (!hit) throw new CacheError(`water ${c.id}`);
-        r = hit.meta.r;
-        if (hit.rgb) canvas.write(x0, y0, CELL_PX, CELL_PX, hit.rgb, canvas.read(x0, y0, CELL_PX, CELL_PX).filled);
-        stats.water[0]++;
-      } else {
-        r = compositeWater(canvas, c.i, c.j, { classes, cellIdOf: cellId, seaTint: cur.seaTint, riverTint: cur.riverTint });
-        await cache.put(key, r ? canvas.read(x0, y0, CELL_PX, CELL_PX).rgb : null, CELL_PX, CELL_PX, { r }, { extra: { tint: tk } });
-        stats.water[1]++;
-        if (r && !c.sea) log(`${c.id}: ${OSM_WATER_MODEL}, OSM water ${r.osm_water_share}, replaced ${r.replaced_share}`);
+  const threads = defaultThreads();
+  let pool = null;
+  const getPool = () => (pool ??= createWorkerPool(threads));
+  try {
+    if (osmWater) {
+      const wetKey = sha256(JSON.stringify(["wetcells", code]));
+      const wetMap = cache.getJson(wetKey) ?? {};
+      let wetNew = false;
+      for (const c of model) if (!(c.id in wetMap)) { wetMap[c.id] = isCellWet(c.i, c.j); wetNew = true; }
+      if (wetNew || !cache.read) cache.putJson(wetKey, wetMap); else cache.keep(wetKey);
+      const wetModel = model.filter((c) => wetMap[c.id]);
+      const wet = [...wetModel, ...sea.filter((c) => nextToModel(c))];
+      const extent = [...wetModel, ...sea];
+      tk = sha256(JSON.stringify(["tints", code, extent.map((c) => c.id), wetModel.map((c) => [c.id, regionSha(c.i * CELL_PX - CELL_PX / 2, c.j * CELL_PX - CELL_PX / 2, CELL_PX, CELL_PX)])]));
+      cur = tintsOf(tk);
+      if (!cur) {
+        if (wetModel.length >= 2 && threads > 1) {
+          const grid = tintFieldGrid(extentOf(extent), 64);
+          const nBins = grid.GW * grid.GH;
+          const seaSum = [0, 1, 2].map(() => new Float64Array(nBins)), seaCnt = new Float64Array(nBins);
+          const rivSum = [0, 1, 2].map(() => new Float64Array(nBins)), rivCnt = new Float64Array(nBins);
+          const wp = getPool();
+          for (let off = 0; off < wetModel.length; off += SEA_CHUNK) {
+            const part = wetModel.slice(off, off + SEA_CHUNK);
+            const samples = await wp.map(part, (c) => {
+              const { rgb, filled } = canvas.read(c.i * CELL_PX - CELL_PX / 2, c.j * CELL_PX - CELL_PX / 2, CELL_PX, CELL_PX);
+              return { kind: "tint", payload: { i: c.i, j: c.j, rgb, filled, grid }, transfer: [rgb.buffer, filled.buffer] };
+            });
+            for (const s of samples) {
+              if (!s) continue;
+              for (let m = 0; m < s.seaK.length; m++) {
+                const k = s.seaK[m], o = m * 3;
+                seaSum[0][k] += s.seaD[o]; seaSum[1][k] += s.seaD[o + 1]; seaSum[2][k] += s.seaD[o + 2]; seaCnt[k]++;
+              }
+              for (let m = 0; m < s.rivK.length; m++) {
+                const k = s.rivK[m], o = m * 3;
+                rivSum[0][k] += s.rivD[o]; rivSum[1][k] += s.rivD[o + 1]; rivSum[2][k] += s.rivD[o + 2]; rivCnt[k]++;
+              }
+            }
+          }
+          cur = {
+            seaTint: solveOffsetField(seaSum, seaCnt, grid),
+            riverTint: solveOffsetField(rivSum, rivCnt, grid, { minCount: 24 }),
+          };
+        } else {
+          cur = fitWaterTints(canvas, wetModel, extent);
+        }
+        saveTints(cache, tk, cur); tintCache.set(tk, cur);
       }
-      if (r && !c.sea) meta[c.id].osm_water = r;
-      if (c.sea) waterKeyOf.set(c.id, key); else meta[c.id].inputs.water = key;
+      tint = cur.seaTint;
+      timings.tints = Date.now() - t;
+      const wetIds = new Set(wet.map((c) => c.id)), M = WATER_MARGIN;
+      const plan = wet.map((c) => {
+        const nb = [];
+        for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) nb.push(wetIds.has(cellId(c.i + di, c.j + dj)) ? 1 : 0);
+        const key = sha256(JSON.stringify(["water", code, c.id, !!c.sea, nb, regionSha(c.i * CELL_PX - CELL_PX / 2 - M, c.j * CELL_PX - CELL_PX / 2 - M, CELL_PX + 2 * M, CELL_PX + 2 * M)]));
+        const e = cache.getJson(key);
+        const reuse = !!e && tintOk(tintsOf(e.extra?.tint), cur, c.i * CELL_PX - CELL_PX / 2, c.j * CELL_PX - CELL_PX / 2, CELL_PX, CELL_PX, ["seaTint", "riverTint"]);
+        return { c, key, reuse };
+      });
+      const need = new Set();
+      for (const p of plan) if (!p.reuse) for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) need.add(cellId(p.c.i + di, p.c.j + dj));
+      const needCells = wet.filter((c) => need.has(c.id));
+      const classes = new Map();
+      if (needCells.length >= 2 && threads > 1) {
+        const M_CLS = LINE_R, WS_CLS = CELL_PX + 2 * M_CLS;
+        const wp = getPool();
+        for (let off = 0; off < needCells.length; off += SEA_CHUNK) {
+          const part = needCells.slice(off, off + SEA_CHUNK);
+          const resCls = await wp.map(part, (c) => {
+            const { rgb, filled } = canvas.read(c.i * CELL_PX - CELL_PX / 2 - M_CLS, c.j * CELL_PX - CELL_PX / 2 - M_CLS, WS_CLS, WS_CLS);
+            return { kind: "classify", payload: { rgb, filled }, transfer: [rgb.buffer, filled.buffer] };
+          });
+          part.forEach((c, k) => classes.set(c.id, resCls[k]));
+        }
+      } else {
+        for (const c of needCells) classes.set(c.id, classifyCore(canvas, c.i, c.j));
+      }
+
+      const waterTodo = plan.filter((p) => !p.reuse);
+      const parallelWater = waterTodo.length >= 2 && threads > 1;
+      if (parallelWater) {
+        const wp = getPool();
+        wp.setState("seaTint", cur.seaTint?.state ?? null);
+        wp.setState("riverTint", cur.riverTint?.state ?? null);
+      }
+      const waterOut = new Map();
+      let waterTodoPos = 0;
+      const prefetchWaterChunk = async () => {
+        const part = waterTodo.slice(waterTodoPos, waterTodoPos + SEA_CHUNK);
+        waterTodoPos += part.length;
+        const WS = CELL_PX + 2 * M;
+        const filledByIdx = new Array(part.length);
+        const wp = getPool();
+        const resWater = await wp.map(part, (p, idx) => {
+          const { c } = p;
+          const x0 = c.i * CELL_PX - CELL_PX / 2, y0 = c.j * CELL_PX - CELL_PX / 2;
+          const { rgb: Cv, filled } = canvas.read(x0 - M, y0 - M, WS, WS);
+          const vBuf = buildCompositeClasses(Cv, filled, c.i, c.j, classes, cellId);
+          const coreRgb = extractCompositeCoreRgb(Cv);
+          const coreFilled = new Uint8Array(CELL_PX * CELL_PX);
+          for (let y = 0; y < CELL_PX; y++) coreFilled.set(filled.subarray((y + M) * WS + M, (y + M) * WS + M + CELL_PX), y * CELL_PX);
+          filledByIdx[idx] = coreFilled;
+          return {
+            kind: "water",
+            payload: {
+              i: c.i, j: c.j, vBuf, coreRgb,
+              seaTintKey: cur.seaTint ? "seaTint" : null,
+              riverTintKey: cur.riverTint ? "riverTint" : null,
+            },
+            transfer: [vBuf.buffer, coreRgb.buffer],
+            stateKeys: [cur.seaTint ? "seaTint" : null, cur.riverTint ? "riverTint" : null],
+          };
+        });
+        part.forEach((p, idx) => waterOut.set(p.c.id, { res: resWater[idx], coreFilled: filledByIdx[idx] }));
+      };
+
+      for (const { c, key, reuse } of plan) {
+        const x0 = c.i * CELL_PX - CELL_PX / 2, y0 = c.j * CELL_PX - CELL_PX / 2;
+        let r;
+        if (reuse) {
+          const hit = await cache.get(key, CELL_PX, CELL_PX);
+          if (!hit) throw new CacheError(`water ${c.id}`);
+          r = hit.meta.r;
+          if (hit.rgb) canvas.write(x0, y0, CELL_PX, CELL_PX, hit.rgb, canvas.read(x0, y0, CELL_PX, CELL_PX).filled);
+          stats.water[0]++;
+        } else {
+          if (parallelWater) {
+            if (!waterOut.has(c.id)) await prefetchWaterChunk();
+            const entry = waterOut.get(c.id);
+            waterOut.delete(c.id);
+            if (entry.res) {
+              canvas.write(x0, y0, CELL_PX, CELL_PX, entry.res.out, entry.coreFilled);
+              r = entry.res.stats;
+            } else {
+              r = null;
+            }
+          } else {
+            r = compositeWater(canvas, c.i, c.j, { classes, cellIdOf: cellId, seaTint: cur.seaTint, riverTint: cur.riverTint });
+          }
+          await cache.put(key, r ? canvas.read(x0, y0, CELL_PX, CELL_PX).rgb : null, CELL_PX, CELL_PX, { r }, { extra: { tint: tk } });
+          stats.water[1]++;
+          if (r && !c.sea) log(`${c.id}: ${OSM_WATER_MODEL}, OSM water ${r.osm_water_share}, replaced ${r.replaced_share}`);
+        }
+        if (r && !c.sea) meta[c.id].osm_water = r;
+        if (c.sea) waterKeyOf.set(c.id, key); else meta[c.id].inputs.water = key;
+      }
+      await cache.flush();
+      timings.water = Date.now() - t - timings.tints;
+      log(`water: ${wet.length} cells, ${stats.water[1]} composited, ${stats.water[0]} from the cache (${((Date.now() - t) / 1000).toFixed(1)} s with the tint fit) [rss ${(process.memoryUsage().rss / 2 ** 30).toFixed(2)} GB]`);
+    }
+    t = Date.now();
+    const cacheSea = osmWater;
+    if (!tint && sea.some(nextToModel)) tint = fitSeaTint(canvas, sea.filter(nextToModel));
+    if (tint?.state && pool) pool.setState("seaTint", tint.state);
+    const far = sea.filter((c) => !nextToModel(c));
+    const farKey = (c) => sha256(JSON.stringify(["opensea", code, c.id]));
+    if (cacheSea) for (const c of far) seaKeyOf.set(c.id, farKey(c));
+    const farReuse = new Set(cacheSea ? far.filter((c) => {
+      const e = cache.getJson(farKey(c));
+      return !!e && tintOk(tintsOf(e.extra?.tint), cur, c.i * CELL_PX - CELL_PX / 2, c.j * CELL_PX - CELL_PX / 2, CELL_PX, CELL_PX, ["seaTint"]);
+    }).map((c) => c.id) : []);
+    const farTodo = far.filter((c) => !farReuse.has(c.id));
+    const farIds = new Set(farTodo.map((c) => c.id)), farById = new Map();
+    let farNext = 0;
+    const farChunk = async () => {
+      const part = farTodo.slice(farNext, farNext + SEA_CHUNK);
+      farNext += part.length;
+      const wp = getPool();
+      const px = await wp.map(part, (c) => ({
+        kind: "sea",
+        payload: { X0: c.i * CELL_PX - CELL_PX / 2, Y0: c.j * CELL_PX - CELL_PX / 2, w: CELL_PX, h: CELL_PX },
+      }));
+      part.forEach((c, k) => farById.set(c.id, px[k]));
+    };
+
+    const S = W + 2 * SEA_MARGIN;
+    const blendQueue = sea.filter((c) => !farReuse.has(c.id) && !farIds.has(c.id));
+    const blendPosOf = new Map(blendQueue.map((c, idx) => [c.id, idx]));
+    const blendPrefetched = new Map();
+    let blendRamp = !cacheSea || !cache.read ? SEA_CHUNK : 1;
+    const prefetchBlend = async (fromIdx, count) => {
+      const part = blendQueue.slice(fromIdx, fromIdx + count);
+      if (part.length < 2 || threads <= 1 || (tint && !tint.state)) return;
+      const wp = getPool();
+      if (tint?.state) wp.setState("seaTint", tint.state);
+      const tintKey = tint ? "seaTint" : null;
+      const bufs = await wp.map(part, (c) => {
+        const [fx, fy] = frameOrigin(c.i, c.j);
+        return {
+          kind: "seaDraw",
+          payload: { X0: fx - SEA_MARGIN, Y0: fy - SEA_MARGIN, w: S, h: S, tintKey },
+          stateKeys: tintKey ? [tintKey] : [],
+        };
+      });
+      part.forEach((c, k) => blendPrefetched.set(c.id, bufs[k]));
+    };
+
+    for (const c of sea) {
+      let r;
+      if (farReuse.has(c.id)) {
+        const hit = await cache.get(farKey(c), CELL_PX, CELL_PX);
+        if (!hit) throw new CacheError(`open sea ${c.id}`);
+        canvas.write(c.i * CELL_PX - CELL_PX / 2, c.j * CELL_PX - CELL_PX / 2, CELL_PX, CELL_PX, hit.rgb);
+        r = hit.meta.r; stats.open[0]++;
+      } else if (farIds.has(c.id)) {
+        if (!farById.has(c.id)) await farChunk();
+        r = drawSeaCore(canvas, c.i, c.j, tint, farById.get(c.id));
+        farById.delete(c.id);
+        if (cacheSea) await cache.put(farKey(c), readCore(canvas, c.i, c.j), CELL_PX, CELL_PX, { r }, { extra: { tint: tk } });
+        stats.open[1]++;
+      } else {
+        const [fx, fy] = frameOrigin(c.i, c.j), x0 = fx - SEA_MARGIN, y0 = fy - SEA_MARGIN;
+        const key = cacheSea && sha256(JSON.stringify(["seablend", code, c.id, regionSha(x0, y0, S, S)]));
+        if (key) seaKeyOf.set(c.id, key);
+        const e = key && cache.getJson(key);
+        const hit = e && tintOk(tintsOf(e.extra?.tint), cur, x0, y0, S, S, ["seaTint"]) ? await cache.get(key, S, S) : null;
+        if (hit) {
+          blendPrefetched.delete(c.id);
+          blendRamp = !cacheSea || !cache.read ? SEA_CHUNK : 1;
+          canvas.write(x0, y0, S, S, hit.rgb, seaMask(canvas.read(x0, y0, S, S).filled, S));
+          r = hit.meta.r; stats.blend[0]++;
+        } else {
+          let preT = blendPrefetched.get(c.id) || null;
+          blendPrefetched.delete(c.id);
+          if (!preT) {
+            if (blendRamp > 1) await prefetchBlend(blendPosOf.get(c.id), blendRamp);
+            preT = blendPrefetched.get(c.id) || null;
+            blendPrefetched.delete(c.id);
+            blendRamp = Math.min(SEA_CHUNK, blendRamp * 4);
+          }
+          const { out, ...rest } = placeSea(canvas, c.i, c.j, tint, preT);
+          r = rest;
+          if (key) await cache.put(key, out, S, S, { r }, { extra: { tint: tk } });
+          stats.blend[1]++;
+          log(`${c.id}: procedural sea, blended ${r.blended_px} px`);
+        }
+      }
+      meta[c.id] = { tone: null, seams: {}, sea: { ...r }, inputs: { water: waterKeyOf.get(c.id), sea: seaKeyOf.get(c.id) } };
+      meta[c.id].sea.tint_at_centre = tint ? tint(c.i * CELL_PX, c.j * CELL_PX).map((v) => +v.toFixed(1)) : null;
     }
     await cache.flush();
-    timings.water = Date.now() - t - timings.tints;
-    log(`water: ${wet.length} cells, ${stats.water[1]} composited, ${stats.water[0]} from the cache (${((Date.now() - t) / 1000).toFixed(1)} s with the tint fit) [rss ${(process.memoryUsage().rss / 2 ** 30).toFixed(2)} GB]`);
+    timings.sea = Date.now() - t;
+    if (canvas.maxBlocks) log(`canvas: at most ${canvas.maxBlocks} blocks in memory; ${canvas.paged.out} paged out, ${canvas.paged.in} in`);
+    log(`open sea: ${far.length} far cells (${stats.open[1]} drawn, ${stats.open[0]} from the cache), ${sea.length - far.length} blended (${stats.blend[1]} drawn, ${stats.blend[0]} from the cache) (${(timings.sea / 1000).toFixed(1)} s) [rss ${(process.memoryUsage().rss / 2 ** 30).toFixed(2)} GB]`);
+    return { canvas, meta, stats, placed: computed, modelCount: model.length };
+  } finally {
+    if (pool) await pool.close();
   }
-  t = Date.now();
-  // fitted on the sea cells next to model-drawn ones (only those see model water); not
-  // cached (OSM_WATER=0 is for tests)
-  const cacheSea = osmWater;
-  if (!tint && sea.some(nextToModel)) tint = fitSeaTint(canvas, sea.filter(nextToModel));
-  // far offshore (no model-drawn neighbour, #137): everything around is the same
-  // procedural sea with the same tint, so the core is simply drawn (in parallel), with no
-  // blend window; the others are blended as before
-  const far = sea.filter((c) => !nextToModel(c));
-  const farKey = (c) => sha256(JSON.stringify(["opensea", code, c.id]));
-  if (cacheSea) for (const c of far) seaKeyOf.set(c.id, farKey(c));
-  const farReuse = new Set(cacheSea ? far.filter((c) => {
-    const e = cache.getJson(farKey(c));
-    return !!e && tintOk(tintsOf(e.extra?.tint), cur, c.i * CELL_PX - CELL_PX / 2, c.j * CELL_PX - CELL_PX / 2, CELL_PX, CELL_PX, ["seaTint"]);
-  }).map((c) => c.id) : []);
-  const farTodo = far.filter((c) => !farReuse.has(c.id));
-  // computed in chunks just ahead of use, in the same order: holding every far core's float
-  // sea at once (~12.8 MB each, ~170 of them) on top of the canvas ran a full stitch out of
-  // memory on a hosted runner (runs 46219180961 x2, killed in this step)
-  const farIds = new Set(farTodo.map((c) => c.id)), farById = new Map();
-  let farNext = 0;
-  const farChunk = async () => {
-    const part = farTodo.slice(farNext, farNext + SEA_CHUNK);
-    farNext += part.length;
-    const px = await seaRegions(part.map((c) => ({ X0: c.i * CELL_PX - CELL_PX / 2, Y0: c.j * CELL_PX - CELL_PX / 2, w: CELL_PX, h: CELL_PX })));
-    part.forEach((c, k) => farById.set(c.id, px[k]));
-  };
-  const S = W + 2 * SEA_MARGIN;
-  for (const c of sea) {
-    let r;
-    if (farReuse.has(c.id)) {
-      const hit = await cache.get(farKey(c), CELL_PX, CELL_PX);
-      if (!hit) throw new CacheError(`open sea ${c.id}`);
-      canvas.write(c.i * CELL_PX - CELL_PX / 2, c.j * CELL_PX - CELL_PX / 2, CELL_PX, CELL_PX, hit.rgb);
-      r = hit.meta.r; stats.open[0]++;
-    } else if (farIds.has(c.id)) {
-      if (!farById.has(c.id)) await farChunk();
-      r = drawSeaCore(canvas, c.i, c.j, tint, farById.get(c.id));
-      farById.delete(c.id);
-      if (cacheSea) await cache.put(farKey(c), readCore(canvas, c.i, c.j), CELL_PX, CELL_PX, { r }, { extra: { tint: tk } });
-      stats.open[1]++;
-    } else {
-      const [fx, fy] = frameOrigin(c.i, c.j), x0 = fx - SEA_MARGIN, y0 = fy - SEA_MARGIN;
-      const key = cacheSea && sha256(JSON.stringify(["seablend", code, c.id, regionSha(x0, y0, S, S)]));
-      if (key) seaKeyOf.set(c.id, key);
-      const e = key && cache.getJson(key);
-      const hit = e && tintOk(tintsOf(e.extra?.tint), cur, x0, y0, S, S, ["seaTint"]) ? await cache.get(key, S, S) : null;
-      if (hit) {
-        canvas.write(x0, y0, S, S, hit.rgb, seaMask(canvas.read(x0, y0, S, S).filled, S));
-        r = hit.meta.r; stats.blend[0]++;
-      } else {
-        const { out, ...rest } = placeSea(canvas, c.i, c.j, tint);
-        r = rest;
-        if (key) await cache.put(key, out, S, S, { r }, { extra: { tint: tk } });
-        stats.blend[1]++;
-        log(`${c.id}: procedural sea, blended ${r.blended_px} px`);
-      }
-    }
-    meta[c.id] = { tone: null, seams: {}, sea: { ...r }, inputs: { water: waterKeyOf.get(c.id), sea: seaKeyOf.get(c.id) } };
-    meta[c.id].sea.tint_at_centre = tint ? tint(c.i * CELL_PX, c.j * CELL_PX).map((v) => +v.toFixed(1)) : null;
-  }
-  await cache.flush();
-  timings.sea = Date.now() - t;
-  if (canvas.maxBlocks) log(`canvas: at most ${canvas.maxBlocks} blocks in memory; ${canvas.paged.out} paged out, ${canvas.paged.in} in`);
-  log(`open sea: ${far.length} far cells (${stats.open[1]} drawn, ${stats.open[0]} from the cache), ${sea.length - far.length} blended (${stats.blend[1]} drawn, ${stats.blend[0]} from the cache) (${(timings.sea / 1000).toFixed(1)} s) [rss ${(process.memoryUsage().rss / 2 ** 30).toFixed(2)} GB]`);
-  return { canvas, meta, stats, placed: computed, modelCount: model.length };
 }
 
 /** Far open-sea cores computed per batch of worker jobs (bounds the float buffers held at once). */
@@ -726,11 +892,11 @@ export function tintDelta(a, b, x0, y0, w, h) {
  * into their surf instead of meeting it at a cut.
  */
 export const SEA_MARGIN = 192, SEA_RAMP = 512, SEA_EDGE_FADE = 96;
-export function placeSea(canvas, i, j, tint) {
+export function placeSea(canvas, i, j, tint, preT = null) {
   const S = W + 2 * SEA_MARGIN;
   const [fx, fy] = frameOrigin(i, j), x0 = fx - SEA_MARGIN, y0 = fy - SEA_MARGIN;
   const { rgb: C, filled } = canvas.read(x0, y0, S, S);
-  const T = drawSeaRegion(x0, y0, S, S, { tint });
+  const T = preT || drawSeaRegion(x0, y0, S, S, { tint });
   const wm = waterMask(C, filled, S);
   // where the canvas itself ends inside the region (a model frame's outer edge), fade it out
   const dU = distToUnfilled(filled, SEA_EDGE_FADE, S);
@@ -743,7 +909,10 @@ export function placeSea(canvas, i, j, tint) {
     // and always scaled by the water mask so sand, rocks and land are kept as they are
     const ws = filled[q] ? wm[q] * (1 - (1 - smoothstep01(d / SEA_RAMP)) * smoothstep01(dU[q] / SEA_EDGE_FADE)) : 1;
     if (filled[q] && ws < 1) blended++;
-    for (let ch = 0; ch < 3; ch++) out[q * 3 + ch] = Math.round(T[q * 3 + ch] * ws + C[q * 3 + ch] * (1 - ws));
+    const q3 = q * 3, m = 1 - ws;
+    out[q3] = Math.round(T[q3] * ws + C[q3] * m);
+    out[q3 + 1] = Math.round(T[q3 + 1] * ws + C[q3 + 1] * m);
+    out[q3 + 2] = Math.round(T[q3 + 2] * ws + C[q3 + 2] * m);
   }
   canvas.write(x0, y0, S, S, out, seaMask(filled, S));
   return { blended_px: blended, out };
@@ -766,9 +935,25 @@ export function drawSeaCore(canvas, i, j, tint, pre = null) {
   else {
     // the worker's untinted floats + the tint, exactly as drawSeaRegion computes it
     px = Buffer.alloc(CELL_PX * CELL_PX * 3);
+    const tintBuf = new Float64Array(3);
+    const tintInto = tint?.into || null;
     for (let y = 0; y < CELL_PX; y++) for (let x = 0; x < CELL_PX; x++) {
-      const q = y * CELL_PX + x, t = tint ? tint(x0 + x, y0 + y) : null;
-      for (let c = 0; c < 3; c++) { const v = pre.rgb[q * 3 + c] + (t ? t[c] * pre.keep[q] : 0); px[q * 3 + c] = v < 0 ? 0 : v > 255 ? 255 : Math.round(v); }
+      const q = y * CELL_PX + x, q3 = q * 3;
+      let t0 = 0, t1 = 0, t2 = 0;
+      if (tint) {
+        const keep = pre.keep[q];
+        if (tintInto) {
+          tintInto(x0 + x, y0 + y, tintBuf);
+          t0 = tintBuf[0] * keep; t1 = tintBuf[1] * keep; t2 = tintBuf[2] * keep;
+        } else {
+          const t = tint(x0 + x, y0 + y);
+          if (t) { t0 = t[0] * keep; t1 = t[1] * keep; t2 = t[2] * keep; }
+        }
+      }
+      const v0 = pre.rgb[q3] + t0, v1 = pre.rgb[q3 + 1] + t1, v2 = pre.rgb[q3 + 2] + t2;
+      px[q3] = v0 < 0 ? 0 : v0 > 255 ? 255 : Math.round(v0);
+      px[q3 + 1] = v1 < 0 ? 0 : v1 > 255 ? 255 : Math.round(v1);
+      px[q3 + 2] = v2 < 0 ? 0 : v2 > 255 ? 255 : Math.round(v2);
     }
   }
   canvas.write(x0, y0, CELL_PX, CELL_PX, px);
@@ -786,19 +971,35 @@ export async function coreMosaic(cores, scale, { seams = null, background = [232
   const i0 = Math.min(...is), j0 = Math.min(...js), i1 = Math.max(...is), j1 = Math.max(...js);
   const cp = Math.round(CELL_PX * scale);
   const width = (i1 - i0 + 1) * cp, height = (j1 - j0 + 1) * cp;
-  const comps = [];
-  for (const c of cores) {
-    comps.push({ input: await sharp(c.rgb, { raw: { width: CELL_PX, height: CELL_PX, channels: 3 } }).resize(cp, cp, { kernel: "lanczos3" }).png().toBuffer(),
-      left: (c.i - i0) * cp, top: (c.j - j0) * cp });
-  }
+  const out = Buffer.alloc(width * height * 3, Buffer.from(background));
+  const conc = Math.max(4, Math.min(12, defaultThreads() * 2));
+  let idx = 0;
+  const worker = async () => {
+    while (idx < cores.length) {
+      const c = cores[idx++];
+      const rgb = c.rgb ?? c.getRgb();
+      const tile = await sharp(rgb, { raw: { width: CELL_PX, height: CELL_PX, channels: 3 } })
+        .resize(cp, cp, { kernel: "lanczos3" })
+        .raw()
+        .toBuffer();
+      const ox = (c.i - i0) * cp, oy = (c.j - j0) * cp;
+      const rowBytes = cp * 3;
+      for (let y = 0; y < cp; y++) {
+        const dstOff = ((oy + y) * width + ox) * 3;
+        tile.copy(out, dstOff, y * rowBytes, (y + 1) * rowBytes);
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(conc, cores.length) }, worker));
+  let img = sharp(out, { raw: { width, height, channels: 3 } });
   if (seams) {
     // seam paths: canvas-global polylines, converted to mosaic px
     const ox = (i0 * CELL_PX - CELL_PX / 2), oy = (j0 * CELL_PX - CELL_PX / 2);
     const lines = seams.map((pts) => `<polyline fill="none" stroke="#ff2d55" stroke-width="1.5" points="${pts.map(([X, Y]) => `${((X - ox) * scale).toFixed(1)},${((Y - oy) * scale).toFixed(1)}`).join(" ")}"/>`);
-    comps.push({ input: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">${lines.join("")}</svg>`), left: 0, top: 0 });
+    const svg = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">${lines.join("")}</svg>`);
+    img = img.composite([{ input: svg, left: 0, top: 0 }]);
   }
-  const bg = { r: background[0], g: background[1], b: background[2] };
-  return { img: sharp({ create: { width, height, channels: 3, background: bg } }).composite(comps), width, height, i0, j0 };
+  return { img, width, height, i0, j0 };
 }
 
 /** Seam paths of one placed cell as canvas-global polylines. */
@@ -853,21 +1054,27 @@ export async function stitchBase(T, OUT, log = () => {}, { cache = new StepCache
   const outCorePx = useZ6 ? BASE_Z6_PX : CELL_PX;
   const outMpp = useZ6 ? BASE_Z6_MPP : BASE_MPP;
   let written = 0;
-  for (const c of frames) {
-    const file = path.join("base", `${c.id}.webp`), m = meta[c.id];
-    let rgb = readCore(canvas, c.i, c.j);
-    if (useZ6) {
-      const hf = hiresFiles.get(c.id);
-      rgb = hf
-        ? await sharp(fs.readFileSync(hf)).removeAlpha().resize(BASE_Z6_PX, BASE_Z6_PX, { fit: "fill", kernel: sharp.kernel.lanczos3 }).raw().toBuffer()
-        : await sharp(rgb, { raw: { width: CELL_PX, height: CELL_PX, channels: 3 } }).resize(BASE_Z6_PX, BASE_Z6_PX, { kernel: sharp.kernel.lanczos3 }).raw().toBuffer();
+  for (const c of frames) cells[c.id] = null;
+  let frameIdx = 0;
+  const baseConc = Math.max(1, Math.min(defaultThreads(), frames.length));
+  await Promise.all(Array.from({ length: baseConc }, async () => {
+    while (frameIdx < frames.length) {
+      const c = frames[frameIdx++];
+      const file = path.join("base", `${c.id}.webp`), m = meta[c.id];
+      let rgb = readCore(canvas, c.i, c.j);
+      if (useZ6) {
+        const hf = hiresFiles.get(c.id);
+        rgb = hf
+          ? await sharp(fs.readFileSync(hf)).removeAlpha().resize(BASE_Z6_PX, BASE_Z6_PX, { fit: "fill", kernel: sharp.kernel.lanczos3 }).raw().toBuffer()
+          : await sharp(rgb, { raw: { width: CELL_PX, height: CELL_PX, channels: 3 } }).resize(BASE_Z6_PX, BASE_Z6_PX, { kernel: sharp.kernel.lanczos3 }).raw().toBuffer();
+      }
+      const core = sha256(rgb);
+      if (await writeCore(rgb, path.join(OUT, file), core, force ? null : prev?.cells?.[c.id], outCorePx)) written++;
+      cells[c.id] = { I: c.i, J: c.j, file, status: c.s.status, source: c.s.file, source_sha256: c.sha, model: c.s.model, prompt_version: c.s.prompt_version,
+        ...(useZ6 ? { hires_source: hiresFiles.has(c.id) ? `stitched-2k/base/${c.id}.webp` : null } : {}),
+        tone: m.tone, seams: Object.fromEntries(Object.entries(m.seams).map(([k, v]) => [k, { cost: v.cost }])), inputs: m.inputs, core_raw_sha256: core };
     }
-    const core = sha256(rgb);
-    if (await writeCore(rgb, path.join(OUT, file), core, force ? null : prev?.cells?.[c.id], outCorePx)) written++;
-    cells[c.id] = { I: c.i, J: c.j, file, status: c.s.status, source: c.s.file, source_sha256: c.sha, model: c.s.model, prompt_version: c.s.prompt_version,
-      ...(useZ6 ? { hires_source: hiresFiles.has(c.id) ? `stitched-2k/base/${c.id}.webp` : null } : {}),
-      tone: m.tone, seams: Object.fromEntries(Object.entries(m.seams).map(([k, v]) => [k, { cost: v.cost }])), inputs: m.inputs, core_raw_sha256: core };
-  }
+  }));
   log(`base layer${useZ6 ? " (z6 1792px)" : ""}: ${frames.length} frames, ${computed} stitched, ${frames.length - computed} from the cache, ${written} cores written${useZ6 ? `, ${hiresFiles.size} upscaled` : ""}`);
   return frames.length ? {
     step_cells: BASE_STEP, metres_per_px: outMpp, core_px: outCorePx, origin_canvas_px: [r.ox, r.oy], span_canvas_px: BASE_STEP * CELL_PX,
@@ -1043,24 +1250,29 @@ async function main() {
   };
   const coreSha = new Map();
   let written = 0;
-  for (const c of cells) {
-    const rgb = finalCore(c), core = sha256(rgb);
-    coreSha.set(c.id, core);
-    // test aid: raw cores, to compare an incremental and a full stitch pixel by pixel
-    if (process.env.STITCH_RAW_DIR) {
-      fs.mkdirSync(process.env.STITCH_RAW_DIR, { recursive: true });
-      await sharp(rgb, { raw: { width: CELL_PX, height: CELL_PX, channels: 3 } }).webp({ lossless: true, effort: 0 }).toFile(path.join(process.env.STITCH_RAW_DIR, `${c.id}.webp`));
+  for (const c of cells) index.cells[c.id] = null;
+  if (process.env.STITCH_RAW_DIR) fs.mkdirSync(process.env.STITCH_RAW_DIR, { recursive: true });
+  const writeConc = Math.max(1, Math.min(defaultThreads(), cells.length || 1));
+  let writeIdx = 0;
+  await Promise.all(Array.from({ length: writeConc }, async () => {
+    while (writeIdx < cells.length) {
+      const c = cells[writeIdx++];
+      const rgb = finalCore(c), core = sha256(rgb);
+      coreSha.set(c.id, core);
+      if (process.env.STITCH_RAW_DIR) {
+        await sharp(rgb, { raw: { width: CELL_PX, height: CELL_PX, channels: 3 } }).webp({ lossless: true, effort: 0 }).toFile(path.join(process.env.STITCH_RAW_DIR, `${c.id}.webp`));
+      }
+      const file = path.join(c.area, `${c.id}.webp`);
+      if (await writeCore(rgb, path.join(OUT, file), core, prevCells?.cells?.[c.id])) written++;
+      const m = meta[c.id];
+      index.cells[c.id] = {
+        i: c.i, j: c.j, area: c.area, file, status: c.s.status, source: c.s.file, source_sha256: c.sha,
+        model: c.s.model, prompt_version: c.s.prompt_version, procedural_sea: c.sea, tone: m.tone, even_tone: shifts.get(`${c.i},${c.j}`)?.map((v) => +v.toFixed(1)), sea: m.sea ?? undefined, river: m.river ?? undefined, osm_water: m.osm_water ?? undefined,
+        seams: Object.fromEntries(Object.entries(m.seams).map(([k, v]) => [k, { cost: v.cost, overlap_share: v.overlap_share, cut_every_16px: v.cut }])),
+        inputs: m.inputs, core_raw_sha256: core,
+      };
     }
-    const file = path.join(c.area, `${c.id}.webp`);
-    if (await writeCore(rgb, path.join(OUT, file), core, prevCells?.cells?.[c.id])) written++;
-    const m = meta[c.id];
-    index.cells[c.id] = {
-      i: c.i, j: c.j, area: c.area, file, status: c.s.status, source: c.s.file, source_sha256: c.sha,
-      model: c.s.model, prompt_version: c.s.prompt_version, procedural_sea: c.sea, tone: m.tone, even_tone: shifts.get(`${c.i},${c.j}`)?.map((v) => +v.toFixed(1)), sea: m.sea ?? undefined, river: m.river ?? undefined, osm_water: m.osm_water ?? undefined,
-      seams: Object.fromEntries(Object.entries(m.seams).map(([k, v]) => [k, { cost: v.cost, overlap_share: v.overlap_share, cut_every_16px: v.cut }])),
-      inputs: m.inputs, core_raw_sha256: core,
-    };
-  }
+  }));
   timings.cores = Date.now() - t;
   log(`cores: ${cells.length}, ${written} written, ${cells.length - written} unchanged (${(timings.cores / 1000).toFixed(1)} s)`);
   t = Date.now();
@@ -1079,7 +1291,7 @@ async function main() {
     const h = sha256(JSON.stringify([code, file, list.map((c) => [c.id, coreSha.get(c.id)]), opts.seams ? list.map((c) => meta[c.id].seams) : null]));
     index.previews[file] = h;
     if (prevCells?.previews?.[file] === h && fs.existsSync(path.join(T, file))) return;
-    const m = await coreMosaic(list.map((c) => ({ ...c, rgb: finalCore(c) })), SCALE, opts.seams ? { seams: list.flatMap((c) => seamPolylines(c.i, c.j, meta[c.id].seams)) } : {});
+    const m = await coreMosaic(list.map((c) => ({ ...c, getRgb: () => finalCore(c) })), SCALE, opts.seams ? { seams: list.flatMap((c) => seamPolylines(c.i, c.j, meta[c.id].seams)) } : {});
     // an area may have no stored tile yet (its folder is missing; #176 "outer", the slim branch)
     fs.mkdirSync(path.dirname(path.join(T, file)), { recursive: true });
     await m.img.jpeg({ quality: 85 }).toFile(path.join(T, file));

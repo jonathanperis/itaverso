@@ -21,6 +21,8 @@ use std::sync::{Arc, Mutex};
 use itaverso_shared::grid::{CELL_PX, Cell, PxRect, cell_core_px};
 use itaverso_shared::pyramid::{ORIGIN_PX, TILE_PX, TileId, WORLD_LEVEL, tiles_touching};
 
+use rayon::prelude::*;
+
 use crate::hash::Fnv;
 use crate::img::Rgb;
 use crate::source::{Coverage, Source};
@@ -99,7 +101,7 @@ impl BaseLayer {
             x1: cells_rect("i", 1)? * CELL_PX + half,
             y1: cells_rect("j", 1)? * CELL_PX + half,
         };
-        let mut cores = BTreeMap::new();
+        let mut raw_entries = Vec::new();
         for (id, c) in b["cells"].as_object().ok_or("index.json base: no cells")? {
             let (Some(i), Some(j), Some(file)) =
                 (c["I"].as_u64(), c["J"].as_u64(), c["file"].as_str())
@@ -112,11 +114,21 @@ impl BaseLayer {
             if c["status"].as_str() != Some("done") {
                 continue;
             }
-            let path = dir.join(file);
-            let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-            let mut h = Fnv::new();
-            h.bytes(&bytes);
-            cores.insert((i as u32, j as u32), (path, h.finish()));
+            raw_entries.push(((i as u32, j as u32), dir.join(file)));
+        }
+        let hashed: Vec<Result<((u32, u32), (PathBuf, u64)), String>> = raw_entries
+            .into_par_iter()
+            .map(|(ij, path)| {
+                let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+                let mut h = Fnv::new();
+                h.bytes(&bytes);
+                Ok((ij, (path, h.finish())))
+            })
+            .collect();
+        let mut cores = BTreeMap::new();
+        for entry in hashed {
+            let (ij, val) = entry?;
+            cores.insert(ij, val);
         }
         Ok(Some(Self::with_spec(
             origin, rect, cores, scale, base_level, core,
@@ -217,14 +229,41 @@ impl BaseLayer {
 
     /// Base cells whose cores overlap a canvas rectangle.
     fn cells_touching(&self, r: PxRect) -> Vec<(u32, u32)> {
-        self.cores
-            .keys()
-            .copied()
-            .filter(|&k| {
-                let c = self.cell_rect(k);
-                c.x0 < r.x1 && c.x1 > r.x0 && c.y0 < r.y1 && c.y1 > r.y0
-            })
-            .collect()
+        let s = self.span();
+        if r.x1 <= self.origin.0 || r.y1 <= self.origin.1 || r.x1 <= r.x0 || r.y1 <= r.y0 {
+            return Vec::new();
+        }
+        let i0 = ((r.x0 - self.origin.0) / s).floor().max(0.0) as u32;
+        let i1 = ((r.x1 - self.origin.0) / s).ceil().max(0.0) as u32;
+        let j0 = ((r.y0 - self.origin.1) / s).floor().max(0.0) as u32;
+        let j1 = ((r.y1 - self.origin.1) / s).ceil().max(0.0) as u32;
+        let wi0 = i0.saturating_sub(1);
+        let wj0 = j0.saturating_sub(1);
+        let area = u64::from(i1 - wi0 + 1) * u64::from(j1 - wj0 + 1);
+        if area <= 64 {
+            let mut out = Vec::new();
+            for i in wi0..=i1 {
+                for j in wj0..=j1 {
+                    let k = (i, j);
+                    if self.cores.contains_key(&k) {
+                        let c = self.cell_rect(k);
+                        if c.x0 < r.x1 && c.x1 > r.x0 && c.y0 < r.y1 && c.y1 > r.y0 {
+                            out.push(k);
+                        }
+                    }
+                }
+            }
+            out
+        } else {
+            self.cores
+                .keys()
+                .copied()
+                .filter(|&k| {
+                    let c = self.cell_rect(k);
+                    c.x0 < r.x1 && c.x1 > r.x0 && c.y0 < r.y1 && c.y1 > r.y0
+                })
+                .collect()
+        }
     }
 
     /// Hash of the base content a tile samples (its cores, the bilinear margin included).
@@ -288,54 +327,166 @@ impl BaseLayer {
             return Ok(None);
         }
         let tr = t.canvas_rect();
+        if tr.x1 <= self.rect.x0
+            || tr.x0 >= self.rect.x1
+            || tr.y1 <= self.rect.y0
+            || tr.y0 >= self.rect.y1
+        {
+            return Ok(None);
+        }
         let keys = self.cells_touching(grow(tr, self.scale));
         if keys.is_empty() {
             return Ok(None);
         }
-        let mut cores = HashMap::new();
-        for k in keys {
-            cores.insert(k, self.decoded(k)?);
+        let (mut min_i, mut max_i, mut min_j, mut max_j) = (u32::MAX, 0u32, u32::MAX, 0u32);
+        for &(i, j) in &keys {
+            min_i = min_i.min(i);
+            max_i = max_i.max(i);
+            min_j = min_j.min(j);
+            max_j = max_j.max(j);
         }
+        let ni = (max_i - min_i + 1) as usize;
+        let nj = (max_j - min_j + 1) as usize;
+        let mut grid: Vec<Option<Arc<Vec<u8>>>> = vec![None; ni * nj];
+        for k in keys {
+            let slot = (k.1 - min_j) as usize * ni + (k.0 - min_i) as usize;
+            grid[slot] = Some(self.decoded(k)?);
+        }
+        let core_at = |ci: u32, cj: u32| -> Option<&[u8]> {
+            if ci < min_i || ci > max_i || cj < min_j || cj > max_j {
+                return None;
+            }
+            grid[(cj - min_j) as usize * ni + (ci - min_i) as usize]
+                .as_deref()
+                .map(Vec::as_slice)
+        };
+
         let n = TILE_PX as usize;
         let step = (tr.x1 - tr.x0) / n as f64; // canvas px per tile px
-        let core = self.core as i64;
+        let core = i64::from(self.core);
+        let core_u = self.core as usize;
+        let s = self.span();
         // base px (global over all base cells) of a canvas px; texel centres at +0.5
         let texel = |gx: i64, gy: i64| -> Option<[f32; 3]> {
             if gx < 0 || gy < 0 {
                 return None;
             }
-            let k = ((gx / core) as u32, (gy / core) as u32);
-            let d = cores.get(&k)?;
+            let d = core_at((gx / core) as u32, (gy / core) as u32)?;
             let o = (((gy % core) * core + gx % core) * 3) as usize;
             Some([f32::from(d[o]), f32::from(d[o + 1]), f32::from(d[o + 2])])
         };
+
+        // Precompute horizontal column spans grouped by base cell `ci` within `self.rect` & `origin.0`.
+        let mut x_spans: Vec<(u32, usize, usize)> = Vec::with_capacity(4);
+        let mut x = 0usize;
+        while x < n {
+            let cx = tr.x0 + (x as f64 + 0.5) * step;
+            if cx < self.rect.x0 || cx >= self.rect.x1 || cx < self.origin.0 {
+                x += 1;
+                continue;
+            }
+            let ci = ((cx - self.origin.0) / s) as u32;
+            let start = x;
+            x += 1;
+            while x < n {
+                let cx2 = tr.x0 + (x as f64 + 0.5) * step;
+                if cx2 < self.rect.x0
+                    || cx2 >= self.rect.x1
+                    || cx2 < self.origin.0
+                    || ((cx2 - self.origin.0) / s) as u32 != ci
+                {
+                    break;
+                }
+                x += 1;
+            }
+            x_spans.push((ci, start, x));
+        }
+        if x_spans.is_empty() {
+            return Ok(None);
+        }
+
         let mut out = Rgb::filled(TILE_PX, bg);
         let mut any = false;
         for y in 0..n {
             let cy = tr.y0 + (y as f64 + 0.5) * step;
-            for x in 0..n {
-                let cx = tr.x0 + (x as f64 + 0.5) * step;
-                if !self.covers(cx, cy) {
+            if cy < self.rect.y0 || cy >= self.rect.y1 || cy < self.origin.1 {
+                continue;
+            }
+            let cj = ((cy - self.origin.1) / s) as u32;
+            if cj < min_j || cj > max_j {
+                continue;
+            }
+            let v = (cy - self.origin.1) / self.scale - 0.5;
+            let v0 = v.floor() as i64;
+            let fy = (v - v0 as f64) as f32;
+            let v_interior = v0 >= 0 && (v0 / core) as u32 == cj && ((v0 + 1) / core) as u32 == cj;
+
+            for &(ci, x0, x1) in &x_spans {
+                let Some(d_here) = core_at(ci, cj) else {
                     continue;
+                };
+                if v_interior {
+                    let ry0 = (v0 % core) as usize;
+                    let row0 = &d_here[ry0 * core_u * 3..(ry0 + 1) * core_u * 3];
+                    let row1 = &d_here[(ry0 + 1) * core_u * 3..(ry0 + 2) * core_u * 3];
+                    for x in x0..x1 {
+                        let cx = tr.x0 + (x as f64 + 0.5) * step;
+                        let u = (cx - self.origin.0) / self.scale - 0.5;
+                        let u0 = u.floor() as i64;
+                        let fx = (u - u0 as f64) as f32;
+                        let o = (y * n + x) * 3;
+                        if u0 >= 0 && (u0 / core) as u32 == ci && ((u0 + 1) / core) as u32 == ci {
+                            let lx = (u0 % core) as usize * 3;
+                            for c in 0..3 {
+                                let c00 = f32::from(row0[lx + c]);
+                                let c10 = f32::from(row0[lx + 3 + c]);
+                                let c01 = f32::from(row1[lx + c]);
+                                let c11 = f32::from(row1[lx + 3 + c]);
+                                let top = c00 + (c10 - c00) * fx;
+                                let bot = c01 + (c11 - c01) * fx;
+                                out.data[o + c] =
+                                    (top + (bot - top) * fy).round().clamp(0.0, 255.0) as u8;
+                            }
+                            any = true;
+                        } else {
+                            let here = texel(u0.max(0), v0.max(0))
+                                .or_else(|| texel(u.round() as i64, v.round() as i64));
+                            let Some(c00) = here else { continue };
+                            let c10 = texel(u0 + 1, v0).unwrap_or(c00);
+                            let c01 = texel(u0, v0 + 1).unwrap_or(c00);
+                            let c11 = texel(u0 + 1, v0 + 1).unwrap_or(c10);
+                            for c in 0..3 {
+                                let top = c00[c] + (c10[c] - c00[c]) * fx;
+                                let bot = c01[c] + (c11[c] - c01[c]) * fx;
+                                out.data[o + c] =
+                                    (top + (bot - top) * fy).round().clamp(0.0, 255.0) as u8;
+                            }
+                            any = true;
+                        }
+                    }
+                } else {
+                    for x in x0..x1 {
+                        let cx = tr.x0 + (x as f64 + 0.5) * step;
+                        let u = (cx - self.origin.0) / self.scale - 0.5;
+                        let u0 = u.floor() as i64;
+                        let fx = (u - u0 as f64) as f32;
+                        // clamp to the nearest existing texel at the edges of the base
+                        let here = texel(u0.max(0), v0.max(0))
+                            .or_else(|| texel(u.round() as i64, v.round() as i64));
+                        let Some(c00) = here else { continue };
+                        let c10 = texel(u0 + 1, v0).unwrap_or(c00);
+                        let c01 = texel(u0, v0 + 1).unwrap_or(c00);
+                        let c11 = texel(u0 + 1, v0 + 1).unwrap_or(c10);
+                        let o = (y * n + x) * 3;
+                        for c in 0..3 {
+                            let top = c00[c] + (c10[c] - c00[c]) * fx;
+                            let bot = c01[c] + (c11[c] - c01[c]) * fx;
+                            out.data[o + c] =
+                                (top + (bot - top) * fy).round().clamp(0.0, 255.0) as u8;
+                        }
+                        any = true;
+                    }
                 }
-                let u = (cx - self.origin.0) / self.scale - 0.5;
-                let v = (cy - self.origin.1) / self.scale - 0.5;
-                let (u0, v0) = (u.floor() as i64, v.floor() as i64);
-                let (fx, fy) = ((u - u0 as f64) as f32, (v - v0 as f64) as f32);
-                // clamp to the nearest existing texel at the edges of the base
-                let here = texel(u0.max(0), v0.max(0))
-                    .or_else(|| texel(u.round() as i64, v.round() as i64));
-                let Some(c00) = here else { continue };
-                let c10 = texel(u0 + 1, v0).unwrap_or(c00);
-                let c01 = texel(u0, v0 + 1).unwrap_or(c00);
-                let c11 = texel(u0 + 1, v0 + 1).unwrap_or(c10);
-                let o = (y * n + x) * 3;
-                for c in 0..3 {
-                    let top = c00[c] + (c10[c] - c00[c]) * fx;
-                    let bot = c01[c] + (c11[c] - c01[c]) * fx;
-                    out.data[o + c] = (top + (bot - top) * fy).round().clamp(0.0, 255.0) as u8;
-                }
-                any = true;
             }
         }
         Ok(any.then_some(out))
@@ -352,6 +503,7 @@ fn grow(r: PxRect, by: f64) -> PxRect {
 }
 
 /// Distance (canvas px) from (x, y) to a rectangle; 0 inside.
+#[cfg(test)]
 fn dist_to_rect(x: f64, y: f64, r: PxRect) -> f64 {
     let dx = (r.x0 - x).max(0.0).max(x - r.x1);
     let dy = (r.y0 - y).max(0.0).max(y - r.y1);
@@ -363,36 +515,118 @@ pub struct WithBase {
     pub detail: Box<dyn Source>,
     pub base: BaseLayer,
     drawn: BTreeSet<Cell>,
+    fade_masks: HashMap<Cell, u16>,
+}
+
+fn compute_fade_mask(drawn: &BTreeSet<Cell>, base: &BaseLayer, c: Cell) -> u16 {
+    let mut m = 0u16;
+    let mut k = 0;
+    for dj in -1..=1 {
+        for di in -1..=1 {
+            let nb = Cell::new(c.i + di, c.j + dj);
+            if !(di == 0 && dj == 0) && !drawn.contains(&nb) {
+                let r = cell_core_px(nb);
+                if base.covers((r.x0 + r.x1) / 2.0, (r.y0 + r.y1) / 2.0) {
+                    m |= 1 << k;
+                }
+            }
+            k += 1;
+        }
+    }
+    m
+}
+
+/// Active undrawn base-covered neighbour rectangles for cell `c`, given its `fade_mask`.
+fn fade_rects(c: Cell, mask: u16) -> ([PxRect; 8], usize) {
+    let mut rects = [PxRect {
+        x0: 0.0,
+        y0: 0.0,
+        x1: 0.0,
+        y1: 0.0,
+    }; 8];
+    let mut count = 0usize;
+    let mut k = 0u16;
+    for dj in -1..=1 {
+        for di in -1..=1 {
+            if (mask & (1 << k)) != 0 {
+                rects[count] = cell_core_px(Cell::new(c.i + di, c.j + dj));
+                count += 1;
+            }
+            k += 1;
+        }
+    }
+    (rects, count)
+}
+
+fn axis_cell_spans(start_px: f64, step: f64, n: usize) -> Vec<(i32, usize, usize)> {
+    let cell_at = |idx: usize| -> i32 {
+        let p = start_px + (idx as f64 + 0.5) * step;
+        ((p + CELL_PX / 2.0) / CELL_PX).floor() as i32
+    };
+    let mut spans = Vec::with_capacity(2);
+    if n == 0 {
+        return spans;
+    }
+    let first = cell_at(0);
+    let last = cell_at(n - 1);
+    if first == last {
+        spans.push((first, 0, n));
+        return spans;
+    }
+    if last == first + 1 {
+        // Binary search the single cell transition across `0..n`.
+        let mut lo = 0usize;
+        let mut hi = n;
+        while lo < hi {
+            let mid = lo + (hi - lo) / 2;
+            if cell_at(mid) == first {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        spans.push((first, 0, lo));
+        spans.push((last, lo, n));
+        return spans;
+    }
+    let mut cur = first;
+    let mut s = 0usize;
+    for idx in 1..n {
+        let c = cell_at(idx);
+        if c != cur {
+            spans.push((cur, s, idx));
+            cur = c;
+            s = idx;
+        }
+    }
+    spans.push((cur, s, n));
+    spans
 }
 
 impl WithBase {
     pub fn new(detail: Box<dyn Source>, base: BaseLayer) -> Self {
-        let drawn = detail.cells().into_iter().collect();
+        let drawn: BTreeSet<Cell> = detail.cells().into_iter().collect();
+        let mut fade_masks = HashMap::with_capacity(drawn.len());
+        for &c in &drawn {
+            fade_masks.insert(c, compute_fade_mask(&drawn, &base, c));
+        }
         Self {
             detail,
             base,
             drawn,
+            fade_masks,
         }
     }
 
     /// Weight of the detail at canvas px (x, y) of drawn cell `c`: 1 inside, falling to 0 at
     /// the edge of an undrawn neighbour the base covers (smoothstep over [`FEATHER_PX`]).
+    #[cfg(test)]
     fn detail_weight(&self, c: Cell, x: f64, y: f64) -> f32 {
+        let mask = self.fade_mask(c);
+        let (rects, count) = fade_rects(c, mask);
         let mut d = f64::INFINITY;
-        for dj in -1..=1 {
-            for di in -1..=1 {
-                let nb = Cell::new(c.i + di, c.j + dj);
-                if (di == 0 && dj == 0) || self.drawn.contains(&nb) {
-                    continue;
-                }
-                let r = cell_core_px(nb);
-                // only where the base has something to fade into
-                let (mx, my) = ((r.x0 + r.x1) / 2.0, (r.y0 + r.y1) / 2.0);
-                if !self.base.covers(mx, my) {
-                    continue;
-                }
-                d = d.min(dist_to_rect(x, y, r));
-            }
+        for r in &rects[..count] {
+            d = d.min(dist_to_rect(x, y, *r));
         }
         let t = (d / FEATHER_PX).clamp(0.0, 1.0) as f32;
         t * t * (3.0 - 2.0 * t)
@@ -401,21 +635,10 @@ impl WithBase {
     /// Bit k set when the k-th undrawn neighbour of `c` (row-major over the 3 x 3 block) is one
     /// the base covers: exactly what [`Self::detail_weight`] reads, so it goes into the tile hash.
     fn fade_mask(&self, c: Cell) -> u16 {
-        let mut m = 0u16;
-        let mut k = 0;
-        for dj in -1..=1 {
-            for di in -1..=1 {
-                let nb = Cell::new(c.i + di, c.j + dj);
-                if !(di == 0 && dj == 0) && !self.drawn.contains(&nb) {
-                    let r = cell_core_px(nb);
-                    if self.base.covers((r.x0 + r.x1) / 2.0, (r.y0 + r.y1) / 2.0) {
-                        m |= 1 << k;
-                    }
-                }
-                k += 1;
-            }
-        }
-        m
+        self.fade_masks
+            .get(&c)
+            .copied()
+            .unwrap_or_else(|| compute_fade_mask(&self.drawn, &self.base, c))
     }
 
     /// Drawn cells within the feather of a tile (they decide its blend weights).
@@ -466,29 +689,88 @@ impl Source for WithBase {
     }
 
     fn render(&self, t: TileId, bg: [u8; 3]) -> Result<Rgb, String> {
+        let n = TILE_PX as usize;
+        let tr = t.canvas_rect();
+        let step = (tr.x1 - tr.x0) / n as f64;
+        let x_spans = axis_cell_spans(tr.x0, step, n);
+        let y_spans = axis_cell_spans(tr.y0, step, n);
+
+        let mut all_interior = true;
+        let mut any_drawn = false;
+        // Hoist touching-cell lookup & fade_mask outside the pixel loop.
+        let mut cell_info: Vec<Option<u16>> = Vec::with_capacity(x_spans.len() * y_spans.len());
+        for &(cj, _, _) in &y_spans {
+            for &(ci, _, _) in &x_spans {
+                match self.fade_masks.get(&Cell::new(ci, cj)) {
+                    Some(&mask) => {
+                        any_drawn = true;
+                        if mask != 0 {
+                            all_interior = false;
+                        }
+                        cell_info.push(Some(mask));
+                    }
+                    None => {
+                        all_interior = false;
+                        cell_info.push(None);
+                    }
+                }
+            }
+        }
+
+        if all_interior {
+            return self.detail.render(t, bg);
+        }
+        if !any_drawn {
+            return match self.base.render(t, bg)? {
+                Some(out) => Ok(out),
+                None => self.detail.render(t, bg),
+            };
+        }
+
         let detail = self.detail.render(t, bg)?;
         let Some(mut out) = self.base.render(t, bg)? else {
             return Ok(detail);
         };
-        let n = TILE_PX as usize;
-        let tr = t.canvas_rect();
-        let step = (tr.x1 - tr.x0) / n as f64;
-        for y in 0..n {
-            let cy = tr.y0 + (y as f64 + 0.5) * step;
-            for x in 0..n {
-                let cx = tr.x0 + (x as f64 + 0.5) * step;
-                let c = Cell::new(
-                    ((cx + CELL_PX / 2.0) / CELL_PX).floor() as i32,
-                    ((cy + CELL_PX / 2.0) / CELL_PX).floor() as i32,
-                );
-                if !self.drawn.contains(&c) {
+        let x_len = x_spans.len();
+        for (yj, &(cj, y0, y1)) in y_spans.iter().enumerate() {
+            for (xi, &(ci, x0, x1)) in x_spans.iter().enumerate() {
+                let Some(mask) = cell_info[yj * x_len + xi] else {
+                    continue;
+                };
+                if mask == 0 {
+                    let row_len = (x1 - x0) * 3;
+                    for y in y0..y1 {
+                        let o = (y * n + x0) * 3;
+                        out.data[o..o + row_len].copy_from_slice(&detail.data[o..o + row_len]);
+                    }
                     continue;
                 }
-                let w = self.detail_weight(c, cx, cy);
-                let o = (y * n + x) * 3;
-                for k in 0..3 {
-                    let (b, d) = (f32::from(out.data[o + k]), f32::from(detail.data[o + k]));
-                    out.data[o + k] = (b + (d - b) * w).round() as u8;
+                let (rects, count) = fade_rects(Cell::new(ci, cj), mask);
+                for y in y0..y1 {
+                    let cy = tr.y0 + (y as f64 + 0.5) * step;
+                    for x in x0..x1 {
+                        let cx = tr.x0 + (x as f64 + 0.5) * step;
+                        let mut d = f64::INFINITY;
+                        for r in &rects[..count] {
+                            let dx = (r.x0 - cx).max(0.0).max(cx - r.x1);
+                            let dy = (r.y0 - cy).max(0.0).max(cy - r.y1);
+                            if dx < FEATHER_PX && dy < FEATHER_PX {
+                                d = d.min(dx.hypot(dy));
+                            }
+                        }
+                        let o = (y * n + x) * 3;
+                        if d >= FEATHER_PX {
+                            out.data[o..o + 3].copy_from_slice(&detail.data[o..o + 3]);
+                        } else {
+                            let tt = (d / FEATHER_PX) as f32;
+                            let w = tt * tt * (3.0 - 2.0 * tt);
+                            for k in 0..3 {
+                                let (b, dpx) =
+                                    (f32::from(out.data[o + k]), f32::from(detail.data[o + k]));
+                                out.data[o + k] = (b + (dpx - b) * w).round() as u8;
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -829,5 +1111,189 @@ mod tests {
         // the detail cell is in the cells layer through the stitched index only when listed
         assert_eq!(a.layer("cells").rows.len(), 0);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn with_base_fast_path_and_base_layer_slice_indexing_match_naive_reference() {
+        use crate::source::{Frame, StitchedCores};
+
+        let dir = std::env::temp_dir().join(format!("itaverso-base-fast-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        // Build a 2x1 base with non-flat gradient cores so bilinear slice indexing is tested thoroughly.
+        let mut base_cores = BTreeMap::new();
+        for i in 0..2u32 {
+            let path = dir.join(format!("b{i}_0.webp"));
+            let mut img = Rgb::filled(BASE_CORE_PX, [0, 0, 0]);
+            for y in 0..BASE_CORE_PX as usize {
+                for x in 0..BASE_CORE_PX as usize {
+                    let o = (y * BASE_CORE_PX as usize + x) * 3;
+                    img.data[o] = ((x + i as usize * 53) % 256) as u8;
+                    img.data[o + 1] = ((y * 3 + i as usize * 17) % 256) as u8;
+                    img.data[o + 2] = ((x ^ y) % 256) as u8;
+                }
+            }
+            std::fs::write(&path, crate::img::encode_webp(&img, 100.0).unwrap()).unwrap();
+            base_cores.insert((i, 0), (path, u64::from(i + 1)));
+        }
+        let (ox, oy) = (-57_792.0, -15_680.0);
+        let rect = PxRect {
+            x0: ox,
+            y0: oy,
+            x1: ox + 2.0 * 7168.0,
+            y1: oy + 7168.0,
+        };
+        let base = BaseLayer::new((ox, oy), rect, base_cores);
+
+        // Verify BaseLayer::render matches naive pixel-by-pixel covers() + texel() on interior,
+        // edge-clamped (0, 0), and cross-cell boundary tiles.
+        let naive_base_render = |b: &BaseLayer, t: TileId, bg: [u8; 3]| -> Option<Rgb> {
+            let tr = t.canvas_rect();
+            let keys = b.cells_touching(grow(tr, b.scale));
+            if keys.is_empty() {
+                return None;
+            }
+            let mut cores = HashMap::new();
+            for k in keys {
+                cores.insert(k, b.decoded(k).unwrap());
+            }
+            let n = TILE_PX as usize;
+            let step = (tr.x1 - tr.x0) / n as f64;
+            let core = i64::from(b.core);
+            let texel = |gx: i64, gy: i64| -> Option<[f32; 3]> {
+                if gx < 0 || gy < 0 {
+                    return None;
+                }
+                let k = ((gx / core) as u32, (gy / core) as u32);
+                let d = cores.get(&k)?;
+                let o = (((gy % core) * core + gx % core) * 3) as usize;
+                Some([f32::from(d[o]), f32::from(d[o + 1]), f32::from(d[o + 2])])
+            };
+            let mut out = Rgb::filled(TILE_PX, bg);
+            let mut any = false;
+            for y in 0..n {
+                let cy = tr.y0 + (y as f64 + 0.5) * step;
+                for x in 0..n {
+                    let cx = tr.x0 + (x as f64 + 0.5) * step;
+                    if !b.covers(cx, cy) {
+                        continue;
+                    }
+                    let u = (cx - b.origin.0) / b.scale - 0.5;
+                    let v = (cy - b.origin.1) / b.scale - 0.5;
+                    let (u0, v0) = (u.floor() as i64, v.floor() as i64);
+                    let (fx, fy) = ((u - u0 as f64) as f32, (v - v0 as f64) as f32);
+                    let here = texel(u0.max(0), v0.max(0))
+                        .or_else(|| texel(u.round() as i64, v.round() as i64));
+                    let Some(c00) = here else { continue };
+                    let c10 = texel(u0 + 1, v0).unwrap_or(c00);
+                    let c01 = texel(u0, v0 + 1).unwrap_or(c00);
+                    let c11 = texel(u0 + 1, v0 + 1).unwrap_or(c10);
+                    let o = (y * n + x) * 3;
+                    for c in 0..3 {
+                        let top = c00[c] + (c10[c] - c00[c]) * fx;
+                        let bot = c01[c] + (c11[c] - c01[c]) * fx;
+                        out.data[o + c] = (top + (bot - top) * fy).round().clamp(0.0, 255.0) as u8;
+                    }
+                    any = true;
+                }
+            }
+            any.then_some(out)
+        };
+
+        for tid in [
+            TileId::new(8, 0, 0),
+            TileId::new(8, 13, 0),
+            TileId::new(8, 14, 1),
+            TileId::new(6, 0, 0),
+        ] {
+            let got = base.render(tid, [1, 2, 3]).unwrap();
+            let want = naive_base_render(&base, tid, [1, 2, 3]);
+            assert_eq!(got, want, "BaseLayer bit-exact parity at {tid:?}");
+        }
+
+        // Create a 3x3 block of detail cells so centre cell (-62, -14) has fade_mask == 0.
+        let mut frames = Vec::new();
+        for j in -15..=-13 {
+            for i in -63..=-61 {
+                let path = dir.join(format!("c_{i}_{j}.webp"));
+                let v = ((i + 70) * 7 + (j + 20) * 11) as u8;
+                std::fs::write(
+                    &path,
+                    crate::img::encode_webp(&Rgb::filled(896, [v, v.wrapping_add(30), 200]), 95.0)
+                        .unwrap(),
+                )
+                .unwrap();
+                frames.push(Frame {
+                    cell: Cell::new(i, j),
+                    path,
+                    hash: (i * 100 + j) as u64,
+                });
+            }
+        }
+        let detail = StitchedCores::from_frames("test".into(), frames);
+        let src = WithBase::new(Box::new(detail), base);
+        let centre = Cell::new(-62, -14);
+        assert_eq!(src.fade_mask(centre), 0);
+
+        // Find a z8 tile completely inside centre cell (-62, -14): it must take the interior
+        // fast path and match detail.render bit-for-bit without needing base.render.
+        let cr = cell_core_px(centre);
+        let interior_tile = src
+            .tiles()
+            .into_iter()
+            .find(|t| {
+                let tr = t.canvas_rect();
+                tr.x0 >= cr.x0 && tr.x1 <= cr.x1 && tr.y0 >= cr.y0 && tr.y1 <= cr.y1
+            })
+            .expect("interior z8 tile");
+        assert_eq!(
+            src.render(interior_tile, [9, 9, 9]).unwrap(),
+            src.detail.render(interior_tile, [9, 9, 9]).unwrap()
+        );
+
+        // Also check a boundary tile (mixed drawn/undrawn + non-zero fade_mask) matches naive blend.
+        let boundary_tile = src
+            .tiles()
+            .into_iter()
+            .find(|t| {
+                let tr = t.canvas_rect();
+                tr.x0 < cr.x0 - CELL_PX && tr.x1 > cr.x0 - CELL_PX
+            })
+            .expect("boundary z8 tile");
+        let got_b = src.render(boundary_tile, [9, 9, 9]).unwrap();
+        let detail_b = src.detail.render(boundary_tile, [9, 9, 9]).unwrap();
+        let mut want_b = src.base.render(boundary_tile, [9, 9, 9]).unwrap().unwrap();
+        let tr = boundary_tile.canvas_rect();
+        let n = TILE_PX as usize;
+        let step = (tr.x1 - tr.x0) / n as f64;
+        for y in 0..n {
+            let cy = tr.y0 + (y as f64 + 0.5) * step;
+            for x in 0..n {
+                let cx = tr.x0 + (x as f64 + 0.5) * step;
+                let c = Cell::new(
+                    ((cx + CELL_PX / 2.0) / CELL_PX).floor() as i32,
+                    ((cy + CELL_PX / 2.0) / CELL_PX).floor() as i32,
+                );
+                if !src.drawn.contains(&c) {
+                    continue;
+                }
+                let w = src.detail_weight(c, cx, cy);
+                let o = (y * n + x) * 3;
+                for k in 0..3 {
+                    let (b, d) = (
+                        f32::from(want_b.data[o + k]),
+                        f32::from(detail_b.data[o + k]),
+                    );
+                    want_b.data[o + c_idx(k)] = (b + (d - b) * w).round() as u8;
+                }
+            }
+        }
+        assert_eq!(got_b, want_b, "boundary tile bit-exact parity");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn c_idx(k: usize) -> usize {
+        k
     }
 }

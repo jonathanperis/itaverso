@@ -88,28 +88,34 @@ export function tilesCovering(mx, my) {
  */
 export async function warpSatellite(i, j, A, f, z, getTile) {
   const { mx, my } = coreToMerc(i, j, A, f, z);
+  const coords = tilesCovering(mx, my);
+  const fetched = await Promise.all(coords.map(([tx, ty]) => getTile(z, tx, ty)));
   const tiles = new Map();
-  for (const [tx, ty] of tilesCovering(mx, my)) tiles.set(`${tx},${ty}`, await getTile(z, tx, ty));
+  for (let k = 0; k < coords.length; k++) tiles.set(`${coords[k][0]},${coords[k][1]}`, fetched[k]);
   const img = new Float32Array(A * A * 3), valid = new Uint8Array(A * A);
-  const sample = (X, Y, c) => {
+  const sampleAt = (X, Y) => {
     const tx = Math.floor(X / 256), ty = Math.floor(Y / 256), t = tiles.get(`${tx},${ty}`);
-    if (!t) return null;
+    if (!t) return -1;
     const x = Math.min(255, Math.max(0, Math.floor(X - tx * 256))), y = Math.min(255, Math.max(0, Math.floor(Y - ty * 256)));
-    return t[(y * 256 + x) * 3 + c];
+    return (y * 256 + x) * 3;
   };
   for (let p = 0; p < A * A; p++) {
     // box sample of the analysis px footprint (about 2 x 2 Mercator px at z 18)
-    let ok = true;
-    for (let c = 0; c < 3 && ok; c++) {
-      let s = 0;
-      for (const [dx, dy] of [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]]) {
-        const v = sample(mx[p] + dx, my[p] + dy, c);
-        if (v === null) { ok = false; break; }
-        s += v;
-      }
-      img[p * 3 + c] = s / 4;
-    }
-    valid[p] = ok ? 1 : 0;
+    const x = mx[p], y = my[p];
+    const k0 = sampleAt(x - 0.5, y - 0.5);
+    const k1 = k0 >= 0 ? sampleAt(x + 0.5, y - 0.5) : -1;
+    const k2 = k1 >= 0 ? sampleAt(x - 0.5, y + 0.5) : -1;
+    const k3 = k2 >= 0 ? sampleAt(x + 0.5, y + 0.5) : -1;
+    if (k3 < 0) { valid[p] = 0; continue; }
+    const t0 = tiles.get(`${Math.floor((x - 0.5) / 256)},${Math.floor((y - 0.5) / 256)}`);
+    const t1 = tiles.get(`${Math.floor((x + 0.5) / 256)},${Math.floor((y - 0.5) / 256)}`);
+    const t2 = tiles.get(`${Math.floor((x - 0.5) / 256)},${Math.floor((y + 0.5) / 256)}`);
+    const t3 = tiles.get(`${Math.floor((x + 0.5) / 256)},${Math.floor((y + 0.5) / 256)}`);
+    const p3 = p * 3;
+    img[p3] = (t0[k0] + t1[k1] + t2[k2] + t3[k3]) * 0.25;
+    img[p3 + 1] = (t0[k0 + 1] + t1[k1 + 1] + t2[k2 + 1] + t3[k3 + 1]) * 0.25;
+    img[p3 + 2] = (t0[k0 + 2] + t1[k1 + 2] + t2[k2 + 2] + t3[k3 + 2]) * 0.25;
+    valid[p] = 1;
   }
   return { img, valid };
 }
@@ -123,7 +129,7 @@ export function satelliteClient({ key, cap, log = console.log, fetchImpl = fetch
   const mask = (s) => (key ? String(s).split(key).join("***") : String(s));
   const counts = { sessions: 0, tiles: 0, aborted: 0, failed: 0, cache_hits: 0 };
   const cache = new Map();
-  let session = null, disabled = false;
+  let session = null, sessionPromise = null, disabled = false;
   async function createSession() {
     counts.sessions++;
     const resp = await fetchImpl(`https://tile.googleapis.com/v1/createSession?key=${key}`, {
@@ -133,6 +139,16 @@ export function satelliteClient({ key, cap, log = console.log, fetchImpl = fetch
     const json = await resp.json().catch(() => ({}));
     if (!resp.ok || !json.session) throw new Error(`createSession ${resp.status}: ${mask(JSON.stringify(json).slice(0, 200))}`);
     return json.session;
+  }
+  async function getSession() {
+    if (session) return session;
+    if (!sessionPromise) {
+      sessionPromise = createSession().then(
+        (s) => { session = s; return s; },
+        (e) => { sessionPromise = null; throw e; },
+      );
+    }
+    return sessionPromise;
   }
   async function tile(z, x, y) {
     const k = `${z}/${x}/${y}`;
@@ -144,8 +160,8 @@ export function satelliteClient({ key, cap, log = console.log, fetchImpl = fetch
     try {
       if (mockTile) px = await mockTile(z, x, y);
       else {
-        session ??= await createSession();
-        const resp = await fetchImpl(`https://tile.googleapis.com/v1/2dtiles/${z}/${x}/${y}?session=${session}&key=${key}`, { signal: AbortSignal.timeout(30000) });
+        const s = await getSession();
+        const resp = await fetchImpl(`https://tile.googleapis.com/v1/2dtiles/${z}/${x}/${y}?session=${s}&key=${key}`, { signal: AbortSignal.timeout(30000) });
         if (!resp.ok) throw new Error(`2dtiles ${resp.status}`);
         const buf = Buffer.from(await resp.arrayBuffer());
         px = await sharp(buf).removeAlpha().resize(256, 256, { fit: "fill" }).raw().toBuffer();

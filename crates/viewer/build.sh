@@ -115,7 +115,18 @@ fi
 
 echo "==> benchmark, plane, ship, easter-egg, and beach sprite atlases"
 gen="$(mktemp -d)"
-cargo run --quiet --release -p itaverso-gen-tiles -- "$gen"
+gen_args=("$gen")
+have_all_sprites=true
+for sprite in planes planes_low ships ships_low easter_eggs easter_eggs_low beach beach_low; do
+  if [[ ! -f "web/assets/sprites/$sprite.png" ]]; then
+    have_all_sprites=false
+    break
+  fi
+done
+if $have_all_sprites; then
+  gen_args=(--only-benchmark "$gen")
+fi
+cargo run --quiet --release -p itaverso-gen-tiles -- "${gen_args[@]}"
 cp "$gen"/*.png "$OUT/assets/"
 rm -rf "$gen"
 if compgen -G "web/assets/sprites/*.png" > /dev/null; then

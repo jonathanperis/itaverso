@@ -71,6 +71,8 @@ pub struct CamState {
     home_for: Vec2,
     /// An eased camera move started by a command (zoom / pan / home button).
     anim: Option<Anim>,
+    /// Incremented on each `Command::GoTo` so `tiles::stream_tiles` can emit `view_complete`.
+    pub jump_seq: u64,
 }
 
 /// Smallest scale (world px per CSS px): about 5 screen px per map px at the deepest level.
@@ -160,6 +162,7 @@ impl CamState {
             home: (MATRIZ, 4.0),
             home_for: Vec2::ZERO,
             anim: None,
+            jump_seq: 0,
         }
     }
 
@@ -375,7 +378,10 @@ impl CamState {
                 y,
                 scale,
                 animate,
-            } => self.move_to((Vec2::new(x, -y), scale), animate, now),
+            } => {
+                self.jump_seq = self.jump_seq.wrapping_add(1);
+                self.move_to((Vec2::new(x, -y), scale), animate, now);
+            }
         }
     }
 

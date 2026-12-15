@@ -17,6 +17,7 @@ Python stdlib only, no network.
 """
 
 import json
+import math
 import os
 import sys
 
@@ -38,17 +39,76 @@ def main():
         (islands if w["geometry"][0] == w["geometry"][-1] else coast).append(pts)
     cells = json.load(open(os.path.join(HERE, "cells.json"), encoding="utf-8"))
     M, C, F = g.MPP, g.CELL_PX * g.MPP, g.FRAME_PX * g.MPP
+    half_c = C / 2
+    half_f = F / 2
+    coast_bins = {}
+    for pts in coast:
+        for (x1, y1), (x2, y2) in zip(pts, pts[1:]):
+            if x1 == x2:
+                continue
+            xlo, xhi = (x1, x2) if x1 < x2 else (x2, x1)
+            seg = (x1, y1, x2, y2)
+            for bk in range(math.floor(xlo / C), math.floor(xhi / C) + 1):
+                coast_bins.setdefault(bk, []).append(seg)
+
+    _miss = object()
+    min_coast_cache = {}
+
+    def min_coast_y(x):
+        cached = min_coast_cache.get(x, _miss)
+        if cached is not _miss:
+            return cached
+        best = None
+        for x1, y1, x2, y2 in coast_bins.get(math.floor(x / C), ()):
+            if (x1 <= x < x2) or (x2 <= x < x1):
+                y = y1 + (y2 - y1) * (x - x1) / (x2 - x1)
+                if best is None or y < best:
+                    best = y
+        min_coast_cache[x] = best
+        return best
+
+    col_min_cache = {}
+
+    def col_min_coast(i):
+        cached = col_min_cache.get(i, _miss)
+        if cached is not _miss:
+            return cached
+        xc_left = i * C - half_c
+        best = None
+        for k in range(33):
+            y = min_coast_y(xc_left + k * C / 32)
+            if y is None:
+                col_min_cache[i] = None
+                return None
+            if best is None or y < best:
+                best = y
+        col_min_cache[i] = best
+        return best
+
+    island_cells = set()
+    for poly in islands:
+        for px, py in poly:
+            i0 = math.floor((px - half_f) / C)
+            i1 = math.ceil((px + half_f) / C)
+            j0 = math.floor((-py - half_f) / C)
+            j1 = math.ceil((-py + half_f) / C)
+            for ii in range(i0, i1 + 1):
+                xc = ii * C
+                if xc - half_f <= px <= xc + half_f:
+                    for jj in range(j0, j1 + 1):
+                        yc = -jj * C
+                        if yc - half_f <= py <= yc + half_f:
+                            island_cells.add((ii, jj))
+
     def open_sea(i, j):
         """Clearance in m when cell (i, j) is open sea, else None."""
-        Xc, Yc = i * C, -j * C
-        core_top = Yc + C / 2
-        clear = []
-        for k in range(33):
-            ys = b.crossings(coast, Xc - C / 2 + k * C / 32)
-            clear.append(min(ys) - core_top if ys else None)
-        island = any(Xc - F / 2 <= px <= Xc + F / 2 and Yc - F / 2 <= py <= Yc + F / 2
-                     for poly in islands for px, py in poly)
-        return round(min(clear), 1) if all(c is not None and c > 0 for c in clear) and not island else None
+        if (i, j) in island_cells:
+            return None
+        y_coast = col_min_coast(i)
+        if y_coast is None:
+            return None
+        cl = y_coast - (-j * C + half_c)
+        return round(cl, 1) if cl > 0 else None
 
     sea, xs, ys_, planned = [], [], [], set()
     for a in cells["areas"]:
@@ -73,8 +133,8 @@ def main():
     x1 = (max(xs) + 1) * g.CELL_PX
     samples = []
     for px in range(int(x0), int(x1) + 1, STEP_PX):
-        ys = b.crossings(coast, px * M)
-        samples.append(round(-min(ys) / M, 1) if ys else None)
+        y = min_coast_y(px * M)
+        samples.append(round(-y / M, 1) if y is not None else None)
     out = {"source": "OSM natural=coastline (tools/grid/cache), (c) OpenStreetMap contributors, ODbL",
            "rule": "core fully seaward of the mainland coastline and no island in the frame",
            "rect": rect, "cells": sea, "coast": {"x0_px": x0, "step_px": STEP_PX, "py": samples}}

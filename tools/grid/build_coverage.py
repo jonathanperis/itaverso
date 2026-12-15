@@ -23,6 +23,7 @@ Method (all in the camera image plane, see docs/grid.md):
 Data (c) OpenStreetMap contributors, ODbL 1.0.
 """
 
+from bisect import bisect_left, bisect_right
 import json
 import math
 import os
@@ -236,26 +237,83 @@ def main():
     for j in range(0, int((my - Y0) // RES) + 1):
         barrier.add((int((mx - X0) // RES), j))
 
+    # precompute municipality Y-crossings once per column i and X-index river segments
+    muni_ys = [[] for _ in range(nx)]
+    for k in range(len(muni_img)):
+        x1, y1 = muni_img[k - 1]
+        x2, y2 = muni_img[k]
+        if x1 == x2:
+            continue
+        xlo, xhi = (x1, x2) if x1 < x2 else (x2, x1)
+        c0 = bisect_left(col_x, xlo)
+        c1 = bisect_left(col_x, xhi)
+        if c0 < c1:
+            dx = x2 - x1
+            dy = y2 - y1
+            for i in range(c0, c1):
+                muni_ys[i].append(y1 + dy * (col_x[i] - x1) / dx)
+
+    river_hw = C["riverHalfWidthM"]
+    river_hw_pad = river_hw + 1e-9
+    river_col_segs = [[] for _ in range(nx)]
+    for a, b in zip(river_ground, river_ground[1:]):
+        ax, ay = a
+        bx, by = b
+        xlo = (ax if ax < bx else bx) - river_hw_pad
+        xhi = (ax if ax > bx else bx) + river_hw_pad
+        ylo = (ay if ay < by else by) - river_hw_pad
+        yhi = (ay if ay > by else by) + river_hw_pad
+        c0 = bisect_left(col_x, xlo)
+        c1 = bisect_right(col_x, xhi)
+        if c0 < c1:
+            seg = (a, b, ylo, yhi)
+            for i in range(c0, c1):
+                river_col_segs[i].append(seg)
+
     # classify
     STRIP, BAND, RIVER = 1, 2, 3
     kind = {}
     for i, x in enumerate(col_x):
         if y_low[i] is None:
             continue
-        for j in range(ny):
+        ys_col = muni_ys[i]
+        if not ys_col:
+            continue
+        ys_col.sort()
+        m_ys = len(ys_col)
+        y_sea_probe = y_sea[i] + RES
+        sea_land_ok = (bisect_right(ys_col, y_sea_probe) & 1) == 1
+        col_segs = river_col_segs[i]
+        max_col_yg = max(s[3] for s in col_segs) if col_segs else None
+        y_lo = y_low[i]
+        y_tp = y_top[i]
+        y_bd = y_band[i]
+        p = 0
+        j0 = max(0, math.floor((y_lo - Y0) / RES - 0.5) - 1)
+        for j in range(j0, ny):
             y = Y0 + (j + 0.5) * RES
-            if y < y_low[i]:
+            if y < y_lo:
                 continue
-            land_ok = inside((x, max(y, y_sea[i] + RES)), muni_img)
-            if not land_ok:
-                continue
-            if y <= y_top[i]:
+            if y <= y_sea_probe:
+                if not sea_land_ok:
+                    continue
+            else:
+                while p < m_ys and ys_col[p] <= y:
+                    p += 1
+                if not (p & 1):
+                    continue
+            if y <= y_tp:
                 kind[(i, j)] = STRIP
-            elif y <= y_band[i]:
+            elif y <= y_bd:
                 kind[(i, j)] = BAND
             else:
-                gp = (x, y / S45)
-                if any(seg_dist(gp, a, b) <= C["riverHalfWidthM"] for a, b in zip(river_ground, river_ground[1:])):
+                if max_col_yg is None:
+                    break
+                gy = y / S45
+                if gy > max_col_yg:
+                    break
+                gp = (x, gy)
+                if any(ylo <= gy <= yhi and seg_dist(gp, a, b) <= river_hw for a, b, ylo, yhi in col_segs):
                     kind[(i, j)] = RIVER
 
     # flood fill the west bank from Cama de Anchieta

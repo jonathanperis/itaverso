@@ -346,12 +346,31 @@ export function initPlaces(opts) {
   }
   const near = (x0, y0, x1, y1) => Promise.all(regionKeys(x0, y0, x1, y1, index.size).map(region)).then((a) => a.flat());
 
+  let lastWantBox = '';
   // regions around the view, a quarter screen beyond it, load ahead of a tap
   function want(x, y, scale) {
     if (!index) return;
-    const hw = (innerWidth * scale) * 0.75;
-    const hh = (innerHeight * scale) * 0.75;
-    for (const k of regionKeys(x - hw, y - hh, x + hw, y + hh, index.size)) region(k);
+    const size = index.size;
+    const vhw = innerWidth * scale * 0.5;
+    const vhh = innerHeight * scale * 0.5;
+    const vx0 = Math.max(0, Math.floor((x - vhw) / size));
+    const vx1 = Math.floor((x + vhw) / size);
+    const vy0 = Math.max(0, Math.floor((y - vhh) / size));
+    const vy1 = Math.floor((y + vhh) / size);
+    // At high zoom-out scales (>16 regions in viewport), skip eager prefetching; tap() still loads on demand.
+    if (vx1 >= vx0 && vy1 >= vy0 && (vx1 - vx0 + 1) * (vy1 - vy0 + 1) > 16) return;
+    const hw = vhw * 1.5;
+    const hh = vhh * 1.5;
+    const cx0 = Math.max(0, Math.floor((x - hw) / size));
+    const cx1 = Math.floor((x + hw) / size);
+    const cy0 = Math.max(0, Math.floor((y - hh) / size));
+    const cy1 = Math.floor((y + hh) / size);
+    const box = `${cx0},${cy0},${cx1},${cy1}`;
+    if (box === lastWantBox) return;
+    lastWantBox = box;
+    for (let cy = cy0; cy <= cy1; cy++) {
+      for (let cx = cx0; cx <= cx1; cx++) region(`${cx}_${cy}`);
+    }
   }
 
   // ---- highlight

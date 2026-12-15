@@ -13,6 +13,7 @@ it cannot be combined with --write.
 Python stdlib only; no network.
 """
 
+from bisect import bisect_left
 import json
 import math
 import os
@@ -44,28 +45,123 @@ def in_poly(pt, poly):
     return inside(pt, poly[0]) and not any(inside(pt, h) for h in poly[1:])
 
 
+def _subtract_intervals(base, sub):
+    """Subtract sorted disjoint half-open intervals `sub` from `base`."""
+    res = []
+    j = 0
+    m = len(sub)
+    for a, b in base:
+        while j < m and sub[j][1] <= a:
+            j += 1
+        while j < m and sub[j][0] < b:
+            c, d = sub[j]
+            if c > a:
+                res.append((a, c))
+            if d < b:
+                a = d
+                j += 1
+            else:
+                a = b
+                break
+        if a < b:
+            res.append((a, b))
+    return res
+
+
 def shares(polys):
     """{(i, j): fraction of the cell's sample points inside the area}"""
     xs = [p[0] for poly in polys for p in poly[0]]
     ys = [p[1] for poly in polys for p in poly[0]]
     i0, j0 = g.px_to_cell(min(xs), min(ys))
     i1, j1 = g.px_to_cell(max(xs), max(ys))
-    out = {}
     c = g.CELL_PX
-    for i in range(i0, i1 + 1):
-        for j in range(j0, j1 + 1):
-            hit = 0
-            for a in range(SAMPLES):
-                for b in range(SAMPLES):
-                    pt = ((i - 0.5 + (a + 0.5) / SAMPLES) * c, (j - 0.5 + (b + 0.5) / SAMPLES) * c)
-                    if any(in_poly(pt, poly) for poly in polys):
-                        hit += 1
+    row_ys = [(j - 0.5 + (b + 0.5) / SAMPLES) * c for j in range(j0, j1 + 1) for b in range(SAMPLES)]
+    col_xs = [(i - 0.5 + (a + 0.5) / SAMPLES) * c for i in range(i0, i1 + 1) for a in range(SAMPLES)]
+    row_rings = [{} for _ in range(len(row_ys))]
+    for pi, poly in enumerate(polys):
+        for ri, ring in enumerate(poly):
+            for k in range(len(ring)):
+                x1, y1 = ring[k - 1]
+                x2, y2 = ring[k]
+                if y1 == y2:
+                    continue
+                ylo, yhi = (y1, y2) if y1 < y2 else (y2, y1)
+                r0 = bisect_left(row_ys, ylo)
+                r1 = bisect_left(row_ys, yhi)
+                if r0 < r1:
+                    dx = x2 - x1
+                    dy = y2 - y1
+                    for r in range(r0, r1):
+                        row_rings[r].setdefault((pi, ri), []).append(dx * (row_ys[r] - y1) / dy + x1)
+
+    out = {}
+    n_cols = i1 - i0 + 1
+    samples_sq = SAMPLES ** 2
+    for j in range(j0, j1 + 1):
+        base_r = (j - j0) * SAMPLES
+        row_hits = [0] * n_cols
+        for b in range(SAMPLES):
+            rings_map = row_rings[base_r + b]
+            if not rings_map:
+                continue
+            by_poly = {}
+            for (pi, ri), xs_list in rings_map.items():
+                by_poly.setdefault(pi, {})[ri] = xs_list
+            all_ivs = []
+            for rmap in by_poly.values():
+                oxs = rmap.get(0)
+                if not oxs:
+                    continue
+                oxs.sort()
+                cur = [(oxs[k], oxs[k + 1]) for k in range(0, len(oxs), 2) if oxs[k] < oxs[k + 1]]
+                if not cur:
+                    continue
+                for ri, hxs in rmap.items():
+                    if ri == 0:
+                        continue
+                    hxs.sort()
+                    sub = [(hxs[k], hxs[k + 1]) for k in range(0, len(hxs), 2) if hxs[k] < hxs[k + 1]]
+                    if sub:
+                        cur = _subtract_intervals(cur, sub)
+                        if not cur:
+                            break
+                if cur:
+                    all_ivs.extend(cur)
+            if not all_ivs:
+                continue
+            if len(all_ivs) > 1:
+                all_ivs.sort()
+                merged = [all_ivs[0]]
+                for a, bb in all_ivs[1:]:
+                    if a <= merged[-1][1]:
+                        if bb > merged[-1][1]:
+                            merged[-1] = (merged[-1][0], bb)
+                    else:
+                        merged.append((a, bb))
+            else:
+                merged = all_ivs
+            for a, bb in merged:
+                s0 = bisect_left(col_xs, a)
+                s1 = bisect_left(col_xs, bb)
+                if s0 >= s1:
+                    continue
+                ir0 = s0 // SAMPLES
+                ir1 = (s1 - 1) // SAMPLES
+                if ir0 == ir1:
+                    row_hits[ir0] += s1 - s0
+                else:
+                    row_hits[ir0] += (ir0 + 1) * SAMPLES - s0
+                    for ir in range(ir0 + 1, ir1):
+                        row_hits[ir] += SAMPLES
+                    row_hits[ir1] += s1 - ir1 * SAMPLES
+        for ir, hit in enumerate(row_hits):
             if hit:
-                out[(i, j)] = hit / SAMPLES ** 2
+                out[(i0 + ir, j)] = hit / samples_sq
+
     # vertices catch slivers thinner than the sample spacing
     for poly in polys:
         for x, y in poly[0]:
-            out.setdefault(g.px_to_cell(x, y), 1 / SAMPLES ** 2)
+            out.setdefault(g.px_to_cell(x, y), 1 / samples_sq)
     return out
 
 

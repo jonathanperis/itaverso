@@ -5,12 +5,13 @@
 //! 1. Nothing is sent until the client's first `Subscribe` (apart from answers to `Ping`).
 //! 2. `Subscribe` → `Snapshot` of the area (viewport + margin). Re-sending `Subscribe` replaces
 //!    the subscription and answers with a new `Snapshot`.
-//! 3. World changes are collected per id and flushed every tick (5 Hz) as one `Delta`, filtered
-//!    to the area. Quiet connections get a `Heartbeat` every `Config::heartbeat`.
-//! 4. Backpressure: changes reach the session through a bounded broadcast channel. A session that
-//!    falls behind (slow socket, so the channel overflows) skips what it missed and gets a fresh
-//!    `Snapshot` instead of an ever-growing queue. A send stuck for `Config::send_timeout` closes
-//!    the connection.
+//! 3. World changes are coalesced centrally once per tick (5 Hz) into a shared [`TickBatch`]; each
+//!    session filters it to its `Area` and patches its per-connection `seq` in-place onto the shared
+//!    serialized FlatBuffer template. Quiet connections get a `Heartbeat` every `Config::heartbeat`.
+//! 4. Backpressure: tick batches reach the session through a bounded broadcast channel. A session
+//!    that falls behind (or a tick whose raw change burst exceeds `World` capacity) skips what it
+//!    missed and gets a fresh `Snapshot` instead of an ever-growing queue. A send stuck for
+//!    `Config::send_timeout` closes the connection.
 //! 5. Shutdown: `Error { Closing }`, then a close frame with code 1001 (going away).
 
 use std::{
@@ -23,34 +24,24 @@ use axum::extract::ws::{CloseFrame, Message, WebSocket, close_code};
 use futures_util::{SinkExt, StreamExt, stream::SplitSink};
 use itaverso_proto::{
     PROTOCOL_VERSION, decode_client, encode_server,
-    live::{
-        ClientBody, Delta, Entity, Error, ErrorCode, Heartbeat, ServerBody, ServerMessage, Snapshot,
-    },
+    live::{ClientBody, Error, ErrorCode, Heartbeat, ServerBody, ServerMessage},
 };
 use tokio::{
-    sync::broadcast::{
-        self,
-        error::{RecvError, TryRecvError},
-    },
-    time::{Instant, MissedTickBehavior},
+    sync::broadcast::{self, error::RecvError},
+    time::Instant,
 };
 use tracing::{debug, info};
 
-use crate::{
-    AppState,
-    coalesce::{DeltaParts, Pending},
-    metrics::Sent,
-    viewport::Area,
-    world::Change,
-};
+use crate::{AppState, coalesce::TickBatch, metrics::Sent, viewport::Area};
 
 /// Deadline for each send once shutdown has started (see `Session::send_frame`).
 const SHUTDOWN_SEND_TIMEOUT: Duration = Duration::from_secs(1);
+
 struct Subscription {
     area: Area,
     known: HashSet<u64>,
-    pending: Pending,
-    rx: broadcast::Receiver<Change>,
+    snap_seq: u64,
+    rx: broadcast::Receiver<Arc<TickBatch>>,
 }
 
 struct Session {
@@ -76,14 +67,13 @@ pub async fn run(socket: WebSocket, state: AppState) {
     };
     let mut sub: Option<Subscription> = None;
     let mut shutdown = state.shutdown_rx();
-    let mut tick = tokio::time::interval(state.cfg.tick);
-    tick.set_missed_tick_behavior(MissedTickBehavior::Skip);
 
     loop {
         if *shutdown.borrow() {
             let _ = session.close_going_away().await;
             break;
         }
+        let hb_at = session.last_sent + state.cfg.heartbeat;
         let ok = tokio::select! {
             // Err: the sender is gone, which only happens when the server is going down.
             r = shutdown.changed() => r.map_err(|_| Closed),
@@ -99,18 +89,15 @@ pub async fn run(socket: WebSocket, state: AppState) {
                 Some(Ok(Message::Ping(_) | Message::Pong(_))) => Ok(()),
                 Some(Ok(Message::Close(_)) | Err(_)) | None => Err(Closed),
             },
-            change = recv(&mut sub) => match change {
-                Ok(c) => {
-                    let lagged = sub.as_mut().is_some_and(|s| s.absorb(c));
-                    if lagged { session.resync(&mut sub).await } else { Ok(()) }
-                }
+            batch = recv(&mut sub) => match batch {
+                Ok(b) => session.apply_batch(&b, &mut sub).await,
                 Err(RecvError::Lagged(n)) => {
                     debug!(missed = n, "session lagged, resyncing");
                     session.resync(&mut sub).await
                 }
                 Err(RecvError::Closed) => Err(Closed),
             },
-            _ = tick.tick() => session.flush(&mut sub).await,
+            () = tokio::time::sleep_until(hb_at) => session.heartbeat(None).await,
         };
         if ok.is_err() {
             break;
@@ -119,23 +106,8 @@ pub async fn run(socket: WebSocket, state: AppState) {
     m.connections_open.fetch_sub(1, Relaxed);
 }
 
-impl Subscription {
-    /// Queues a change and everything else already waiting, without waking the session loop
-    /// once per change. Returns true if the channel overflowed (the session must resync).
-    fn absorb(&mut self, first: Change) -> bool {
-        self.pending.push(first);
-        loop {
-            match self.rx.try_recv() {
-                Ok(c) => self.pending.push(c),
-                Err(TryRecvError::Lagged(_)) => return true,
-                Err(TryRecvError::Empty | TryRecvError::Closed) => return false,
-            }
-        }
-    }
-}
-
-/// The next change for the subscription, or never when there is none yet.
-async fn recv(sub: &mut Option<Subscription>) -> Result<Change, RecvError> {
+/// The next coalesced tick batch for the subscription, or never when there is none yet.
+async fn recv(sub: &mut Option<Subscription>) -> Result<Arc<TickBatch>, RecvError> {
     match sub {
         Some(s) => s.rx.recv().await,
         None => std::future::pending().await,
@@ -146,10 +118,6 @@ fn now_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_millis() as u64)
-}
-
-fn owned(entities: impl IntoIterator<Item = Arc<Entity>>) -> Vec<Entity> {
-    entities.into_iter().map(Arc::unwrap_or_clone).collect()
 }
 
 impl Session {
@@ -195,15 +163,16 @@ impl Session {
         area: Area,
         sub: &mut Option<Subscription>,
     ) -> Result<(), Closed> {
-        let (entities, rx) = self.state.world.snapshot(&area);
-        let known = entities.iter().map(|e| e.id).collect();
+        let snap = self.state.world.subscribe_snapshot(&area);
         *sub = Some(Subscription {
             area,
-            known,
-            pending: Pending::default(),
-            rx,
+            known: (*snap.known).clone(),
+            snap_seq: snap.snap_seq,
+            rx: snap.rx,
         });
-        self.send_snapshot(area, entities).await
+        self.seq += 1;
+        let bytes = snap.frame.with_seq(self.seq);
+        self.send_bytes(Sent::Snapshot, bytes).await
     }
 
     /// The client missed changes: start over from a fresh snapshot of the same area.
@@ -216,40 +185,28 @@ impl Session {
         self.subscribe(area, sub).await
     }
 
-    async fn send_snapshot(
+    /// Applies one centrally coalesced tick batch to this subscription.
+    async fn apply_batch(
         &mut self,
-        area: Area,
-        entities: Vec<Arc<Entity>>,
+        batch: &TickBatch,
+        sub: &mut Option<Subscription>,
     ) -> Result<(), Closed> {
-        self.seq += 1;
-        let msg = ServerBody::Snapshot(Box::new(Snapshot {
-            seq: self.seq,
-            area: Some(area.rect),
-            entities: Some(owned(entities)),
-        }));
-        self.send(Sent::Snapshot, msg).await
-    }
-
-    /// Sends this tick's Delta, or a Heartbeat if the connection has been quiet for too long.
-    async fn flush(&mut self, sub: &mut Option<Subscription>) -> Result<(), Closed> {
-        let parts = sub
-            .as_mut()
-            .and_then(|s| s.pending.flush(&s.area, &mut s.known));
-        match parts {
-            Some(DeltaParts { upserts, removals }) => {
-                self.seq += 1;
-                let msg = ServerBody::Delta(Box::new(Delta {
-                    seq: self.seq,
-                    upserts: Some(owned(upserts)),
-                    removals: Some(removals),
-                }));
-                self.send(Sent::Delta, msg).await
-            }
-            None if self.last_sent.elapsed() >= self.state.cfg.heartbeat => {
-                self.heartbeat(None).await
-            }
-            None => Ok(()),
+        let Some(s) = sub.as_mut() else {
+            return Ok(());
+        };
+        if batch.end_change_seq <= s.snap_seq {
+            return Ok(());
         }
+        if batch.overflow {
+            debug!("tick batch overflowed capacity, resyncing");
+            return self.resync(sub).await;
+        }
+        let Some(frame) = batch.delta_for(&s.area, &mut s.known, s.snap_seq) else {
+            return Ok(());
+        };
+        self.seq += 1;
+        let bytes = frame.with_seq(self.seq);
+        self.send_bytes(Sent::Delta, bytes).await
     }
 
     async fn heartbeat(&mut self, nonce: Option<u64>) -> Result<(), Closed> {
@@ -272,6 +229,10 @@ impl Session {
 
     async fn send(&mut self, kind: Sent, body: ServerBody) -> Result<(), Closed> {
         let bytes = encode_server(&ServerMessage { body: Some(body) });
+        self.send_bytes(kind, bytes).await
+    }
+
+    async fn send_bytes(&mut self, kind: Sent, bytes: Vec<u8>) -> Result<(), Closed> {
         let len = bytes.len();
         self.send_frame(Message::Binary(bytes.into())).await?;
         self.state.metrics.sent(kind, len);

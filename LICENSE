@@ -1,0 +1,14 @@
+Copyright (c) 2026 Jonathan Peris
+All rights reserved.
+
+This repository, including its source code, tile-generation pipeline, server,
+viewer, tooling, documentation, and original drawn or stitched map tiles, is
+proprietary software and artwork.
+
+No license or right is granted to copy, modify, publish, distribute, sublicense,
+sell, or create derivative works from this repository or its original assets,
+in whole or in part, without prior written permission from the copyright holder.
+
+Third-party data sources, APIs, map layers, fonts, and software dependencies
+retain their own licenses and attribution requirements, as documented in
+THIRD_PARTY_NOTICES.md.

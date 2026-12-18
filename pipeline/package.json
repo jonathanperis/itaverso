@@ -1,6 +1,7 @@
 {
   "name": "itaverso-pipeline",
   "private": true,
+  "license": "UNLICENSED",
   "type": "module",
   "description": "Tile generation pipeline: base render (#33), stylization job runner (#34), seams and stitch (#35), coverage tracker (#37).",
   "scripts": {

@@ -61,6 +61,6 @@ All are manual dispatches (Actions → workflow → Run workflow) on `main`, and
 
 ## License
 
-**All rights reserved** for the code and drawn tiles. Third-party data keeps its own license and attribution (see [`docs/adr/`](docs/adr/) and [`docs/research/`](docs/research/)).
+**All rights reserved** for the code, pipeline, and drawn tiles — see [LICENSE](LICENSE). Third-party data, APIs, and software dependencies retain their own licenses and attribution — see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) (and [`docs/adr/`](docs/adr/), [`docs/research/`](docs/research/)).
 
 Contributing: see [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md).

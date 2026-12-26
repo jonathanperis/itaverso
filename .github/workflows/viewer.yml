@@ -10,7 +10,7 @@ name: Viewer
 # and fails if a build is over the 8 MB compressed budget from ADR-002 (#28). rustfmt and the
 # native crates' clippy and tests are in ci.yml.
 #
-# Deploys run on pushes to main only. The site is public; the repo stays private, and the
+# Deploys run on pushes to main only. The site and repo are public (source-available), and the
 # Pages artifact holds only compiled wasm, the loader, the tile manifest and the progress page
 # (no sources, source maps, raw renders or costs). The stylized map tiles themselves are served
 # from Cloudflare R2 at tiles.jonathanperis.dev (#29, publish-tiles.sh). Pull requests build and

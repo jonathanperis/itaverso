@@ -1,6 +1,6 @@
 # Contributing to Itaverso
 
-Thanks for your interest! Itaverso is an illustrated, live, isometric map of Itanhaém, SP, Brazil. The repository is private for now, so contributions are by invitation.
+Thanks for your interest! Itaverso is an illustrated, live, isometric map of Itanhaém, SP, Brazil. The repository is public (source-available, All rights reserved — see LICENSE); open an issue before starting work on a pull request.
 
 ## How work is tracked
 - **Everything lives on GitHub.** Milestones are phases, issues labeled `epic` are epics with their tasks as sub-issues, and issues labeled `decision` are architecture decisions (ADRs in `docs/adr/`). The "Itaverso" project board shows status.

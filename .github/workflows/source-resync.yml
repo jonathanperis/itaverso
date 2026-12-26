@@ -101,19 +101,19 @@ jobs:
       R2_SOURCE_SECRET_ACCESS_KEY: ${{ secrets.R2_SOURCE_SECRET_ACCESS_KEY }}
       R2_SOURCE_BUCKET: ${{ vars.R2_SOURCE_BUCKET }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # the whole branch HEAD, images included (about 0.8 GB); history is not needed
       - name: Check out the tiles branch (full tree)
         if: ${{ !inputs.verify_only && inputs.action == 'resync' }}
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: tiles
           path: tiles-full
 
       - name: Check out the tiles branch (metadata only)
         if: ${{ inputs.verify_only || inputs.action == 'prune-history' }}
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: tiles
           path: tiles-full
@@ -124,7 +124,7 @@ jobs:
             !*.jpg
           sparse-checkout-cone-mode: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
 

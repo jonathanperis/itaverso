@@ -139,13 +139,13 @@ jobs:
       - name: Work dir for transient renders (runner temp, never uploaded)
         run: echo "WORK_DIR=$RUNNER_TEMP/work" >> "$GITHUB_ENV"
 
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # Metadata only (#142): the images are in the private source bucket and are pulled below.
       # Until the branch is slimmed it still tracks old copies of them; the sparse checkout
       # leaves those out and `git add` never stages them.
       - name: Check out the tiles branch (metadata only)
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: tiles
           path: tiles-git
@@ -158,7 +158,7 @@ jobs:
             /tiles/qa/photo-audit/*.jpg
           sparse-checkout-cone-mode: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -194,7 +194,7 @@ jobs:
 
       - name: Cache Playwright Chromium
         id: pw-cache
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('pipeline/package-lock.json') }}

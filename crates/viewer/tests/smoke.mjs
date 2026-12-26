@@ -1031,11 +1031,47 @@ if (debug && process.env.SMOKE_LIVE !== '0') {
     else {
       if (!on(heli.plane) || !on(heli.shadow)) problems.push(`plane or shadow off screen: ${JSON.stringify(heli)}`);
       if (!(heli.shadow[1] > heli.plane[1])) problems.push(`plane not above its shadow: ${JSON.stringify(heli)}`);
-      // a tap on it opens the place panel with its callsign, type and altitude
-      const now = (await planes())?.list.find((d) => d.g === 'heli') ?? heli;
-      await tapAt(now.plane[0], now.plane[1]);
-      await page.waitForFunction(() => document.getElementById('place').open, null, { timeout: 6000 })
-        .catch(() => problems.push('a tap on a plane did not open the panel'));
+      // a tap on it opens the place panel with its callsign, type and altitude.
+      // Under slow SwiftShader frames, stats (emitted every 0.5 s) + double-tap
+      // window (0.35 s) can lag behind the circling helicopter or split down/up
+      // across a >0.3 s frame, so sample a fresh stats tick and retry a few times.
+      let planeOpened = false;
+      for (let attempt = 0; attempt < 5 && !planeOpened; attempt++) {
+        const p1 = (await planes())?.list.find((d) => d.g === 'heli') ?? heli;
+        const t1 = Date.now();
+        let p2 = p1;
+        let t2 = t1;
+        for (let poll = 0; poll < 12; poll++) {
+          await page.waitForTimeout(150);
+          const cur = (await planes())?.list.find((d) => d.g === 'heli');
+          if (cur && (cur.plane[0] !== p1.plane[0] || cur.plane[1] !== p1.plane[1])) {
+            p2 = cur;
+            t2 = Date.now();
+            break;
+          }
+        }
+        const dt = Math.max(0.5, (t2 - t1) / 1000);
+        const lead = attempt % 2 === 0 ? 0.5 : 0.0;
+        const dx = Math.max(-24, Math.min(24, ((p2.plane[0] - p1.plane[0]) / dt) * lead));
+        const dy = Math.max(-24, Math.min(24, ((p2.plane[1] - p1.plane[1]) / dt) * lead));
+        const tx = Math.max(8, Math.min(vp.width - 8, p2.plane[0] + dx));
+        const ty = Math.max(8, Math.min(vp.height - 8, p2.plane[1] + dy));
+        await tapAt(tx, ty);
+        planeOpened = await page.waitForFunction(
+          () => document.getElementById('place').open,
+          null,
+          { timeout: 2500 },
+        ).then(() => true, () => false);
+        if (planeOpened) {
+          const title = await page.evaluate(() => document.getElementById('place-title').textContent);
+          if (title !== 'PRHEL' && attempt < 4) {
+            await page.keyboard.press('Escape');
+            await page.waitForTimeout(450);
+            planeOpened = false;
+          }
+        }
+      }
+      if (!planeOpened) problems.push('a tap on a plane did not open the panel');
       const panel = await page.evaluate(() => ({ t: document.getElementById('place-title').textContent, k: document.getElementById('place-kind').textContent, f: document.getElementById('place-facts').innerText, src: document.getElementById('place-src').innerText }));
       if (panel.t !== 'PRHEL' || !/AS50/.test(panel.f) || !/150 m/.test(panel.f) || !/adsb\.fi/.test(panel.src)) problems.push(`plane panel: ${JSON.stringify(panel)}`);
       console.log('plane panel', JSON.stringify(panel));

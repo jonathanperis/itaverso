@@ -52,11 +52,11 @@ jobs:
       TILES_DIR: ${{ github.workspace }}/tiles-out
       TILES_GIT: ${{ github.workspace }}/tiles-git
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Check out the tiles branch (metadata only)
         if: ${{ inputs.suite == 'landmarks' || inputs.suite == 'all' }}
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: tiles
           path: tiles-git
@@ -67,7 +67,7 @@ jobs:
             !*.jpg
           sparse-checkout-cone-mode: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -108,7 +108,7 @@ jobs:
 
       - name: Upload generated assets artifact (7 days)
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: nb3-assets-${{ inputs.suite }}-${{ github.run_id }}
           path: ${{ runner.temp }}/nb3-assets

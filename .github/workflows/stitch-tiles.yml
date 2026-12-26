@@ -110,13 +110,13 @@ jobs:
       STITCH_CANVAS_MB: "3000" # page the canvas past 3 GB (#176)
       FULL_STITCH: ${{ inputs.full_stitch && '1' || '' }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # Metadata only (#142): the images are in the private source bucket and are pulled below.
       # Until the branch is slimmed it still tracks old copies of them; the sparse checkout
       # leaves those out and `git add` never stages them.
       - name: Check out the tiles branch (metadata only)
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: tiles
           path: tiles-git
@@ -129,7 +129,7 @@ jobs:
             /tiles/qa/photo-audit/*.jpg
           sparse-checkout-cone-mode: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -163,7 +163,7 @@ jobs:
       # the stitch step cache (#125, pipeline/stitchcache.mjs): the stitched steps of the last
       # run, so this one only restitches what changed; without it the stitch is full (slow, same result)
       - name: Restore the stitch cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: stitch-cache
           key: stitch-cache-v1-${{ github.run_id }}-${{ github.run_attempt }}
@@ -180,7 +180,7 @@ jobs:
         if: always() && steps.stitch.outputs.cache_changed == 'true'
         # a failed save only costs the next run time; it must never block the push
         continue-on-error: true
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: stitch-cache
           key: stitch-cache-v1-${{ github.run_id }}-${{ github.run_attempt }}
@@ -192,7 +192,7 @@ jobs:
           rustup toolchain install
           rustc --version
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         continue-on-error: true
 
       # After the stitch and the audit, so the tile hashes are those of the pyramid the Viewer

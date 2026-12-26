@@ -328,10 +328,14 @@ jobs:
             marker="static.cloudflareinsights.com/beacon.min.js"
             label="Cloudflare Web Analytics beacon"
           elif [[ -n "$PUBLIC_GA_ID" ]]; then
-            [[ "$PUBLIC_GA_ID" =~ ^[A-Za-z0-9_-]+$ ]] || { echo "invalid PUBLIC_GA_ID format" >&2; exit 1; }
-            tag="<script async src=\"https://www.googletagmanager.com/gtag/js?id=${PUBLIC_GA_ID}\"></script><script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','${PUBLIC_GA_ID}');</script>"
-            marker="gtag/js?id=${PUBLIC_GA_ID}"
-            label="GA fallback tag"
+            [[ "$PUBLIC_GA_ID" =~ ^G-[A-Za-z0-9]+$ ]] || { echo "invalid PUBLIC_GA_ID format" >&2; exit 1; }
+            node scripts/inject-ga-consent.mjs "$PUBLIC_GA_ID" dist/index.html dist/progress/index.html
+            for page in dist/index.html dist/progress/index.html; do
+              [[ -f "$page" ]] || continue
+              grep -qF "data-ga-id=\"${PUBLIC_GA_ID}\"" "$page"
+              grep -qF "analytics-consent" "$page"
+            done
+            exit 0
           else
             echo "neither PUBLIC_CF_ANALYTICS_TOKEN nor PUBLIC_GA_ID set; skipping"
             exit 0

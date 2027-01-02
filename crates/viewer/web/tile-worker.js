@@ -4,14 +4,15 @@ import { createTileLoader } from './tiles.js';
 
 let loader = null;
 self.onmessage = (e) => {
+  if (e.origin && e.origin !== self.location.origin) return;
   const m = e.data;
+  if (!m || typeof m !== 'object') return;
   if (m.type === 'init') {
     if (typeof OffscreenCanvas === 'undefined' || typeof createImageBitmap === 'undefined') {
       self.postMessage({ type: 'unsupported' });
       return;
     }
     loader = createTileLoader({
-      base: m.base,
       host: m.host,
       pathPrefix: m.pathPrefix || 't',
       concurrency: m.concurrency,

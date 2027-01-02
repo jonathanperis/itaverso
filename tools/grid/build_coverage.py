@@ -72,14 +72,22 @@ def img(p):
     return x, y
 
 
-def crossings(lines, x):
-    """Y values where the polylines cross the vertical line at image X = x."""
-    ys = []
+def col_crossings(lines, col_x):
+    """Per-column Y crossings for sorted `col_x` via bisect_left, O((E + C) log nx)."""
+    out = [[] for _ in range(len(col_x))]
     for pts in lines:
         for (x1, y1), (x2, y2) in zip(pts, pts[1:]):
-            if (x1 <= x < x2) or (x2 <= x < x1):
-                ys.append(y1 + (y2 - y1) * (x - x1) / (x2 - x1))
-    return ys
+            if x1 == x2:
+                continue
+            xlo, xhi = (x1, x2) if x1 < x2 else (x2, x1)
+            c0 = bisect_left(col_x, xlo)
+            c1 = bisect_left(col_x, xhi)
+            if c0 < c1:
+                dx = x2 - x1
+                dy = y2 - y1
+                for i in range(c0, c1):
+                    out[i].append(y1 + dy * (col_x[i] - x1) / dx)
+    return out
 
 
 def inside(pt, ring):
@@ -94,23 +102,34 @@ def inside(pt, ring):
 
 
 def join_ways(ways):
-    """Join member ways (lists of points) end to end into closed rings."""
-    ways = [list(w) for w in ways]
+    """Join member ways (lists of points) end to end into closed rings using an endpoint index."""
+    segs = [list(w) for w in ways if w]
+    active = [True] * len(segs)
+    by_end = {}
+    for idx, s in enumerate(segs):
+        by_end.setdefault(s[0], []).append(idx)
+        if s[-1] != s[0]:
+            by_end.setdefault(s[-1], []).append(idx)
+
     rings = []
-    while ways:
-        ring = ways.pop(0)
+    for seed in range(len(segs)):
+        if not active[seed]:
+            continue
+        active[seed] = False
+        ring = list(segs[seed])
         while ring[0] != ring[-1]:
-            for k, w in enumerate(ways):
-                if w[0] == ring[-1]:
-                    ring += w[1:]
-                elif w[-1] == ring[-1]:
-                    ring += w[::-1][1:]
-                else:
-                    continue
-                ways.pop(k)
-                break
-            else:
+            cand = by_end.get(ring[-1])
+            nxt = None
+            if cand:
+                for idx in cand:
+                    if active[idx]:
+                        active[idx] = False
+                        nxt = idx
+                        break
+            if nxt is None:
                 break  # open ring: close it straight
+            w = segs[nxt]
+            ring += w[1:] if w[0] == ring[-1] else w[::-1][1:]
         rings.append(ring)
     return rings
 
@@ -169,23 +188,25 @@ def main():
     nx = int((X1 - X0) / RES)
     col_x = [X0 + (i + 0.5) * RES for i in range(nx)]
 
-    # per column: seaward and inland limits
+    # per column: seaward and inland limits via bisect_left segment indexing
     sea_margin = C["seaMarginM"] * S45
-    y_sea, y_road = [], []
-    for x in col_x:
-        ys = crossings(coast, x)
-        y_sea.append(min(ys) if ys else None)
-        rs = crossings(sp55, x)
-        y_road.append(max(rs) if rs else None)
-    # fill SP-55 gaps by linear interpolation
+    coast_cols = col_crossings(coast, col_x)
+    sp55_cols = col_crossings(sp55, col_x)
+    y_sea = [min(ys) if ys else None for ys in coast_cols]
+    y_road = [max(rs) if rs else None for rs in sp55_cols]
+    # fill SP-55 gaps by linear interpolation via bisect_left
     known = [i for i, v in enumerate(y_road) if v is not None]
+    if not known:
+        raise RuntimeError("No SP-55 crossings found across coverage columns")
     for i in range(nx):
         if y_road[i] is None:
-            lo = max([k for k in known if k < i], default=None)
-            hi = min([k for k in known if k > i], default=None)
-            if lo is None or hi is None:
-                y_road[i] = y_road[lo if hi is None else hi]
+            pos = bisect_left(known, i)
+            if pos == 0:
+                y_road[i] = y_road[known[0]]
+            elif pos == len(known):
+                y_road[i] = y_road[known[-1]]
             else:
+                lo, hi = known[pos - 1], known[pos]
                 y_road[i] = y_road[lo] + (y_road[hi] - y_road[lo]) * (i - lo) / (hi - lo)
     y_p2 = [r + C["inlandMarginM"] * S45 for r in y_road]  # Phase 2 inland limit
     y_top = list(y_p2)
@@ -207,11 +228,10 @@ def main():
 
     # islands lower the seaward limit in their columns
     y_low = [None if s is None else s - sea_margin for s in y_sea]
-    for pts in islands:
-        for k, x in enumerate(col_x):
-            ys = crossings([pts], x)
-            if ys and y_low[k] is not None:
-                y_low[k] = min(y_low[k], min(ys) - sea_margin)
+    island_cols = col_crossings(islands, col_x)
+    for k, ys in enumerate(island_cols):
+        if ys and y_low[k] is not None:
+            y_low[k] = min(y_low[k], min(ys) - sea_margin)
 
     # river corridor (ground metres along the river from the mouth)
     along = [0.0]
@@ -453,8 +473,9 @@ def trace(cells):
             a, b, c = ring[k - 1], ring[k], ring[(k + 1) % len(ring)]
             if (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]) != 0:
                 simp.append(b)
-        simp.append(simp[0])
-        rings.append(simp)
+        if len(simp) >= 3:
+            simp.append(simp[0])
+            rings.append(simp)
 
     def area(r):
         return sum(r[k][0] * r[k + 1][1] - r[k + 1][0] * r[k][1] for k in range(len(r) - 1)) / 2

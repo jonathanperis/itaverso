@@ -17,6 +17,7 @@ const USAGE: &str = "usage: itaverso-server [--demo]
 environment:
   ITAVERSO_ADDR             listen address (default 127.0.0.1:8080)
   ITAVERSO_ALLOWED_ORIGINS  comma-separated browser origins (default https://jonathanperis.dev,http://localhost,http://127.0.0.1)
+  ITAVERSO_MAX_CONNECTIONS  maximum concurrent WebSocket connections (default 2048)
   ITAVERSO_ADSB             off = no ADS-B feed (default on: adsb.fi, polled only while a viewer is connected)
   ITAVERSO_AIS              off = no AIS feed (default on when AISSTREAM_API_KEY is set)
   AISSTREAM_API_KEY         aisstream.io key; without it the AIS feed stays off

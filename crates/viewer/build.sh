@@ -145,7 +145,7 @@ for backend in $BACKENDS; do
     --no-default-features --features "$backend"
   wasm-bindgen --target web --no-typescript --out-dir "$OUT/$backend" --out-name viewer \
     "$TARGET_DIR/wasm32-unknown-unknown/$PROFILE/itaverso-viewer.wasm"
-  wasm-opt -Oz --strip-debug --strip-producers \
+  wasm-opt -Oz --converge --strip-debug --strip-producers \
     --enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext \
     --enable-mutable-globals --enable-reference-types --enable-multivalue \
     "$OUT/$backend/viewer_bg.wasm" -o "$OUT/$backend/viewer_bg.wasm"

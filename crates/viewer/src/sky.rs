@@ -224,6 +224,8 @@ pub struct Mask {
     pub rows: u16,
     /// Interleaved RGBA8 texels: cover, low, 0, 255.
     pub texels: Vec<u8>,
+    /// Mean cloud cover fraction (0..1), precomputed once from `texels` R channel.
+    pub mean_cover: f32,
     /// Any cloud or fog at all (else the shadows are skipped).
     pub any: bool,
 }
@@ -256,17 +258,29 @@ impl Mask {
         low: &[u8],
     ) -> Self {
         let mut texels = Vec::with_capacity(cover.len() * 4);
+        let mut cover_sum: u32 = 0;
+        let mut any = false;
         for (c, l) in cover.iter().zip(low) {
             // fog is cloud too: the shadow and the veil never disagree
-            texels.extend([(*c).max(*l), *l, 0, 255]);
+            let r = (*c).max(*l);
+            cover_sum += u32::from(r);
+            if r > 8 {
+                any = true;
+            }
+            texels.extend([r, *l, 0, 255]);
         }
-        let any = cover.iter().chain(low).any(|&v| v > 8);
+        let mean_cover = if cover.is_empty() {
+            0.0
+        } else {
+            cover_sum as f32 / (255.0 * cover.len() as f32)
+        };
         Self {
             image_ms,
             bbox,
             cols,
             rows,
             texels,
+            mean_cover,
             any,
         }
     }
@@ -428,10 +442,14 @@ pub struct SkyLayer {
     pub sky: Sky,
     /// The [`live_key`] `sky` was built from.
     built: Option<(u64, u64, Option<u64>)>,
-    /// `sky` changed since the mask was last checked for an upload.
+    /// `sky` changed since the mask and cached wind vectors were last computed.
     dirty: bool,
-    /// Mask texels last uploaded (to skip identical re-sends).
-    uploaded: Option<(u16, u16, Vec<u8>)>,
+    /// Mask dimensions + 64-bit FNV-1a hash last uploaded (to skip identical re-sends without duplicating bytes).
+    uploaded: Option<(u16, u16, u64)>,
+    /// Cached wind-derived vectors, recomputed only when `dirty` is true.
+    cloud_vel: Vec2,
+    wind_dir_css: Vec2,
+    fall_dir: Vec2,
     /// Image time last told to the shell (`None`: never told).
     told_image_ms: Option<u64>,
     advect: Vec2,
@@ -549,20 +567,27 @@ pub fn setup(
             Visibility::Hidden,
         ))
         .id();
+    let initial_sky = params
+        .weather
+        .as_deref()
+        .map(Sky::from_override)
+        .unwrap_or_default();
+    let cloud_vel = initial_sky.cloud_velocity_world();
+    let wind_dir_css = initial_sky.wind_dir_css();
+    let fall_dir_v = fall_dir(&initial_sky);
     commands.insert_resource(SkyLayer {
         ground,
         air,
         ground_mat,
         air_mat,
         fixed: params.weather.is_some(),
-        sky: params
-            .weather
-            .as_deref()
-            .map(Sky::from_override)
-            .unwrap_or_default(),
+        sky: initial_sky,
         built: None,
         dirty: true,
         uploaded: None,
+        cloud_vel,
+        wind_dir_css,
+        fall_dir: fall_dir_v,
         told_image_ms: None,
         advect: Vec2::ZERO,
         shown_ms: None,
@@ -594,9 +619,22 @@ fn air_offsets(speck: Vec2, rain: Vec2, pan: Vec2, drift: Vec2, fall: Vec2) -> (
     )
 }
 
+fn hash_bytes(bytes: &[u8]) -> u64 {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for &b in bytes {
+        h ^= u64::from(b);
+        h = h.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    h
+}
+
 /// The rain's fall direction on screen (CSS px, y down): straight down, pushed by the wind.
+fn fall_dir_from(wind_dir: Vec2, wind_ms: f32) -> Vec2 {
+    (Vec2::Y + wind_dir * (wind_ms / 9.0).min(0.7)).normalize_or(Vec2::Y)
+}
+
 fn fall_dir(sky: &Sky) -> Vec2 {
-    (Vec2::Y + sky.wind_dir_css() * (sky.wind_ms / 9.0).min(0.7)).normalize_or(Vec2::Y)
+    fall_dir_from(sky.wind_dir_css(), sky.wind_ms)
 }
 
 /// Follows the weather, moves the patterns and shows or hides the two layers.
@@ -648,23 +686,27 @@ pub fn update(
     };
     let air_on = rain > 0.0 || specks > 0.0;
 
-    // the mask texture, re-uploaded only when the sky changed and its texels with it
-    if layer.dirty
-        && let Some(m) = mask
-        && layer
-            .uploaded
-            .as_ref()
-            .is_none_or(|(c, r, t)| (*c, *r) != (m.cols, m.rows) || *t != m.texels)
-    {
-        let handle = images.add(mask_image(m.cols, m.rows, m.texels.clone()));
-        if let Some(mut mat) = ground_mats.get_mut(&layer.ground_mat) {
-            mat.mask = handle;
+    // the mask texture & wind vectors, recomputed only when the sky changed
+    if layer.dirty {
+        layer.cloud_vel = layer.sky.cloud_velocity_world();
+        layer.wind_dir_css = layer.sky.wind_dir_css();
+        layer.fall_dir = fall_dir_from(layer.wind_dir_css, layer.sky.wind_ms);
+        if let Some(m) = layer.sky.mask.as_ref().filter(|m| m.any) {
+            let sig = (m.cols, m.rows, hash_bytes(&m.texels));
+            if layer.uploaded != Some(sig) {
+                let handle = images.add(mask_image(m.cols, m.rows, m.texels.clone()));
+                if let Some(mut mat) = ground_mats.get_mut(&layer.ground_mat) {
+                    mat.mask = handle;
+                }
+                layer.uploaded = Some(sig);
+            }
         }
-        layer.uploaded = Some((m.cols, m.rows, m.texels.clone()));
+        layer.dirty = false;
     }
-    layer.dirty = false;
 
-    let cloud_vel = sky.cloud_velocity_world();
+    let sky = &layer.sky;
+    let mask = sky.mask.as_ref().filter(|m| m.any);
+    let cloud_vel = layer.cloud_vel;
     if ground_on {
         // advect the mask from its image time to now, eased so a new image or wind never jumps
         let age_s = if image_ms == 0 {
@@ -741,9 +783,9 @@ pub fn update(
         }
     }
     layer.last_center = Some(cam.center);
-    let dir = sky.wind_dir_css();
+    let dir = layer.wind_dir_css;
     // rain falls straight down the screen (verticals point up it), pushed by the wind
-    let fall = fall_dir(sky);
+    let fall = layer.fall_dir;
     let drift = if air_on {
         dir * (6.0 + 4.0 * sky.wind_ms.min(15.0)) * dt
     } else {

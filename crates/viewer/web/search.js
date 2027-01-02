@@ -16,6 +16,9 @@ import { typeLabel, validId } from './places.js';
 
 const MAX_RESULTS = 30;
 export const MAX_LIST = 30;
+const MAX_QUERY_CHARS = 128;
+const MAX_QUERY_TOKENS = 12;
+const MAX_LIST_RAW = 2048;
 
 // ---------------------------------------------------------------- pure helpers (tested in smoke.mjs)
 
@@ -46,7 +49,8 @@ function foldSlow(s) {
 
 /** Lower case, no accents, letters and digits only, single spaces. */
 export function fold(s) {
-  const str = String(s ?? '');
+  let str = String(s ?? '');
+  if (str.length > MAX_QUERY_CHARS) str = str.slice(0, MAX_QUERY_CHARS);
   const len = str.length;
   if (len === 0) return '';
   let out = '';
@@ -217,7 +221,9 @@ function scheduleIndex(entries) {
  * streets, then shorter names win.
  */
 export function search(entries, query, { limit = MAX_RESULTS } = {}) {
-  const q = words(query);
+  const rawQuery = String(query ?? '');
+  const rawTokens = words(rawQuery.length > MAX_QUERY_CHARS ? rawQuery.slice(0, MAX_QUERY_CHARS) : rawQuery);
+  const q = rawTokens.length > 1 ? [...new Set(rawTokens)].slice(0, MAX_QUERY_TOKENS) : rawTokens;
   if (!q.length || !entries.length) return [];
   const state = getIndex(entries);
   let pool = null;
@@ -257,12 +263,19 @@ export function search(entries, query, { limit = MAX_RESULTS } = {}) {
 export function parseList(v) {
   const out = [];
   let raw = String(v ?? '');
+  if (raw.length > MAX_LIST_RAW) raw = raw.slice(0, MAX_LIST_RAW);
   try { raw = decodeURIComponent(raw); } catch { /* a stray %: use it as it is */ }
+  if (raw.length > MAX_LIST_RAW) raw = raw.slice(0, MAX_LIST_RAW);
+  const seen = new Set();
   for (const s of raw.split(',')) {
     const id = s.trim();
-    if (validId(id) && !out.includes(id)) out.push(id);
+    if (validId(id) && !seen.has(id)) {
+      seen.add(id);
+      out.push(id);
+      if (out.length >= MAX_LIST) break;
+    }
   }
-  return out.slice(0, MAX_LIST);
+  return out;
 }
 
 // ---------------------------------------------------------------- words
@@ -303,7 +316,9 @@ export function initSearch(opts) {
   let data = null; // { all, byId, list }
   let loading = null;
   let items = []; // entries behind the options, in order
+  let optionEls = []; // cached [role=option] elements matching items
   let active = -1;
+  let renderRaf = 0;
 
   function load() {
     if (data) return Promise.resolve(data);
@@ -369,7 +384,9 @@ export function initSearch(opts) {
     if (tools) head.append(tools);
     box.append(head);
     for (const e of entries) {
-      box.append(option(e, items.length));
+      const li = option(e, items.length);
+      box.append(li);
+      optionEls.push(li);
       items.push(e);
     }
   }
@@ -384,22 +401,23 @@ export function initSearch(opts) {
     return b;
   }
 
-  function setActive(n) {
-    const opts_ = box.querySelectorAll('[role=option]');
-    if (active >= 0 && opts_[active]) opts_[active].setAttribute('aria-selected', 'false');
+  function setActive(n, { scroll = true } = {}) {
+    if (active >= 0 && optionEls[active]) optionEls[active].setAttribute('aria-selected', 'false');
     active = n;
-    if (n >= 0 && opts_[n]) {
-      opts_[n].setAttribute('aria-selected', 'true');
-      input.setAttribute('aria-activedescendant', opts_[n].id);
-      opts_[n].scrollIntoView({ block: 'nearest' });
+    if (n >= 0 && optionEls[n]) {
+      optionEls[n].setAttribute('aria-selected', 'true');
+      input.setAttribute('aria-activedescendant', optionEls[n].id);
+      if (scroll) optionEls[n].scrollIntoView({ block: 'nearest' });
     } else {
       input.removeAttribute('aria-activedescendant');
     }
   }
 
   function render() {
+    if (renderRaf) { cancelAnimationFrame(renderRaf); renderRaf = 0; }
     box.replaceChildren();
     items = [];
+    optionEls = [];
     active = -1;
     input.removeAttribute('aria-activedescendant');
     if (!data) { status.textContent = w.loading; input.setAttribute('aria-expanded', 'false'); return; }
@@ -407,7 +425,9 @@ export function initSearch(opts) {
     if (q) {
       const found = search(data.all, q);
       for (const e of found) {
-        box.append(option(e, items.length));
+        const li = option(e, items.length);
+        box.append(li);
+        optionEls.push(li);
         items.push(e);
       }
       status.textContent = found.length ? w.count(found.length) : w.none(q);
@@ -443,7 +463,15 @@ export function initSearch(opts) {
     opts.pick(e);
   }
 
-  input.addEventListener('input', render);
+  function scheduleRender() {
+    if (renderRaf) return;
+    renderRaf = requestAnimationFrame(() => {
+      renderRaf = 0;
+      render();
+    });
+  }
+
+  input.addEventListener('input', scheduleRender);
   // on the sheet, not just the input: a shared list opens with the sheet focused, and the arrows
   // walk it from there too (the active option stays tied to the input, the combobox)
   dlg.addEventListener('keydown', (e) => {
@@ -463,10 +491,13 @@ export function initSearch(opts) {
     const li = e.target instanceof Element ? e.target.closest('[role=option]') : null;
     if (li) choose(Number(li.dataset.n));
   });
-  // a pointer over an option makes it the active one, like the arrow keys
+  // a pointer over an option makes it the active one, without scrolling the list under the pointer
   box.addEventListener('pointermove', (e) => {
     const li = e.target instanceof Element ? e.target.closest('[role=option]') : null;
-    if (li && Number(li.dataset.n) !== active) setActive(Number(li.dataset.n));
+    if (li) {
+      const idx = Number(li.dataset.n);
+      if (idx !== active) setActive(idx, { scroll: false });
+    }
   });
   dlg.querySelector('#search-close').addEventListener('click', () => close());
   // a tap on the backdrop (outside the sheet) closes it
@@ -490,6 +521,7 @@ export function initSearch(opts) {
     load().then(render, () => { status.textContent = w.failed; });
   }
   function close() {
+    if (renderRaf) { cancelAnimationFrame(renderRaf); renderRaf = 0; }
     if (dlg.open) dlg.close();
   }
 

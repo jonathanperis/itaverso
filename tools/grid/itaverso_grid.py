@@ -80,9 +80,28 @@ def _dot(a, b):
     return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 
 
+# Precomputed scalar constants for fast inlined lonlat_to_image
+_DEG2RAD = math.pi / 180.0
+_ONE_MINUS_E2 = 1.0 - E2
+_OX, _OY, _OZ = _O
+_E0, _E1 = ENU_AXES[0][0], ENU_AXES[0][1]
+_N0, _N1, _N2 = ENU_AXES[1]
+_U0, _U1, _U2 = ENU_AXES[2]
+_R0, _R1 = RIGHT[0], RIGHT[1]
+_UP0, _UP1, _UP2 = UP
+_D0, _D1, _D2 = DIR
+_SIN = math.sin
+_COS = math.cos
+_SQRT = math.sqrt
+
+
 def ecef_to_enu(x, y, z):
-    d = (x - _O[0], y - _O[1], z - _O[2])
-    return tuple(_dot(ax, d) for ax in ENU_AXES)
+    dx, dy, dz = x - _OX, y - _OY, z - _OZ
+    return (
+        _E0 * dx + _E1 * dy,
+        _N0 * dx + _N1 * dy + _N2 * dz,
+        _U0 * dx + _U1 * dy + _U2 * dz,
+    )
 
 
 def enu_to_ecef(e, n, u):
@@ -95,10 +114,55 @@ def enu_vec_to_ecef(v):
                  for k in range(3))
 
 
-def lonlat_to_image(lon, lat, h=0.0):
+def lonlat_to_image(
+    lon,
+    lat,
+    h=0.0,
+    _deg2rad=_DEG2RAD,
+    _a=A,
+    _e2=E2,
+    _om_e2=_ONE_MINUS_E2,
+    _ox=_OX,
+    _oy=_OY,
+    _oz=_OZ,
+    _e0=_E0,
+    _e1=_E1,
+    _n0=_N0,
+    _n1=_N1,
+    _n2=_N2,
+    _u0=_U0,
+    _u1=_U1,
+    _u2=_U2,
+    _r0=_R0,
+    _r1=_R1,
+    _up0=_UP0,
+    _up1=_UP1,
+    _up2=_UP2,
+    _d0=_D0,
+    _d1=_D1,
+    _d2=_D2,
+    _sin=_SIN,
+    _cos=_COS,
+    _sqrt=_SQRT,
+):
     """-> (X, Y, D) metres in the image plane."""
-    enu = ecef_to_enu(*geodetic_to_ecef(lon, lat, h))
-    return _dot(enu, RIGHT), _dot(enu, UP), _dot(enu, DIR)
+    lo = lon * _deg2rad
+    la = lat * _deg2rad
+    sla = _sin(la)
+    cla = _cos(la)
+    n = _a / _sqrt(1.0 - _e2 * sla * sla)
+    nh_cla = (n + h) * cla
+    dx = nh_cla * _cos(lo) - _ox
+    dy = nh_cla * _sin(lo) - _oy
+    dz = (n * _om_e2 + h) * sla - _oz
+    e = _e0 * dx + _e1 * dy
+    nv = _n0 * dx + _n1 * dy + _n2 * dz
+    u = _u0 * dx + _u1 * dy + _u2 * dz
+    return (
+        e * _r0 + nv * _r1,
+        e * _up0 + nv * _up1 + u * _up2,
+        e * _d0 + nv * _d1 + u * _d2,
+    )
 
 
 def lonlat_to_px(lon, lat, h=0.0):

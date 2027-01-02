@@ -649,7 +649,15 @@ export function offsetSampler(state) {
   return tint;
 }
 
-export const extentOf = (cells) => [Math.min(...cells.map((c) => c.i)), Math.max(...cells.map((c) => c.i)), Math.min(...cells.map((c) => c.j)), Math.max(...cells.map((c) => c.j))];
+export function extentOf(cells) {
+  let i0 = Infinity, i1 = -Infinity, j0 = Infinity, j1 = -Infinity;
+  for (let k = 0; k < cells.length; k++) {
+    const ci = cells[k].i, cj = cells[k].j;
+    if (ci < i0) i0 = ci; if (ci > i1) i1 = ci;
+    if (cj < j0) j0 = cj; if (cj > j1) j1 = cj;
+  }
+  return [i0, i1, j0, j1];
+}
 
 /** Collect exact bin-indexed sea and river tint deltas for one cell (lightweight: skips chamfer/seaCell/bridgeMask). */
 export function collectCellWaterTintSamples(i, j, rgb, filled, { S, gx0, gy0, GW, GH }) {

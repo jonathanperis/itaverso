@@ -20,6 +20,7 @@ use rayon::prelude::*;
 
 use crate::hash::Fnv;
 use crate::img::{Rgba, decode_webp_rgba};
+use crate::source::safe_join;
 
 const FRAME_W: f32 = 1024.0;
 const CORE_OFFSET: f32 = 64.0;
@@ -161,9 +162,10 @@ impl LegacyToneMap {
             if max_delta < MIN_DELTA_AT_96 {
                 continue;
             }
-            let aux_candidate = c["file"]
-                .as_str()
-                .map(|rel| tiles_dir.join("aux").join(rel));
+            let aux_candidate = match c["file"].as_str() {
+                Some(rel) => Some(safe_join(&tiles_dir.join("aux"), rel)?),
+                None => None,
+            };
             candidates.push(RawLegacyCell {
                 cell: Cell::new(i as i32, j as i32),
                 entries,
@@ -231,21 +233,25 @@ fn fall_legacy_exact(d: f32) -> f32 {
     }
 }
 
-fn fall_legacy(d: f32) -> f32 {
-    if d <= FULL_PX {
-        return 1.0;
-    }
-    if d >= ZERO_PX {
-        return 0.0;
-    }
-    let lut = FALL_LUT.get_or_init(|| {
+fn fall_lut() -> &'static [f32; FALL_LUT_STEPS + 1] {
+    FALL_LUT.get_or_init(|| {
         let mut table = vec![0.0f32; FALL_LUT_STEPS + 1];
         for (i, slot) in table.iter_mut().enumerate() {
             let x = FULL_PX + (i as f32) * 0.25;
             *slot = fall_legacy_exact(x);
         }
         table.into_boxed_slice().try_into().expect("lut len")
-    });
+    })
+}
+
+#[inline]
+fn fall_legacy_lut(d: f32, lut: &[f32; FALL_LUT_STEPS + 1]) -> f32 {
+    if d <= FULL_PX {
+        return 1.0;
+    }
+    if d >= ZERO_PX {
+        return 0.0;
+    }
     let pos = (d - FULL_PX) * 4.0;
     let i = (pos as usize).min(FALL_LUT_STEPS - 1);
     let frac = pos - i as f32;
@@ -256,12 +262,14 @@ fn fall_legacy(d: f32) -> f32 {
     }
 }
 
-fn land_weight_row(aux: &Rgba, x: usize, ay: usize, ay_m2: usize, ay_p2: usize, sz: usize) -> f32 {
+#[cfg(test)]
+fn fall_legacy(d: f32) -> f32 {
+    fall_legacy_lut(d, fall_lut())
+}
+
+#[inline]
+fn land_weight_ax(aux: &Rgba, ax: usize, ay: usize, ay_m2: usize, ay_p2: usize) -> f32 {
     let a_sz = aux.size as usize;
-    if a_sz == 0 {
-        return 1.0;
-    }
-    let ax = ((x * a_sz) / sz).min(a_sz - 1);
     let not_water = |tx: usize, ty: usize| -> f32 {
         let cls = (aux.data[(ty * a_sz + tx) * 4 + 2] >> 5) & 0x07;
         if cls == 1 { 0.0 } else { 1.0 }
@@ -285,21 +293,89 @@ fn debullseye_pixels(
     if sz == 0 || data.len() < sz * sz * stride {
         return;
     }
+    let lut = fall_lut();
     let scale = CORE_SPAN / size as f32;
-    let mut row_dy = Vec::with_capacity(spec.entries.len());
     let a_sz = aux.map_or(0, |a| a.size as usize);
+
+    let mut v_sides = Vec::with_capacity(2);
+    let mut h_sides = Vec::with_capacity(2);
+    let mut corners = Vec::with_capacity(4);
+    for &e in &spec.entries {
+        if e.di == 0 && e.dj != 0 {
+            v_sides.push(e);
+        } else if e.dj == 0 && e.di != 0 {
+            h_sides.push(e);
+        } else if e.di != 0 && e.dj != 0 {
+            corners.push(e);
+        }
+    }
+
+    // Precompute per-column horizontal side weights, gains/offsets, fx, and aux x LUT.
+    let mut col_w = vec![0.0f32; sz];
+    let mut col_g = vec![[0.0f32; 3]; sz];
+    let mut col_o = vec![[0.0f32; 3]; sz];
+    let mut col_fx = vec![0.0f32; sz];
+    for x in 0..sz {
+        let fx = CORE_OFFSET + (x as f32 + 0.5) * scale;
+        col_fx[x] = fx;
+        let mut ws = 0.0f32;
+        let mut gs = [0.0f32; 3];
+        let mut os = [0.0f32; 3];
+        for e in &h_sides {
+            let dx = if e.di < 0 { fx } else { FRAME_W - 1.0 - fx };
+            let w = fall_legacy_lut(dx, lut);
+            if w == 0.0 {
+                continue;
+            }
+            ws += w;
+            if ws >= 1.0 {
+                break;
+            }
+            for ch in 0..3 {
+                gs[ch] += w * e.gain[ch];
+                os[ch] += w * e.offset[ch];
+            }
+        }
+        col_w[x] = ws;
+        col_g[x] = gs;
+        col_o[x] = os;
+    }
+
+    let ax_lut: Vec<usize> = if a_sz > 0 {
+        (0..sz).map(|x| ((x * a_sz) / sz).min(a_sz - 1)).collect()
+    } else {
+        Vec::new()
+    };
+    let mut corner_dy = Vec::with_capacity(corners.len());
+
     for y in 0..sz {
         let fy = CORE_OFFSET + (y as f32 + 0.5) * scale;
-        row_dy.clear();
-        for e in &spec.entries {
-            let dy = if e.dj < 0 {
-                fy
-            } else if e.dj > 0 {
-                FRAME_W - 1.0 - fy
-            } else {
-                -1.0
-            };
-            row_dy.push(dy);
+        let mut row_w = 0.0f32;
+        let mut row_g = [0.0f32; 3];
+        let mut row_o = [0.0f32; 3];
+        for e in &v_sides {
+            let dy = if e.dj < 0 { fy } else { FRAME_W - 1.0 - fy };
+            let w = fall_legacy_lut(dy, lut);
+            if w == 0.0 {
+                continue;
+            }
+            row_w += w;
+            if row_w >= 1.0 {
+                break;
+            }
+            for ch in 0..3 {
+                row_g[ch] += w * e.gain[ch];
+                row_o[ch] += w * e.offset[ch];
+            }
+        }
+        // O(1) skip for entire row when vertical side weight already saturates >= 1.0.
+        if row_w >= 1.0 {
+            continue;
+        }
+
+        corner_dy.clear();
+        for e in &corners {
+            corner_dy.push(if e.dj < 0 { fy } else { FRAME_W - 1.0 - fy });
         }
         let (ay, ay_m2, ay_p2) = if a_sz > 0 {
             let ay = ((y * a_sz) / sz).min(a_sz - 1);
@@ -307,40 +383,53 @@ fn debullseye_pixels(
         } else {
             (0, 0, 0)
         };
+        let row_off = y * sz;
         for x in 0..sz {
-            let p = (y * sz + x) * stride;
-            if stride == 4 && data[p + 3] == 0 {
-                continue;
-            }
-            let fx = CORE_OFFSET + (x as f32 + 0.5) * scale;
-            let mut wsum = 0.0f32;
-            let mut gsum = [0.0f32; 3];
-            let mut osum = [0.0f32; 3];
-            for (e, &dy) in spec.entries.iter().zip(&row_dy) {
-                let dx = if e.di < 0 {
-                    fx
-                } else if e.di > 0 {
-                    FRAME_W - 1.0 - fx
-                } else {
-                    -1.0
-                };
-                let w = fall_legacy(dx.max(dy));
-                if w == 0.0 {
-                    continue;
-                }
-                wsum += w;
-                if wsum >= 1.0 {
-                    break;
-                }
-                for ch in 0..3 {
-                    gsum[ch] += w * e.gain[ch];
-                    osum[ch] += w * e.offset[ch];
-                }
-            }
+            let cw = col_w[x];
+            let mut wsum = row_w + cw;
             if wsum >= 1.0 {
                 continue;
             }
-            let lw = aux.map_or(1.0, |a| land_weight_row(a, x, ay, ay_m2, ay_p2, sz));
+            let p = (row_off + x) * stride;
+            if stride == 4 && data[p + 3] == 0 {
+                continue;
+            }
+            let mut gsum = [
+                row_g[0] + col_g[x][0],
+                row_g[1] + col_g[x][1],
+                row_g[2] + col_g[x][2],
+            ];
+            let mut osum = [
+                row_o[0] + col_o[x][0],
+                row_o[1] + col_o[x][1],
+                row_o[2] + col_o[x][2],
+            ];
+            if !corners.is_empty() {
+                let fx = col_fx[x];
+                for (e, &dy) in corners.iter().zip(&corner_dy) {
+                    let dx = if e.di < 0 { fx } else { FRAME_W - 1.0 - fx };
+                    let w = fall_legacy_lut(dx.max(dy), lut);
+                    if w == 0.0 {
+                        continue;
+                    }
+                    wsum += w;
+                    if wsum >= 1.0 {
+                        break;
+                    }
+                    for ch in 0..3 {
+                        gsum[ch] += w * e.gain[ch];
+                        osum[ch] += w * e.offset[ch];
+                    }
+                }
+                if wsum >= 1.0 {
+                    continue;
+                }
+            }
+            let lw = if a_sz > 0 {
+                land_weight_ax(aux.expect("aux"), ax_lut[x], ay, ay_m2, ay_p2)
+            } else {
+                1.0
+            };
             if lw <= 0.0 {
                 continue;
             }

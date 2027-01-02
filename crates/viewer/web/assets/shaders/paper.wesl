@@ -71,12 +71,14 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         let lo = floor(c) - floor(size * 0.5);
         let t = floor(in.position.xy - lo);
         let inside = all(t >= vec2<f32>(0.0)) && all(t < size);
-        let gap = min(lo - view.viewport.xy, view.viewport.xy + view.viewport.zw - (lo + size));
-        let edge = smoothstep(0.0, 24.0 * dpr, min(gap.x, gap.y));
-        let texel = textureLoad(label_tex, vec2<i32>(clamp(t, vec2<f32>(0.0), size - 1.0)), 0);
         let room = smoothstep(size.x / dpr * 1.4, size.x / dpr * 2.0, screen_cell);
-        let la = select(0.0, texel.a, inside) * room * edge * free_at(centre) * 0.7;
-        a = max(a, la);
+        if inside && room > 0.0 {
+            let gap = min(lo - view.viewport.xy, view.viewport.xy + view.viewport.zw - (lo + size));
+            let edge = smoothstep(0.0, 24.0 * dpr, min(gap.x, gap.y));
+            let texel = textureLoad(label_tex, vec2<i32>(clamp(t, vec2<f32>(0.0), size - 1.0)), 0);
+            let la = texel.a * room * edge * free_at(centre) * 0.7;
+            a = max(a, la);
+        }
     }
 
     return vec4<f32>(mix(PAPER_LINEAR, INK_LINEAR, a), 1.0);

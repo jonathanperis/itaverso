@@ -168,7 +168,11 @@ fn half_premul_rgba(src: &[u8], w: usize, h: usize) -> Vec<u8> {
 }
 
 fn write_png(path: &Path, w: u32, h: u32, ct: png::ColorType, data: &[u8]) {
-    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    if let Some(p) = path.parent()
+        && !p.as_os_str().is_empty()
+    {
+        fs::create_dir_all(p).unwrap();
+    }
     let f = fs::File::create(path).unwrap();
     let mut enc = png::Encoder::new(BufWriter::new(f), w, h);
     enc.set_color(ct);
@@ -319,52 +323,9 @@ fn outline_offsets(outline: f32) -> [(f32, f32); 12] {
     })
 }
 
-/// Samples `shape` at canvas pixel `(px, py)` with 4x4 supersampling and dark warm outline.
-fn sample_outline_pixel(
-    px: usize,
-    py: usize,
-    half: f32,
-    scale: f32,
-    offsets: &[(f32, f32); 12],
-    ang: Option<f32>,
-    shape: Shape,
-) -> [u8; 4] {
-    let solid = |x: f32, y: f32| shape(x, y).is_some_and(|px| px[3] == 255);
-    let (sin_a, cos_a) = ang.unwrap_or(0.0).sin_cos();
-    let mut acc = [0f32; 4];
-    for sy in 0..4 {
-        for sx in 0..4 {
-            let dx = (px as f32 + (sx as f32 + 0.5) / 4.0 - half) * scale;
-            let dy = (py as f32 + (sy as f32 + 0.5) / 4.0 - half) * scale;
-            let (x, y) = if ang.is_some() {
-                (cos_a * dx + sin_a * dy, -sin_a * dx + cos_a * dy)
-            } else {
-                (dx, dy)
-            };
-            let Some(mut col) = shape(x, y) else { continue };
-            if col[3] == 255 {
-                let edge = offsets.iter().any(|&(ox, oy)| !solid(x + ox, y + oy));
-                if edge {
-                    col = LINE;
-                }
-            }
-            let a = col[3] as f32 / 255.0;
-            for k in 0..3 {
-                acc[k] += col[k] as f32 * a;
-            }
-            acc[3] += a;
-        }
-    }
-    let mut out = [0u8; 4];
-    if acc[3] > 0.0 {
-        for k in 0..3 {
-            out[k] = (acc[k] / acc[3]).round() as u8;
-        }
-    }
-    out[3] = (acc[3] / 16.0 * 255.0).round() as u8;
-    out
-}
-
+/// Renders one `cell_px × cell_px` sprite cell with 4x4 supersampling and dark warm outline.
+/// Pass 1 evaluates `shape` once per subpixel into a `4*cell_px × 4*cell_px` colour + solid mask;
+/// Pass 2 checks the 12 outline offsets via O(1) mask lookups instead of 12x redundant SDF calls.
 fn render_cell_buf(
     cell_px: usize,
     half: f32,
@@ -373,15 +334,178 @@ fn render_cell_buf(
     ang: Option<f32>,
     shape: Shape,
 ) -> Vec<u8> {
+    let (sin_a, cos_a) = ang.unwrap_or(0.0).sin_cos();
+    render_cell_buf_trig(
+        cell_px,
+        half,
+        scale,
+        offsets,
+        sin_a,
+        cos_a,
+        ang.is_some(),
+        shape,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_cell_buf_trig(
+    cell_px: usize,
+    half: f32,
+    scale: f32,
+    offsets: &[(f32, f32); 12],
+    sin_a: f32,
+    cos_a: f32,
+    rotated: bool,
+    shape: Shape,
+) -> Vec<u8> {
+    let ss = cell_px * 4;
+    let inv_step = 4.0 / scale;
+
+    // Rotate shape-space outline offsets into screen-space subpixel grid offsets once per cell.
+    let sub_offsets: [(isize, isize); 12] = std::array::from_fn(|i| {
+        let (ox, oy) = offsets[i];
+        let (sdx, sdy) = if rotated {
+            (cos_a * ox - sin_a * oy, sin_a * ox + cos_a * oy)
+        } else {
+            (ox, oy)
+        };
+        (
+            (sdx * inv_step).round() as isize,
+            (sdy * inv_step).round() as isize,
+        )
+    });
+
+    // Pass 1: evaluate SDF once per subpixel.
+    let mut colors = vec![[0u8; 4]; ss * ss];
+    let mut solid = vec![0u8; ss * ss];
+    let step = 0.25 * scale;
+    let origin = (0.125 - half) * scale;
+    for gy in 0..ss {
+        let dy = origin + gy as f32 * step;
+        let row = gy * ss;
+        if rotated {
+            let sin_dy = sin_a * dy;
+            let cos_dy = cos_a * dy;
+            for gx in 0..ss {
+                let dx = origin + gx as f32 * step;
+                let x = cos_a * dx + sin_dy;
+                let y = -sin_a * dx + cos_dy;
+                if let Some(col) = shape(x, y) {
+                    colors[row + gx] = col;
+                    if col[3] == 255 {
+                        solid[row + gx] = 1;
+                    }
+                }
+            }
+        } else {
+            for gx in 0..ss {
+                let dx = origin + gx as f32 * step;
+                if let Some(col) = shape(dx, dy) {
+                    colors[row + gx] = col;
+                    if col[3] == 255 {
+                        solid[row + gx] = 1;
+                    }
+                }
+            }
+        }
+    }
+
+    // Pass 2: resolve outlines from the precomputed solid mask and downsample 4x4 -> 1 pixel.
+    let ss_i = ss as isize;
     let mut buf = vec![0u8; cell_px * cell_px * 4];
     for py in 0..cell_px {
+        let by = py * 4;
         for px in 0..cell_px {
-            let p = sample_outline_pixel(px, py, half, scale, offsets, ang, shape);
+            let bx = px * 4;
+            let mut acc = [0f32; 4];
+            for sy in 0..4 {
+                let gy = by + sy;
+                let row = gy * ss;
+                for sx in 0..4 {
+                    let gx = bx + sx;
+                    let mut col = colors[row + gx];
+                    if col[3] == 0 {
+                        continue;
+                    }
+                    if col[3] == 255 {
+                        let mut edge = false;
+                        for &(odx, ody) in &sub_offsets {
+                            let nx = gx as isize + odx;
+                            let ny = gy as isize + ody;
+                            if nx < 0
+                                || ny < 0
+                                || nx >= ss_i
+                                || ny >= ss_i
+                                || solid[ny as usize * ss + nx as usize] == 0
+                            {
+                                edge = true;
+                                break;
+                            }
+                        }
+                        if edge {
+                            col = LINE;
+                        }
+                    }
+                    let a = col[3] as f32 / 255.0;
+                    acc[0] += col[0] as f32 * a;
+                    acc[1] += col[1] as f32 * a;
+                    acc[2] += col[2] as f32 * a;
+                    acc[3] += a;
+                }
+            }
             let i = (py * cell_px + px) * 4;
-            buf[i..i + 4].copy_from_slice(&p);
+            if acc[3] > 0.0 {
+                let inv_a = 1.0 / acc[3];
+                buf[i] = (acc[0] * inv_a).round() as u8;
+                buf[i + 1] = (acc[1] * inv_a).round() as u8;
+                buf[i + 2] = (acc[2] * inv_a).round() as u8;
+            }
+            buf[i + 3] = (acc[3] * (255.0 / 16.0)).round() as u8;
         }
     }
     buf
+}
+
+fn rotate_cell_cw90(src: &[u8], n: usize) -> Vec<u8> {
+    let mut dst = vec![0u8; n * n * 4];
+    for py in 0..n {
+        for px in 0..n {
+            let sx = py;
+            let sy = n - 1 - px;
+            let s = (sy * n + sx) * 4;
+            let d = (py * n + px) * 4;
+            dst[d..d + 4].copy_from_slice(&src[s..s + 4]);
+        }
+    }
+    dst
+}
+
+fn rotate_cell_180(src: &[u8], n: usize) -> Vec<u8> {
+    let mut dst = vec![0u8; n * n * 4];
+    for py in 0..n {
+        let sy = n - 1 - py;
+        for px in 0..n {
+            let sx = n - 1 - px;
+            let s = (sy * n + sx) * 4;
+            let d = (py * n + px) * 4;
+            dst[d..d + 4].copy_from_slice(&src[s..s + 4]);
+        }
+    }
+    dst
+}
+
+fn rotate_cell_ccw90(src: &[u8], n: usize) -> Vec<u8> {
+    let mut dst = vec![0u8; n * n * 4];
+    for py in 0..n {
+        for px in 0..n {
+            let sx = n - 1 - py;
+            let sy = px;
+            let s = (sy * n + sx) * 4;
+            let d = (py * n + px) * 4;
+            dst[d..d + 4].copy_from_slice(&src[s..s + 4]);
+        }
+    }
+    dst
 }
 
 fn parallel_map<T: Sync, R: Send>(items: &[T], f: impl Fn(usize, &T) -> R + Sync) -> Vec<R> {
@@ -430,24 +554,40 @@ fn render_octant_grid(cell_px: usize, rows: usize, outline: f32, shapes: &[Shape
     let offsets = outline_offsets(outline);
 
     let render_rows = rows.min(8);
-    let mut jobs = Vec::with_capacity(render_rows * cols);
-    for row in 0..render_rows {
-        for col in 0..cols {
-            jobs.push((row, col));
-        }
+    // Render only canonical rows 2 (0°) and 3 (45°) per shape, then derive the other 6 octants
+    // via exact 90°/180°/270° pixel rotations (the 12-offset outline ring is 90°-invariant).
+    let mut base_jobs = Vec::with_capacity(2 * cols);
+    for col in 0..cols {
+        base_jobs.push((2usize, col));
+        base_jobs.push((3usize, col));
     }
-    let rendered = parallel_map(&jobs, |_, &(row, col)| {
+    let base_rendered = parallel_map(&base_jobs, |_, &(row, col)| {
         let ang = Some(OCTANT_ANGLES[row]);
         render_cell_buf(cell_px, half, scale, &offsets, ang, shapes[col])
     });
     let stride = cols * cell_px * 4;
-    for (&(row, col), cell_buf) in jobs.iter().zip(&rendered) {
+    let blit = |img: &mut [u8], row: usize, col: usize, cell_buf: &[u8]| {
+        if row >= render_rows {
+            return;
+        }
         for py in 0..cell_px {
             let gy = row * cell_px + py;
             let dst = gy * stride + col * cell_px * 4;
             let src = py * cell_px * 4;
             img[dst..dst + cell_px * 4].copy_from_slice(&cell_buf[src..src + cell_px * 4]);
         }
+    };
+    for col in 0..cols {
+        let r2 = &base_rendered[col * 2];
+        let r3 = &base_rendered[col * 2 + 1];
+        blit(&mut img, 2, col, r2);
+        blit(&mut img, 4, col, &rotate_cell_cw90(r2, cell_px));
+        blit(&mut img, 6, col, &rotate_cell_180(r2, cell_px));
+        blit(&mut img, 0, col, &rotate_cell_ccw90(r2, cell_px));
+        blit(&mut img, 3, col, r3);
+        blit(&mut img, 5, col, &rotate_cell_cw90(r3, cell_px));
+        blit(&mut img, 7, col, &rotate_cell_180(r3, cell_px));
+        blit(&mut img, 1, col, &rotate_cell_ccw90(r3, cell_px));
     }
 
     // Row >= 8 reuses row (row % 8) silhouette directly, recolored to dark shadow ink.
@@ -624,9 +764,10 @@ fn render_plane_atlas_buf(cell_px: usize) -> Vec<u8> {
         },
         // helicopter: cabin, tail boom with a fin and tail rotor, main rotor disc and blades
         |x, y| {
+            const COS_045: f32 = 0.900_447_1;
+            const SIN_045: f32 = 0.434_965_52;
             let (bx, by) = (x - 6.0, y);
-            let a = 0.45f32;
-            let (u, v) = (bx * a.cos() + by * a.sin(), -bx * a.sin() + by * a.cos());
+            let (u, v) = (bx * COS_045 + by * SIN_045, -bx * SIN_045 + by * COS_045);
             let blade = (u.abs() < 52.0 && v.abs() < 1.8) || (v.abs() < 52.0 && u.abs() < 1.8);
             if blade {
                 return Some(BLADE);
@@ -1201,8 +1342,9 @@ fn render_beach_atlas_buf(cell_px: usize) -> Vec<u8> {
         },
         // 5: beach towel + reclining sunbather
         |x, y| {
-            let a = 0.34f32;
-            let (u, v) = (x * a.cos() + y * a.sin(), -x * a.sin() + y * a.cos());
+            const COS_034: f32 = 0.942_754_7;
+            const SIN_034: f32 = 0.333_487_1;
+            let (u, v) = (x * COS_034 + y * SIN_034, -x * SIN_034 + y * COS_034);
             // person lying on towel
             if ell_hit(u + 6.5, v, 4.0, 3.6) {
                 return Some(HAIR);
@@ -1487,5 +1629,42 @@ mod tests {
         }
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn octant_rotation_matches_direct_eight_row_render_byte_for_byte() {
+        let shapes = ship_shapes();
+        let fast = render_octant_grid(CELL_PX, 8, 2.4, &shapes);
+        let half = CELL_PX as f32 / 2.0;
+        let offsets = outline_offsets(2.4);
+        let cols = shapes.len();
+        let stride = cols * CELL_PX * 4;
+        let d45 = std::f32::consts::FRAC_1_SQRT_2;
+        let exact_trig: [(f32, f32); 8] = [
+            (-1.0, 0.0),  // 0: -90°
+            (-d45, d45),  // 1: -45°
+            (0.0, 1.0),   // 2: 0°
+            (d45, d45),   // 3: +45°
+            (1.0, 0.0),   // 4: +90°
+            (d45, -d45),  // 5: +135°
+            (0.0, -1.0),  // 6: 180°
+            (-d45, -d45), // 7: -135°
+        ];
+        for (row, &(sin_a, cos_a)) in exact_trig.iter().enumerate() {
+            for (col, &shape) in shapes.iter().enumerate() {
+                let direct =
+                    render_cell_buf_trig(CELL_PX, half, 1.0, &offsets, sin_a, cos_a, true, shape);
+                for py in 0..CELL_PX {
+                    let gy = row * CELL_PX + py;
+                    let a = gy * stride + col * CELL_PX * 4;
+                    let b = py * CELL_PX * 4;
+                    assert_eq!(
+                        &fast[a..a + CELL_PX * 4],
+                        &direct[b..b + CELL_PX * 4],
+                        "mismatch at row {row} col {col} py {py}"
+                    );
+                }
+            }
+        }
     }
 }

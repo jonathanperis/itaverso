@@ -134,6 +134,18 @@ class MsBuildingsImportTests(unittest.TestCase):
             ],
         )
 
+    def test_buckets_for_bbox_caps_huge_span_and_rejects_non_https_quadkey_url(self) -> None:
+        self.assertEqual(ms._buckets_for_bbox((-180.0, -90.0, 180.0, 90.0)), [])
+        self.assertEqual(ms._buckets_for_bbox((float("nan"), 0.0, 1.0, 1.0)), [])
+        with tempfile.TemporaryDirectory() as tmp:
+            cache = pathlib.Path(tmp)
+            (cache / "dataset-links.csv").write_text(
+                "Location,QuadKey,Url\nBrazil,210311123,http://insecure.example/ms.geojsonl.gz\n",
+                encoding="utf-8",
+            )
+            with self.assertRaises(ValueError):
+                ms.fetch_ms_quadkeys(["210311123"], cache, offline=False)
+
 
 if __name__ == "__main__":
     unittest.main()

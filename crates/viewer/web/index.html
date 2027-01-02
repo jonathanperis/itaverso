@@ -8,6 +8,9 @@
 <meta name="theme-color" content="#e8e4dc">
 <link rel="preconnect" href="https://tiles.jonathanperis.dev" crossorigin>
 <link rel="modulepreload" href="loader.js">
+<link rel="modulepreload" href="tier.js">
+<link rel="modulepreload" href="viewurl.js">
+<link rel="modulepreload" href="report.js">
 <!-- live server (#30): the viewer connects here (live.js); markers show only with ?debug=1 until the layers ship -->
 <meta name="itaverso-live" content="wss://live.jonathanperis.dev/ws">
 <meta name="author" content="Jonathan Peris">
@@ -250,7 +253,8 @@
   .place .photo-tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   .place .photo-stage { position: relative; aspect-ratio: 4 / 3; max-height: 210px; width: 100%; overflow: hidden; border-radius: var(--r-2); background: var(--paper); border: 1px solid var(--hair); }
   .place .photo-stage.is-cutout { aspect-ratio: 1 / 1; max-width: 210px; margin: 0 auto; background: radial-gradient(circle at 50% 60%, rgba(250, 246, 238, .96), rgba(232, 228, 220, .45)); }
-  .place .photo-stage .layer { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform 180ms var(--ease); will-change: transform; pointer-events: none; }
+  .place .photo-stage .layer { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform 180ms var(--ease); pointer-events: none; }
+  dialog.place[open] .photo-stage .layer { will-change: transform; }
   .place .photo-stage.is-cutout .layer { object-fit: contain; padding: 6px; }
   @media (prefers-reduced-motion: reduce) { .place .photo-stage .layer { transform: none !important; transition: none; } }
   .place .photo > img { display: block; width: 100%; height: auto; max-height: 210px; object-fit: cover; border-radius: var(--r-2); background: var(--paper); }
@@ -529,7 +533,7 @@
   <form class="bar" role="search">
     <label class="field">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.4 3.8c3.7-.1 6.8 2.8 6.9 6.5.1 3.8-2.9 6.9-6.7 7-3.7.1-6.8-2.9-6.9-6.6-.1-3.8 2.9-6.8 6.7-6.9z"/><path d="M15.4 15.4c1.7 1.6 3.5 3.4 5.1 5.1"/><path d="M7.3 8.2c.6-1.1 1.7-1.9 3-2.1"/></svg>
-      <input id="search-input" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="search-results"
+      <input id="search-input" type="text" maxlength="120" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="search-results"
         autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"
         placeholder="Lugares, ruas, bairros" data-i18n-ph="search-ph" aria-label="Buscar lugares, ruas e bairros" data-i18n-aria="search-input">
     </label>

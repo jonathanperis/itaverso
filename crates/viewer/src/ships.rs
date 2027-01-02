@@ -21,7 +21,7 @@ use std::collections::HashMap;
 
 use bevy::asset::RenderAssetUsages;
 use bevy::camera::visibility::NoFrustumCulling;
-use bevy::mesh::{Indices, Mesh2d, PrimitiveTopology};
+use bevy::mesh::{Indices, Mesh2d, PrimitiveTopology, VertexAttributeValues};
 use bevy::prelude::*;
 use bevy::render::render_resource::{AsBindGroup, ShaderType};
 use bevy::shader::ShaderRef;
@@ -187,6 +187,7 @@ pub struct ShipLayer {
     material: Handle<ShipMaterial>,
     water: WaterMask,
     slots: HashMap<u64, Slot>,
+    water_cache: HashMap<u64, (Vec2, bool)>,
     phase: f32,
     last_wake_t: f64,
     atlas_loaded: bool,
@@ -256,6 +257,7 @@ pub fn setup(
         material,
         water,
         slots: HashMap::new(),
+        water_cache: HashMap::new(),
         phase: 0.0,
         last_wake_t: -1.0,
         atlas_loaded: false,
@@ -285,6 +287,41 @@ fn quad_mesh(c: Vec2, f: Vec2, r: Vec2, color: [f32; 4], cell: usize, mode: usiz
     mesh
 }
 
+fn update_quad_mesh(
+    mesh: &mut Mesh,
+    c: Vec2,
+    f: Vec2,
+    r: Vec2,
+    color: [f32; 4],
+    cell: usize,
+    mode: usize,
+) {
+    let tag_u = 4.0 * cell as f32;
+    let tag_v = 4.0 * mode as f32;
+    let corners = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)];
+    if let Some(VertexAttributeValues::Float32x3(pos)) =
+        mesh.attribute_mut(Mesh::ATTRIBUTE_POSITION)
+        && pos.len() == 4
+    {
+        for (i, &(a, b)) in corners.iter().enumerate() {
+            let p = c + f * a + r * b;
+            pos[i] = [p.x, p.y, 0.0];
+        }
+    }
+    if let Some(VertexAttributeValues::Float32x2(uv)) = mesh.attribute_mut(Mesh::ATTRIBUTE_UV_0)
+        && uv.len() == 4
+    {
+        for (i, &(a, b)) in corners.iter().enumerate() {
+            uv[i] = [tag_u + 0.5 + 0.5 * a, tag_v + 0.5 + 0.5 * b];
+        }
+    }
+    if let Some(VertexAttributeValues::Float32x4(col)) = mesh.attribute_mut(Mesh::ATTRIBUTE_COLOR)
+        && col.len() == 4
+    {
+        col.fill(color);
+    }
+}
+
 pub(crate) fn vessel_meshes(
     group: Group,
     heading_deg: f32,
@@ -298,10 +335,76 @@ pub(crate) fn vessel_meshes(
         wake_tenth,
         tint: tint.map(|c| (c * 1000.0).round() as u16),
     };
-    build(&look, heading_deg, basis, tint)
+    let mut wake = quad_mesh(Vec2::ZERO, Vec2::ZERO, Vec2::ZERO, [0.0; 4], 0, 8);
+    let mut ship = quad_mesh(Vec2::ZERO, Vec2::ZERO, Vec2::ZERO, [0.0; 4], 0, 0);
+    update_meshes(&mut wake, &mut ship, &look, heading_deg, basis, tint);
+    (wake, ship)
 }
 
-fn build(look: &Look, heading_deg: f32, basis: (Vec2, Vec2), tint: [f32; 3]) -> (Mesh, Mesh) {
+fn update_meshes_by_handle(
+    meshes: &mut Assets<Mesh>,
+    wake_handle: &Handle<Mesh>,
+    ship_handle: &Handle<Mesh>,
+    look: &Look,
+    heading_deg: f32,
+    basis: (Vec2, Vec2),
+    tint: [f32; 3],
+) {
+    let (east, north) = basis;
+    let (s, c) = heading_deg.to_radians().sin_cos();
+    let fwd = east * s + north * c;
+    let right = east * c - north * s;
+    let half = 0.5 * BASE_CSS * look.group.size();
+    let wake_strength = f32::from(look.wake_tenth) / 10.0;
+
+    if let Some(mut ship_mesh) = meshes.get_mut(ship_handle) {
+        update_quad_mesh(
+            &mut ship_mesh,
+            Vec2::ZERO,
+            Vec2::X * half,
+            Vec2::new(0.0, -half),
+            [tint[0], tint[1], tint[2], 1.0],
+            look.group.cell(),
+            crate::platform::screen_dir_octant(fwd),
+        );
+    }
+    if let Some(mut wake_mesh) = meshes.get_mut(wake_handle) {
+        if look.wake_tenth > 0 {
+            let stern_off = -0.32 * half;
+            let wake_len = half * (1.2 + 0.9 * wake_strength);
+            let wake_hw = half * (0.52 + 0.25 * wake_strength);
+            let alpha = 0.28 + 0.27 * wake_strength;
+            update_quad_mesh(
+                &mut wake_mesh,
+                fwd * (stern_off - 0.5 * wake_len),
+                fwd * (0.5 * wake_len),
+                right * wake_hw,
+                [tint[0], tint[1], tint[2], alpha],
+                0,
+                8,
+            );
+        } else {
+            update_quad_mesh(
+                &mut wake_mesh,
+                Vec2::ZERO,
+                Vec2::ZERO,
+                Vec2::ZERO,
+                [0.0; 4],
+                0,
+                8,
+            );
+        }
+    }
+}
+
+fn update_meshes(
+    wake_mesh: &mut Mesh,
+    ship_mesh: &mut Mesh,
+    look: &Look,
+    heading_deg: f32,
+    basis: (Vec2, Vec2),
+    tint: [f32; 3],
+) {
     let (east, north) = basis;
     let (s, c) = heading_deg.to_radians().sin_cos();
     let fwd = east * s + north * c;
@@ -309,7 +412,8 @@ fn build(look: &Look, heading_deg: f32, basis: (Vec2, Vec2), tint: [f32; 3]) -> 
     let half = 0.5 * BASE_CSS * look.group.size();
 
     let wake_strength = f32::from(look.wake_tenth) / 10.0;
-    let ship = quad_mesh(
+    update_quad_mesh(
+        ship_mesh,
         Vec2::ZERO,
         Vec2::X * half,
         Vec2::new(0.0, -half),
@@ -317,23 +421,31 @@ fn build(look: &Look, heading_deg: f32, basis: (Vec2, Vec2), tint: [f32; 3]) -> 
         look.group.cell(),
         crate::platform::screen_dir_octant(fwd),
     );
-    let wake = if look.wake_tenth > 0 {
+    if look.wake_tenth > 0 {
         let stern_off = -0.32 * half;
         let wake_len = half * (1.2 + 0.9 * wake_strength);
         let wake_hw = half * (0.52 + 0.25 * wake_strength);
         let alpha = 0.28 + 0.27 * wake_strength;
-        quad_mesh(
+        update_quad_mesh(
+            wake_mesh,
             fwd * (stern_off - 0.5 * wake_len),
             fwd * (0.5 * wake_len),
             right * wake_hw,
             [tint[0], tint[1], tint[2], alpha],
             0,
             8,
-        )
+        );
     } else {
-        quad_mesh(Vec2::ZERO, Vec2::ZERO, Vec2::ZERO, [0.0; 4], 0, 8)
-    };
-    (wake, ship)
+        update_quad_mesh(
+            wake_mesh,
+            Vec2::ZERO,
+            Vec2::ZERO,
+            Vec2::ZERO,
+            [0.0; 4],
+            0,
+            8,
+        );
+    }
 }
 
 /// Computes wake intensity bucket (0 when stationary, 1..=10 when moving).
@@ -417,31 +529,46 @@ pub fn draw(
         }
         keep
     });
+    layer
+        .water_cache
+        .retain(|id, _| store.entities.contains_key(id));
 
     let mut drawn: Vec<(f32, u64, Group, Vec2, bool, bool, u8, ShipHit)> = Vec::new();
     let mut any_wake = false;
-    stats.all.clear();
-    stats.masked = 0;
+    let collect_debug = params.debug;
+    if collect_debug {
+        stats.all.clear();
+        stats.masked = 0;
+    } else if !stats.all.is_empty() || !stats.drawn.is_empty() || stats.masked != 0 {
+        stats.all.clear();
+        stats.drawn.clear();
+        stats.masked = 0;
+    }
 
     for (id, t) in &store.entities {
         if t.kind != Kind::Vessel {
             continue;
         }
         let (name, ship_type, nav_status) = match &t.entity.payload {
-            Some(Payload::Vessel(v)) => (v.name.clone(), v.ship_type, v.nav_status),
+            Some(Payload::Vessel(v)) => (v.name.as_deref(), v.ship_type, v.nav_status),
             _ => (None, 0, 15),
         };
         let p = t.position(now);
-        if !layer.water.is_water(p.x, p.y) {
-            stats.masked += 1;
-            if let Some(slot) = layer.slots.get(id) {
-                for e in [slot.wake, slot.ship] {
-                    if let Ok((_, mut vis)) = q.get_mut(e)
-                        && *vis != Visibility::Hidden
-                    {
-                        *vis = Visibility::Hidden;
-                    }
-                }
+        let is_water = match layer.water_cache.get(id) {
+            Some(&(last_p, ok)) if last_p.distance_squared(p) <= 1.0 => ok,
+            _ => {
+                let ok = layer.water.is_water(p.x, p.y);
+                layer.water_cache.insert(*id, (p, ok));
+                ok
+            }
+        };
+        if !is_water {
+            if collect_debug {
+                stats.masked += 1;
+            }
+            if let Some(slot) = layer.slots.remove(id) {
+                commands.entity(slot.wake).despawn();
+                commands.entity(slot.ship).despawn();
             }
             continue;
         }
@@ -450,13 +577,15 @@ pub fn draw(
         let wake_tenth = wake_bucket(nav_status, t.entity.speed_ms);
         let moving = wake_tenth > 0;
         let ground = Vec2::new(p.x + ox, -(p.y + oy));
-        stats.all.push((
-            *id,
-            group,
-            Vec2::new(ground.x, -ground.y),
-            moving,
-            nav_status,
-        ));
+        if collect_debug {
+            stats.all.push((
+                *id,
+                group,
+                Vec2::new(ground.x, -ground.y),
+                moving,
+                nav_status,
+            ));
+        }
 
         let half = 0.5 * BASE_CSS * group.size() * scale;
         let reach = half * 2.8;
@@ -464,6 +593,14 @@ pub fn draw(
             || ground.x > view.max.x + reach
             || ground.y > view.max.y + reach
             || ground.y < view.min.y - reach);
+
+        if !visible {
+            if let Some(slot) = layer.slots.remove(id) {
+                commands.entity(slot.wake).despawn();
+                commands.entity(slot.ship).despawn();
+            }
+            continue;
+        }
 
         let slot = layer.slots.entry(*id).or_insert_with(|| {
             let blank = || quad_mesh(Vec2::ZERO, Vec2::ZERO, Vec2::ZERO, [0.0; 4], 0, 0);
@@ -496,18 +633,20 @@ pub fn draw(
             wake_tenth,
             tint: tint_q,
         };
-        if visible && slot.look != Some(look) {
-            let (wm, sm) = build(&look, heading, basis, tint);
-            if let Some(mut m) = meshes.get_mut(&slot.wake_mesh) {
-                *m = wm;
-            }
-            if let Some(mut m) = meshes.get_mut(&slot.ship_mesh) {
-                *m = sm;
-            }
+        if slot.look != Some(look) {
+            update_meshes_by_handle(
+                &mut meshes,
+                &slot.wake_mesh,
+                &slot.ship_mesh,
+                &look,
+                heading,
+                basis,
+                tint,
+            );
             slot.look = Some(look);
         }
 
-        let ship_vis = if visible && slot.look.is_some() {
+        let ship_vis = if slot.look.is_some() {
             Visibility::Inherited
         } else {
             Visibility::Hidden
@@ -521,42 +660,44 @@ pub fn draw(
         // Depth-sort hulls slightly by screen y (lower on screen = nearer camera = higher z).
         let y_bias = ((-ground.y) * 1e-6).clamp(-0.2, 0.2);
         let zs = [SHIPS_Z + y_bias, SHIPS_Z + 0.5 + y_bias];
+        let target_scale = Vec3::new(scale, scale, 1.0);
         for ((e, z), v) in [slot.wake, slot.ship]
             .into_iter()
             .zip(zs)
             .zip([wake_vis, ship_vis])
         {
             if let Ok((mut tf, mut vis)) = q.get_mut(e) {
-                if visible {
-                    tf.translation = ground.extend(z);
-                    tf.scale = Vec3::new(scale, scale, 1.0);
+                let target_pos = ground.extend(z);
+                if tf.translation != target_pos {
+                    tf.translation = target_pos;
+                }
+                if tf.scale != target_scale {
+                    tf.scale = target_scale;
                 }
                 if *vis != v {
                     *vis = v;
                 }
             }
         }
-        if visible {
-            drawn.push((
-                -ground.y,
-                *id,
+        drawn.push((
+            -ground.y,
+            *id,
+            group,
+            ground,
+            moving,
+            wake_vis == Visibility::Inherited,
+            nav_status,
+            ShipHit {
+                center: ground,
+                radius: half + TAP_SLACK_CSS * scale,
+                name: name.unwrap_or_default().to_owned(),
                 group,
-                ground,
-                moving,
-                wake_vis == Visibility::Inherited,
+                ship_type,
                 nav_status,
-                ShipHit {
-                    center: ground,
-                    radius: half + TAP_SLACK_CSS * scale,
-                    name: name.unwrap_or_default(),
-                    group,
-                    ship_type,
-                    nav_status,
-                    updated_ms: t.entity.updated_ms,
-                    simulated: false,
-                },
-            ));
-        }
+                updated_ms: t.entity.updated_ms,
+                simulated: false,
+            },
+        ));
     }
 
     if any_wake {
@@ -565,10 +706,12 @@ pub fn draw(
 
     // Topmost last, as drawn (vessels lower on screen draw in front; ties by id).
     drawn.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
-    stats.drawn = drawn
-        .iter()
-        .map(|d| (d.1, d.2, to_screen(d.3), d.4, d.5, d.6))
-        .collect();
+    if collect_debug {
+        stats.drawn = drawn
+            .iter()
+            .map(|d| (d.1, d.2, to_screen(d.3), d.4, d.5, d.6))
+            .collect();
+    }
     hits.0 = drawn.into_iter().map(|d| d.7).collect();
 }
 

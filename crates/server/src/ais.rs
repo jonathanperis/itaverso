@@ -44,7 +44,7 @@ use std::{
 use futures_util::{SinkExt, StreamExt};
 use itaverso_proto::{
     Kind, entity_id,
-    live::{Entity, Payload, Vessel},
+    live::{Entity, Payload, Vec2, Vessel},
     pos_from_lonlat,
 };
 use serde::{
@@ -91,6 +91,10 @@ pub const IDLE_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 const EXPIRE_EVERY: Duration = Duration::from_secs(30);
 /// Largest frame accepted from aisstream (its messages are ~1 KB).
 const MAX_FRAME: usize = 256 * 1024;
+/// Maximum tracked MMSIs retained in memory.
+pub const MAX_TRACKS: usize = 5000;
+/// Maximum Unicode scalar values retained for vessel names.
+pub const MAX_VESSEL_NAME_CHARS: usize = 64;
 
 const KNOT_MS: f64 = 1852.0 / 3600.0;
 /// AIS navigational status, ITU-R M.1371 table 45.
@@ -223,14 +227,22 @@ struct RawMessage<'a> {
     extended_class_b: Option<RawPosition<'a>>,
     ship_static_data: Option<RawShipStatic<'a>>,
     static_data_report: Option<RawStaticDataReport<'a>>,
-    other_key: Option<Cow<'a, str>>,
-    other_extra: Vec<Cow<'a, str>>,
+    other_keys: [Option<Cow<'a, str>>; 8],
+    other_len: usize,
 }
 
 impl<'a> RawMessage<'a> {
     fn has_other(&self, kind: &str) -> bool {
-        self.other_key.as_deref() == Some(kind)
-            || self.other_extra.iter().any(|k| k.as_ref() == kind)
+        self.other_keys[..self.other_len]
+            .iter()
+            .any(|k| k.as_deref() == Some(kind))
+    }
+
+    fn push_other(&mut self, key: Cow<'a, str>) {
+        if self.other_len < self.other_keys.len() {
+            self.other_keys[self.other_len] = Some(key);
+            self.other_len += 1;
+        }
     }
 }
 
@@ -263,11 +275,7 @@ impl<'de: 'a, 'a> Deserialize<'de> for RawMessage<'a> {
                         }
                         _ => {
                             let _ = map.next_value::<IgnoredAny>()?;
-                            if out.other_key.is_none() {
-                                out.other_key = Some(key);
-                            } else {
-                                out.other_extra.push(key);
-                            }
+                            out.push_other(key);
                         }
                     }
                 }
@@ -345,10 +353,18 @@ fn mmsi(id: Option<u64>, meta: &Meta<'_>) -> Option<u32> {
     (1..=999_999_999).contains(&id).then_some(id as u32)
 }
 
-/// An AIS 6-bit text field: `@` is padding, blanks are trimmed, empty is none.
+/// An AIS 6-bit text field: `@` is padding, blanks are trimmed, empty is none, capped at
+/// [`MAX_VESSEL_NAME_CHARS`].
 pub fn ais_text(s: Option<&str>) -> Option<String> {
     let s = s?.trim_matches(|c: char| c == '@' || c.is_whitespace());
-    (!s.is_empty()).then(|| s.to_owned())
+    if s.is_empty() {
+        return None;
+    }
+    if s.len() <= MAX_VESSEL_NAME_CHARS {
+        Some(s.to_owned())
+    } else {
+        Some(s.chars().take(MAX_VESSEL_NAME_CHARS).collect())
+    }
 }
 
 /// AIS ship type: 1–99 (0 is "not available"; 100+ are reserved).
@@ -490,6 +506,8 @@ pub fn parse_frame(text: &str) -> Result<Vec<Report>, ParseError> {
 struct Fix {
     lat: f64,
     lon: f64,
+    /// Cached canvas projection of `(lon, lat)` to avoid recomputing `pos_from_lonlat`.
+    pos: Vec2,
     speed_ms: Option<f32>,
     heading_deg: Option<f32>,
     nav_status: u8,
@@ -530,7 +548,7 @@ impl Tracker {
         let fix = t.fix.as_ref()?;
         Some(Entity {
             id: entity_id(Kind::Vessel, u64::from(mmsi)),
-            pos: Some(pos_from_lonlat(fix.lon, fix.lat)),
+            pos: Some(fix.pos),
             heading_deg: fix.heading_deg,
             speed_ms: fix.speed_ms,
             altitude_m: None,
@@ -544,13 +562,14 @@ impl Tracker {
         })
     }
 
-    /// Merges one report received at `at` (Unix ms `at_ms`) and writes the vessel to `world`
-    /// when it has a position. Returns whether the world changed.
-    pub fn apply(&mut self, world: &World, report: Report, at: Instant, at_ms: u64) -> bool {
+    fn apply_one(&mut self, report: Report, at: Instant, at_ms: u64) -> Option<Entity> {
         let mmsi = match &report {
             Report::Position(p) => p.mmsi,
             Report::Static(s) => s.mmsi,
         };
+        if !self.tracks.contains_key(&mmsi) && self.tracks.len() >= MAX_TRACKS {
+            return None;
+        }
         let track = self.tracks.entry(mmsi).or_insert_with(|| Track {
             name: None,
             meta_name: None,
@@ -566,25 +585,31 @@ impl Tracker {
                 if p.meta_name.is_some() {
                     track.meta_name = p.meta_name;
                 }
-                let changed = match &track.fix {
+                let (pos, changed) = match &track.fix {
                     None => {
                         self.vessels_count += 1;
-                        true
+                        (pos_from_lonlat(p.lon, p.lat), true)
                     }
                     Some(prev) => {
-                        name_changed
+                        let (pos, pos_changed) = if prev.lat == p.lat && prev.lon == p.lon {
+                            (prev.pos, false)
+                        } else {
+                            let new_pos = pos_from_lonlat(p.lon, p.lat);
+                            (new_pos, prev.pos != new_pos)
+                        };
+                        let changed = name_changed
                             || prev.speed_ms != p.speed_ms
                             || prev.heading_deg != p.heading_deg
                             || prev.nav_status != p.nav_status
                             || prev.at_ms != at_ms
-                            || ((prev.lat != p.lat || prev.lon != p.lon)
-                                && pos_from_lonlat(prev.lon, prev.lat)
-                                    != pos_from_lonlat(p.lon, p.lat))
+                            || pos_changed;
+                        (pos, changed)
                     }
                 };
                 track.fix = Some(Fix {
                     lat: p.lat,
                     lon: p.lon,
+                    pos,
                     speed_ms: p.speed_ms,
                     heading_deg: p.heading_deg,
                     nav_status: p.nav_status,
@@ -612,7 +637,17 @@ impl Tracker {
                 entity_changed
             }
         };
-        if changed && let Some(e) = Self::entity(mmsi, track) {
+        if changed {
+            Self::entity(mmsi, track)
+        } else {
+            None
+        }
+    }
+
+    /// Merges one report received at `at` (Unix ms `at_ms`) and writes the vessel to `world`
+    /// when it has a position. Returns whether the world changed.
+    pub fn apply(&mut self, world: &World, report: Report, at: Instant, at_ms: u64) -> bool {
+        if let Some(e) = self.apply_one(report, at, at_ms) {
             world.upsert(e);
             true
         } else {
@@ -620,10 +655,33 @@ impl Tracker {
         }
     }
 
+    /// Merges multiple reports from one frame and writes all changed entities to `world` in a
+    /// single batch.
+    pub fn apply_reports(
+        &mut self,
+        world: &World,
+        reports: Vec<Report>,
+        at: Instant,
+        at_ms: u64,
+    ) -> usize {
+        let mut upserts = Vec::with_capacity(reports.len());
+        for r in reports {
+            if let Some(e) = self.apply_one(r, at, at_ms) {
+                upserts.push(e);
+            }
+        }
+        let n = upserts.len();
+        if n > 0 {
+            world.apply_batch(upserts, Vec::new());
+        }
+        n
+    }
+
     /// Removes vessels whose last position is older than [`ttl`] of their status, and forgets
-    /// static-only MMSIs after [`STATIC_TTL`]. Returns how many vessels left the world.
+    /// static-only MMSIs after [`STATIC_TTL`], writing removals in a single batch. Returns how
+    /// many vessels left the world.
     pub fn expire(&mut self, world: &World, now: Instant) -> usize {
-        let mut removed = 0;
+        let mut removals = Vec::new();
         let vessels_count = &mut self.vessels_count;
         self.tracks.retain(|mmsi, t| {
             let keep = match &t.fix {
@@ -631,12 +689,15 @@ impl Tracker {
                 None => now.saturating_duration_since(t.static_at) <= STATIC_TTL,
             };
             if !keep && t.fix.is_some() {
-                world.remove(entity_id(Kind::Vessel, u64::from(*mmsi)));
+                removals.push(entity_id(Kind::Vessel, u64::from(*mmsi)));
                 *vessels_count -= 1;
-                removed += 1;
             }
             keep
         });
+        let removed = removals.len();
+        if removed > 0 {
+            world.apply_batch(Vec::new(), removals);
+        }
         removed
     }
 
@@ -842,12 +903,27 @@ impl Ctx<'_> {
             _ = shutdown.changed() => return Ended { shutdown: true, ..ended(String::new(), Duration::ZERO, 0) },
         };
         // aisstream closes sockets that have not subscribed within 3 s: this is the first frame.
-        if let Err(e) = ws.send(Frame::text(subscription(self.key))).await {
-            return ended(
-                self.key.redact(&format!("subscribe: {e}")),
-                Duration::ZERO,
-                0,
-            );
+        let sub_send = tokio::time::timeout(
+            self.settings.connect_timeout,
+            ws.send(Frame::text(subscription(self.key))),
+        );
+        tokio::select! {
+            r = sub_send => match r {
+                Ok(Ok(())) => {}
+                Ok(Err(e)) => {
+                    return ended(
+                        self.key.redact(&format!("subscribe: {e}")),
+                        Duration::ZERO,
+                        0,
+                    );
+                }
+                Err(_) => {
+                    return ended("subscribe: timed out".into(), Duration::ZERO, 0);
+                }
+            },
+            _ = shutdown.changed() => {
+                return Ended { shutdown: true, ..ended(String::new(), Duration::ZERO, 0) };
+            }
         }
         let opened = Instant::now();
         self.state.connected.store(true, Relaxed);
@@ -863,7 +939,7 @@ impl Ctx<'_> {
                 _ = expire.tick() => { self.expire(); continue; }
                 () = tokio::time::sleep_until(idle_at) => break "no frame for too long".to_owned(),
                 _ = shutdown.changed() => {
-                    let _ = ws.close().await;
+                    let _ = tokio::time::timeout(Duration::from_secs(1), ws.close()).await;
                     self.state.connected.store(false, Relaxed);
                     return Ended { shutdown: true, ..ended(String::new(), opened.elapsed(), messages) };
                 }
@@ -895,9 +971,7 @@ impl Ctx<'_> {
                     self.state.messages_total.fetch_add(1, Relaxed);
                     self.state.last_message_ms.store(now_ms, Relaxed);
                     self.feed.success(now_ms);
-                    for r in reports {
-                        self.tracker.apply(self.world, r, at, now_ms);
-                    }
+                    self.tracker.apply_reports(self.world, reports, at, now_ms);
                     self.state
                         .vessels
                         .store(self.tracker.vessels() as u64, Relaxed);
@@ -1324,5 +1398,40 @@ mod tests {
                 ship_type: Some(70),
             })
         );
+    }
+
+    #[test]
+    fn hardening_caps_tracks_and_vessel_names() {
+        let long_name = "A".repeat(MAX_VESSEL_NAME_CHARS + 50);
+        assert_eq!(
+            ais_text(Some(&long_name)).unwrap().len(),
+            MAX_VESSEL_NAME_CHARS
+        );
+
+        let world = World::new(8192);
+        let mut t = Tracker::default();
+        let t0 = Instant::now();
+        for i in 1..=(MAX_TRACKS as u32 + 25) {
+            let applied = t.apply(
+                &world,
+                Report::Position(PositionReport {
+                    mmsi: 700_000_000 + i,
+                    lat: -24.1,
+                    lon: -46.6,
+                    speed_ms: Some(1.0),
+                    heading_deg: Some(90.0),
+                    nav_status: 0,
+                    meta_name: None,
+                }),
+                t0,
+                1,
+            );
+            if i <= MAX_TRACKS as u32 {
+                assert!(applied);
+            } else {
+                assert!(!applied, "track beyond MAX_TRACKS must be rejected");
+            }
+        }
+        assert_eq!(t.vessels(), MAX_TRACKS);
     }
 }

@@ -12,6 +12,24 @@ import bevy_sprite_render::mesh2d::vertex_output::VertexOutput;
 
 const CELLS: f32 = 6.0;
 const ROWS: f32 = 9.0;
+const DISK: array<vec2<f32>, 16> = array<vec2<f32>, 16>(
+    vec2<f32>(0.176777, 0.000000),
+    vec2<f32>(-0.225772, 0.206827),
+    vec2<f32>(0.034556, -0.393771),
+    vec2<f32>(0.284575, 0.371170),
+    vec2<f32>(-0.522224, -0.092367),
+    vec2<f32>(0.494690, -0.314693),
+    vec2<f32>(-0.165454, 0.615528),
+    vec2<f32>(-0.315575, -0.607587),
+    vec2<f32>(0.684649, 0.250013),
+    vec2<f32>(-0.712248, 0.294030),
+    vec2<f32>(0.343331, -0.733740),
+    vec2<f32>(0.253759, 0.808923),
+    vec2<f32>(-0.764763, -0.443156),
+    vec2<f32>(0.897126, -0.197270),
+    vec2<f32>(-0.547472, 0.778797),
+    vec2<f32>(-0.126534, -0.976084),
+);
 
 // The atlas texel at `local` (cell units) of `(cell, row)`; transparent outside the cell.
 fn texel(local: vec2<f32>, cell: f32, row: f32) -> vec4<f32> {
@@ -52,10 +70,7 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     // the shadow: the octant sprite's alpha, blurred over a disc of the given radius
     var a = 0.0;
     for (var i = 0; i < 16; i++) {
-        let f = (f32(i) + 0.5) / 16.0;
-        let ang = f32(i) * 2.39996;
-        let o = vec2<f32>(cos(ang), sin(ang)) * sqrt(f) * blur;
-        a += texel(local + o, cell, octant).a;
+        a += texel(local + DISK[i] * blur, cell, octant).a;
     }
     a = min(a / 8.0, 1.0);
     if a < 0.004 {

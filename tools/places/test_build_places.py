@@ -90,6 +90,13 @@ class BuildPlacesFallbackTest(unittest.TestCase):
             server.shutdown()
             server.server_close()
 
+    def test_fetch_fallback_places_rejects_non_http_scheme(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out = pathlib.Path(tmp) / "out"
+            with self.assertRaises(ValueError):
+                build_places.fetch_fallback_places("file:///etc/passwd", out)
+            self.assertFalse(out.exists())
+
     def test_main_uses_fallback_on_offline_system_exit(self) -> None:
         routes = {
             "/index.json": json.dumps({"v": 1, "region": 2048, "osm": "2026-12-03T07:42:58Z", "regions": ["1_2"]}).encode(),

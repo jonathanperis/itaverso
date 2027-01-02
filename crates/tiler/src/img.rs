@@ -1,6 +1,8 @@
 //! Square RGB tiles, 2:1 downsampling (box, Catmull-Rom or Lanczos3, #164), WebP encode
 //! (libwebp) and decode (image-webp).
 
+use std::sync::OnceLock;
+
 /// A square RGB8 image, row-major.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Rgb {
@@ -44,7 +46,13 @@ impl Rgb {
 
     /// Copies `src` into this image with its top-left corner at (`ox`, `oy`).
     pub fn paste(&mut self, src: &Rgb, ox: u32, oy: u32) {
-        assert!(ox + src.size <= self.size && oy + src.size <= self.size);
+        assert!(
+            ox.checked_add(src.size).is_some_and(|e| e <= self.size)
+                && oy.checked_add(src.size).is_some_and(|e| e <= self.size)
+        );
+        if src.size == 0 {
+            return;
+        }
         let (n, m) = (self.size as usize, src.size as usize);
         for y in 0..m {
             let d = ((oy as usize + y) * n + ox as usize) * 3;
@@ -122,13 +130,34 @@ impl Filter {
     }
     /// Normalised weights for a 2:1 reduction: output px `i` (centre at source `2i + 1`)
     /// takes source px `2i + 1 - 2r .. 2i + 2r` (`2r` taps each side, `r` = radius).
-    fn weights(self) -> Vec<f32> {
+    fn compute_weights(self) -> Vec<f32> {
         let r = self.radius() as i64;
         let w: Vec<f64> = (-2 * r + 1..=2 * r)
             .map(|k| self.kernel((k as f64 - 0.5) / 2.0))
             .collect();
         let sum: f64 = w.iter().sum();
         w.iter().map(|v| (v / sum) as f32).collect()
+    }
+
+    fn weights(self) -> &'static [f32] {
+        static BOX_W: [f32; 4] = [0.0, 0.5, 0.5, 0.0];
+        static CATMULL_W: OnceLock<[f32; 8]> = OnceLock::new();
+        static LANCZOS3_W: OnceLock<[f32; 12]> = OnceLock::new();
+        match self {
+            Self::Box => &BOX_W,
+            Self::CatmullRom => CATMULL_W.get_or_init(|| {
+                Self::CatmullRom
+                    .compute_weights()
+                    .try_into()
+                    .expect("8 taps")
+            }),
+            Self::Lanczos3 => LANCZOS3_W.get_or_init(|| {
+                Self::Lanczos3
+                    .compute_weights()
+                    .try_into()
+                    .expect("12 taps")
+            }),
+        }
     }
 }
 
@@ -140,39 +169,87 @@ pub fn downsample(img: &Rgb, filter: Filter) -> Rgb {
     }
     let n = img.size as usize;
     assert!(n.is_multiple_of(2));
+    if n == 0 {
+        return Rgb {
+            size: 0,
+            data: Vec::new(),
+        };
+    }
     let h = n / 2;
     let w = filter.weights();
-    let first = 1 - w.len() as i64 / 2; // offset of tap 0 from 2i
+    let taps = w.len();
+    let first = 1 - taps as i64 / 2; // offset of tap 0 from 2i
     let src = |k: i64| k.clamp(0, n as i64 - 1) as usize;
     // horizontal: n rows x h columns, f32
     let mut tmp = vec![0f32; n * h * 3];
-    for y in 0..n {
-        let row = &img.data[y * n * 3..(y + 1) * n * 3];
-        for x in 0..h {
-            let mut acc = [0f32; 3];
-            for (t, wt) in w.iter().enumerate() {
-                let sx = src(2 * x as i64 + first + t as i64) * 3;
-                for c in 0..3 {
-                    acc[c] += wt * f32::from(row[sx + c]);
-                }
-            }
-            tmp[(y * h + x) * 3..(y * h + x) * 3 + 3].copy_from_slice(&acc);
+    let x_int_start = ((-first).max(0) as usize).div_ceil(2).min(h);
+    let x_int_end = {
+        let max_sx = n as i64 - (first + taps as i64 - 1);
+        if max_sx <= 0 {
+            0
+        } else {
+            ((max_sx + 1) / 2) as usize
         }
     }
-    // vertical: h x h, rounded and clamped to u8
-    let mut data = vec![0u8; h * h * 3];
-    for y in 0..h {
-        for x in 0..h {
+    .min(h)
+    .max(x_int_start);
+    for y in 0..n {
+        let row = &img.data[y * n * 3..(y + 1) * n * 3];
+        let trow = &mut tmp[y * h * 3..(y + 1) * h * 3];
+        for x in 0..x_int_start {
             let mut acc = [0f32; 3];
-            for (t, wt) in w.iter().enumerate() {
-                let sy = src(2 * y as i64 + first + t as i64);
-                for c in 0..3 {
-                    acc[c] += wt * tmp[(sy * h + x) * 3 + c];
-                }
+            let base = 2 * x as i64 + first;
+            for (t, &wt) in w.iter().enumerate() {
+                let sx = src(base + t as i64) * 3;
+                acc[0] += wt * f32::from(row[sx]);
+                acc[1] += wt * f32::from(row[sx + 1]);
+                acc[2] += wt * f32::from(row[sx + 2]);
             }
-            for c in 0..3 {
-                data[(y * h + x) * 3 + c] = acc[c].round().clamp(0.0, 255.0) as u8;
+            let d = x * 3;
+            trow[d..d + 3].copy_from_slice(&acc);
+        }
+        for x in x_int_start..x_int_end {
+            let mut acc = [0f32; 3];
+            let base = (2 * x as i64 + first) as usize;
+            for (t, &wt) in w.iter().enumerate() {
+                let sx = (base + t) * 3;
+                acc[0] += wt * f32::from(row[sx]);
+                acc[1] += wt * f32::from(row[sx + 1]);
+                acc[2] += wt * f32::from(row[sx + 2]);
             }
+            let d = x * 3;
+            trow[d..d + 3].copy_from_slice(&acc);
+        }
+        for x in x_int_end..h {
+            let mut acc = [0f32; 3];
+            let base = 2 * x as i64 + first;
+            for (t, &wt) in w.iter().enumerate() {
+                let sx = src(base + t as i64) * 3;
+                acc[0] += wt * f32::from(row[sx]);
+                acc[1] += wt * f32::from(row[sx + 1]);
+                acc[2] += wt * f32::from(row[sx + 2]);
+            }
+            let d = x * 3;
+            trow[d..d + 3].copy_from_slice(&acc);
+        }
+    }
+    // vertical: row-major (y, t, x) sweep accumulating into an L1-resident row buffer
+    let mut data = vec![0u8; h * h * 3];
+    let mut row_acc = vec![0f32; h * 3];
+    let row_len = h * 3;
+    for y in 0..h {
+        row_acc.fill(0.0);
+        let base_y = 2 * y as i64 + first;
+        for (t, &wt) in w.iter().enumerate() {
+            let sy = src(base_y + t as i64);
+            let srow = &tmp[sy * row_len..(sy + 1) * row_len];
+            for (acc, &s) in row_acc.iter_mut().zip(srow) {
+                *acc += wt * s;
+            }
+        }
+        let drow = &mut data[y * row_len..(y + 1) * row_len];
+        for (dst, &v) in drow.iter_mut().zip(&row_acc) {
+            *dst = v.round().clamp(0.0, 255.0) as u8;
         }
     }
     Rgb {
@@ -184,31 +261,81 @@ pub fn downsample(img: &Rgb, filter: Filter) -> Rgb {
 /// Unsharp mask: `img + amount * (img - blur)`, blur a 3 x 3 binomial kernel, edges clamped.
 /// A very light amount (0.1-0.3) restores some crispness after downsampling.
 pub fn unsharp(img: &Rgb, amount: f32) -> Rgb {
-    if amount <= 0.0 {
+    if amount <= 0.0 || img.size == 0 {
         return img.clone();
     }
     let n = img.size as usize;
+    let stride = n * 3;
     let at = |x: i64, y: i64, c: usize| {
         let (x, y) = (x.clamp(0, n as i64 - 1), y.clamp(0, n as i64 - 1));
         f32::from(img.data[(y as usize * n + x as usize) * 3 + c])
     };
-    let mut data = vec![0u8; n * n * 3];
-    for y in 0..n as i64 {
-        for x in 0..n as i64 {
-            for c in 0..3 {
-                let blur = (4.0 * at(x, y, c)
-                    + 2.0
-                        * (at(x - 1, y, c) + at(x + 1, y, c) + at(x, y - 1, c) + at(x, y + 1, c))
-                    + at(x - 1, y - 1, c)
-                    + at(x + 1, y - 1, c)
-                    + at(x - 1, y + 1, c)
-                    + at(x + 1, y + 1, c))
-                    / 16.0;
-                let v = at(x, y, c);
-                data[(y as usize * n + x as usize) * 3 + c] =
-                    (v + amount * (v - blur)).round().clamp(0.0, 255.0) as u8;
+    let mut data = vec![0u8; n * stride];
+    let eval_clamped = |x: usize, y: usize, out: &mut [u8]| {
+        let (xi, yi) = (x as i64, y as i64);
+        for (c, slot) in out.iter_mut().enumerate().take(3) {
+            let blur = (4.0 * at(xi, yi, c)
+                + 2.0
+                    * (at(xi - 1, yi, c)
+                        + at(xi + 1, yi, c)
+                        + at(xi, yi - 1, c)
+                        + at(xi, yi + 1, c))
+                + at(xi - 1, yi - 1, c)
+                + at(xi + 1, yi - 1, c)
+                + at(xi - 1, yi + 1, c)
+                + at(xi + 1, yi + 1, c))
+                / 16.0;
+            let v = at(xi, yi, c);
+            *slot = (v + amount * (v - blur)).round().clamp(0.0, 255.0) as u8;
+        }
+    };
+    if n < 3 {
+        for y in 0..n {
+            for x in 0..n {
+                let d = (y * n + x) * 3;
+                eval_clamped(x, y, &mut data[d..d + 3]);
             }
         }
+        return Rgb {
+            size: img.size,
+            data,
+        };
+    }
+    // Top and bottom border rows
+    for y in [0, n - 1] {
+        for x in 0..n {
+            let d = (y * n + x) * 3;
+            eval_clamped(x, y, &mut data[d..d + 3]);
+        }
+    }
+    // Interior rows with direct row slices
+    for y in 1..n - 1 {
+        let prev = &img.data[(y - 1) * stride..y * stride];
+        let curr = &img.data[y * stride..(y + 1) * stride];
+        let next = &img.data[(y + 1) * stride..(y + 2) * stride];
+        let drow = &mut data[y * stride..(y + 1) * stride];
+        eval_clamped(0, y, &mut drow[0..3]);
+        for x in 1..n - 1 {
+            let o = x * 3;
+            let l = o - 3;
+            let r = o + 3;
+            for c in 0..3 {
+                let v = f32::from(curr[o + c]);
+                let blur = (4.0 * v
+                    + 2.0
+                        * (f32::from(curr[l + c])
+                            + f32::from(curr[r + c])
+                            + f32::from(prev[o + c])
+                            + f32::from(next[o + c]))
+                    + f32::from(prev[l + c])
+                    + f32::from(prev[r + c])
+                    + f32::from(next[l + c])
+                    + f32::from(next[r + c]))
+                    / 16.0;
+                drow[o + c] = (v + amount * (v - blur)).round().clamp(0.0, 255.0) as u8;
+            }
+        }
+        eval_clamped(n - 1, y, &mut drow[(n - 1) * 3..n * 3]);
     }
     Rgb {
         size: img.size,
@@ -298,6 +425,13 @@ impl Rgba {
     }
 
     pub fn paste(&mut self, src: &Rgba, ox: u32, oy: u32) {
+        assert!(
+            ox.checked_add(src.size).is_some_and(|e| e <= self.size)
+                && oy.checked_add(src.size).is_some_and(|e| e <= self.size)
+        );
+        if src.size == 0 {
+            return;
+        }
         let (dn, sn) = (self.size as usize, src.size as usize);
         let row_bytes = sn * 4;
         for y in 0..sn {

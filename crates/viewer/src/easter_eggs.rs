@@ -15,6 +15,8 @@
 //! All time-based eggs read `?time=` ([`crate::platform::Params::time`]) or local wall time in
 //! Itanhaém's BRT timezone (UTC−3).
 
+use std::sync::OnceLock;
+
 use bevy::asset::RenderAssetUsages;
 use bevy::camera::visibility::NoFrustumCulling;
 use bevy::mesh::{Indices, Mesh2d, PrimitiveTopology};
@@ -138,7 +140,7 @@ pub struct EggEntity;
 
 #[derive(Clone, Debug)]
 pub enum EggHitKind {
-    Landmark { json: String },
+    Landmark { json: &'static str },
     Ship(ShipHit),
 }
 
@@ -262,17 +264,20 @@ pub fn is_sant_ana_festival(date: Date) -> bool {
 }
 
 /// Small Festa de Sant'Ana crowd window (08:00–21:59 BRT on the feast day and its weekend).
+#[cfg(test)]
 pub fn sant_ana_crowd_active(unix_s: f64) -> bool {
     local_brt_hms(unix_s)
         .is_some_and(|(d, h, _, _)| is_sant_ana_festival(d) && (8..22).contains(&h))
 }
 
 /// Early-morning fishing boats returning window (05:00–07:59 BRT).
+#[cfg(test)]
 pub fn morning_boats_active(unix_s: f64) -> bool {
     local_brt_hms(unix_s).is_some_and(|(_, h, _, _)| (5..8).contains(&h))
 }
 
 /// Réveillon beach fireworks window (31 Dec 23:57:00 – 1 Jan 00:10:00 BRT).
+#[cfg(test)]
 pub fn reveillon_fireworks_active(unix_s: f64) -> bool {
     local_brt_hms(unix_s).is_some_and(|(d, h, m, _)| {
         (d.month == 12 && d.day == 31 && h == 23 && m >= 57)
@@ -291,15 +296,16 @@ fn catmull_rom(p0: Vec2, p1: Vec2, p2: Vec2, p3: Vec2, t: f32) -> Vec2 {
 
 /// Position and canvas tangent along the Boca da Barra -> Rio Itanhaém channel (`u` in `0..1`).
 pub fn boat_channel_sample(u: f32) -> (Vec2, Vec2) {
-    let pts: Vec<Vec2> = BOAT_CHANNEL.iter().map(|&(x, y)| Vec2::new(x, y)).collect();
-    let segs = pts.len() - 1;
+    let pt = |idx: usize| Vec2::new(BOAT_CHANNEL[idx].0, BOAT_CHANNEL[idx].1);
+    let len = BOAT_CHANNEL.len();
+    let segs = len - 1;
     let s = u.clamp(0.0, 0.9999) * segs as f32;
     let i = (s.floor() as usize).min(segs - 1);
     let t = s - i as f32;
-    let p0 = pts[i.saturating_sub(1)];
-    let p1 = pts[i];
-    let p2 = pts[i + 1];
-    let p3 = pts[(i + 2).min(pts.len() - 1)];
+    let p0 = pt(i.saturating_sub(1));
+    let p1 = pt(i);
+    let p2 = pt(i + 1);
+    let p3 = pt((i + 2).min(len - 1));
     let pos = catmull_rom(p0, p1, p2, p3, t);
     let dt = 0.01;
     let ahead = catmull_rom(p0, p1, p2, p3, (t + dt).min(1.0));
@@ -346,13 +352,16 @@ fn quad_mesh(c: Vec2, right: Vec2, down: Vec2, color: [f32; 4], cell: usize, mod
     mesh
 }
 
-fn cama_landmark_json() -> String {
-    let (ox, oy) = (MATRIZ_PYRAMID_PX.0 as f32, MATRIZ_PYRAMID_PX.1 as f32);
-    format!(
-        "{{\"id\":\"n4371192397\",\"p\":[{:.0},{:.0}]}}",
-        CAMA_CANVAS_PX.x + ox,
-        CAMA_CANVAS_PX.y + oy,
-    )
+fn cama_landmark_json() -> &'static str {
+    static JSON: OnceLock<String> = OnceLock::new();
+    JSON.get_or_init(|| {
+        let (ox, oy) = (MATRIZ_PYRAMID_PX.0 as f32, MATRIZ_PYRAMID_PX.1 as f32);
+        format!(
+            "{{\"id\":\"n4371192397\",\"p\":[{:.0},{:.0}]}}",
+            CAMA_CANVAS_PX.x + ox,
+            CAMA_CANVAS_PX.y + oy,
+        )
+    })
 }
 
 fn build_cama_mesh(tint: [f32; 3]) -> Mesh {
@@ -567,15 +576,19 @@ pub fn draw(
     mut basis: Local<Option<(Vec2, Vec2)>>,
 ) {
     let unix_s = effective_unix_s(&params);
-    let date = local_brt_hms(unix_s).map(|(d, _, _, _)| d);
-    let sant_ana = date.is_some_and(is_sant_ana_festival);
-    let sant_ana_crowd = sant_ana_crowd_active(unix_s);
-    let morning_boats = morning_boats_active(unix_s);
-    let reveillon = reveillon_fireworks_active(unix_s);
+    let brt = local_brt_hms(unix_s);
+    let sant_ana = brt.is_some_and(|(d, _, _, _)| is_sant_ana_festival(d));
+    let sant_ana_crowd = sant_ana && brt.is_some_and(|(_, h, _, _)| (8..22).contains(&h));
+    let morning_boats = brt.is_some_and(|(_, h, _, _)| (5..8).contains(&h));
+    let reveillon = brt.is_some_and(|(d, h, m, _)| {
+        (d.month == 12 && d.day == 31 && h == 23 && m >= 57)
+            || (d.month == 1 && d.day == 1 && h == 0 && m < 10)
+    });
 
     let reduced = platform::reduced_motion();
     let elapsed = time.elapsed_secs_f64() as f32;
-    if !reduced && (sant_ana || reveillon) {
+    let egg_animated = !reduced && (sant_ana || reveillon);
+    if egg_animated {
         layer.phase = (layer.phase + time.delta_secs().min(0.25) * 0.34).rem_euclid(1.0);
     }
 
@@ -589,18 +602,20 @@ pub fn draw(
         Vec2::new(d.x, -d.y) / scale + cam.viewport / 2.0
     };
 
-    if let Some(mut mat) = materials.get_mut(&layer.material) {
-        let next = EggParams {
-            anim: Vec4::new(
-                if reduced { 0.0 } else { elapsed },
-                layer.phase,
-                night_glow,
-                0.0,
-            ),
-        };
-        if mat.params != next {
-            mat.params = next;
-        }
+    let next_params = EggParams {
+        anim: Vec4::new(
+            if egg_animated { elapsed } else { 0.0 },
+            layer.phase,
+            night_glow,
+            0.0,
+        ),
+    };
+    if materials
+        .get(&layer.material)
+        .is_some_and(|mat| mat.params != next_params)
+        && let Some(mut mat) = materials.get_mut(&layer.material)
+    {
+        mat.params = next_params;
     }
 
     hits.0.clear();
@@ -624,8 +639,14 @@ pub fn draw(
     }
     if let Ok((mut tf, mut vis)) = q.get_mut(layer.cama) {
         if cama_drawn {
-            tf.translation = cama_world.extend(EGGS_Z);
-            tf.scale = Vec3::new(scale, scale, 1.0);
+            let target_pos = cama_world.extend(EGGS_Z);
+            let target_scale = Vec3::new(scale, scale, 1.0);
+            if tf.translation != target_pos {
+                tf.translation = target_pos;
+            }
+            if tf.scale != target_scale {
+                tf.scale = target_scale;
+            }
         }
         let next_v = if cama_drawn {
             Visibility::Inherited
@@ -683,7 +704,10 @@ pub fn draw(
                     Vec2::ZERO
                 };
                 let p = world_pos(Vec2::new(cx, cy)) + step;
-                tf.translation = p.extend(tf.translation.z);
+                let target_pos = p.extend(tf.translation.z);
+                if tf.translation != target_pos {
+                    tf.translation = target_pos;
+                }
                 let v = if sant_ana_crowd {
                     Visibility::Inherited
                 } else {
@@ -797,8 +821,14 @@ pub fn draw(
             {
                 if let Ok((mut tf, mut vis)) = q.get_mut(e) {
                     if visible {
-                        tf.translation = ground.extend(z);
-                        tf.scale = Vec3::new(scale, scale, 1.0);
+                        let target_pos = ground.extend(z);
+                        let target_scale = Vec3::new(scale, scale, 1.0);
+                        if tf.translation != target_pos {
+                            tf.translation = target_pos;
+                        }
+                        if tf.scale != target_scale {
+                            tf.scale = target_scale;
+                        }
                     }
                     if *vis != v {
                         *vis = v;
@@ -807,7 +837,9 @@ pub fn draw(
             }
             if visible {
                 let half = 0.5 * 36.0 * Group::Fishing.size() * scale;
-                stats.boats.push((name.to_string(), to_screen(ground)));
+                if params.debug {
+                    stats.boats.push((name.to_string(), to_screen(ground)));
+                }
                 hits.0.push(EggHit {
                     center: ground,
                     radius: half + TAP_SLACK_CSS * scale,
@@ -850,8 +882,14 @@ pub fn draw(
         let r = radius.min(180.0 * scale);
         let visible = view.inflate(r).contains(p);
         if visible {
-            tf.translation = p.extend(FIREWORKS_Z + i as f32 * 0.01);
-            tf.scale = Vec3::new(r, r, 1.0);
+            let target_pos = p.extend(FIREWORKS_Z + i as f32 * 0.01);
+            let target_scale = Vec3::new(r, r, 1.0);
+            if tf.translation != target_pos {
+                tf.translation = target_pos;
+            }
+            if tf.scale != target_scale {
+                tf.scale = target_scale;
+            }
             stats.fireworks += 1;
         }
         let next_v = if visible {

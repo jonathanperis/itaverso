@@ -21,15 +21,44 @@ function sobel(g) {
   return e;
 }
 
-// Pearson correlation of a and b shifted by (sx, sy), over a central window.
-function corr(a, b, sx, sy, m = 12) {
-  let n = 0, sa = 0, sb = 0, saa = 0, sbb = 0, sab = 0;
-  for (let y = m; y < S - m; y++) for (let x = m; x < S - m; x++) {
-    const va = a[y * S + x], vb = b[(y + sy) * S + x + sx];
-    n++; sa += va; sb += vb; saa += va * va; sbb += vb * vb; sab += va * vb;
+// Precompute mean-centered window of `a` once for repeated shift correlations.
+function prepCorr(a, m = 12) {
+  const w = S - 2 * m;
+  if (w <= 0) return null;
+  const n = w * w, invN = 1 / n;
+  const aCent = new Float64Array(n);
+  let sa = 0, saa = 0;
+  for (let y = 0; y < w; y++) {
+    const ra = (y + m) * S + m, ro = y * w;
+    for (let x = 0; x < w; x++) {
+      const va = a[ra + x];
+      aCent[ro + x] = va;
+      sa += va;
+      saa += va * va;
+    }
   }
-  const cov = sab / n - (sa / n) * (sb / n);
-  const den = Math.sqrt(Math.max(1e-9, (saa / n - (sa / n) ** 2) * (sbb / n - (sb / n) ** 2)));
+  const ma = sa * invN;
+  const varA = saa * invN - ma * ma;
+  for (let i = 0; i < n; i++) aCent[i] -= ma;
+  return { aCent, varA, w, invN, m };
+}
+
+function corrPrepped(pa, b, sx, sy) {
+  if (!pa) return 0;
+  const { aCent, varA, w, invN, m } = pa;
+  let sb = 0, sbb = 0, sab = 0;
+  for (let y = 0; y < w; y++) {
+    const ro = y * w, rb = (y + m + sy) * S + m + sx;
+    for (let x = 0; x < w; x++) {
+      const vb = b[rb + x];
+      sb += vb;
+      sbb += vb * vb;
+      sab += aCent[ro + x] * vb;
+    }
+  }
+  const mb = sb * invN;
+  const cov = sab * invN;
+  const den = Math.sqrt(Math.max(1e-9, varA * (sbb * invN - mb * mb)));
   return cov / den;
 }
 
@@ -65,10 +94,11 @@ export async function checkFrame(base, out, ref = null) {
   const r = { width: meta.width, height: meta.height, reasons: [] };
   if (!meta.width || meta.width !== meta.height) { r.reasons.push("not_square"); return r; }
   const eb = sobel(await gray(base)), eo = sobel(await gray(out));
-  r.geometry = +corr(eb, eo, 0, 0).toFixed(3);
+  const pb = prepCorr(eb);
+  r.geometry = +corrPrepped(pb, eo, 0, 0).toFixed(3);
   let best = { c: -2, sx: 0, sy: 0 };
   for (let sy = -6; sy <= 6; sy++) for (let sx = -6; sx <= 6; sx++) {
-    const c = corr(eb, eo, sx, sy);
+    const c = corrPrepped(pb, eo, sx, sy);
     if (c > best.c) best = { c, sx, sy };
   }
   const f = meta.width / S;
@@ -80,9 +110,9 @@ export async function checkFrame(base, out, ref = null) {
   // Copy of the reference: with little structure in the base (open sea), the model has
   // returned the reference tile itself, edge for edge (#46). Best edge correlation with it:
   if (ref) {
-    const er = sobel(await gray(ref));
+    const pr = prepCorr(sobel(await gray(ref)));
     let c = -2;
-    for (let sy = -6; sy <= 6; sy += 2) for (let sx = -6; sx <= 6; sx += 2) c = Math.max(c, corr(er, eo, sx, sy));
+    for (let sy = -6; sy <= 6; sy += 2) for (let sx = -6; sx <= 6; sx += 2) c = Math.max(c, corrPrepped(pr, eo, sx, sy));
     r.referenceCopy = +c.toFixed(3);
     if (r.referenceCopy > t.referenceCopyMax) r.reasons.push("reference_copy");
   }

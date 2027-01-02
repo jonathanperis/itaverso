@@ -38,17 +38,90 @@ export function downscaleMask(m, W, f) {
   return out;
 }
 
+let _b1Tmp = new Float32Array(0);
+let _b1Col = new Float64Array(0);
+
 function boxBlur1(src, A, r) {
-  const tmp = new Float32Array(A * A), out = new Float32Array(A * A);
-  for (let y = 0; y < A; y++) for (let x = 0; x < A; x++) {
-    let s = 0, n = 0;
-    for (let k = -r; k <= r; k++) { const xx = x + k; if (xx >= 0 && xx < A) { s += src[y * A + xx]; n++; } }
-    tmp[y * A + x] = s / n;
+  const nPx = A * A;
+  if (_b1Tmp.length < nPx) _b1Tmp = new Float32Array(nPx);
+  if (_b1Col.length < A) _b1Col = new Float64Array(A);
+  const tmp = _b1Tmp, colSum = _b1Col;
+  const out = new Float32Array(nPx);
+  const invFull = 1 / (2 * r + 1);
+  const xInit = Math.min(r, A);
+  const xLeftEnd = Math.min(A, r);
+  const xMidEnd = Math.max(xLeftEnd, A - r);
+
+  // Horizontal pass
+  for (let y = 0; y < A; y++) {
+    const ro = y * A;
+    let s = 0;
+    for (let x = 0; x < xInit; x++) s += src[ro + x];
+    for (let x = 0; x < xLeftEnd; x++) {
+      const hi = x + r;
+      if (hi < A) s += src[ro + hi];
+      const cnt = (hi < A ? hi : A - 1) + 1;
+      tmp[ro + x] = s / cnt;
+    }
+    for (let x = xLeftEnd; x < xMidEnd; x++) {
+      s += src[ro + x + r];
+      tmp[ro + x] = s * invFull;
+      s -= src[ro + x - r];
+    }
+    for (let x = xMidEnd; x < A; x++) {
+      const lo = x - r;
+      const cnt = A - (lo > 0 ? lo : 0);
+      tmp[ro + x] = s / cnt;
+      if (lo >= 0) s -= src[ro + lo];
+    }
   }
-  for (let y = 0; y < A; y++) for (let x = 0; x < A; x++) {
-    let s = 0, n = 0;
-    for (let k = -r; k <= r; k++) { const yy = y + k; if (yy >= 0 && yy < A) { s += tmp[yy * A + x]; n++; } }
-    out[y * A + x] = s / n;
+
+  // Vertical pass: row-major (y outer, x inner) with L1-resident colSum
+  const yInit = Math.min(r, A);
+  colSum.fill(0, 0, A);
+  for (let y = 0; y < yInit; y++) {
+    const ro = y * A;
+    for (let x = 0; x < A; x++) colSum[x] += tmp[ro + x];
+  }
+  const yTopEnd = Math.min(A, r);
+  const yMidEnd = Math.max(yTopEnd, A - r);
+  for (let y = 0; y < yTopEnd; y++) {
+    const outOff = y * A;
+    const hi = y + r;
+    const inv = 1 / ((hi < A ? hi : A - 1) + 1);
+    if (hi < A) {
+      const addOff = hi * A;
+      for (let x = 0; x < A; x++) {
+        const v = colSum[x] + tmp[addOff + x];
+        out[outOff + x] = v * inv;
+        colSum[x] = v;
+      }
+    } else {
+      for (let x = 0; x < A; x++) out[outOff + x] = colSum[x] * inv;
+    }
+  }
+  for (let y = yTopEnd; y < yMidEnd; y++) {
+    const addOff = (y + r) * A, subOff = (y - r) * A, outOff = y * A;
+    for (let x = 0; x < A; x++) {
+      const v = colSum[x] + tmp[addOff + x];
+      out[outOff + x] = v * invFull;
+      colSum[x] = v - tmp[subOff + x];
+    }
+  }
+  for (let y = yMidEnd; y < A; y++) {
+    const outOff = y * A;
+    const lo = y - r;
+    const inv = 1 / (A - (lo > 0 ? lo : 0));
+    if (lo >= 0) {
+      const subOff = lo * A;
+      for (let x = 0; x < A; x++) {
+        const v = colSum[x];
+        out[outOff + x] = v * inv;
+        colSum[x] = v - tmp[subOff + x];
+      }
+    } else {
+      for (let x = 0; x < A; x++) out[outOff + x] = colSum[x] * inv;
+    }
   }
   return out;
 }
@@ -75,22 +148,65 @@ export function sobel(img, A) {
 
 /** Pearson correlation of a(x, y) and b(x + sx, y + sy) over the window inside margin m. */
 export function corrShift(a, b, A, sx, sy, m) {
-  let n = 0, sa = 0, sb = 0, saa = 0, sbb = 0, sab = 0;
-  for (let y = m; y < A - m; y++) for (let x = m; x < A - m; x++) {
-    const va = a[y * A + x], vb = b[(y + sy) * A + x + sx];
-    n++; sa += va; sb += vb; saa += va * va; sbb += vb * vb; sab += va * vb;
+  const w = A - 2 * m;
+  if (w <= 0) return 0;
+  const n = w * w, invN = 1 / n;
+  let sa = 0, sb = 0, saa = 0, sbb = 0, sab = 0;
+  for (let y = m; y < A - m; y++) {
+    const ra = y * A, rb = (y + sy) * A + sx;
+    for (let x = m; x < A - m; x++) {
+      const va = a[ra + x], vb = b[rb + x];
+      sa += va; sb += vb; saa += va * va; sbb += vb * vb; sab += va * vb;
+    }
   }
-  const cov = sab / n - (sa / n) * (sb / n);
-  const den = Math.sqrt(Math.max(1e-9, (saa / n - (sa / n) ** 2) * (sbb / n - (sb / n) ** 2)));
+  const ma = sa * invN, mb = sb * invN;
+  const cov = sab * invN - ma * mb;
+  const den = Math.sqrt(Math.max(1e-9, (saa * invN - ma * ma) * (sbb * invN - mb * mb)));
   return cov / den;
 }
 
 /** Best shift (sx, sy) in [-s, s]^2 so that b(x + sx, y + sy) matches a(x, y), and its correlation. */
 export function alignSearch(a, b, A, s) {
+  const w = A - 2 * s;
+  if (w <= 0) return { c: 0, sx: 0, sy: 0 };
+  const n = w * w, invN = 1 / n;
+  // Pre-normalize a once outside the (2s+1)^2 shift loop
+  let sa = 0, saa = 0;
+  const aCent = new Float64Array(n);
+  for (let y = 0; y < w; y++) {
+    const ra = (y + s) * A + s, ro = y * w;
+    for (let x = 0; x < w; x++) {
+      const va = a[ra + x];
+      aCent[ro + x] = va;
+      sa += va;
+      saa += va * va;
+    }
+  }
+  const ma = sa * invN;
+  const varA = saa * invN - ma * ma;
+  for (let i = 0; i < n; i++) aCent[i] -= ma;
+
   let best = { c: -2, sx: 0, sy: 0 };
-  for (let sy = -s; sy <= s; sy++) for (let sx = -s; sx <= s; sx++) {
-    const c = corrShift(a, b, A, sx, sy, s);
-    if (c > best.c + 1e-9 || (Math.abs(c - best.c) <= 1e-9 && Math.abs(sx) + Math.abs(sy) < Math.abs(best.sx) + Math.abs(best.sy))) best = { c, sx, sy };
+  for (let sy = -s; sy <= s; sy++) {
+    for (let sx = -s; sx <= s; sx++) {
+      let sb = 0, sbb = 0, sab = 0;
+      for (let y = 0; y < w; y++) {
+        const ro = y * w, rb = (y + s + sy) * A + s + sx;
+        for (let x = 0; x < w; x++) {
+          const vb = b[rb + x];
+          sb += vb;
+          sbb += vb * vb;
+          sab += aCent[ro + x] * vb;
+        }
+      }
+      const mb = sb * invN;
+      const cov = sab * invN;
+      const den = Math.sqrt(Math.max(1e-9, varA * (sbb * invN - mb * mb)));
+      const c = cov / den;
+      if (c > best.c + 1e-9 || (Math.abs(c - best.c) <= 1e-9 && Math.abs(sx) + Math.abs(sy) < Math.abs(best.sx) + Math.abs(best.sy))) {
+        best = { c, sx, sy };
+      }
+    }
   }
   return best;
 }
@@ -123,14 +239,6 @@ export function shifted(src, A, sx, sy, ch = 1) {
   return out;
 }
 
-const hueSat = (r, g, b) => {
-  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
-  if (mx <= 0 || d <= 0) return [0, 0];
-  let h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
-  h *= 60; if (h < 0) h += 360;
-  return [h, d / mx];
-};
-
 /**
  * Colour classes of a photo (the 3D render or the satellite): water by hue and smoothness
  * (or the renderer's no-mesh background, which is open sea), vegetation by green hue, sand by
@@ -143,17 +251,30 @@ export function classifyPhoto(img, A, cfg, { background = null, valid = null } =
   for (let p = 0; p < A * A; p++) sq[p] = l[p] * l[p];
   const m2 = boxBlur1(sq, A, 2);
   const cls = new Uint8Array(A * A);
+  const waterVarMax = pc.water_std_max * pc.water_std_max;
+  const sandVarMax = waterVarMax * 4;
   for (let p = 0; p < A * A; p++) {
     if (valid && !valid[p]) continue;
-    const r = img[p * 3], g = img[p * 3 + 1], b = img[p * 3 + 2];
+    const p3 = p * 3;
+    const r = img[p3], g = img[p3 + 1], b = img[p3 + 2];
     if (background && Math.abs(r - background[0]) <= pc.background_tolerance && Math.abs(g - background[1]) <= pc.background_tolerance && Math.abs(b - background[2]) <= pc.background_tolerance) { cls[p] = CLS.water; continue; }
     const L = l[p];
     if (L <= pc.dark_luma_max) { cls[p] = CLS.dark; continue; }
-    const [h, s] = hueSat(r, g, b);
-    const std = Math.sqrt(Math.max(0, m2[p] - m1[p] * m1[p]));
-    if (h >= pc.water_hue_min && h <= pc.water_hue_max && s >= pc.water_sat_min && L <= pc.water_luma_max && std <= pc.water_std_max) cls[p] = CLS.water;
+    // Inline hueSat without per-pixel array allocation
+    const mx = r > g ? (r > b ? r : b) : (g > b ? g : b);
+    const mn = r < g ? (r < b ? r : b) : (g < b ? g : b);
+    const d = mx - mn;
+    let h = 0, s = 0;
+    if (mx > 0 && d > 0) {
+      h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+      h *= 60;
+      if (h < 0) h += 360;
+      s = d / mx;
+    }
+    const variance = m2[p] - m1[p] * m1[p];
+    if (h >= pc.water_hue_min && h <= pc.water_hue_max && s >= pc.water_sat_min && L <= pc.water_luma_max && variance <= waterVarMax) cls[p] = CLS.water;
     else if (h >= pc.veg_hue_min && h <= pc.veg_hue_max && s >= pc.veg_sat_min && g >= r) cls[p] = CLS.veg;
-    else if (r >= g && g >= b - 4 && r - b >= pc.sand_rb_min && L >= pc.sand_luma_min && std <= pc.water_std_max * 2) cls[p] = CLS.sand;
+    else if (r >= g && g >= b - 4 && r - b >= pc.sand_rb_min && L >= pc.sand_luma_min && variance <= sandVarMax) cls[p] = CLS.sand;
     else cls[p] = CLS.built;
   }
   return cls;

@@ -82,13 +82,18 @@ pub fn is_neutral(t: [f32; 3]) -> bool {
 /// allowed for the `T`. Without an offset the time is Itanhaém's (UTC−3). A `+` that the URL
 /// turned into a space, and `%20` / `%2B` / `%3A`, are read back. `None` if it does not parse.
 pub fn parse_time(s: &str) -> Option<f64> {
-    let s = s
-        .replace("%20", " ")
-        .replace("%2B", "+")
-        .replace("%2b", "+")
-        .replace("%3A", ":")
-        .replace("%3a", ":");
-    let s = s.trim_start();
+    let owned: std::borrow::Cow<'_, str> = if s.as_bytes().contains(&b'%') {
+        std::borrow::Cow::Owned(
+            s.replace("%20", " ")
+                .replace("%2B", "+")
+                .replace("%2b", "+")
+                .replace("%3A", ":")
+                .replace("%3a", ":"),
+        )
+    } else {
+        std::borrow::Cow::Borrowed(s)
+    };
+    let s = owned.trim_start();
     let b = s.as_bytes();
     let num = |r: std::ops::Range<usize>| -> Option<i64> {
         let t = s.get(r)?;

@@ -16,7 +16,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use itaverso_shared::grid::{CELL_PX, Cell, PxRect, cell_core_px};
 use itaverso_shared::pyramid::{ORIGIN_PX, TILE_PX, TileId, WORLD_LEVEL, tiles_touching};
@@ -25,7 +25,7 @@ use rayon::prelude::*;
 
 use crate::hash::Fnv;
 use crate::img::Rgb;
-use crate::source::{Coverage, Source};
+use crate::source::{CellCache, Coverage, Source, safe_join};
 
 /// Canvas px per base px (`1 m/px` = `z 6` since #260).
 pub const BASE_SCALE: f64 = 4.0;
@@ -39,6 +39,8 @@ const LEGACY_BASE_LEVEL: u8 = 5;
 /// Width of the detail → base fade, canvas px (48 m; 48 px at z 6, 24 px at z 5).
 pub const FEATHER_PX: f64 = 192.0;
 const VERSION: &str = "base-v2";
+const BASE_CACHE_CAP: usize = 32;
+const MAX_DENSE_BASE_GRID: u64 = 16_384;
 
 /// The stitched base cores.
 pub struct BaseLayer {
@@ -54,7 +56,7 @@ pub struct BaseLayer {
     cores: BTreeMap<(u32, u32), (PathBuf, u64)>,
     /// Canvas px rectangle of the coverage (the base cells' union may reach past it).
     rect: PxRect,
-    cache: Mutex<HashMap<(u32, u32), Arc<Vec<u8>>>>,
+    cache: CellCache<(u32, u32), Vec<u8>>,
 }
 
 impl BaseLayer {
@@ -108,13 +110,16 @@ impl BaseLayer {
             else {
                 return Err(format!("base cell {id}: no I/J/file"));
             };
+            let (Ok(i), Ok(j)) = (u32::try_from(i), u32::try_from(j)) else {
+                return Err(format!("base cell {id}: I/J out of u32 range"));
+            };
             // Only frames that passed their checks (status "done") go into the map. A flagged
             // base frame can invent coastline inland (#137: sea beaches drawn over forest), and
             // a hole in the base just shows paper, which is better than a wrong place.
             if c["status"].as_str() != Some("done") {
                 continue;
             }
-            raw_entries.push(((i as u32, j as u32), dir.join(file)));
+            raw_entries.push(((i, j), safe_join(&dir, file)?));
         }
         let hashed: Vec<Result<((u32, u32), (PathBuf, u64)), String>> = raw_entries
             .into_par_iter()
@@ -159,7 +164,7 @@ impl BaseLayer {
             core,
             cores,
             rect,
-            cache: Mutex::new(HashMap::new()),
+            cache: CellCache::new(BASE_CACHE_CAP),
         }
     }
 
@@ -304,19 +309,16 @@ impl BaseLayer {
     }
 
     fn decoded(&self, k: (u32, u32)) -> Result<Arc<Vec<u8>>, String> {
-        if let Some(d) = self.cache.lock().expect("cache").get(&k) {
-            return Ok(d.clone());
-        }
-        let path = &self.cores[&k].0;
-        let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
-        let img =
-            crate::img::decode_webp(&bytes).map_err(|e| format!("{}: {e}", path.display()))?;
-        if img.size != self.core {
-            return Err(format!("{}: not {} px", path.display(), self.core));
-        }
-        let d = Arc::new(img.data);
-        self.cache.lock().expect("cache").insert(k, d.clone());
-        Ok(d)
+        self.cache.get_or_load(k, || {
+            let path = &self.cores[&k].0;
+            let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+            let img =
+                crate::img::decode_webp(&bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+            if img.size != self.core {
+                return Err(format!("{}: not {} px", path.display(), self.core));
+            }
+            Ok(img.data)
+        })
     }
 
     /// Tile `t` (`z >= base_level`) from the base, bilinear, `bg` outside the rectangle or where
@@ -345,20 +347,42 @@ impl BaseLayer {
             min_j = min_j.min(j);
             max_j = max_j.max(j);
         }
-        let ni = (max_i - min_i + 1) as usize;
-        let nj = (max_j - min_j + 1) as usize;
-        let mut grid: Vec<Option<Arc<Vec<u8>>>> = vec![None; ni * nj];
+        let ni_u64 = u64::from(max_i - min_i) + 1;
+        let nj_u64 = u64::from(max_j - min_j) + 1;
+        let use_dense = ni_u64
+            .checked_mul(nj_u64)
+            .is_some_and(|area| area <= MAX_DENSE_BASE_GRID);
+        let ni = if use_dense { ni_u64 as usize } else { 0 };
+        let mut dense_grid: Vec<Option<Arc<Vec<u8>>>> = if use_dense {
+            vec![None; (ni_u64 * nj_u64) as usize]
+        } else {
+            Vec::new()
+        };
+        let mut sparse_grid: HashMap<(u32, u32), Arc<Vec<u8>>> = if use_dense {
+            HashMap::new()
+        } else {
+            HashMap::with_capacity(keys.len())
+        };
         for k in keys {
-            let slot = (k.1 - min_j) as usize * ni + (k.0 - min_i) as usize;
-            grid[slot] = Some(self.decoded(k)?);
+            let dec = self.decoded(k)?;
+            if use_dense {
+                let slot = (k.1 - min_j) as usize * ni + (k.0 - min_i) as usize;
+                dense_grid[slot] = Some(dec);
+            } else {
+                sparse_grid.insert(k, dec);
+            }
         }
         let core_at = |ci: u32, cj: u32| -> Option<&[u8]> {
             if ci < min_i || ci > max_i || cj < min_j || cj > max_j {
                 return None;
             }
-            grid[(cj - min_j) as usize * ni + (ci - min_i) as usize]
-                .as_deref()
-                .map(Vec::as_slice)
+            if use_dense {
+                dense_grid[(cj - min_j) as usize * ni + (ci - min_i) as usize]
+                    .as_deref()
+                    .map(Vec::as_slice)
+            } else {
+                sparse_grid.get(&(ci, cj)).map(|v| v.as_slice())
+            }
         };
 
         let n = TILE_PX as usize;

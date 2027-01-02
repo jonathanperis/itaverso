@@ -119,22 +119,39 @@ def main():
             cl = open_sea(i, j)
             if cl is not None:
                 sea.append({"id": f"x{i}_y{j}", "area": a["key"], "clearance_m": cl})
+    if not xs or not ys_:
+        raise RuntimeError("cells.json has no cells")
     # the rest of the bounding rectangle (#137): unplanned open-sea cells
-    rect = {"i": [min(xs), max(xs)], "j": [min(ys_), max(ys_)]}
-    for j in range(min(ys_), max(ys_) + 1):
-        for i in range(min(xs), max(xs) + 1):
+    min_x, max_x = min(xs), max(xs)
+    min_y, max_y = min(ys_), max(ys_)
+    rect = {"i": [min_x, max_x], "j": [min_y, max_y]}
+    for j in range(min_y, max_y + 1):
+        for i in range(min_x, max_x + 1):
             if (i, j) in planned:
                 continue
             cl = open_sea(i, j)
             if cl is not None:
                 sea.append({"id": f"x{i}_y{j}", "area": "open-sea", "clearance_m": cl})
     # coastline as canvas py (y down) sampled along canvas x
-    x0 = (min(xs) - 1) * g.CELL_PX
-    x1 = (max(xs) + 1) * g.CELL_PX
+    x0 = (min_x - 1) * g.CELL_PX
+    x1 = (max_x + 1) * g.CELL_PX
     samples = []
     for px in range(int(x0), int(x1) + 1, STEP_PX):
         y = min_coast_y(px * M)
         samples.append(round(-y / M, 1) if y is not None else None)
+    # Fill any missing coastline samples from nearest valid neighbour so consumers never see None
+    valid_idxs = [k for k, v in enumerate(samples) if v is not None]
+    if valid_idxs and len(valid_idxs) < len(samples):
+        for k, v in enumerate(samples):
+            if v is None:
+                lo = max((idx for idx in valid_idxs if idx < k), default=None)
+                hi = min((idx for idx in valid_idxs if idx > k), default=None)
+                if lo is None:
+                    samples[k] = samples[hi]
+                elif hi is None:
+                    samples[k] = samples[lo]
+                else:
+                    samples[k] = round(samples[lo] + (samples[hi] - samples[lo]) * (k - lo) / (hi - lo), 1)
     out = {"source": "OSM natural=coastline (tools/grid/cache), (c) OpenStreetMap contributors, ODbL",
            "rule": "core fully seaward of the mainland coastline and no island in the frame",
            "rect": rect, "cells": sea, "coast": {"x0_px": x0, "step_px": STEP_PX, "py": samples}}

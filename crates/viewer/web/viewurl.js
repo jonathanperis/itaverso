@@ -13,8 +13,12 @@ export function formatView(x, y, scale) {
 
 /** `[x, y, scale]` from a `view` param, or null (three finite numbers, scale > 0). */
 export function parseView(v) {
-  const f = String(v ?? '').split(',').map((s) => (s.trim() === '' ? NaN : Number(s)));
-  return f.length === 3 && f.every(Number.isFinite) && f[2] > 0 ? f : null;
+  const raw = String(v ?? '');
+  if (raw.length > 256) return null;
+  const parts = raw.split(',', 4);
+  if (parts.length !== 3) return null;
+  const f = parts.map((s) => (s.trim() === '' ? NaN : Number(s)));
+  return f.every(Number.isFinite) && f[2] > 0 ? f : null;
 }
 
 /** The raw value of `key` in a query string, or null. */

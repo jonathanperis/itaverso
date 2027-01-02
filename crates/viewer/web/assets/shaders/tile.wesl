@@ -25,9 +25,8 @@ struct TileParams {
 @group(constants::MATERIAL_BIND_GROUP) @binding(3) var aux_tex: texture_2d<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(4) var lightmap_tex: texture_2d<f32>;
 
-fn read_aux(uv: vec2<f32>) -> vec4<f32> {
-    let dims = vec2<f32>(textureDimensions(aux_tex));
-    let px = clamp(vec2<i32>(floor(clamp(uv, vec2<f32>(0.0), vec2<f32>(0.99999)) * dims)), vec2<i32>(0), vec2<i32>(dims) - vec2<i32>(1));
+fn read_aux(uv: vec2<f32>, aux_dims: vec2<f32>) -> vec4<f32> {
+    let px = clamp(vec2<i32>(floor(clamp(uv, vec2<f32>(0.0), vec2<f32>(0.99999)) * aux_dims)), vec2<i32>(0), vec2<i32>(aux_dims) - vec2<i32>(1));
     return textureLoad(aux_tex, px, 0);
 }
 
@@ -49,19 +48,21 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
 
     var sample_uv = in.uv;
     var a_uv0 = vec2<f32>(0.0);
+    var aux_dims = vec2<f32>(1.0);
     var aux_uv_per_w = vec2<f32>(0.0);
     var cls = 0u;
     var rough = 4.0 / 7.0;
     var puddle = 0u;
     var window_glass = 0u;
-    var n = vec3<f32>(0.0, 0.0, 1.0);
+    var aux_rg = vec2<f32>(0.5);
 
     // Gate fwidth + aux texture reads on uniform `aux_on` so coarse/low-tier tiles skip them.
     if aux_on {
+        aux_dims = vec2<f32>(textureDimensions(aux_tex));
         let raw_a_uv = in.uv * p.aux_uv.z + p.aux_uv.xy;
         a_uv0 = clamp(raw_a_uv, vec2<f32>(0.0), vec2<f32>(1.0));
         aux_uv_per_w = fwidth(raw_a_uv) / max(fwidth(in.world_position.xy), vec2<f32>(1e-4));
-        var aux = read_aux(a_uv0);
+        var aux = read_aux(a_uv0, aux_dims);
         let cls0 = decode_cls(aux.b);
 
         // Neighbor-guarded foliage wind sway: shift UVs only inside foliage masks so edges never shear
@@ -72,7 +73,7 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
             let delta = vec2<f32>(sin(phase), cos(phase * 0.87) * 0.5) * (0.0020 * gust);
             let shifted_uv = clamp(in.uv + delta, vec2<f32>(0.001), vec2<f32>(0.999));
             let a_uv1 = clamp(shifted_uv * p.aux_uv.z + p.aux_uv.xy, vec2<f32>(0.0), vec2<f32>(1.0));
-            let aux1 = read_aux(a_uv1);
+            let aux1 = read_aux(a_uv1, aux_dims);
             if decode_cls(aux1.b) == 3u {
                 sample_uv = shifted_uv;
                 aux = aux1;
@@ -84,9 +85,7 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         rough = f32((b_u >> 2u) & 7u) / 7.0;
         puddle = (b_u >> 1u) & 1u;
         window_glass = b_u & 1u;
-
-        let nxy = aux.rg * 2.0 - 1.0;
-        n = normalize(vec3<f32>(nxy, sqrt(max(1.0 - dot(nxy, nxy), 0.06))));
+        aux_rg = aux.rg;
     }
 
     let c = textureSampleLevel(color_tex, color_sampler, sample_uv, 0.0);
@@ -95,11 +94,18 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     var rgb = c.rgb;
     let sun_factor = clamp(p.sun.w, 0.0, 1.0);
     if aux_on && sun_factor > 0.005 {
+        let nxy = aux_rg * 2.0 - 1.0;
+        let n = normalize(vec3<f32>(nxy, sqrt(max(1.0 - dot(nxy, nxy), 0.06))));
         let tilt = clamp(1.0 + dot(n.xy, p.sun.xy) * (0.42 - 0.18 * rough) * sun_factor, 0.82, 1.18);
         rgb *= tilt;
         if window_glass == 1u {
             let half_v = normalize(p.sun.xyz + vec3<f32>(0.0, 0.0, 1.0));
-            let spec = pow(max(dot(n, half_v), 0.0), 18.0) * sun_factor;
+            let ndh = max(dot(n, half_v), 0.0);
+            let x2 = ndh * ndh;
+            let x4 = x2 * x2;
+            let x8 = x4 * x4;
+            let x16 = x8 * x8;
+            let spec = (x16 * x2) * sun_factor;
             rgb += vec3<f32>(0.22, 0.18, 0.12) * spec;
         }
     }
@@ -107,14 +113,16 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     // 2. Subtle sunlit water glints on ocean/estuary pixels when animated
     let clock = p.env.w;
     if has_aux > 0.5 && cls == 1u && clock > 0.0 {
-        // Feather smoothly near aux/ coverage or shoreline edges so glints never clip sharply
-        let aux_dims = vec2<f32>(textureDimensions(aux_tex));
-        let edge_step = min(aux_uv_per_w * 16.0, vec2<f32>(4.0) / aux_dims);
-        let c_l = select(0.0, 1.0, decode_cls(read_aux(a_uv0 - vec2<f32>(edge_step.x, 0.0)).b) == 1u);
-        let c_r = select(0.0, 1.0, decode_cls(read_aux(a_uv0 + vec2<f32>(edge_step.x, 0.0)).b) == 1u);
-        let c_u = select(0.0, 1.0, decode_cls(read_aux(a_uv0 - vec2<f32>(0.0, edge_step.y)).b) == 1u);
-        let c_d = select(0.0, 1.0, decode_cls(read_aux(a_uv0 + vec2<f32>(0.0, edge_step.y)).b) == 1u);
-        let water_cov = (c_l + c_r + c_u + c_d) * 0.25;
+        // Feather smoothly near aux/ coverage or shoreline edges on standard tier
+        var water_cov = 1.0;
+        if p.hover.w > 0.5 {
+            let edge_step = min(aux_uv_per_w * 16.0, vec2<f32>(4.0) / aux_dims);
+            let c_l = select(0.0, 1.0, decode_cls(read_aux(a_uv0 - vec2<f32>(edge_step.x, 0.0), aux_dims).b) == 1u);
+            let c_r = select(0.0, 1.0, decode_cls(read_aux(a_uv0 + vec2<f32>(edge_step.x, 0.0), aux_dims).b) == 1u);
+            let c_u = select(0.0, 1.0, decode_cls(read_aux(a_uv0 - vec2<f32>(0.0, edge_step.y), aux_dims).b) == 1u);
+            let c_d = select(0.0, 1.0, decode_cls(read_aux(a_uv0 + vec2<f32>(0.0, edge_step.y), aux_dims).b) == 1u);
+            water_cov = (c_l + c_r + c_u + c_d) * 0.25;
+        }
 
         let w_m = in.world_position.xy * 0.25;
         let g1 = sin(w_m.x * 0.29 + w_m.y * 0.88 + clock * 1.15);
@@ -140,7 +148,8 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
             let age = fract(clock * 0.85 + seed);
             let center = vec2<f32>(hash2(cell + vec2<i32>(7, 13)), hash2(cell + vec2<i32>(19, 3)));
             let d = length(fract(grid) - center);
-            let ring = exp(-pow((d - age * 0.45) * 18.0, 2.0)) * (1.0 - age);
+            let u = (d - age * 0.45) * 18.0;
+            let ring = exp(-(u * u)) * (1.0 - age);
             rgb += vec3<f32>(ring * wet * 0.10);
         }
     }

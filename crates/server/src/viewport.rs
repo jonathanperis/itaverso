@@ -17,8 +17,18 @@ pub struct Area {
 impl Area {
     /// Validates a Subscribe and grows its viewport by the margin.
     pub fn from_subscribe(sub: &Subscribe, max_side_px: f32) -> Result<Self, String> {
-        let r = sub.viewport.ok_or("Subscribe has no viewport")?;
-        let vals = [r.min_x, r.min_y, r.max_x, r.max_y, sub.zoom];
+        Self::from_rect_and_zoom(sub.viewport, sub.zoom, max_side_px)
+    }
+
+    /// Validates a raw `(viewport, zoom)` pair (used by zero-alloc `SubscribeRef` decoding) and
+    /// grows the viewport by the margin.
+    pub fn from_rect_and_zoom(
+        viewport: Option<Rect>,
+        zoom: f32,
+        max_side_px: f32,
+    ) -> Result<Self, String> {
+        let r = viewport.ok_or("Subscribe has no viewport")?;
+        let vals = [r.min_x, r.min_y, r.max_x, r.max_y, zoom];
         if !vals.iter().all(|v| v.is_finite()) {
             return Err("viewport and zoom must be finite".into());
         }

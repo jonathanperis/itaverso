@@ -170,11 +170,11 @@ impl Params {
                     }
                 }
                 // 0 = automatic (48 low-end / 64 phone / 96 desktop); an explicit size keeps
-                // room above the 18 pinned coarse tiles
+                // room above the 18 pinned coarse tiles and stays within a safe upper bound
                 "cache" => {
                     p.cache = v
                         .parse()
-                        .map(|n: usize| if n == 0 { 0 } else { n.max(24) })
+                        .map(|n: usize| if n == 0 { 0 } else { n.clamp(24, 256) })
                         .unwrap_or(p.cache)
                 }
                 "uploads" => {
@@ -185,29 +185,49 @@ impl Params {
                 }
                 "depthscale" => {
                     p.depth_scale = v
-                        .parse()
-                        .map(|f: f32| f.clamp(0.125, 1.0))
+                        .parse::<f32>()
+                        .ok()
+                        .filter(|f| f.is_finite())
+                        .map(|f| f.clamp(0.125, 1.0))
                         .unwrap_or(p.depth_scale)
                 }
                 "occlusion" => {
                     p.occlusion = v != "0" && !v.eq_ignore_ascii_case("false");
                 }
                 "probe" => {
-                    let f: Vec<f32> = v.split(',').filter_map(|x| x.parse().ok()).collect();
+                    let f: Vec<f32> = v
+                        .split(',')
+                        .filter_map(|x| x.parse::<f32>().ok().filter(|f| f.is_finite()))
+                        .collect();
                     if let [x, y] = f[..] {
                         p.occlusion_probe = Some([x, y]);
                     }
                 }
                 "dpr" => {
-                    if let Some(d) = v.parse::<f32>().ok().filter(|f| *f > 0.1 && *f <= 4.0) {
+                    if let Some(d) = v
+                        .parse::<f32>()
+                        .ok()
+                        .filter(|f| f.is_finite() && *f > 0.1 && *f <= 4.0)
+                    {
                         p.dpr = Some(d);
                         explicit_dpr = true;
                     }
                 }
                 "bench" => {
-                    p.bench_secs = v.parse().map(|f: f32| f.clamp(0.0, 3600.0)).unwrap_or(30.0)
+                    p.bench_secs = v
+                        .parse::<f32>()
+                        .ok()
+                        .filter(|f| f.is_finite())
+                        .map(|f| f.clamp(0.0, 3600.0))
+                        .unwrap_or(30.0)
                 }
-                "lodbias" => p.lod_bias = v.parse().ok().map(|f: f32| f.clamp(-2.0, 2.0)),
+                "lodbias" => {
+                    p.lod_bias = v
+                        .parse::<f32>()
+                        .ok()
+                        .filter(|f| f.is_finite())
+                        .map(|f| f.clamp(-2.0, 2.0))
+                }
                 "seed" => p.seed = v.parse().unwrap_or(p.seed),
                 "debug" => {
                     for part in v.split(',') {
@@ -221,7 +241,10 @@ impl Params {
                 "weather" => p.weather = Some(v.chars().take(64).collect()),
                 "tide" => p.tide = crate::tide::parse_override(v),
                 "view" => {
-                    let f: Vec<f32> = v.split(',').filter_map(|x| x.parse().ok()).collect();
+                    let f: Vec<f32> = v
+                        .split(',')
+                        .filter_map(|x| x.parse::<f32>().ok().filter(|f| f.is_finite()))
+                        .collect();
                     if let [x, y, s] = f[..] {
                         p.view = Some([x, y, s.max(0.05)]);
                     }
@@ -288,6 +311,7 @@ pub enum Command {
     },
 }
 
+const MAX_COMMANDS: usize = 64;
 static COMMANDS: Mutex<Vec<Command>> = Mutex::new(Vec::new());
 static REDUCED_MOTION: AtomicBool = AtomicBool::new(false);
 
@@ -297,7 +321,9 @@ pub fn reduced_motion() -> bool {
 }
 
 pub fn push_command(c: Command) {
-    if let Ok(mut q) = COMMANDS.lock() {
+    if let Ok(mut q) = COMMANDS.lock()
+        && q.len() < MAX_COMMANDS
+    {
         q.push(c);
     }
 }
@@ -497,8 +523,12 @@ fn take_tile_with(
     let [z, x, y, w, hh] = head[..] else {
         return None;
     };
+    if w == 0 || hh == 0 || w > 2048 || hh > 2048 {
+        return None;
+    }
+    let expected = w.checked_mul(hh).and_then(|n| n.checked_mul(4))? as usize;
     let px = pixels();
-    (w > 0 && hh > 0 && px.len() == (w * hh * 4) as usize).then_some(([z, x, y], w, hh, px))
+    (px.len() == expected).then_some(([z, x, y], w, hh, px))
 }
 
 /// The next decoded tile, if one is waiting: `([z, x, y], width, height, RGBA8 pixels)`.
@@ -670,8 +700,12 @@ pub fn undrawn_label() -> Option<(u32, u32, Vec<u8>)> {
     {
         let size = js::label_size();
         let (w, h) = (*size.first()?, *size.get(1)?);
+        if w == 0 || h == 0 || w > 2048 || h > 2048 {
+            return None;
+        }
+        let expected = w.checked_mul(h).and_then(|n| n.checked_mul(4))? as usize;
         let px = js::label_pixels();
-        (w > 0 && h > 0 && px.len() == (w * h * 4) as usize).then_some((w, h, px))
+        (px.len() == expected).then_some((w, h, px))
     }
     #[cfg(not(target_arch = "wasm32"))]
     None

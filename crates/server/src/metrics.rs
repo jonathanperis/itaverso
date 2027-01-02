@@ -26,6 +26,8 @@ pub struct Metrics {
     pub connections_open: AtomicI64,
     pub connections_total: AtomicU64,
     pub rejected_origin_total: AtomicU64,
+    pub rejected_capacity_total: AtomicU64,
+    pub rate_limited_total: AtomicU64,
     pub resyncs_total: AtomicU64,
     pub bad_client_messages_total: AtomicU64,
     sent_messages: [AtomicU64; 4],
@@ -43,7 +45,7 @@ impl Metrics {
     }
 
     pub fn render(&self, world: &World) -> String {
-        let mut s = String::new();
+        let mut s = String::with_capacity(4096);
         let mut metric = |name: &str, kind: &str, help: &str, rows: &[(String, u64)]| {
             let _ = writeln!(s, "# HELP {name} {help}\n# TYPE {name} {kind}");
             for (labels, v) in rows {
@@ -68,6 +70,18 @@ impl Metrics {
             "counter",
             "WebSocket upgrades refused because of the Origin header.",
             &one(self.rejected_origin_total.load(Relaxed)),
+        );
+        metric(
+            "itaverso_ws_rejected_capacity_total",
+            "counter",
+            "WebSocket upgrades refused because max_connections was reached.",
+            &one(self.rejected_capacity_total.load(Relaxed)),
+        );
+        metric(
+            "itaverso_ws_rate_limited_total",
+            "counter",
+            "Client WebSocket frames dropped by per-session rate limits.",
+            &one(self.rate_limited_total.load(Relaxed)),
         );
         metric(
             "itaverso_ws_resyncs_total",

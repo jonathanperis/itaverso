@@ -23,6 +23,7 @@ Output (see crates/viewer/README.md, "Places"):
                           curated "Lugares" list (featured.json); loaded on the first search
 """
 import argparse
+from collections import Counter
 import concurrent.futures
 import hashlib
 import html
@@ -304,17 +305,22 @@ def commons(landmarks, kw):
     files = sorted({d["file"] for d in landmarks.values() if d.get("file")})
     if not files:
         return
-    res = get("commons", COMMONS, {
-        "action": "query", "format": "json", "formatversion": "2", "prop": "imageinfo",
-        "iiprop": "url|extmetadata", "iiurlwidth": "640",
-        "iiextmetadatafilter": "Artist|LicenseShortName|LicenseUrl|Credit",
-        "titles": "|".join(f"File:{f}" for f in files),
-    }, **kw)
-    norm = {n["from"]: n["to"] for n in res["query"].get("normalized", [])}
+    norm = {}
     info = {}
-    for p in res["query"]["pages"]:
-        if p.get("imageinfo"):
-            info[p["title"]] = p["imageinfo"][0]
+    for start in range(0, len(files), 50):
+        batch = files[start : start + 50]
+        res = get("commons", COMMONS, {
+            "action": "query", "format": "json", "formatversion": "2", "prop": "imageinfo",
+            "iiprop": "url|extmetadata", "iiurlwidth": "640",
+            "iiextmetadatafilter": "Artist|LicenseShortName|LicenseUrl|Credit",
+            "titles": "|".join(f"File:{f}" for f in batch),
+        }, **kw)
+        q = res.get("query", {})
+        for n in q.get("normalized", []):
+            norm[n["from"]] = n["to"]
+        for p in q.get("pages", []):
+            if p.get("imageinfo"):
+                info[p["title"]] = p["imageinfo"][0]
     for d in landmarks.values():
         if not d.get("file"):
             continue
@@ -342,13 +348,21 @@ def extracts(landmarks, kw):
                 titles[urllib.parse.unquote(wp["url"].rsplit("/wiki/", 1)[-1]).replace("_", " ")] = wp
         if not titles:
             continue
-        res = get(f"wikipedia-{lang}", WIKIPEDIA.format(lang=lang), {
-            "action": "query", "format": "json", "formatversion": "2", "prop": "extracts",
-            "exintro": "1", "explaintext": "1", "exsentences": "3", "redirects": "1",
-            "titles": "|".join(sorted(titles)),
-        }, **kw)
-        rename = {n["from"]: n["to"] for n in res["query"].get("normalized", []) + res["query"].get("redirects", [])}
-        by_title = {p["title"]: p.get("extract", "") for p in res["query"]["pages"]}
+        sorted_titles = sorted(titles)
+        rename = {}
+        by_title = {}
+        for start in range(0, len(sorted_titles), 50):
+            batch = sorted_titles[start : start + 50]
+            res = get(f"wikipedia-{lang}", WIKIPEDIA.format(lang=lang), {
+                "action": "query", "format": "json", "formatversion": "2", "prop": "extracts",
+                "exintro": "1", "explaintext": "1", "exsentences": "3", "redirects": "1",
+                "titles": "|".join(batch),
+            }, **kw)
+            q = res.get("query", {})
+            for n in q.get("normalized", []) + q.get("redirects", []):
+                rename[n["from"]] = n["to"]
+            for p in q.get("pages", []):
+                by_title[p["title"]] = p.get("extract", "")
         for t, wp in titles.items():
             x = by_title.get(rename.get(t, t), "").strip()
             if len(x) > 320:
@@ -498,8 +512,8 @@ def search_index(feats, ids, kw, art_dir=None):
         g.append((osm_id(el), round(x), round(y), kv, tags["name"]))
     named = {e.get("n") for e in entries} | {o for e in entries for o in e.get("o", [])}
     for (kind, _), els in sorted(groups.items()):
-        spellings = [q[4] for q in els]
-        name = max(sorted(set(spellings)), key=spellings.count)
+        counts = Counter(q[4] for q in els)
+        name = max(sorted(counts), key=counts.__getitem__)
         els = [q[:4] for q in els]
         if name in named:
             continue  # the clickable feature of the same name is the better result
@@ -643,6 +657,17 @@ def build(args):
         else:
             areas.append(f)
 
+    # Filter out-of-canvas buildings before POI spatial bucketing and polygon tests
+    buildings = [
+        f for f in buildings
+        if not (
+            max(x for r in f["g"] for x, _ in r) < 0
+            or max(y for r in f["g"] for _, y in r) < 0
+            or min(x for r in f["g"] for x, _ in r) > CANVAS_PX[0]
+            or (min(y for r in f["g"] for _, y in r) - f.get("h", 0)) > CANVAS_PX[1]
+        )
+    ]
+
     # POI nodes inside a building become that building's card when it has none of its own
     points = attach_pois_to_buildings(buildings, points)
 
@@ -735,6 +760,9 @@ def _get_json_bytes(url):
 
 def fetch_fallback_places(base_url, out, reason="live fetch failed"):
     """Copy a previously published places bundle so deploys survive upstream API outages."""
+    parsed = urllib.parse.urlsplit(base_url)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        raise ValueError(f"invalid fallback URL scheme: {base_url!r}")
     base = base_url.rstrip("/")
     index_raw, index = _get_json_bytes(f"{base}/index.json")
     if not isinstance(index, dict) or not isinstance(index.get("regions"), list):

@@ -11,7 +11,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::hash::Hash;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -30,6 +30,26 @@ use crate::tone::{LegacyToneMap, debullseye_rgb};
 const DETAIL_CACHE_CAP: usize = 128;
 const HIRES_CACHE_CAP: usize = 64;
 const PARENT_CACHE_CAP: usize = 64;
+
+/// Joins a relative manifest path `rel` onto `root`, rejecting absolute paths, Windows prefixes,
+/// and parent-directory (`..`) traversal components.
+pub(crate) fn safe_join(root: &Path, rel: &str) -> Result<PathBuf, String> {
+    let p = Path::new(rel);
+    let mut clean = PathBuf::new();
+    for c in p.components() {
+        match c {
+            Component::Normal(seg) => clean.push(seg),
+            Component::CurDir => {}
+            Component::RootDir | Component::ParentDir | Component::Prefix(_) => {
+                return Err(format!("unsafe manifest path: {rel:?}"));
+            }
+        }
+    }
+    if clean.as_os_str().is_empty() {
+        return Err(format!("empty manifest path: {rel:?}"));
+    }
+    Ok(root.join(clean))
+}
 
 struct InflightLoad<V> {
     cell: OnceLock<Result<Arc<V>, String>>,
@@ -260,7 +280,7 @@ impl CellFrames {
             let (Some(i), Some(j)) = (c["i"].as_i64(), c["j"].as_i64()) else {
                 return Err(format!("cell {id}: no i/j"));
             };
-            raw.push((Cell::new(i as i32, j as i32), tiles_dir.join(file)));
+            raw.push((Cell::new(i as i32, j as i32), safe_join(tiles_dir, file)?));
         }
         let frames: Vec<Result<Frame, String>> = raw
             .into_par_iter()
@@ -324,6 +344,12 @@ pub fn feather_weight(u: u32) -> f32 {
     (((t - lo) / ramp).clamp(0.0, 1.0) * ((hi - t) / ramp).clamp(0.0, 1.0)) as f32
 }
 
+static FEATHER_WEIGHTS: OnceLock<[f32; FRAME_PX as usize]> = OnceLock::new();
+
+fn feather_weights() -> &'static [f32; FRAME_PX as usize] {
+    FEATHER_WEIGHTS.get_or_init(|| std::array::from_fn(|u| feather_weight(u as u32)))
+}
+
 impl Source for CellFrames {
     fn cells(&self) -> Vec<Cell> {
         self.frames.iter().map(|f| f.cell).collect()
@@ -362,7 +388,7 @@ impl Source for CellFrames {
         let n = TILE_PX as usize;
         let mut acc = vec![0f32; n * n * 3];
         let mut wsum = vec![0f32; n * n];
-        let w: Vec<f32> = (0..FRAME_PX as u32).map(feather_weight).collect();
+        let w = feather_weights();
         let tr = t.canvas_rect();
         for &k in self.by_tile.get(&t).map(Vec::as_slice).unwrap_or(&[]) {
             let f = &self.frames[k];
@@ -371,26 +397,35 @@ impl Source for CellFrames {
             // frame px = tile px + (tile origin - frame origin)
             let (dx, dy) = ((tr.x0 - fr.x0) as i64, (tr.y0 - fr.y0) as i64);
             let fw = FRAME_PX as i64;
-            for y in 0..n as i64 {
+            let n_i64 = n as i64;
+            let y0 = (-dy).clamp(0, n_i64);
+            let y1 = (fw - dy).clamp(0, n_i64);
+            let x0 = (-dx).clamp(0, n_i64);
+            let x1 = (fw - dx).clamp(0, n_i64);
+            if x0 >= x1 || y0 >= y1 {
+                continue;
+            }
+            for y in y0..y1 {
                 let v = y + dy;
-                if !(0..fw).contains(&v) || w[v as usize] == 0.0 {
+                let wv = w[v as usize];
+                if wv == 0.0 {
                     continue;
                 }
-                let wv = w[v as usize];
-                for x in 0..n as i64 {
+                let row_o = y as usize * n;
+                let row_s = (v * fw) as usize;
+                for x in x0..x1 {
                     let u = x + dx;
-                    if !(0..fw).contains(&u) {
-                        continue;
-                    }
                     let wt = w[u as usize] * wv;
                     if wt == 0.0 {
                         continue;
                     }
-                    let (o, s) = ((y as usize * n + x as usize), (v * fw + u) as usize * 3);
+                    let o = row_o + x as usize;
+                    let s = (row_s + u as usize) * 3;
                     wsum[o] += wt;
-                    for c in 0..3 {
-                        acc[o * 3 + c] += wt * f32::from(px[s + c]);
-                    }
+                    let o3 = o * 3;
+                    acc[o3] += wt * f32::from(px[s]);
+                    acc[o3 + 1] += wt * f32::from(px[s + 1]);
+                    acc[o3 + 2] += wt * f32::from(px[s + 2]);
                 }
             }
         }
@@ -455,7 +490,7 @@ impl StitchedCores {
             else {
                 return Err(format!("stitched cell {id}: no i/j/file"));
             };
-            raw.push((Cell::new(i as i32, j as i32), dir.join(file)));
+            raw.push((Cell::new(i as i32, j as i32), safe_join(&dir, file)?));
         }
         let frames: Vec<Result<Frame, String>> = raw
             .into_par_iter()
@@ -659,7 +694,7 @@ impl HiResCores {
             else {
                 return Err(format!("hires cell {id}: no i/j/file"));
             };
-            raw.push((Cell::new(i as i32, j as i32), dir.join(file)));
+            raw.push((Cell::new(i as i32, j as i32), safe_join(&dir, file)?));
         }
         let frames: Vec<Result<Frame, String>> = raw
             .into_par_iter()
@@ -1091,5 +1126,18 @@ mod tests {
         // Check cache size is 1 (one z 8 parent rendered and reused across all boundary children).
         assert_eq!(with_hi.parent_cache.len(), 1);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn safe_join_rejects_traversal_and_absolute_paths() {
+        let root = Path::new("/tmp/itaverso-root");
+        assert_eq!(
+            safe_join(root, "centro/x0_y0.webp").unwrap(),
+            root.join("centro/x0_y0.webp")
+        );
+        assert!(safe_join(root, "../secret.webp").is_err());
+        assert!(safe_join(root, "centro/../../etc/passwd").is_err());
+        assert!(safe_join(root, "/etc/passwd").is_err());
+        assert!(safe_join(root, "").is_err());
     }
 }

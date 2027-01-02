@@ -29,6 +29,7 @@ export function pxToLonLat(X, Y, h = 0, guess = null) {
     const [x1, y1] = lonlatToPx(lon + d, lat, h), [x2, y2] = lonlatToPx(lon, lat + d, h);
     const a = (x1 - x) / d, b = (x2 - x) / d, c = (y1 - y) / d, e = (y2 - y) / d;
     const det = a * e - b * c;
+    if (Math.abs(det) < 1e-18) break;
     lon += (e * ex - b * ey) / det; lat += (-c * ex + a * ey) / det;
   }
   return [lon, lat];
@@ -89,28 +90,40 @@ export function tilesCovering(mx, my) {
 export async function warpSatellite(i, j, A, f, z, getTile) {
   const { mx, my } = coreToMerc(i, j, A, f, z);
   const coords = tilesCovering(mx, my);
-  const fetched = await Promise.all(coords.map(([tx, ty]) => getTile(z, tx, ty)));
-  const tiles = new Map();
-  for (let k = 0; k < coords.length; k++) tiles.set(`${coords[k][0]},${coords[k][1]}`, fetched[k]);
   const img = new Float32Array(A * A * 3), valid = new Uint8Array(A * A);
-  const sampleAt = (X, Y) => {
-    const tx = Math.floor(X / 256), ty = Math.floor(Y / 256), t = tiles.get(`${tx},${ty}`);
-    if (!t) return -1;
-    const x = Math.min(255, Math.max(0, Math.floor(X - tx * 256))), y = Math.min(255, Math.max(0, Math.floor(Y - ty * 256)));
-    return (y * 256 + x) * 3;
-  };
+  if (!coords.length) return { img, valid };
+  const fetched = await Promise.all(coords.map(([tx, ty]) => getTile(z, tx, ty)));
+  let tx0 = Infinity, tx1 = -Infinity, ty0 = Infinity, ty1 = -Infinity;
+  for (let k = 0; k < coords.length; k++) {
+    const cx = coords[k][0], cy = coords[k][1];
+    if (cx < tx0) tx0 = cx; if (cx > tx1) tx1 = cx;
+    if (cy < ty0) ty0 = cy; if (cy > ty1) ty1 = cy;
+  }
+  const gridW = tx1 - tx0 + 1, gridH = ty1 - ty0 + 1;
+  const tileGrid = new Array(gridW * gridH).fill(null);
+  for (let k = 0; k < coords.length; k++) {
+    tileGrid[(coords[k][1] - ty0) * gridW + (coords[k][0] - tx0)] = fetched[k];
+  }
   for (let p = 0; p < A * A; p++) {
     // box sample of the analysis px footprint (about 2 x 2 Mercator px at z 18)
     const x = mx[p], y = my[p];
-    const k0 = sampleAt(x - 0.5, y - 0.5);
-    const k1 = k0 >= 0 ? sampleAt(x + 0.5, y - 0.5) : -1;
-    const k2 = k1 >= 0 ? sampleAt(x - 0.5, y + 0.5) : -1;
-    const k3 = k2 >= 0 ? sampleAt(x + 0.5, y + 0.5) : -1;
-    if (k3 < 0) { valid[p] = 0; continue; }
-    const t0 = tiles.get(`${Math.floor((x - 0.5) / 256)},${Math.floor((y - 0.5) / 256)}`);
-    const t1 = tiles.get(`${Math.floor((x + 0.5) / 256)},${Math.floor((y - 0.5) / 256)}`);
-    const t2 = tiles.get(`${Math.floor((x - 0.5) / 256)},${Math.floor((y + 0.5) / 256)}`);
-    const t3 = tiles.get(`${Math.floor((x + 0.5) / 256)},${Math.floor((y + 0.5) / 256)}`);
+    const xL = x - 0.5, xR = x + 0.5, yT = y - 0.5, yB = y + 0.5;
+    const txL = Math.floor(xL / 256), txR = Math.floor(xR / 256);
+    const tyT = Math.floor(yT / 256), tyB = Math.floor(yB / 256);
+    const gxL = txL - tx0, gxR = txR - tx0, gyT = tyT - ty0, gyB = tyB - ty0;
+    if (gxL < 0 || gxR >= gridW || gyT < 0 || gyB >= gridH) continue;
+    const t0 = tileGrid[gyT * gridW + gxL]; if (!t0) continue;
+    const t1 = tileGrid[gyT * gridW + gxR]; if (!t1) continue;
+    const t2 = tileGrid[gyB * gridW + gxL]; if (!t2) continue;
+    const t3 = tileGrid[gyB * gridW + gxR]; if (!t3) continue;
+    const lxL = Math.min(255, Math.max(0, Math.floor(xL - txL * 256)));
+    const lxR = Math.min(255, Math.max(0, Math.floor(xR - txR * 256)));
+    const lyT = Math.min(255, Math.max(0, Math.floor(yT - tyT * 256)));
+    const lyB = Math.min(255, Math.max(0, Math.floor(yB - tyB * 256)));
+    const k0 = (lyT * 256 + lxL) * 3;
+    const k1 = (lyT * 256 + lxR) * 3;
+    const k2 = (lyB * 256 + lxL) * 3;
+    const k3 = (lyB * 256 + lxR) * 3;
     const p3 = p * 3;
     img[p3] = (t0[k0] + t1[k1] + t2[k2] + t3[k3]) * 0.25;
     img[p3 + 1] = (t0[k0 + 1] + t1[k1 + 1] + t2[k2 + 1] + t3[k3 + 1]) * 0.25;

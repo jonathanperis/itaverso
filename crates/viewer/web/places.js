@@ -302,8 +302,16 @@ export function initPlaces(opts) {
   });
   const base = opts.base;
   const panel = opts.panel;
-  const regions = new Map(); // key -> Promise<features[]>
+  const MAX_REGIONS = 48;
+  const MAX_PREFETCH_CONCURRENCY = 3;
+  const WANT_DEBOUNCE_MS = 180;
+  const regions = new Map(); // key -> { promise, ids, ac, demand }
+  const idRefCount = new Map(); // id -> number of cached regions referencing it
   const byId = new Map();
+  const prefetchInflight = new Map(); // key -> entry
+  let prefetchQueue = [];
+  let prefetchWant = new Set();
+  let idsP = null;
   let index = null;
   let view = null; // [x, y, scale]
   let sel = null;
@@ -325,29 +333,143 @@ export function initPlaces(opts) {
     })
     .catch(() => { index = { size: 2048, have: new Set(), art: {}, cutouts: new Set() }; return index; });
 
-  function region(key) {
-    if (!index?.have.has(key)) return Promise.resolve([]);
-    let p = regions.get(key);
-    if (!p) {
-      p = fetch(`${base}c/${key}.json`)
-        .then((r) => (r.ok ? r.json() : { f: [] }))
-        .then((j) => (j.f || []).map((f) => {
-          // a feature in several regions is the same object everywhere
-          const known = byId.get(f.id);
-          if (known) return known;
-          byId.set(f.id, f);
-          for (const m of f.m || []) byId.set(m, f);
-          return f;
-        }))
-        .catch(() => { regions.delete(key); return []; });
-      regions.set(key, p);
+  function evictRegions() {
+    while (regions.size > MAX_REGIONS) {
+      let oldKey = null;
+      let oldEntry = null;
+      for (const [k, v] of regions) {
+        // Never evict an in-flight on-demand fetch requested by open()/tap().
+        if (v?.demand && v.ids === null) continue;
+        oldKey = k;
+        oldEntry = v;
+        break;
+      }
+      if (oldKey === null) break;
+      regions.delete(oldKey);
+      if (oldEntry?.ac && !oldEntry.demand) {
+        oldEntry.ac.abort();
+        prefetchInflight.delete(oldKey);
+      }
+      if (oldEntry?.ids) {
+        for (const id of oldEntry.ids) {
+          const c = (idRefCount.get(id) || 0) - 1;
+          if (c <= 0) {
+            idRefCount.delete(id);
+            byId.delete(id);
+          } else {
+            idRefCount.set(id, c);
+          }
+        }
+      }
     }
-    return p;
   }
-  const near = (x0, y0, x1, y1) => Promise.all(regionKeys(x0, y0, x1, y1, index.size).map(region)).then((a) => a.flat());
 
-  let lastWantBox = '';
-  // regions around the view, a quarter screen beyond it, load ahead of a tap
+  function region(key, { demand = false } = {}) {
+    if (!index?.have.has(key)) return Promise.resolve([]);
+    let entry = regions.get(key);
+    if (entry) {
+      // Touch LRU order
+      regions.delete(key);
+      regions.set(key, entry);
+      if (demand) entry.demand = true;
+      return entry.promise;
+    }
+    const ac = demand ? null : new AbortController();
+    entry = { promise: null, ids: null, ac, demand };
+    if (!demand) prefetchInflight.set(key, entry);
+    entry.promise = fetch(`${base}c/${key}.json`, ac ? { signal: ac.signal } : undefined)
+      .then((r) => (r.ok ? r.json() : { f: [] }))
+      .then((j) => {
+        if (regions.get(key) !== entry) return [];
+        entry.ac = null;
+        const ids = new Set();
+        const list = (j.f || []).map((f) => {
+          // a feature in several regions is the same object everywhere
+          let obj = byId.get(f.id);
+          if (!obj) {
+            obj = f;
+            byId.set(f.id, obj);
+          }
+          ids.add(obj.id);
+          for (const m of f.m || []) {
+            byId.set(m, obj);
+            ids.add(m);
+          }
+          return obj;
+        });
+        entry.ids = ids;
+        for (const id of ids) idRefCount.set(id, (idRefCount.get(id) || 0) + 1);
+        return list;
+      })
+      .catch(() => {
+        if (regions.get(key) === entry) regions.delete(key);
+        return [];
+      })
+      .finally(() => {
+        if (prefetchInflight.get(key) === entry) {
+          prefetchInflight.delete(key);
+          pumpPrefetch();
+        }
+      });
+    regions.set(key, entry);
+    evictRegions();
+    return entry.promise;
+  }
+
+  function loadIds() {
+    if (!idsP) {
+      idsP = fetch(`${base}ids.json`)
+        .then((r) => (r.ok ? r.json() : {}))
+        .catch(() => { idsP = null; return {}; });
+    }
+    return idsP;
+  }
+
+  function pumpPrefetch() {
+    while (prefetchInflight.size < MAX_PREFETCH_CONCURRENCY && prefetchQueue.length) {
+      const key = prefetchQueue.shift();
+      if (!prefetchWant.has(key) || regions.has(key)) continue;
+      region(key, { demand: false });
+    }
+  }
+
+  function syncPrefetch(cx0, cy0, cx1, cy1) {
+    prefetchWant = new Set();
+    prefetchQueue = [];
+    for (let cy = cy0; cy <= cy1; cy++) {
+      for (let cx = cx0; cx <= cx1; cx++) {
+        const key = `${cx}_${cy}`;
+        if (!index?.have.has(key)) continue;
+        prefetchWant.add(key);
+        const existing = regions.get(key);
+        if (existing) {
+          regions.delete(key);
+          regions.set(key, existing);
+        } else {
+          prefetchQueue.push(key);
+        }
+      }
+    }
+    for (const [key, entry] of prefetchInflight) {
+      if (!prefetchWant.has(key) && !entry.demand) {
+        entry.ac?.abort();
+        prefetchInflight.delete(key);
+        if (regions.get(key) === entry) regions.delete(key);
+      }
+    }
+    pumpPrefetch();
+  }
+
+  const near = (x0, y0, x1, y1) => Promise.all(
+    regionKeys(x0, y0, x1, y1, index.size).map((k) => region(k, { demand: true })),
+  ).then((a) => a.flat());
+
+  let lastCx0 = -1;
+  let lastCy0 = -1;
+  let lastCx1 = -1;
+  let lastCy1 = -1;
+  let wantTimer = 0;
+  // regions around the view, a quarter screen beyond it, load ahead of a tap (debounced + capped)
   function want(x, y, scale) {
     if (!index) return;
     const size = index.size;
@@ -365,12 +487,16 @@ export function initPlaces(opts) {
     const cx1 = Math.floor((x + hw) / size);
     const cy0 = Math.max(0, Math.floor((y - hh) / size));
     const cy1 = Math.floor((y + hh) / size);
-    const box = `${cx0},${cy0},${cx1},${cy1}`;
-    if (box === lastWantBox) return;
-    lastWantBox = box;
-    for (let cy = cy0; cy <= cy1; cy++) {
-      for (let cx = cx0; cx <= cx1; cx++) region(`${cx}_${cy}`);
-    }
+    if (cx0 === lastCx0 && cy0 === lastCy0 && cx1 === lastCx1 && cy1 === lastCy1) return;
+    lastCx0 = cx0;
+    lastCy0 = cy0;
+    lastCx1 = cx1;
+    lastCy1 = cy1;
+    clearTimeout(wantTimer);
+    wantTimer = setTimeout(() => {
+      wantTimer = 0;
+      syncPrefetch(cx0, cy0, cx1, cy1);
+    }, WANT_DEBOUNCE_MS);
   }
 
   // ---- highlight
@@ -401,7 +527,12 @@ export function initPlaces(opts) {
     }
     return d;
   }
+  let hlCircles = [];
+  let lastHlScale = NaN;
+
   function drawHighlight(f) {
+    hlCircles = [];
+    lastHlScale = NaN;
     for (const l of layers) l.replaceChildren();
     if (!f) { svg.classList.remove('on'); return; }
     const d = shapes(f);
@@ -412,6 +543,7 @@ export function initPlaces(opts) {
         c.setAttribute('cy', f.p[1]);
         c.setAttribute('vector-effect', 'non-scaling-stroke');
         l.appendChild(c);
+        hlCircles.push(c);
         continue;
       }
       for (const s of d) {
@@ -430,7 +562,11 @@ export function initPlaces(opts) {
     const [x, y, s] = view;
     tg.setAttribute('transform', `matrix(${1 / s} 0 0 ${1 / s} ${innerWidth / 2 - x / s} ${innerHeight / 2 - y / s})`);
     // a POI point keeps a fixed size on screen
-    if (sel.p) for (const c of svg.querySelectorAll('circle')) c.setAttribute('r', 7 * s);
+    if (hlCircles.length && s !== lastHlScale) {
+      lastHlScale = s;
+      const r = 7 * s;
+      for (const c of hlCircles) c.setAttribute('r', r);
+    }
   }
 
   // ---- panel
@@ -453,24 +589,48 @@ export function initPlaces(opts) {
   if (tabPhoto) tabPhoto.textContent = w.photo;
 
   let currentMedia = { art: null, cutout: null, photo: null, name: '' };
+  let stageRect = null;
+  let parallaxRaf = 0;
+  let parallaxX = 0;
+  let parallaxY = 0;
+  const PARALLAX_SHIFTS = [[3, 2, 1.03], [7, 5, 1.04], [12, 8, 1.05]];
+
+  function invalidateStageRect() { stageRect = null; }
+  if (typeof window !== 'undefined') window.addEventListener('resize', invalidateStageRect, { passive: true });
+  panel.querySelector('.scroll')?.addEventListener('scroll', invalidateStageRect, { passive: true });
 
   function resetParallax() {
+    if (parallaxRaf) { cancelAnimationFrame(parallaxRaf); parallaxRaf = 0; }
+    stageRect = null;
     for (const layer of stageLayers) if (layer) layer.style.transform = '';
   }
 
+  function applyParallax() {
+    parallaxRaf = 0;
+    if (reduceMotion.matches || !stageEl || stageEl.hidden || stageEl.classList.contains('is-cutout')) return;
+    if (!stageRect) stageRect = stageEl.getBoundingClientRect();
+    if (!stageRect.width || !stageRect.height) return;
+    const dx = ((parallaxX - stageRect.left) / stageRect.width - 0.5) * 2;
+    const dy = ((parallaxY - stageRect.top) / stageRect.height - 0.5) * 2;
+    for (let i = 0; i < stageLayers.length; i++) {
+      const layer = stageLayers[i];
+      if (!layer || layer.hidden) continue;
+      const [sx, sy, sc] = PARALLAX_SHIFTS[i];
+      layer.style.transform = `translate3d(${(-dx * sx).toFixed(1)}px, ${(-dy * sy).toFixed(1)}px, 0) scale(${sc})`;
+    }
+  }
+
+  stageEl?.addEventListener('pointerenter', () => {
+    if (!stageEl.hidden && !stageEl.classList.contains('is-cutout')) {
+      stageRect = stageEl.getBoundingClientRect();
+    }
+  }, { passive: true });
   stageEl?.addEventListener('pointermove', (e) => {
     if (reduceMotion.matches || stageEl.hidden || stageEl.classList.contains('is-cutout')) return;
-    const rect = stageEl.getBoundingClientRect();
-    if (!rect.width || !rect.height) return;
-    const dx = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
-    const dy = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
-    const shifts = [[3, 2, 1.03], [7, 5, 1.04], [12, 8, 1.05]];
-    stageLayers.forEach((layer, i) => {
-      if (!layer || layer.hidden) return;
-      const [sx, sy, sc] = shifts[i];
-      layer.style.transform = `translate3d(${(-dx * sx).toFixed(1)}px, ${(-dy * sy).toFixed(1)}px, 0) scale(${sc})`;
-    });
-  });
+    parallaxX = e.clientX;
+    parallaxY = e.clientY;
+    if (!parallaxRaf) parallaxRaf = requestAnimationFrame(applyParallax);
+  }, { passive: true });
   stageEl?.addEventListener('pointerleave', resetParallax);
   stageEl?.addEventListener('pointercancel', resetParallax);
   stageEl?.addEventListener('pointerup', (e) => {
@@ -868,14 +1028,14 @@ export function initPlaces(opts) {
       if (!validId(id)) return false;
       const g = ++gen;
       await indexP;
-      if (key) await region(String(key));
+      if (key) await region(String(key), { demand: true });
       if (!byId.has(id) && view) {
         const [x, y, s] = view;
         await near(x - innerWidth * s, y - innerHeight * s, x + innerWidth * s, y + innerHeight * s);
       }
       if (!byId.has(id) && index.have.size) {
-        const ids = await fetch(`${base}ids.json`).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
-        if (ids[id]) await region(ids[id]);
+        const ids = await loadIds();
+        if (ids[id]) await region(ids[id], { demand: true });
       }
       if (g !== gen) return null; // superseded: not "not found", so the caller keeps the URL
       const f = byId.get(id) ?? (id === CAMA_ANCHIETA.id ? CAMA_ANCHIETA : null);

@@ -24,18 +24,38 @@ export function detectDeviceTier({
   return (lowMem || lowCpu || lowGpu) ? 'low' : 'standard';
 }
 
+let cachedWebGL2 = null;
+
 function probeGlRenderer() {
+  let gl = null;
   try {
     const c = document.createElement('canvas');
-    const gl = c.getContext('webgl2') || c.getContext('webgl');
+    gl = c.getContext('webgl2');
+    cachedWebGL2 = Boolean(gl);
+    if (!gl) gl = c.getContext('webgl');
     if (!gl) return '';
     const ext = gl.getExtension('WEBGL_debug_renderer_info');
-    const r = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || '') : '';
-    gl.getExtension('WEBGL_lose_context')?.loseContext();
-    return r;
+    return ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || '') : '';
   } catch {
+    if (cachedWebGL2 === null) cachedWebGL2 = false;
     return '';
+  } finally {
+    try { gl?.getExtension('WEBGL_lose_context')?.loseContext(); } catch { /* ignore */ }
   }
+}
+
+export function hasWebGL2Support() {
+  if (cachedWebGL2 !== null) return cachedWebGL2;
+  let gl = null;
+  try {
+    gl = document.createElement('canvas').getContext('webgl2');
+    cachedWebGL2 = Boolean(gl);
+  } catch {
+    cachedWebGL2 = false;
+  } finally {
+    try { gl?.getExtension('WEBGL_lose_context')?.loseContext(); } catch { /* ignore */ }
+  }
+  return cachedWebGL2;
 }
 
 export function detectBrowserTier() {
@@ -45,12 +65,18 @@ export function detectBrowserTier() {
   try { coarse = matchMedia('(pointer: coarse)').matches; } catch { /* ignore */ }
   const viewportMin = Math.min(window.innerWidth || 0, window.innerHeight || 0);
   const mobile = coarse || (viewportMin > 0 && viewportMin < 600);
+  if (!mobile) return 'standard';
+  const deviceMemory = navigator.deviceMemory;
+  const hardwareConcurrency = navigator.hardwareConcurrency;
+  const lowMem = typeof deviceMemory === 'number' && Number.isFinite(deviceMemory) && deviceMemory > 0 && deviceMemory <= 4;
+  const lowCpu = typeof hardwareConcurrency === 'number' && Number.isFinite(hardwareConcurrency) && hardwareConcurrency > 0 && hardwareConcurrency <= 4;
+  if (lowMem || lowCpu) return 'low';
   return detectDeviceTier({
     search: location.search,
     coarse,
     viewportMin,
-    deviceMemory: navigator.deviceMemory,
-    hardwareConcurrency: navigator.hardwareConcurrency,
-    renderer: mobile ? probeGlRenderer() : '',
+    deviceMemory,
+    hardwareConcurrency,
+    renderer: probeGlRenderer(),
   });
 }

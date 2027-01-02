@@ -138,11 +138,12 @@ fn read_polys(r: &mut &[u8], min_pts: usize) -> Option<Vec<Poly>> {
     let mut out = Vec::with_capacity(n.min(1024));
     for _ in 0..n {
         let m = read_u32(r)? as usize;
-        if m < min_pts || r.len() < m * 8 {
+        let byte_len = m.checked_mul(8)?;
+        if m < min_pts || r.len() < byte_len {
             return None;
         }
         let mut pts = Vec::with_capacity(m);
-        for c in r[..m * 8].as_chunks::<8>().0 {
+        for c in r[..byte_len].as_chunks::<8>().0 {
             let x = f32::from_le_bytes([c[0], c[1], c[2], c[3]]);
             let y = f32::from_le_bytes([c[4], c[5], c[6], c[7]]);
             if !x.is_finite() || !y.is_finite() {
@@ -150,7 +151,7 @@ fn read_polys(r: &mut &[u8], min_pts: usize) -> Option<Vec<Poly>> {
             }
             pts.push([x, y]);
         }
-        *r = &r[m * 8..];
+        *r = &r[byte_len..];
         out.push(Poly::from_pts(pts));
     }
     Some(out)
@@ -313,5 +314,16 @@ mod tests {
         assert!(parse_water(&b).is_some());
         b.push(0); // trailing junk
         assert!(parse_water(&b).is_none());
+    }
+
+    #[test]
+    fn overflow_point_counts_are_rejected_without_allocating() {
+        for bad_m in [0x2000_0000u32, 0x4000_0000u32, u32::MAX / 8 + 1, u32::MAX] {
+            let mut b = b"itaverso-water 1\nx\n\0".to_vec();
+            b.extend(1u32.to_le_bytes()); // 1 coast poly
+            b.extend(bad_m.to_le_bytes()); // overflows m * 8 on 32-bit wasm32
+            b.extend([0u8; 16]);
+            assert!(parse_water(&b).is_none(), "m={bad_m:#x}");
+        }
     }
 }

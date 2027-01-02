@@ -59,6 +59,13 @@ const FG_Z: f32 = -76.0;
 /// Neutral ground `aux` texel `[R=128, G=128, B=rough4, A=255]` (`cls=0`, `rough=4`, no puddle/glass).
 const AUX_FALLBACK_PX: [u8; 4] = [128, 128, 4 << 2, 255];
 
+/// Per-aux-tile feature bitmask recorded during `downsample_semantic_64_with_flags` so static
+/// tiles without animated features don't advance `tile_clock` at 60 Hz.
+const AUX_FLAG_WATER: u8 = 1 << 0;
+const AUX_FLAG_FOLIAGE: u8 = 1 << 1;
+const AUX_FLAG_PUDDLE: u8 = 1 << 2;
+const AUX_FLAG_GLASS: u8 = 1 << 3;
+
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct TileKey {
     pub z: u32,
@@ -72,6 +79,8 @@ pub struct TileKey {
 #[derive(Resource, Debug)]
 pub struct TileSet {
     have: HashSet<TileKey>,
+    /// Precomputed coarse tiles (`z <= COARSE_Z`) overlapping `bounds`, sorted by `(z, y, x)`.
+    coarse: Vec<TileKey>,
     /// The map rectangle (world coordinates; the manifest's `# rect` line, or the whole
     /// pyramid): pan and zoom limits, and where the frame starts (`paper.rs`).
     pub bounds: Rect,
@@ -137,22 +146,28 @@ impl TileSet {
         self.drawn_cells(x0, y0, x1, y1) > 0
     }
 
-    /// Whether every cell under a world rectangle is drawn.
+    /// Whether every cell under a world rectangle is drawn, in O(1).
     pub fn rect_drawn(&self, r: Rect) -> bool {
         let c = CELL_PX;
-        let (x0, x1) = (
-            (r.min.x / c).floor() as i32,
-            ((r.max.x / c).ceil() as i32) - 1,
-        );
-        let (y0, y1) = (
-            (-r.max.y / c).floor() as i32,
-            ((-r.min.y / c).ceil() as i32) - 1,
-        );
-        (y0..=y1).all(|y| (x0..=x1).all(|x| self.cell_drawn(x, y)))
+        let x0 = (r.min.x / c).floor() as i32;
+        let x1 = (r.max.x / c).ceil() as i32;
+        let y0 = (-r.max.y / c).floor() as i32;
+        let y1 = (-r.min.y / c).ceil() as i32;
+        if x1 <= x0 || y1 <= y0 {
+            return true;
+        }
+        if x0 < 0 || y0 < 0 || x1 > self.cols as i32 || y1 > self.rows as i32 {
+            return false;
+        }
+        let needed = (x1 - x0) as u32 * (y1 - y0) as u32;
+        self.drawn_cells(x0, y0, x1, y1) == needed
     }
 
     /// Share of `r` covered by drawn cells (detail or base), and the centre of that drawn part.
     pub fn drawn_in(&self, r: Rect) -> (f32, Option<Vec2>) {
+        if r.width() <= 0.0 || r.height() <= 0.0 {
+            return (0.0, None);
+        }
         let c = CELL_PX;
         let (x0, x1) = (
             (r.min.x / c).floor().max(0.0) as i32,
@@ -162,6 +177,17 @@ impl TileSet {
             (-r.max.y / c).floor().max(0.0) as i32,
             ((-r.min.y / c).ceil().max(0.0) as i32).min(self.rows as i32),
         );
+        let drawn = self.drawn_cells(x0, y0, x1, y1);
+        if drawn == 0 {
+            return (0.0, None);
+        }
+        let all_in_grid = r.min.x >= 0.0
+            && r.max.x <= self.cols as f32 * c
+            && -r.max.y >= 0.0
+            && -r.min.y <= self.rows as f32 * c;
+        if all_in_grid && drawn == (x1 - x0) as u32 * (y1 - y0) as u32 {
+            return (1.0, Some(r.center()));
+        }
         let (mut area, mut sum) = (0.0, Vec2::ZERO);
         for y in y0..y1 {
             for x in x0..x1 {
@@ -227,8 +253,15 @@ impl TileSet {
                 -(y0 as f32) * c,
             )
         });
+        let mut coarse: Vec<TileKey> = have
+            .iter()
+            .copied()
+            .filter(|k| k.z <= COARSE_Z && overlaps(k.rect(), bounds))
+            .collect();
+        coarse.sort_unstable_by_key(|k| (k.z, k.y, k.x));
         let mut set = Self {
             have,
+            coarse,
             bounds,
             cols,
             rows,
@@ -358,11 +391,31 @@ pub fn map_layer_uv(tile: TileKey, layer: TileKey) -> Vec3 {
     Vec3::new(dx as f32 * scale, dy as f32 * scale, scale)
 }
 
-/// Downsamples an opaque `aux/` RGBA buffer (`cls = B[7:5]`) to a `64 x 64` CPU lookup grid.
-pub fn downsample_semantic_64(w: u32, h: u32, px: &[u8]) -> Box<[u8; 4096]> {
+/// Downsamples an opaque `aux/` RGBA buffer (`cls = B[7:5]`) to a `64 x 64` CPU lookup grid
+/// and records a 1-byte bitmask of animated features (water, foliage, puddle, window glass).
+fn downsample_semantic_64_with_flags(w: u32, h: u32, px: &[u8]) -> (Box<[u8; 4096]>, u8) {
     let mut grid = Box::new([0u8; 4096]);
     if w == 0 || h == 0 || px.len() < (w as usize * h as usize * 4) {
-        return grid;
+        return (grid, 0);
+    }
+    let mut flags = 0u8;
+    for c in px.as_chunks::<4>().0 {
+        let b = c[2];
+        let cls = (b >> 5) & 7;
+        if cls == 1 {
+            flags |= AUX_FLAG_WATER;
+        } else if cls == 3 {
+            flags |= AUX_FLAG_FOLIAGE;
+        }
+        if (b & 0b10) != 0 {
+            flags |= AUX_FLAG_PUDDLE;
+        }
+        if (b & 0b01) != 0 {
+            flags |= AUX_FLAG_GLASS;
+        }
+        if flags == (AUX_FLAG_WATER | AUX_FLAG_FOLIAGE | AUX_FLAG_PUDDLE | AUX_FLAG_GLASS) {
+            break;
+        }
     }
     for row in 0..64u32 {
         let sy = ((row * h + h / 2) / 64).min(h - 1) as usize;
@@ -372,7 +425,13 @@ pub fn downsample_semantic_64(w: u32, h: u32, px: &[u8]) -> Box<[u8; 4096]> {
             grid[(row * 64 + col) as usize] = (px[idx] >> 5) & 7;
         }
     }
-    grid
+    (grid, flags)
+}
+
+/// Downsamples an opaque `aux/` RGBA buffer (`cls = B[7:5]`) to a `64 x 64` CPU lookup grid.
+#[cfg(test)]
+pub fn downsample_semantic_64(w: u32, h: u32, px: &[u8]) -> Box<[u8; 4096]> {
+    downsample_semantic_64_with_flags(w, h, px).0
 }
 
 fn srgb_to_linear(c: f32) -> f32 {
@@ -391,30 +450,52 @@ fn linear_to_srgb(c: f32) -> f32 {
     }
 }
 
-fn premultiply_lut() -> &'static [u8; 65536] {
-    static LUT: OnceLock<Box<[u8; 65536]>> = OnceLock::new();
-    LUT.get_or_init(|| {
-        let mut srgb_lin = [0.0f32; 256];
-        for (i, lin) in srgb_lin.iter_mut().enumerate() {
+const LIN_TO_SRGB_STEPS: usize = 1024;
+
+struct PremultiplyTables {
+    srgb_to_lin: [f32; 256],
+    /// 1D `linear_to_srgb(t^2) * 255` LUT indexed by `sqrt(lin)` (`1025` entries, ~4 KB, 64x fewer `powf`s).
+    sqrt_to_srgb255: Box<[f32; LIN_TO_SRGB_STEPS + 1]>,
+}
+
+fn premultiply_tables() -> &'static PremultiplyTables {
+    static TABLES: OnceLock<PremultiplyTables> = OnceLock::new();
+    TABLES.get_or_init(|| {
+        let mut srgb_to_lin = [0.0f32; 256];
+        for (i, lin) in srgb_to_lin.iter_mut().enumerate() {
             *lin = srgb_to_linear(i as f32 / 255.0);
         }
-        let mut table = vec![0u8; 65536].into_boxed_slice();
-        for (ch, &ch_lin) in srgb_lin.iter().enumerate() {
-            table[(255 << 8) | ch] = ch as u8;
-            for a in 1..255usize {
-                let af = f32::from(a as u8) / 255.0;
-                let lin = ch_lin * af;
-                table[(a << 8) | ch] = (linear_to_srgb(lin).clamp(0.0, 1.0) * 255.0).round() as u8;
-            }
+        let mut sqrt_to_srgb255 = vec![0.0f32; LIN_TO_SRGB_STEPS + 1].into_boxed_slice();
+        for (i, out) in sqrt_to_srgb255.iter_mut().enumerate() {
+            let s = i as f32 / LIN_TO_SRGB_STEPS as f32;
+            *out = linear_to_srgb(s * s) * 255.0;
         }
-        table.try_into().expect("65536 bytes")
+        PremultiplyTables {
+            srgb_to_lin,
+            sqrt_to_srgb255: sqrt_to_srgb255.try_into().expect("1025 f32s"),
+        }
     })
+}
+
+#[inline]
+fn linear_to_srgb_u8(lin: f32, lut: &[f32; LIN_TO_SRGB_STEPS + 1]) -> u8 {
+    if lin <= 0.0031308 {
+        return (lin * (12.92 * 255.0)).round() as u8;
+    }
+    if lin >= 1.0 {
+        return 255;
+    }
+    let t = lin.sqrt() * LIN_TO_SRGB_STEPS as f32;
+    let idx = (t as usize).min(LIN_TO_SRGB_STEPS - 1);
+    let frac = t - idx as f32;
+    let v = lut[idx] + (lut[idx + 1] - lut[idx]) * frac;
+    v.clamp(0.0, 255.0).round() as u8
 }
 
 /// Converts unpremultiplied sRGB RGBA8 bytes into linear-premultiplied sRGB RGBA8 bytes
 /// so `BlendFactor::One / OneMinusSrcAlpha` avoids dark/bright fringes along cutout edges.
 pub fn premultiply_srgb_rgba(px: &mut [u8]) {
-    let mut lut: Option<&'static [u8; 65536]> = None;
+    let mut tables: Option<&'static PremultiplyTables> = None;
     for c in px.as_chunks_mut::<4>().0 {
         let a = c[3];
         if a == 0 {
@@ -422,11 +503,11 @@ pub fn premultiply_srgb_rgba(px: &mut [u8]) {
             c[1] = 0;
             c[2] = 0;
         } else if a < 255 {
-            let table = *lut.get_or_insert_with(premultiply_lut);
-            let row = usize::from(a) << 8;
-            c[0] = table[row | usize::from(c[0])];
-            c[1] = table[row | usize::from(c[1])];
-            c[2] = table[row | usize::from(c[2])];
+            let t = *tables.get_or_insert_with(premultiply_tables);
+            let af = f32::from(a) * (1.0 / 255.0);
+            c[0] = linear_to_srgb_u8(t.srgb_to_lin[usize::from(c[0])] * af, &t.sqrt_to_srgb255);
+            c[1] = linear_to_srgb_u8(t.srgb_to_lin[usize::from(c[1])] * af, &t.sqrt_to_srgb255);
+            c[2] = linear_to_srgb_u8(t.srgb_to_lin[usize::from(c[2])] * af, &t.sqrt_to_srgb255);
         }
     }
 }
@@ -605,6 +686,7 @@ pub fn setup_assets(
         visible_rect: Rect::default(),
         visible_center: Vec2::ZERO,
         visible_z: 0,
+        last_layer_key: None,
     });
 }
 
@@ -627,6 +709,7 @@ struct LayerEntry {
     last_used: u64,
     pinned: bool,
     sem64: Option<Box<[u8; 4096]>>,
+    aux_flags: u8,
 }
 
 #[derive(Default)]
@@ -658,6 +741,7 @@ pub struct AuxNightCaches {
     visible_rect: Rect,
     visible_center: Vec2,
     visible_z: u32,
+    last_layer_key: Option<(u32, Vec2, Vec2, bool, bool)>,
 }
 
 #[derive(Resource, Default)]
@@ -668,6 +752,10 @@ pub struct TileCache {
     sent: Vec<u32>,
     last_center: Option<Vec2>,
     last_scale: f32,
+    last_viewport: Vec2,
+    last_dpr: f32,
+    any_fading: bool,
+    last_blank: usize,
     /// Smoothed camera velocity (world px / s) and zoom rate (d ln scale / s).
     velocity: Vec2,
     zoom_rate: f32,
@@ -691,6 +779,30 @@ pub struct TileCache {
     jump_complete_sent: bool,
 }
 
+#[derive(Default)]
+pub struct StreamScratch {
+    visible: Vec<TileKey>,
+    order: Vec<TileKey>,
+    roots: Vec<TileKey>,
+    tmp: Vec<TileKey>,
+    seen: HashSet<TileKey>,
+    want: Vec<u32>,
+    show: HashMap<TileKey, f32>,
+    lru: Vec<(u64, TileKey)>,
+}
+
+#[derive(Default)]
+pub struct SyncScratch {
+    need: Vec<TileKey>,
+    order: Vec<TileKey>,
+    seen: HashSet<TileKey>,
+    want: Vec<u32>,
+    active_fg: HashSet<TileKey>,
+    bump_aux: Vec<TileKey>,
+    bump_night: Vec<TileKey>,
+    lru: Vec<(u64, TileKey)>,
+}
+
 impl TileCache {
     pub fn len(&self) -> usize {
         self.entries.len()
@@ -710,14 +822,14 @@ pub fn choose_level(cam: &CamState, bias: f32) -> u32 {
 }
 
 /// Existing tiles at level `z` touching `r`, nearest to `c` first.
-fn tiles_in(set: &TileSet, z: u32, r: Rect, c: Vec2) -> Vec<TileKey> {
+fn tiles_in_into(set: &TileSet, z: u32, r: Rect, c: Vec2, out: &mut Vec<TileKey>) {
+    out.clear();
     let s = tile_world_size(z);
     let (cols, rows) = itaverso_shared::pyramid::level_tiles(z as u8);
     let x0 = (r.min.x / s).floor().max(0.0) as u32;
     let x1 = ((r.max.x / s).ceil().max(0.0) as u32).min(cols);
     let y0 = (-r.max.y / s).floor().max(0.0) as u32;
     let y1 = ((-r.min.y / s).ceil().max(0.0) as u32).min(rows);
-    let mut out = Vec::new();
     for y in y0..y1 {
         for x in x0..x1 {
             let key = TileKey { z, x, y };
@@ -726,22 +838,29 @@ fn tiles_in(set: &TileSet, z: u32, r: Rect, c: Vec2) -> Vec<TileKey> {
             }
         }
     }
-    out.sort_by(|a, b| {
+    out.sort_unstable_by(|a, b| {
         a.rect()
             .center()
             .distance_squared(c)
             .total_cmp(&b.rect().center().distance_squared(c))
     });
-    out
 }
 
 /// Sparse layer tile coverage (`aux/`, `e/`, `fg/`), walking up to the finest existing ancestor.
-fn cover_sparse(set: &LayerSet, z: u32, r: Rect, c: Vec2) -> Vec<TileKey> {
+fn cover_sparse_into(
+    set: &LayerSet,
+    z: u32,
+    r: Rect,
+    c: Vec2,
+    seen: &mut HashSet<TileKey>,
+    out: &mut Vec<TileKey>,
+) {
+    out.clear();
     if set.is_empty() {
-        return Vec::new();
+        return;
     }
     let Some(tz) = set.target_level(z) else {
-        return Vec::new();
+        return;
     };
     let s = tile_world_size(tz);
     let (cols, rows) = itaverso_shared::pyramid::level_tiles(tz as u8);
@@ -750,8 +869,7 @@ fn cover_sparse(set: &LayerSet, z: u32, r: Rect, c: Vec2) -> Vec<TileKey> {
     let y0 = (-r.max.y / s).floor().max(0.0) as u32;
     let y1 = ((-r.min.y / s).ceil().max(0.0) as u32).min(rows);
 
-    let mut seen = HashSet::new();
-    let mut out = Vec::new();
+    seen.clear();
     for y in y0..y1 {
         for x in x0..x1 {
             let mut cur = Some(TileKey { z: tz, x, y });
@@ -766,16 +884,30 @@ fn cover_sparse(set: &LayerSet, z: u32, r: Rect, c: Vec2) -> Vec<TileKey> {
             }
         }
     }
-    out.sort_by(|a, b| {
+    out.sort_unstable_by(|a, b| {
         a.rect()
             .center()
             .distance_squared(c)
             .total_cmp(&b.rect().center().distance_squared(c))
     });
+}
+
+#[cfg(test)]
+fn cover_sparse(set: &LayerSet, z: u32, r: Rect, c: Vec2) -> Vec<TileKey> {
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+    cover_sparse_into(set, z, r, c, &mut seen, &mut out);
     out
 }
 
-fn cover(set: &TileSet, z: u32, r: Rect, c: Vec2) -> Vec<TileKey> {
+fn cover_into(
+    set: &TileSet,
+    z: u32,
+    r: Rect,
+    c: Vec2,
+    roots: &mut Vec<TileKey>,
+    out: &mut Vec<TileKey>,
+) {
     fn walk(set: &TileSet, t: TileKey, z: u32, r: Rect, out: &mut Vec<TileKey>) {
         if t.z == z {
             out.push(t);
@@ -797,16 +929,24 @@ fn cover(set: &TileSet, z: u32, r: Rect, c: Vec2) -> Vec<TileKey> {
             out.push(t);
         }
     }
-    let mut out = Vec::new();
-    for t in tiles_in(set, 0, r, c) {
-        walk(set, t, z, r, &mut out);
+    out.clear();
+    tiles_in_into(set, 0, r, c, roots);
+    for &t in roots.iter() {
+        walk(set, t, z, r, out);
     }
-    out.sort_by(|a, b| {
+    out.sort_unstable_by(|a, b| {
         a.rect()
             .center()
             .distance_squared(c)
             .total_cmp(&b.rect().center().distance_squared(c))
     });
+}
+
+#[cfg(test)]
+fn cover(set: &TileSet, z: u32, r: Rect, c: Vec2) -> Vec<TileKey> {
+    let mut roots = Vec::new();
+    let mut out = Vec::new();
+    cover_into(set, z, r, c, &mut roots, &mut out);
     out
 }
 
@@ -873,6 +1013,7 @@ pub fn stream_tiles(
     mut cache: ResMut<TileCache>,
     mut layers: ResMut<AuxNightCaches>,
     mut q: Query<(&mut Visibility, &mut Transform)>,
+    mut scratch: Local<StreamScratch>,
 ) {
     cache.frame += 1;
     let frame = cache.frame;
@@ -885,6 +1026,7 @@ pub fn stream_tiles(
     let dt = time.delta_secs().max(1e-4);
 
     // 1. arrivals, within the per-frame upload budget
+    let mut uploaded = false;
     for _ in 0..params.uploads {
         let Some(([z, x, y], w, h, px)) = tile_take() else {
             break;
@@ -893,6 +1035,7 @@ pub fn stream_tiles(
         if z > MAX_Z || cache.entries.contains_key(&key) {
             continue;
         }
+        uploaded = true;
         cache.uploaded_bytes += px.len() as u64;
         let image = images.add(Image::new(
             Extent3d {
@@ -939,6 +1082,11 @@ pub fn stream_tiles(
         );
     }
 
+    let cam_unchanged = cache.last_center == Some(cam.center)
+        && cache.last_scale == cam.scale
+        && cache.last_viewport == cam.viewport
+        && cache.last_dpr == cam.dpr;
+
     // camera motion, smoothed, for the look-ahead
     if let Some(c) = cache.last_center {
         let v = (cam.center - c) / dt;
@@ -949,65 +1097,122 @@ pub fn stream_tiles(
     }
     cache.last_center = Some(cam.center);
     cache.last_scale = cam.scale;
+    cache.last_viewport = cam.viewport;
+    cache.last_dpr = cam.dpr;
 
-    // 2. level and on-screen tiles
+    // 2. level and on-screen tiles (compute before idle fast-path so post-first_full_sent
+    // auto_lod_bias upgrades are never skipped when `any_fading` is false, e.g. reduced motion)
     let bias = params.lod_bias.unwrap_or(if cache.first_full_sent {
         auto_lod_bias(cam.dpr)
     } else {
         0.0
     });
     let z = choose_level(&cam, bias);
+
+    // Idle fast-path: nothing arrived, camera & DPR unchanged, level unchanged, no fades/jumps pending
+    let cap = params.effective_tile_cache(cam.viewport.min_element());
+    let jump_pending = cache.last_jump_seq != 0 && !cache.jump_complete_sent;
+    if !uploaded
+        && cam_unchanged
+        && cache.level == z
+        && !cache.any_fading
+        && cache.first_full_sent
+        && !jump_pending
+        && !cam.moving
+        && cache.velocity.length_squared() < 1e-2
+        && cache.zoom_rate.abs() < 1e-2
+        && cache.entries.len() <= cap
+    {
+        cache.frames_after_full += 1;
+        if cache.last_blank > 0 {
+            cache.blank_frames_total += 1;
+            cache.blank_frames += 1;
+        }
+        return;
+    }
+
     cache.level = z;
     let view = cam.view_rect();
     let c = cam.center;
     layers.visible_rect = view;
     layers.visible_center = c;
     layers.visible_z = z;
-    let visible = cover(&set, z, view, c);
+    let scratch = &mut *scratch;
+    cover_into(&set, z, view, c, &mut scratch.roots, &mut scratch.visible);
 
     // 3. request list, most urgent first
     let s = tile_world_size(z);
-    let mut order: Vec<TileKey> = visible.clone();
-    for cz in 0..=COARSE_Z.min(z) {
-        order.extend(tiles_in(&set, cz, set.bounds, c));
-    }
-    order.extend(cover(&set, z, view.inflate(s), c));
+    scratch.order.clear();
+    scratch.order.extend_from_slice(&scratch.visible);
+    scratch
+        .order
+        .extend(set.coarse.iter().copied().filter(|k| k.z <= z));
+    cover_into(
+        &set,
+        z,
+        view.inflate(s),
+        c,
+        &mut scratch.roots,
+        &mut scratch.tmp,
+    );
+    scratch.order.extend_from_slice(&scratch.tmp);
     if cam.moving && cache.velocity.length() > cam.scale * 30.0 {
         let ahead =
             Rect::from_center_size(view.center() + cache.velocity * LOOKAHEAD_SECS, view.size());
-        order.extend(cover(&set, z, ahead.inflate(s * 0.5), ahead.center()));
+        cover_into(
+            &set,
+            z,
+            ahead.inflate(s * 0.5),
+            ahead.center(),
+            &mut scratch.roots,
+            &mut scratch.tmp,
+        );
+        scratch.order.extend_from_slice(&scratch.tmp);
     }
     if cache.zoom_rate > 0.2 && z > 0 {
-        order.extend(cover(&set, z - 1, view.inflate(s), c));
+        cover_into(
+            &set,
+            z - 1,
+            view.inflate(s),
+            c,
+            &mut scratch.roots,
+            &mut scratch.tmp,
+        );
+        scratch.order.extend_from_slice(&scratch.tmp);
     }
-    let mut seen = HashSet::new();
-    let mut want: Vec<u32> = Vec::new();
-    for k in order {
-        if !seen.insert(k) {
+    scratch.seen.clear();
+    scratch.want.clear();
+    for &k in &scratch.order {
+        if !scratch.seen.insert(k) {
             continue;
         }
         if let Some(e) = cache.entries.get_mut(&k) {
             e.last_used = frame;
-        } else if want.len() < MAX_WANT * 3 {
-            want.extend([k.z, k.x, k.y]);
+        } else if scratch.want.len() < MAX_WANT * 3 {
+            scratch.want.extend([k.z, k.x, k.y]);
         }
     }
-    if want != cache.sent {
-        tile_want(&want);
-        cache.pending = want.len() / 3;
-        cache.sent = want;
+    if scratch.want != cache.sent {
+        tile_want(&scratch.want);
+        cache.pending = scratch.want.len() / 3;
+        cache.sent.clear();
+        cache.sent.extend_from_slice(&scratch.want);
     }
 
     // 4. what to draw: on-screen tiles, plus fallbacks under the missing / fading ones
-    let mut show: HashMap<TileKey, f32> = HashMap::new();
+    scratch.show.clear();
     let mut loaded_wanted = 0;
     let mut blank = 0;
-    for k in &visible {
+    let mut any_fading = false;
+    for k in &scratch.visible {
         let mut covered = false;
         if let Some(e) = cache.entries.get(k) {
             loaded_wanted += 1;
             let a = fade(now, e.arrived);
-            show.insert(*k, a);
+            if a < 1.0 {
+                any_fading = true;
+            }
+            scratch.show.insert(*k, a);
             if a >= 1.0 {
                 continue;
             }
@@ -1017,7 +1222,7 @@ pub fn stream_tiles(
         let mut found = false;
         while let Some(p) = a {
             if cache.loaded(&p) {
-                show.insert(p, 1.0);
+                scratch.show.insert(p, 1.0);
                 found = true;
                 break;
             }
@@ -1029,15 +1234,21 @@ pub fn stream_tiles(
             kids += 1;
             if let Some(e) = cache.entries.get(&ch) {
                 kids_loaded += 1;
-                show.entry(ch).or_insert(fade(now, e.arrived));
+                let ka = fade(now, e.arrived);
+                if ka < 1.0 {
+                    any_fading = true;
+                }
+                scratch.show.entry(ch).or_insert(ka);
             }
         }
         if !covered && !found && (kids == 0 || kids_loaded < kids) {
             blank += 1;
         }
     }
-    let all_loaded = loaded_wanted == visible.len();
-    cache.wanted = visible.len();
+    cache.any_fading = any_fading;
+    cache.last_blank = blank;
+    let all_loaded = loaded_wanted == scratch.visible.len();
+    cache.wanted = scratch.visible.len();
     cache.loaded_wanted = loaded_wanted;
     if blank > 0 {
         cache.blank_frames_total += 1;
@@ -1057,7 +1268,7 @@ pub fn stream_tiles(
         cache.first_full_sent = true;
         send_event(
             "viewport_complete",
-            &format!("{{\"t\":{now:.3},\"tiles\":{}}}", visible.len()),
+            &format!("{{\"t\":{now:.3},\"tiles\":{}}}", scratch.visible.len()),
         );
     }
     if cache.last_jump_seq != 0 && !cache.jump_complete_sent && all_loaded {
@@ -1067,7 +1278,7 @@ pub fn stream_tiles(
             &format!(
                 "{{\"t\":{now:.3},\"seq\":{},\"tiles\":{}}}",
                 cache.last_jump_seq,
-                visible.len()
+                scratch.visible.len()
             ),
         );
     }
@@ -1077,7 +1288,7 @@ pub fn stream_tiles(
         let Ok((mut vis, mut tf)) = q.get_mut(e.entity) else {
             continue;
         };
-        let alpha = show.get(key).copied();
+        let alpha = scratch.show.get(key).copied();
         e.visible = alpha.is_some();
         if e.visible {
             e.last_used = frame;
@@ -1102,20 +1313,21 @@ pub fn stream_tiles(
             }
         }
     }
-    cache.visible = show.len();
+    cache.visible = scratch.show.len();
 
     // 5. LRU eviction above the memory cap
-    let cap = params.effective_tile_cache(cam.viewport.min_element());
     if cache.entries.len() > cap {
-        let mut lru: Vec<(u64, TileKey)> = cache
-            .entries
-            .iter()
-            .filter(|(_, e)| e.last_used != frame && !e.pinned)
-            .map(|(k, e)| (e.last_used, *k))
-            .collect();
-        lru.sort_unstable_by_key(|x| x.0);
+        scratch.lru.clear();
+        scratch.lru.extend(
+            cache
+                .entries
+                .iter()
+                .filter(|(_, e)| e.last_used != frame && !e.pinned)
+                .map(|(k, e)| (e.last_used, *k)),
+        );
+        scratch.lru.sort_unstable_by_key(|x| x.0);
         let excess = cache.entries.len() - cap;
-        for (_, k) in lru.into_iter().take(excess) {
+        for &(_, k) in scratch.lru.iter().take(excess) {
             if let Some(e) = cache.entries.remove(&k) {
                 commands.entity(e.entity).despawn();
                 cache.evicted_total += 1;
@@ -1124,7 +1336,7 @@ pub fn stream_tiles(
     }
 }
 
-fn find_loaded_ancestor(key: TileKey, layer: &LayerTileCache) -> Option<(TileKey, &Handle<Image>)> {
+fn find_loaded_ancestor(key: TileKey, layer: &LayerTileCache) -> Option<(TileKey, &LayerEntry)> {
     let mut cur = Some(TileKey {
         z: key.z.min(AUX_MAX_Z),
         x: if key.z > AUX_MAX_Z {
@@ -1140,7 +1352,7 @@ fn find_loaded_ancestor(key: TileKey, layer: &LayerTileCache) -> Option<(TileKey
     });
     while let Some(k) = cur {
         if let Some(e) = layer.entries.get(&k) {
-            return Some((k, &e.image));
+            return Some((k, e));
         }
         cur = k.parent();
     }
@@ -1170,20 +1382,15 @@ fn lookup_hover_class(world: Vec2, aux: &LayerTileCache) -> Option<u8> {
     None
 }
 
-fn sync_layer_cache(
-    set: &LayerSet,
+fn take_layer_uploads(
     cache: &mut LayerTileCache,
-    visible: &[TileKey],
     take: fn() -> Option<([u32; 3], u32, u32, Vec<u8>)>,
-    want_fn: fn(&[u32]),
     uploads: usize,
     frame: u64,
     is_aux: bool,
     images: &mut Assets<Image>,
-) {
-    if set.is_empty() {
-        return;
-    }
+) -> bool {
+    let mut uploaded = false;
     for _ in 0..uploads {
         let Some(([z, x, y], w, h, px)) = take() else {
             break;
@@ -1192,7 +1399,13 @@ fn sync_layer_cache(
         if z > AUX_MAX_Z || cache.entries.contains_key(&key) {
             continue;
         }
-        let sem64 = is_aux.then(|| downsample_semantic_64(w, h, &px));
+        uploaded = true;
+        let (sem64, aux_flags) = if is_aux {
+            let (g, f) = downsample_semantic_64_with_flags(w, h, &px);
+            (Some(g), f)
+        } else {
+            (None, 0)
+        };
         let mut img = Image::new(
             Extent3d {
                 width: w,
@@ -1218,16 +1431,29 @@ fn sync_layer_cache(
                 last_used: frame,
                 pinned: z <= COARSE_Z,
                 sem64,
+                aux_flags,
             },
         );
     }
+    uploaded
+}
 
-    let mut order: Vec<TileKey> = Vec::with_capacity(visible.len() + set.coarse.len());
+fn sync_layer_wants(
+    set: &LayerSet,
+    cache: &mut LayerTileCache,
+    visible: &[TileKey],
+    want_fn: fn(&[u32]),
+    frame: u64,
+    order: &mut Vec<TileKey>,
+    seen: &mut HashSet<TileKey>,
+    want: &mut Vec<u32>,
+) {
+    order.clear();
     order.extend_from_slice(visible);
     order.extend_from_slice(&set.coarse);
-    let mut seen = HashSet::new();
-    let mut want = Vec::new();
-    for k in order {
+    seen.clear();
+    want.clear();
+    for &k in order.iter() {
         if !seen.insert(k) || !set.has(k) {
             continue;
         }
@@ -1237,23 +1463,31 @@ fn sync_layer_cache(
             want.extend([k.z, k.x, k.y]);
         }
     }
-    if want != cache.sent {
-        want_fn(&want);
-        cache.sent = want;
+    if *want != cache.sent {
+        want_fn(want);
+        cache.sent.clear();
+        cache.sent.extend_from_slice(want);
     }
 }
 
-fn evict_layer_cache(cache: &mut LayerTileCache, cap: usize, frame: u64) {
+fn evict_layer_cache(
+    cache: &mut LayerTileCache,
+    cap: usize,
+    frame: u64,
+    lru: &mut Vec<(u64, TileKey)>,
+) {
     if cache.entries.len() > cap {
-        let mut lru: Vec<(u64, TileKey)> = cache
-            .entries
-            .iter()
-            .filter(|(_, e)| e.last_used != frame && !e.pinned)
-            .map(|(k, e)| (e.last_used, *k))
-            .collect();
+        lru.clear();
+        lru.extend(
+            cache
+                .entries
+                .iter()
+                .filter(|(_, e)| e.last_used != frame && !e.pinned)
+                .map(|(k, e)| (e.last_used, *k)),
+        );
         lru.sort_unstable_by_key(|x| x.0);
         let excess = cache.entries.len() - cap;
-        for (_, k) in lru.into_iter().take(excess) {
+        for &(_, k) in lru.iter().take(excess) {
             cache.entries.remove(&k);
         }
     }
@@ -1277,27 +1511,24 @@ pub fn sync_materials(
     mut tile_mats: ResMut<Assets<TileMaterial>>,
     mut fg_mats: ResMut<Assets<FgMaterial>>,
     mut vis_q: Query<&mut Visibility>,
+    mut scratch: Local<SyncScratch>,
 ) {
     let frame = cache.frame;
     let layers = &mut *layers;
+    let scratch = &mut *scratch;
     let now = time.elapsed_secs_f64();
     let layer_cap = params.effective_depth_cache();
     let active_z = layers.visible_z.min(AUX_MAX_Z);
+    let night_active = light.night_mix > 0.01;
+    let fg_active =
+        active_z >= 6 && params.tier == DeviceTier::Standard && !layers.fg_set.is_empty();
 
     if cache.first_full_sent {
+        let mut aux_uploaded = false;
         if !layers.aux_set.is_empty() {
-            let need_aux = cover_sparse(
-                &layers.aux_set,
-                active_z,
-                layers.visible_rect,
-                layers.visible_center,
-            );
-            sync_layer_cache(
-                &layers.aux_set,
+            aux_uploaded = take_layer_uploads(
                 &mut layers.aux,
-                &need_aux,
                 aux_take,
-                aux_want,
                 params.uploads,
                 frame,
                 true,
@@ -1305,19 +1536,11 @@ pub fn sync_materials(
             );
         }
 
-        if light.night_mix > 0.01 && !layers.night_set.is_empty() {
-            let need_night = cover_sparse(
-                &layers.night_set,
-                active_z,
-                layers.visible_rect,
-                layers.visible_center,
-            );
-            sync_layer_cache(
-                &layers.night_set,
+        let mut night_uploaded = false;
+        if night_active && !layers.night_set.is_empty() {
+            night_uploaded = take_layer_uploads(
                 &mut layers.night,
-                &need_night,
                 night_take,
-                night_want,
                 params.uploads,
                 frame,
                 false,
@@ -1333,7 +1556,8 @@ pub fn sync_materials(
             }
         }
 
-        if active_z >= 6 && params.tier == DeviceTier::Standard && !layers.fg_set.is_empty() {
+        let mut fg_uploaded = false;
+        if fg_active {
             for _ in 0..params.uploads {
                 let Some(([z, x, y], w, h, mut px)) = fg_take() else {
                     break;
@@ -1342,6 +1566,7 @@ pub fn sync_materials(
                 if z > AUX_MAX_Z || layers.fg.contains_key(&key) {
                     continue;
                 }
+                fg_uploaded = true;
                 premultiply_srgb_rgba(&mut px);
                 let image = images.add(Image::new(
                     Extent3d {
@@ -1379,53 +1604,115 @@ pub fn sync_materials(
                     },
                 );
             }
-            let need_fg = cover_sparse(
-                &layers.fg_set,
+        }
+
+        let layer_key = (
+            active_z,
+            layers.visible_rect.min,
+            layers.visible_rect.max,
+            night_active,
+            fg_active,
+        );
+        let view_changed = layers.last_layer_key != Some(layer_key);
+        layers.last_layer_key = Some(layer_key);
+
+        if (view_changed || aux_uploaded) && !layers.aux_set.is_empty() {
+            cover_sparse_into(
+                &layers.aux_set,
                 active_z,
                 layers.visible_rect,
                 layers.visible_center,
+                &mut scratch.seen,
+                &mut scratch.need,
             );
-            let mut want = Vec::new();
-            let mut active_fg = HashSet::new();
-            for k in &need_fg {
-                active_fg.insert(*k);
-                if let Some(e) = layers.fg.get_mut(k) {
-                    e.last_used = frame;
-                } else if want.len() < MAX_WANT * 3 {
-                    want.extend([k.z, k.x, k.y]);
-                }
-            }
-            if want != layers.fg_sent {
-                fg_want(&want);
-                layers.fg_sent = want;
-            }
-            if layers.fg.len() > FG_CACHE_CAP {
-                let mut lru: Vec<(u64, TileKey)> = layers
-                    .fg
-                    .iter()
-                    .filter(|(_, e)| e.last_used != frame)
-                    .map(|(k, e)| (e.last_used, *k))
-                    .collect();
-                lru.sort_unstable_by_key(|x| x.0);
-                let excess = layers.fg.len() - FG_CACHE_CAP;
-                for (_, k) in lru.into_iter().take(excess) {
-                    if let Some(e) = layers.fg.remove(&k) {
-                        commands.entity(e.entity).despawn();
+            sync_layer_wants(
+                &layers.aux_set,
+                &mut layers.aux,
+                &scratch.need,
+                aux_want,
+                frame,
+                &mut scratch.order,
+                &mut scratch.seen,
+                &mut scratch.want,
+            );
+        }
+
+        if (view_changed || night_uploaded) && night_active && !layers.night_set.is_empty() {
+            cover_sparse_into(
+                &layers.night_set,
+                active_z,
+                layers.visible_rect,
+                layers.visible_center,
+                &mut scratch.seen,
+                &mut scratch.need,
+            );
+            sync_layer_wants(
+                &layers.night_set,
+                &mut layers.night,
+                &scratch.need,
+                night_want,
+                frame,
+                &mut scratch.order,
+                &mut scratch.seen,
+                &mut scratch.want,
+            );
+        }
+
+        if fg_active {
+            if view_changed || fg_uploaded {
+                cover_sparse_into(
+                    &layers.fg_set,
+                    active_z,
+                    layers.visible_rect,
+                    layers.visible_center,
+                    &mut scratch.seen,
+                    &mut scratch.need,
+                );
+                scratch.want.clear();
+                scratch.active_fg.clear();
+                for &k in &scratch.need {
+                    scratch.active_fg.insert(k);
+                    if let Some(e) = layers.fg.get_mut(&k) {
+                        e.last_used = frame;
+                    } else if scratch.want.len() < MAX_WANT * 3 {
+                        scratch.want.extend([k.z, k.x, k.y]);
                     }
                 }
-            }
-            for (k, e) in layers.fg.iter_mut() {
-                e.visible = active_fg.contains(k);
-                let Ok(mut vis) = vis_q.get_mut(e.entity) else {
-                    continue;
-                };
-                let target_v = if e.visible {
-                    Visibility::Inherited
-                } else {
-                    Visibility::Hidden
-                };
-                if *vis != target_v {
-                    *vis = target_v;
+                if scratch.want != layers.fg_sent {
+                    fg_want(&scratch.want);
+                    layers.fg_sent.clear();
+                    layers.fg_sent.extend_from_slice(&scratch.want);
+                }
+                if layers.fg.len() > FG_CACHE_CAP {
+                    scratch.lru.clear();
+                    scratch.lru.extend(
+                        layers
+                            .fg
+                            .iter()
+                            .filter(|(_, e)| e.last_used != frame)
+                            .map(|(k, e)| (e.last_used, *k)),
+                    );
+                    scratch.lru.sort_unstable_by_key(|x| x.0);
+                    let excess = layers.fg.len() - FG_CACHE_CAP;
+                    for &(_, k) in scratch.lru.iter().take(excess) {
+                        if let Some(e) = layers.fg.remove(&k) {
+                            commands.entity(e.entity).despawn();
+                        }
+                    }
+                }
+                for (k, e) in layers.fg.iter_mut() {
+                    e.visible = scratch.active_fg.contains(k);
+                    let Ok(mut vis) = vis_q.get_mut(e.entity) else {
+                        continue;
+                    };
+                    let target_v = if e.visible {
+                        Visibility::Inherited
+                    } else {
+                        Visibility::Hidden
+                    };
+                    if *vis != target_v {
+                        *vis = target_v;
+                    }
                 }
             }
         } else {
@@ -1433,15 +1720,22 @@ pub fn sync_materials(
                 fg_want(&[]);
                 layers.fg_sent.clear();
             }
-            for (_, e) in layers.fg.drain() {
-                commands.entity(e.entity).despawn();
+            for e in layers.fg.values_mut() {
+                if e.visible {
+                    e.visible = false;
+                }
+                if let Ok(mut vis) = vis_q.get_mut(e.entity)
+                    && *vis != Visibility::Hidden
+                {
+                    *vis = Visibility::Hidden;
+                }
             }
         }
     }
 
     // Touch last_used on loaded aux/night ancestors actually referenced by visible color tiles
-    let mut bump_aux = Vec::new();
-    let mut bump_night = Vec::new();
+    scratch.bump_aux.clear();
+    scratch.bump_night.clear();
 
     let cursor_world = windows
         .single()
@@ -1449,27 +1743,14 @@ pub fn sync_materials(
         .and_then(|w| w.cursor_position())
         .map(|p| cam.screen_to_world(p));
     let hover_cls = cursor_world.and_then(|w| lookup_hover_class(w, &layers.aux));
+    let quality = if params.tier == DeviceTier::Low {
+        0.0
+    } else {
+        1.0
+    };
     let hover_vec = match (cursor_world, hover_cls) {
-        (Some(w), Some(cls)) => Vec4::new(
-            w.x,
-            w.y,
-            f32::from(cls),
-            if params.tier == DeviceTier::Low {
-                0.0
-            } else {
-                1.0
-            },
-        ),
-        _ => Vec4::new(
-            0.0,
-            0.0,
-            -1.0,
-            if params.tier == DeviceTier::Low {
-                0.0
-            } else {
-                1.0
-            },
-        ),
+        (Some(w), Some(cls)) => Vec4::new(w.x, w.y, f32::from(cls), quality),
+        _ => Vec4::new(0.0, 0.0, -1.0, quality),
     };
     let fg_hover_vec = match cursor_world {
         Some(w) => Vec4::new(w.x, w.y, 1.0, light.night_mix),
@@ -1480,6 +1761,10 @@ pub fn sync_materials(
     } else {
         ((now % 600.0) as f32).max(0.001)
     };
+    let rain_mm_h = sky.rain_mm_h();
+    let wind_ms = sky.wind_ms();
+    let rain_active = rain_mm_h > 0.05;
+    let wind_active = wind_ms > 1.5;
     let sun_vec = light.sun_dir_cam.extend(light.sun_factor);
     let [tr, tg, tb] = light.tint;
 
@@ -1488,42 +1773,43 @@ pub fn sync_materials(
             continue;
         }
         let aux_hit = find_loaded_ancestor(*key, &layers.aux);
-        let (aux_key, aux_handle, aux_uv) = match aux_hit {
-            Some((ak, handle)) => {
-                bump_aux.push(ak);
+        let (aux_key, aux_handle, aux_uv, aux_flags) = match aux_hit {
+            Some((ak, entry)) => {
+                scratch.bump_aux.push(ak);
                 (
                     Some(ak),
-                    Some(handle.clone()),
+                    Some(&entry.image),
                     map_layer_uv(*key, ak).extend(1.0),
+                    entry.aux_flags,
                 )
             }
-            None => (None, None, Vec4::new(0.0, 0.0, 1.0, 0.0)),
+            None => (None, None, Vec4::new(0.0, 0.0, 1.0, 0.0), 0),
         };
 
-        let night_hit = if light.night_mix > 0.01 {
+        let night_hit = if night_active {
             find_loaded_ancestor(*key, &layers.night)
         } else {
             None
         };
         let (night_key, night_handle, night_uv) = match night_hit {
-            Some((nk, handle)) => {
-                bump_night.push(nk);
+            Some((nk, entry)) => {
+                scratch.bump_night.push(nk);
                 (
                     Some(nk),
-                    Some(handle.clone()),
+                    Some(&entry.image),
                     map_layer_uv(*key, nk).extend(1.0),
                 )
             }
             None => (None, None, Vec4::new(0.0, 0.0, 1.0, 0.0)),
         };
 
-        // Only advance the animation clock on tiles that actually have aux or active night layers
-        let tile_clock = if aux_key.is_some() || (night_key.is_some() && light.night_mix > 0.01) {
-            clock
-        } else {
-            0.0
-        };
-        let env_vec = Vec4::new(light.night_mix, sky.rain_mm_h(), sky.wind_ms(), tile_clock);
+        // Only advance the animation clock on tiles with an active animated feature
+        let needs_clock = (aux_flags & AUX_FLAG_WATER) != 0
+            || (wind_active && (aux_flags & AUX_FLAG_FOLIAGE) != 0)
+            || (rain_active && (aux_flags & AUX_FLAG_PUDDLE) != 0)
+            || (night_active && night_key.is_some() && (aux_flags & AUX_FLAG_GLASS) != 0);
+        let tile_clock = if needs_clock { clock } else { 0.0 };
+        let env_vec = Vec4::new(light.night_mix, rain_mm_h, wind_ms, tile_clock);
 
         let next_params = TileParams {
             tint_alpha: Vec4::new(tr, tg, tb, e.cur_alpha),
@@ -1533,17 +1819,22 @@ pub fn sync_materials(
             env: env_vec,
             hover: hover_vec,
         };
-        let tex_changed = aux_key != e.last_aux || night_key != e.last_night;
-        if (tex_changed || next_params != e.last_params)
+        let aux_changed = aux_key != e.last_aux;
+        let night_changed = night_key != e.last_night;
+        if (aux_changed || night_changed || next_params != e.last_params)
             && let Some(mut mat) = tile_mats.get_mut(&e.material)
         {
             mat.params = next_params;
-            if aux_key != e.last_aux {
-                mat.aux_tex = aux_handle.unwrap_or_else(|| assets.fallback_aux.clone());
+            if aux_changed {
+                mat.aux_tex = aux_handle
+                    .cloned()
+                    .unwrap_or_else(|| assets.fallback_aux.clone());
                 e.last_aux = aux_key;
             }
-            if night_key != e.last_night {
-                mat.lightmap_tex = night_handle.unwrap_or_else(|| assets.fallback_night.clone());
+            if night_changed {
+                mat.lightmap_tex = night_handle
+                    .cloned()
+                    .unwrap_or_else(|| assets.fallback_night.clone());
                 e.last_night = night_key;
             }
             e.last_params = next_params;
@@ -1554,17 +1845,17 @@ pub fn sync_materials(
         if !e.visible {
             continue;
         }
-        let night_hit = if light.night_mix > 0.01 {
+        let night_hit = if night_active {
             find_loaded_ancestor(*key, &layers.night)
         } else {
             None
         };
         let (night_key, night_handle, night_uv) = match night_hit {
-            Some((nk, handle)) => {
-                bump_night.push(nk);
+            Some((nk, entry)) => {
+                scratch.bump_night.push(nk);
                 (
                     Some(nk),
-                    Some(handle.clone()),
+                    Some(&entry.image),
                     map_layer_uv(*key, nk).extend(1.0),
                 )
             }
@@ -1575,31 +1866,34 @@ pub fn sync_materials(
             night_uv,
             hover: fg_hover_vec,
         };
-        if (night_key != e.last_night || next_params != e.last_params)
+        let night_changed = night_key != e.last_night;
+        if (night_changed || next_params != e.last_params)
             && let Some(mut mat) = fg_mats.get_mut(&e.material)
         {
             mat.params = next_params;
-            if night_key != e.last_night {
-                mat.lightmap_tex = night_handle.unwrap_or_else(|| assets.fallback_night.clone());
+            if night_changed {
+                mat.lightmap_tex = night_handle
+                    .cloned()
+                    .unwrap_or_else(|| assets.fallback_night.clone());
                 e.last_night = night_key;
             }
             e.last_params = next_params;
         }
     }
 
-    for ak in bump_aux {
+    for &ak in &scratch.bump_aux {
         if let Some(e) = layers.aux.entries.get_mut(&ak) {
             e.last_used = frame;
         }
     }
-    for nk in bump_night {
+    for &nk in &scratch.bump_night {
         if let Some(e) = layers.night.entries.get_mut(&nk) {
             e.last_used = frame;
         }
     }
     if cache.first_full_sent {
-        evict_layer_cache(&mut layers.aux, layer_cap, frame);
-        evict_layer_cache(&mut layers.night, layer_cap, frame);
+        evict_layer_cache(&mut layers.aux, layer_cap, frame, &mut scratch.lru);
+        evict_layer_cache(&mut layers.night, layer_cap, frame, &mut scratch.lru);
     }
 }
 

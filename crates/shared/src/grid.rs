@@ -68,12 +68,13 @@ fn rad(deg: f64) -> f64 {
 
 /// Geodetic → ECEF (docs/grid.md step 1).
 pub fn geodetic_to_ecef(p: LonLat) -> Vec3 {
-    let (lo, la) = (rad(p.lon), rad(p.lat));
-    let n = WGS84_A / (1.0 - WGS84_E2 * la.sin().powi(2)).sqrt();
+    let (sl, cl) = rad(p.lat).sin_cos();
+    let (so, co) = rad(p.lon).sin_cos();
+    let n = WGS84_A / (1.0 - WGS84_E2 * sl * sl).sqrt();
     [
-        (n + p.h) * la.cos() * lo.cos(),
-        (n + p.h) * la.cos() * lo.sin(),
-        (n * (1.0 - WGS84_E2) + p.h) * la.sin(),
+        (n + p.h) * cl * co,
+        (n + p.h) * cl * so,
+        (n * (1.0 - WGS84_E2) + p.h) * sl,
     ]
 }
 
@@ -83,8 +84,9 @@ pub fn ecef_to_geodetic(x: Vec3) -> LonLat {
     let p = x[0].hypot(x[1]);
     let mut lat = x[2].atan2(p * (1.0 - WGS84_E2));
     let height = |lat: f64| {
-        let n = WGS84_A / (1.0 - WGS84_E2 * lat.sin().powi(2)).sqrt();
-        (n, p / lat.cos() - n)
+        let (sl, cl) = lat.sin_cos();
+        let n = WGS84_A / (1.0 - WGS84_E2 * sl * sl).sqrt();
+        (n, p / cl - n)
     };
     for _ in 0..6 {
         let (n, h) = height(lat);
@@ -100,6 +102,8 @@ struct Frame {
     origin: Vec3,
     /// Rows: east, north, up.
     enu: [Vec3; 3],
+    /// Pre-multiplied ECEF→Image 3×3 matrix (rows: right, up, dir in ECEF).
+    ecef_to_image: [Vec3; 3],
     right: Vec3,
     up: Vec3,
     dir: Vec3,
@@ -117,16 +121,28 @@ fn frame() -> &'static Frame {
         let (so, co) = rad(ORIGIN.lon).sin_cos();
         let (sh, ch) = rad(HEADING_DEG).sin_cos();
         let (st, ct) = rad(-PITCH_DEG).sin_cos();
+        let enu = [
+            [-so, co, 0.0],
+            [-sl * co, -sl * so, cl],
+            [cl * co, cl * so, sl],
+        ];
+        let right = [ch, -sh, 0.0];
+        let up = [sh * st, ch * st, ct];
+        let dir = [sh * ct, ch * ct, -st];
+        let enu_dir_to_ecef = |v: Vec3| -> Vec3 {
+            std::array::from_fn(|k| v[0] * enu[0][k] + v[1] * enu[1][k] + v[2] * enu[2][k])
+        };
         Frame {
             origin: geodetic_to_ecef(ORIGIN),
-            enu: [
-                [-so, co, 0.0],
-                [-sl * co, -sl * so, cl],
-                [cl * co, cl * so, sl],
+            enu,
+            ecef_to_image: [
+                enu_dir_to_ecef(right),
+                enu_dir_to_ecef(up),
+                enu_dir_to_ecef(dir),
             ],
-            right: [ch, -sh, 0.0],
-            up: [sh * st, ch * st, ct],
-            dir: [sh * ct, ch * ct, -st],
+            right,
+            up,
+            dir,
             sh,
             ch,
             st,
@@ -195,11 +211,12 @@ pub struct ImagePoint {
 /// Geodetic → image plane (steps 1–3).
 pub fn lonlat_to_image(p: LonLat) -> ImagePoint {
     let f = frame();
-    let enu = ecef_to_enu_with(f, geodetic_to_ecef(p));
+    let x = geodetic_to_ecef(p);
+    let d = [x[0] - f.origin[0], x[1] - f.origin[1], x[2] - f.origin[2]];
     ImagePoint {
-        x: dot(enu, f.right),
-        y: dot(enu, f.up),
-        depth: dot(enu, f.dir),
+        x: dot(f.ecef_to_image[0], d),
+        y: dot(f.ecef_to_image[1], d),
+        depth: dot(f.ecef_to_image[2], d),
     }
 }
 
@@ -303,8 +320,8 @@ pub fn cell_camera(c: Cell, back_m: f64) -> CellCamera {
     let enu: Vec3 = std::array::from_fn(|k| x * f.right[k] + y * f.up[k] - back_m * f.dir[k]);
     CellCamera {
         position: enu_to_ecef_with(f, enu),
-        direction: enu_vec_to_ecef_with(f, f.dir),
-        up: enu_vec_to_ecef_with(f, f.up),
+        direction: f.ecef_to_image[2],
+        up: f.ecef_to_image[1],
         frustum_width_m: FRAME_PX * METRES_PER_PX,
     }
 }

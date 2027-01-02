@@ -25,26 +25,65 @@ const MAX_PER_KIND = {
   tile_fetch_failure: 5,
 };
 
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
+
+function isLoopbackHost(hostname) {
+  return LOOPBACK_HOSTS.has(String(hostname ?? '').toLowerCase());
+}
+
+function parseWsUrl(raw) {
+  const s = String(raw ?? '').trim();
+  if (!s) return null;
+  try {
+    const u = new URL(s);
+    return u.protocol === 'ws:' || u.protocol === 'wss:' ? u : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Resolve the allowed WebSocket URL from `?live=` and `<meta name="itaverso-live">`, or null.
+ * On non-loopback origins, `?live=` may only be `off` or match the exact protocol+host of
+ * `metaContent`. On loopback hosts (`localhost`, `127.0.0.1`, `[::1]`), loopback targets are
+ * also allowed for local testing.
+ */
+export function resolveLiveUrl(
+  search,
+  metaContent,
+  hostname = typeof location !== 'undefined' && location?.hostname ? location.hostname : 'localhost',
+) {
+  const p = new URLSearchParams(search).get('live');
+  const metaUrl = parseWsUrl(metaContent);
+  if (p == null) return metaUrl;
+  const trimmed = p.trim();
+  if (!trimmed || trimmed.toLowerCase() === 'off') return null;
+  const candidate = parseWsUrl(trimmed);
+  if (!candidate) return null;
+  if (metaUrl && candidate.protocol === metaUrl.protocol && candidate.host === metaUrl.host) {
+    return candidate;
+  }
+  if (isLoopbackHost(hostname) && isLoopbackHost(candidate.hostname)) {
+    return candidate;
+  }
+  return null;
+}
+
 /**
  * Derive the server's `POST /report` endpoint from `?live=` or `<meta name="itaverso-live">`,
  * or null when reporting is disabled. Any query string or hash is stripped.
  */
-export function reportUrl(search, metaContent) {
-  const p = new URLSearchParams(search).get('live');
-  const raw = (p ?? metaContent ?? '').trim();
-  if (!raw) return null;
-  try {
-    const u = new URL(raw);
-    if (u.protocol === 'ws:') u.protocol = 'http:';
-    else if (u.protocol === 'wss:') u.protocol = 'https:';
-    else return null;
-    u.pathname = u.pathname.replace(/\/ws\/?$/, '').replace(/\/+$/, '') + '/report';
-    u.search = '';
-    u.hash = '';
-    return u.href;
-  } catch {
-    return null;
-  }
+export function reportUrl(search, metaContent, hostname) {
+  const wsUrl = resolveLiveUrl(search, metaContent, hostname);
+  if (!wsUrl) return null;
+  const u = new URL(wsUrl.href);
+  if (u.protocol === 'ws:') u.protocol = 'http:';
+  else if (u.protocol === 'wss:') u.protocol = 'https:';
+  else return null;
+  u.pathname = u.pathname.replace(/\/ws\/?$/, '').replace(/\/+$/, '') + '/report';
+  u.search = '';
+  u.hash = '';
+  return u.href;
 }
 
 /** Coarse browser family only (never stores raw User-Agent or minor version). */

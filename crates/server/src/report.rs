@@ -21,7 +21,7 @@ use axum::{
 };
 use serde::Deserialize;
 
-use crate::AppState;
+use crate::{AppState, session::TokenBucket};
 
 /// Maximum request payload size accepted on `POST /report`.
 pub const MAX_REPORT_BYTES: usize = 2048;
@@ -29,8 +29,21 @@ pub const MAX_REPORT_BYTES: usize = 2048;
 /// Maximum accepted load milestone duration (10 minutes).
 const MAX_TIMING_MS: f64 = 600_000.0;
 
-/// Cap on distinct `version` tag values retained in memory to bound Prometheus cardinality.
+/// Cap on distinct non-server `version` tag values retained in memory to bound Prometheus
+/// cardinality.
 const MAX_VERSIONS: usize = 16;
+
+/// Bounded candidate table for promoting frequent new versions out of `"other"` so one-shot
+/// spoofed versions cannot permanently lock out a new deployment.
+const MAX_VERSION_CANDIDATES: usize = 32;
+const VERSION_PROMOTE_HITS: u64 = 8;
+
+/// Global token-bucket rate limit on `POST /report`.
+pub const REPORT_RATE_BURST: u32 = 200;
+pub const REPORT_RATE_PER_SEC: f64 = 50.0;
+
+/// Running package version; always allowed without being blocked by [`MAX_VERSIONS`].
+const SERVER_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 const LOAD_BUCKETS_MS: [u64; 7] = [500, 1000, 2000, 5000, 10_000, 30_000, 60_000];
 const LOAD_BUCKET_LABELS: [&str; 7] = ["0.5", "1", "2", "5", "10", "30", "60"];
@@ -175,12 +188,36 @@ enum ReportPayload {
     },
 }
 
+/// Validates a strict semver-like version string (`MAJOR.MINOR.PATCH` with optional `-`/`+`
+/// suffix, max 24 ASCII bytes) so arbitrary junk strings cannot pollute the version table.
 fn valid_version(s: &str) -> bool {
-    !s.is_empty()
-        && s.len() <= 24
-        && s.bytes().next().is_some_and(|b| b.is_ascii_alphanumeric())
-        && s.bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'+' | b'-'))
+    if s.is_empty() || s.len() > 24 {
+        return false;
+    }
+    let core_end = s.find(['-', '+']).unwrap_or(s.len());
+    let core = &s[..core_end];
+    let mut parts = core.split('.');
+    let valid_part = |p: Option<&str>| {
+        p.is_some_and(|p| !p.is_empty() && p.len() <= 4 && p.bytes().all(|b| b.is_ascii_digit()))
+    };
+    if !(valid_part(parts.next())
+        && valid_part(parts.next())
+        && valid_part(parts.next())
+        && parts.next().is_none())
+    {
+        return false;
+    }
+    if core_end < s.len() {
+        let suffix = &s[core_end + 1..];
+        if suffix.is_empty()
+            || !suffix
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'+' | b'-'))
+        {
+            return false;
+        }
+    }
+    true
 }
 
 fn validate(raw: RawReport) -> Result<ReportPayload, &'static str> {
@@ -241,31 +278,128 @@ impl TimingHist {
 #[derive(Default)]
 struct ReportState {
     versions: BTreeSet<String>,
+    version_hits: BTreeMap<String, u64>,
+    candidates: BTreeMap<String, u64>,
     errors: BTreeMap<(ErrorKind, BrowserFamily, Backend, String), u64>,
     timings: BTreeMap<(TimingMark, BrowserFamily, Backend, String), TimingHist>,
 }
 
+impl TimingHist {
+    fn merge_from(&mut self, other: &TimingHist) {
+        for (dst, src) in self.buckets.iter_mut().zip(&other.buckets) {
+            *dst = dst.saturating_add(*src);
+        }
+        self.sum_ms = self.sum_ms.saturating_add(other.sum_ms);
+        self.count = self.count.saturating_add(other.count);
+    }
+}
+
 impl ReportState {
+    fn fold_version_into_other(&mut self, evicted: &str) {
+        let err_keys: Vec<_> = self
+            .errors
+            .keys()
+            .filter(|(_, _, _, ver)| ver == evicted)
+            .cloned()
+            .collect();
+        for key in err_keys {
+            if let Some(count) = self.errors.remove(&key) {
+                *self
+                    .errors
+                    .entry((key.0, key.1, key.2, "other".to_owned()))
+                    .or_insert(0) += count;
+            }
+        }
+        let timing_keys: Vec<_> = self
+            .timings
+            .keys()
+            .filter(|(_, _, _, ver)| ver == evicted)
+            .cloned()
+            .collect();
+        for key in timing_keys {
+            if let Some(hist) = self.timings.remove(&key) {
+                self.timings
+                    .entry((key.0, key.1, key.2, "other".to_owned()))
+                    .or_default()
+                    .merge_from(&hist);
+            }
+        }
+    }
+
     fn intern_version(&mut self, v: String) -> String {
+        if v == SERVER_VERSION {
+            return v;
+        }
         if self.versions.contains(&v) {
+            *self.version_hits.entry(v.clone()).or_insert(0) += 1;
             return v;
         }
         if self.versions.len() < MAX_VERSIONS {
             self.versions.insert(v.clone());
-            v
-        } else {
-            "other".to_owned()
+            self.version_hits.insert(v.clone(), 1);
+            return v;
         }
+        // Table is full: track candidate hits in a bounded map and promote active versions over
+        // 1-hit spoofed entries so the table can never be permanently locked out.
+        let hits = if let Some(slot) = self.candidates.get_mut(&v) {
+            *slot += 1;
+            *slot
+        } else if self.candidates.len() < MAX_VERSION_CANDIDATES {
+            self.candidates.insert(v.clone(), 1);
+            1
+        } else {
+            // Misra-Gries decay: decrement all candidates and prune zeroes so 1-hit spoofs
+            // cannot permanently occupy the candidate map and block real future versions.
+            self.candidates.retain(|_, c| {
+                *c -= 1;
+                *c > 0
+            });
+            return "other".to_owned();
+        };
+        if hits >= VERSION_PROMOTE_HITS
+            && let Some((victim, victim_hits)) = self
+                .version_hits
+                .iter()
+                .min_by_key(|&(_, h)| *h)
+                .map(|(k, &h)| (k.clone(), h))
+            && victim_hits < hits
+        {
+            self.versions.remove(&victim);
+            self.version_hits.remove(&victim);
+            self.fold_version_into_other(&victim);
+            self.candidates.remove(&v);
+            self.versions.insert(v.clone());
+            self.version_hits.insert(v.clone(), hits);
+            return v;
+        }
+        "other".to_owned()
     }
 }
 
 /// Aggregated anonymous client reports exposed on `/metrics`.
-#[derive(Default)]
 pub struct ClientReports {
     state: Mutex<ReportState>,
+    rate_limiter: Mutex<TokenBucket>,
+}
+
+impl Default for ClientReports {
+    fn default() -> Self {
+        Self {
+            state: Mutex::default(),
+            rate_limiter: Mutex::new(TokenBucket::new(REPORT_RATE_BURST, REPORT_RATE_PER_SEC)),
+        }
+    }
 }
 
 impl ClientReports {
+    /// Returns `true` if a `POST /report` request is allowed by the global token bucket.
+    pub fn allow_request(&self) -> bool {
+        self.rate_limiter
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .try_take()
+    }
+
     fn record(&self, report: ReportPayload) {
         let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
         match report {
@@ -294,15 +428,20 @@ impl ClientReports {
         }
     }
 
-    /// Appends `itaverso_client_*` Prometheus metrics to `out`.
+    /// Appends `itaverso_client_*` Prometheus metrics to `out` after snapshotting and releasing
+    /// the state mutex.
     pub fn render(&self, out: &mut String) {
-        let s = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        let (errors, timings) = {
+            let s = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            (s.errors.clone(), s.timings.clone())
+        };
+        out.reserve(256 + errors.len() * 128 + timings.len() * 1024);
         let _ = writeln!(
             out,
             "# HELP itaverso_client_errors_total Client errors reported by the viewer.\n\
              # TYPE itaverso_client_errors_total counter"
         );
-        for ((kind, browser, backend, ver), count) in &s.errors {
+        for ((kind, browser, backend, ver), count) in &errors {
             let _ = writeln!(
                 out,
                 "itaverso_client_errors_total{{kind=\"{}\",browser=\"{}\",backend=\"{}\",version=\"{ver}\"}} {count}",
@@ -316,7 +455,7 @@ impl ClientReports {
             "# HELP itaverso_client_load_seconds Client load milestone timing in seconds.\n\
              # TYPE itaverso_client_load_seconds histogram"
         );
-        for ((mark, browser, backend, ver), hist) in &s.timings {
+        for ((mark, browser, backend, ver), hist) in &timings {
             let tags = format!(
                 "mark=\"{}\",browser=\"{}\",backend=\"{}\",version=\"{ver}\"",
                 mark.label(),
@@ -362,6 +501,9 @@ pub async fn handler(
         if !ok {
             return (StatusCode::FORBIDDEN, "origin not allowed").into_response();
         }
+    }
+    if !state.metrics.reports.allow_request() {
+        return (StatusCode::TOO_MANY_REQUESTS, "rate limit exceeded").into_response();
     }
     if uri.query().is_some() {
         return (StatusCode::BAD_REQUEST, "query strings are not accepted").into_response();
@@ -612,5 +754,74 @@ mod tests {
         assert!(text.contains("version=\"1.0.0\""));
         assert!(text.contains("version=\"other\"} 5\n"));
         assert!(!text.contains(&format!("version=\"1.0.{MAX_VERSIONS}\"")));
+    }
+
+    #[tokio::test]
+    async fn report_rate_limiter_returns_429_after_burst() {
+        let (router, _) = test_app();
+        let body =
+            r#"{"kind":"wasm_panic","browser":"chrome","backend":"webgl2","version":"0.1.0"}"#;
+        let mut ok_count = 0usize;
+        let mut limited_count = 0usize;
+        for _ in 0..(REPORT_RATE_BURST as usize + 25) {
+            match post_report(&router, "/report", body).await {
+                StatusCode::NO_CONTENT => ok_count += 1,
+                StatusCode::TOO_MANY_REQUESTS => limited_count += 1,
+                other => panic!("unexpected status {other}"),
+            }
+        }
+        assert!(ok_count >= REPORT_RATE_BURST as usize);
+        assert!(limited_count > 0, "expected 429 once burst exhausted");
+    }
+
+    #[tokio::test]
+    async fn version_table_rejects_junk_and_cannot_permanently_lock_out_real_versions() {
+        let (router, state) = test_app();
+        // Non-semver junk strings are rejected outright.
+        for junk in ["junk", "1.0", "v1.0.0", "1.2.3.4", "1.0.0-"] {
+            let body = format!(
+                "{{\"kind\":\"wasm_panic\",\"browser\":\"chrome\",\"backend\":\"webgpu\",\"version\":\"{junk}\"}}"
+            );
+            assert_eq!(
+                post_report(&router, "/report", &body).await,
+                StatusCode::BAD_REQUEST,
+                "junk version {junk} should be rejected"
+            );
+        }
+
+        // Attacker fills all MAX_VERSIONS + MAX_VERSION_CANDIDATES slots with 1-hit spoofed
+        // semver strings (plus extras to exercise Misra-Gries candidate decay).
+        for i in 0..(MAX_VERSIONS + MAX_VERSION_CANDIDATES + 4) {
+            let body = format!(
+                "{{\"kind\":\"wasm_panic\",\"browser\":\"other\",\"backend\":\"unknown\",\"version\":\"9.9.{i}\"}}"
+            );
+            assert_eq!(
+                post_report(&router, "/report", &body).await,
+                StatusCode::NO_CONTENT
+            );
+        }
+
+        // Current server version is never locked out.
+        let own = format!(
+            "{{\"kind\":\"wasm_panic\",\"browser\":\"chrome\",\"backend\":\"webgpu\",\"version\":\"{SERVER_VERSION}\"}}"
+        );
+        assert_eq!(
+            post_report(&router, "/report", &own).await,
+            StatusCode::NO_CONTENT
+        );
+
+        // A future real version with sustained traffic promotes out of "other".
+        let future =
+            r#"{"kind":"wasm_panic","browser":"chrome","backend":"webgpu","version":"2.0.0"}"#;
+        for _ in 0..(VERSION_PROMOTE_HITS + 1) {
+            assert_eq!(
+                post_report(&router, "/report", future).await,
+                StatusCode::NO_CONTENT
+            );
+        }
+
+        let text = state.metrics.render(&state.world);
+        assert!(text.contains(&format!("version=\"{SERVER_VERSION}\"")));
+        assert!(text.contains("version=\"2.0.0\""));
     }
 }

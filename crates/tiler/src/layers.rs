@@ -26,7 +26,7 @@ use crate::img::{
     Rgb, Rgba, decode_webp, decode_webp_rgba, encode_webp, encode_webp_rgba,
     encode_webp_rgba_lossless,
 };
-use crate::source::CellCache;
+use crate::source::{CellCache, safe_join};
 use crate::tone::LegacyToneMap;
 
 const AUX_LEVELS: [u8; 4] = [3, 5, 6, 7];
@@ -141,7 +141,7 @@ fn load_inputs(
             };
             let prefix = format!("{}/", kind.name());
             let rel = rel.strip_prefix(&prefix).unwrap_or(rel).to_string();
-            let file = src_root.join(&rel);
+            let file = safe_join(&src_root, &rel)?;
             let cell = Cell::new(i as i32, j as i32);
             raw.insert(cell, (cell, rel, file));
         }
@@ -154,7 +154,7 @@ fn load_inputs(
             let mut h = Fnv::new();
             h.u64(fnv_file_hash(&file)?);
             if kind == LayerKind::Fg {
-                let stitched_path = tiles_dir.join("stitched").join(&rel);
+                let stitched_path = safe_join(&tiles_dir.join("stitched"), &rel)?;
                 let stitched_exists = stitched_path.exists();
                 let tone_spec = tones.and_then(|t| t.get(cell));
                 if stitched_exists {
@@ -164,7 +164,7 @@ fn load_inputs(
                     h.u64(0);
                 }
                 if stitched_exists || tone_spec.is_some() {
-                    let aux_path = tiles_dir.join("aux").join(&rel);
+                    let aux_path = safe_join(&tiles_dir.join("aux"), &rel)?;
                     if aux_path.exists() {
                         h.u64(1);
                         h.u64(fnv_file_hash(&aux_path)?);
@@ -290,14 +290,23 @@ fn paste_opt_quadrant<T: Copy>(
     }
 }
 
-fn nearest_cell_xy(cx: f64, cy: f64, core_x0: f64, core_y0: f64, sz: usize) -> (usize, usize) {
-    let lx = (((cx - core_x0) / CELL_PX) * sz as f64)
-        .floor()
-        .clamp(0.0, (sz - 1) as f64) as usize;
-    let ly = (((cy - core_y0) / CELL_PX) * sz as f64)
-        .floor()
-        .clamp(0.0, (sz - 1) as f64) as usize;
-    (lx, ly)
+#[inline]
+fn clipped_tile_span(lo: f64, hi: f64, tile0: f64, step: f64, n: usize) -> (usize, usize) {
+    let mut s = ((lo - tile0) / step - 0.5).ceil().clamp(0.0, n as f64) as usize;
+    while s > 0 && tile0 + ((s - 1) as f64 + 0.5) * step >= lo {
+        s -= 1;
+    }
+    while s < n && tile0 + (s as f64 + 0.5) * step < lo {
+        s += 1;
+    }
+    let mut e = ((hi - tile0) / step - 0.5).ceil().clamp(0.0, n as f64) as usize;
+    while e > s && tile0 + ((e - 1) as f64 + 0.5) * step >= hi {
+        e -= 1;
+    }
+    while e < n && tile0 + (e as f64 + 0.5) * step < hi {
+        e += 1;
+    }
+    (s, e)
 }
 
 fn decode_cell_file<T>(
@@ -308,7 +317,9 @@ fn decode_cell_file<T>(
     decode(&bytes)
 }
 
-/// Samples a single `z 8` tile using a bounded `CellCache` so memory stays bounded.
+/// Samples a single `z 8` tile using a bounded `CellCache`, iterating per cell over its clipped
+/// integer tile rectangle instead of probing every cell on every pixel.
+#[allow(clippy::too_many_arguments)]
 fn sample_z8_tile<T, G>(
     tid: TileId,
     indices: &[usize],
@@ -317,7 +328,7 @@ fn sample_z8_tile<T, G>(
     tile_px: u32,
     load: &(impl Fn(&CellInput) -> Result<T, String> + Sync + Send),
     init: &(impl Fn() -> G + Sync),
-    write_px: &(impl Fn(&T, f64, f64, f64, f64, &mut G, usize) + Sync),
+    write_rect: &(impl Fn(&T, f64, f64, f64, f64, f64, usize, usize, usize, usize, &mut G) + Sync),
     keep: &(impl Fn(G) -> Option<G> + Sync),
 ) -> Result<Option<G>, String>
 where
@@ -327,23 +338,18 @@ where
     let step = f64::from(TILE_PX / tile_px);
     let tile_x0 = f64::from(tid.x) * f64::from(TILE_PX) + ORIGIN_PX.0 as f64;
     let tile_y0 = f64::from(tid.y) * f64::from(TILE_PX) + ORIGIN_PX.1 as f64;
-    let mut loaded = Vec::with_capacity(indices.len());
-    for &cidx in indices {
-        let arc = cache.get_or_load(cidx, || load(&cells[cidx]))?;
-        loaded.push((cell_core_px(cells[cidx].cell), arc));
-    }
     let mut grid = init();
-    for dy in 0..n {
-        let cy = tile_y0 + (dy as f64 + 0.5) * step;
-        for dx in 0..n {
-            let cx = tile_x0 + (dx as f64 + 0.5) * step;
-            for (core, cell_img) in &loaded {
-                if cx >= core.x0 && cx < core.x1 && cy >= core.y0 && cy < core.y1 {
-                    write_px(cell_img, cx, cy, core.x0, core.y0, &mut grid, dy * n + dx);
-                    break;
-                }
-            }
+    for &cidx in indices {
+        let core = cell_core_px(cells[cidx].cell);
+        let (dx0, dx1) = clipped_tile_span(core.x0, core.x1, tile_x0, step, n);
+        let (dy0, dy1) = clipped_tile_span(core.y0, core.y1, tile_y0, step, n);
+        if dx0 >= dx1 || dy0 >= dy1 {
+            continue;
         }
+        let cell_img = cache.get_or_load(cidx, || load(&cells[cidx]))?;
+        write_rect(
+            &cell_img, tile_x0, tile_y0, step, core.x0, core.y0, dx0, dx1, dy0, dy1, &mut grid,
+        );
     }
     Ok(keep(grid))
 }
@@ -397,21 +403,6 @@ const FG_BLOCK_MAX_DIVERGENT_NUM: usize = 55;
 const FG_BLOCK_MAX_DIVERGENT_DEN: usize = 100;
 const FG_OFFSETS: [isize; 5] = [0, -2, 2, -4, 4];
 
-fn is_aux_interior_water(aux: &Rgba, x: usize, y: usize, sz: usize) -> bool {
-    let a_sz = aux.size as usize;
-    if a_sz == 0 {
-        return false;
-    }
-    let ax = ((x * a_sz) / sz).min(a_sz - 1);
-    let ay = ((y * a_sz) / sz).min(a_sz - 1);
-    let cls_at = |tx: usize, ty: usize| -> u8 { (aux.data[(ty * a_sz + tx) * 4 + 2] >> 5) & 0x07 };
-    cls_at(ax, ay) == 1
-        && cls_at(ax.saturating_sub(1), ay) == 1
-        && cls_at((ax + 1).min(a_sz - 1), ay) == 1
-        && cls_at(ax, ay.saturating_sub(1)) == 1
-        && cls_at(ax, (ay + 1).min(a_sz - 1)) == 1
-}
-
 /// Clears hallucinated `fg/` pixels that diverge from the canonical stitched RGB core (#280).
 fn sanitize_fg_cell(fg: &mut Rgba, stitched: &Rgb, aux: Option<&Rgba>) {
     let sz = fg.size as usize;
@@ -420,15 +411,73 @@ fn sanitize_fg_cell(fg: &mut Rgba, stitched: &Rgb, aux: Option<&Rgba>) {
         return;
     }
 
-    let n = sz * sz;
-    let mut divergent = vec![false; n];
+    let b_side = sz.div_ceil(FG_BLOCK_PX);
+    let n_blocks = b_side * b_side;
+    let mut stack_opaque = [0u16; 784];
+    let mut stack_divergent = [0u16; 784];
+    let mut heap_opaque = Vec::new();
+    let mut heap_divergent = Vec::new();
+    let (blk_opaque, blk_divergent): (&mut [u16], &mut [u16]) = if n_blocks <= 784 {
+        (
+            &mut stack_opaque[..n_blocks],
+            &mut stack_divergent[..n_blocks],
+        )
+    } else {
+        heap_opaque.resize(n_blocks, 0);
+        heap_divergent.resize(n_blocks, 0);
+        (&mut heap_opaque, &mut heap_divergent)
+    };
+
+    let same_size = s_sz == sz;
+    let s_lut: Vec<usize> = if same_size {
+        Vec::new()
+    } else {
+        (0..sz).map(|c| ((c * s_sz) / sz).min(s_sz - 1)).collect()
+    };
+
+    let a_sz = aux.map_or(0, |a| a.size as usize);
+    let ax_lut: Vec<usize> = if a_sz > 0 {
+        (0..sz).map(|x| ((x * a_sz) / sz).min(a_sz - 1)).collect()
+    } else {
+        Vec::new()
+    };
+    let mut water_row = vec![false; a_sz];
+    let mut cached_ay = usize::MAX;
+
+    let max_coord = sz as isize - 1;
     let mut cell_opaque = 0usize;
     let mut cell_divergent = 0usize;
 
     for y in 0..sz {
+        if a_sz > 0 {
+            let ay = ((y * a_sz) / sz).min(a_sz - 1);
+            if ay != cached_ay {
+                cached_ay = ay;
+                let a = aux.expect("aux");
+                let ay_m1 = ay.saturating_sub(1);
+                let ay_p1 = (ay + 1).min(a_sz - 1);
+                let cls_at =
+                    |tx: usize, ty: usize| -> u8 { (a.data[(ty * a_sz + tx) * 4 + 2] >> 5) & 0x07 };
+                for (ax, slot) in water_row.iter_mut().enumerate() {
+                    *slot = cls_at(ax, ay) == 1
+                        && cls_at(ax.saturating_sub(1), ay) == 1
+                        && cls_at((ax + 1).min(a_sz - 1), ay) == 1
+                        && cls_at(ax, ay_m1) == 1
+                        && cls_at(ax, ay_p1) == 1;
+                }
+            }
+        }
+
+        let mut sy_offsets = [0usize; 5];
+        for (idx, &dy) in FG_OFFSETS.iter().enumerate() {
+            let fy = (y as isize + dy).clamp(0, max_coord) as usize;
+            sy_offsets[idx] = if same_size { fy } else { s_lut[fy] } * s_sz;
+        }
+
+        let by_row = (y / FG_BLOCK_PX) * b_side;
+        let row_p = y * sz;
         for x in 0..sz {
-            let p = y * sz + x;
-            let q = p * 4;
+            let q = (row_p + x) * 4;
             let alpha = fg.data[q + 3];
             if alpha < FG_ALPHA_CHECK {
                 continue;
@@ -437,20 +486,22 @@ fn sanitize_fg_cell(fg: &mut Rgba, stitched: &Rgb, aux: Option<&Rgba>) {
             let fr = i32::from(fg.data[q]);
             let fgreen = i32::from(fg.data[q + 1]);
             let fb = i32::from(fg.data[q + 2]);
-            let thresh3 = if aux.is_some_and(|a| is_aux_interior_water(a, x, y, sz)) {
+            let thresh3 = if a_sz > 0 && water_row[ax_lut[x]] {
                 FG_MAX_WATER_RGB_DIFF * 3
             } else {
                 FG_MAX_RGB_DIFF * 3
             };
 
+            let mut sx_offsets = [0usize; 5];
+            for (idx, &dx) in FG_OFFSETS.iter().enumerate() {
+                let fx = (x as isize + dx).clamp(0, max_coord) as usize;
+                sx_offsets[idx] = if same_size { fx } else { s_lut[fx] };
+            }
+
             let mut matched = false;
-            'offsets: for dy in FG_OFFSETS {
-                let fy = (y as isize + dy).clamp(0, sz as isize - 1) as usize;
-                let sy = ((fy * s_sz) / sz).min(s_sz - 1);
-                for dx in FG_OFFSETS {
-                    let fx = (x as isize + dx).clamp(0, sz as isize - 1) as usize;
-                    let sx = ((fx * s_sz) / sz).min(s_sz - 1);
-                    let sk = (sy * s_sz + sx) * 3;
+            'offsets: for &sy_row in &sy_offsets {
+                for &sx in &sx_offsets {
+                    let sk = (sy_row + sx) * 3;
                     let diff3 = (fr - i32::from(stitched.data[sk])).abs()
                         + (fgreen - i32::from(stitched.data[sk + 1])).abs()
                         + (fb - i32::from(stitched.data[sk + 2])).abs();
@@ -461,8 +512,10 @@ fn sanitize_fg_cell(fg: &mut Rgba, stitched: &Rgb, aux: Option<&Rgba>) {
                 }
             }
 
+            let blk = by_row + (x / FG_BLOCK_PX);
+            blk_opaque[blk] += 1;
             if !matched {
-                divergent[p] = true;
+                blk_divergent[blk] += 1;
             }
             if alpha >= FG_ALPHA_CELL {
                 cell_opaque += 1;
@@ -480,33 +533,22 @@ fn sanitize_fg_cell(fg: &mut Rgba, stitched: &Rgb, aux: Option<&Rgba>) {
         return;
     }
 
-    for by in (0..sz).step_by(FG_BLOCK_PX) {
+    for by_idx in 0..b_side {
+        let by = by_idx * FG_BLOCK_PX;
         let y_end = (by + FG_BLOCK_PX).min(sz);
-        for bx in (0..sz).step_by(FG_BLOCK_PX) {
-            let x_end = (bx + FG_BLOCK_PX).min(sz);
-            let mut blk_opaque = 0usize;
-            let mut blk_divergent = 0usize;
-            for y in by..y_end {
-                for x in bx..x_end {
-                    let p = y * sz + x;
-                    if fg.data[p * 4 + 3] < FG_ALPHA_CHECK {
-                        continue;
-                    }
-                    blk_opaque += 1;
-                    if divergent[p] {
-                        blk_divergent += 1;
-                    }
-                }
-            }
-            if blk_opaque >= FG_BLOCK_MIN_OPAQUE
-                && blk_divergent * FG_BLOCK_MAX_DIVERGENT_DEN
-                    > blk_opaque * FG_BLOCK_MAX_DIVERGENT_NUM
+        for bx_idx in 0..b_side {
+            let blk = by_idx * b_side + bx_idx;
+            let bo = usize::from(blk_opaque[blk]);
+            let bd = usize::from(blk_divergent[blk]);
+            if bo >= FG_BLOCK_MIN_OPAQUE
+                && bd * FG_BLOCK_MAX_DIVERGENT_DEN > bo * FG_BLOCK_MAX_DIVERGENT_NUM
             {
+                let bx = bx_idx * FG_BLOCK_PX;
+                let x_end = (bx + FG_BLOCK_PX).min(sz);
+                let row_bytes = (x_end - bx) * 4;
                 for y in by..y_end {
-                    for x in bx..x_end {
-                        let q = (y * sz + x) * 4;
-                        fg.data[q..q + 4].fill(0);
-                    }
+                    let q = (y * sz + bx) * 4;
+                    fg.data[q..q + row_bytes].fill(0);
                 }
             }
         }
@@ -572,23 +614,10 @@ fn build_aux_dirty(
     let cache: CellCache<usize, Rgba> = CellCache::new(LAYER_CACHE_CAP);
 
     let mut need_z7: BTreeSet<TileId> = BTreeSet::new();
-    for &tid in dirty_tiles {
-        match tid.z {
-            7 => {
-                need_z7.insert(tid);
-            }
-            6 | 5 | 3 => {
-                for &z8t in sources.keys() {
-                    let mut p = z8t;
-                    while p.z > tid.z {
-                        p = p.parent().expect("z > 0");
-                    }
-                    if p == tid {
-                        need_z7.insert(z8t.parent().expect("z 8 parent"));
-                    }
-                }
-            }
-            _ => {}
+    for &z8t in sources.keys() {
+        let p7 = z8t.parent().expect("z 8 parent");
+        if has_dirty_self_or_ancestor(p7, dirty_tiles) {
+            need_z7.insert(p7);
         }
     }
 
@@ -599,22 +628,40 @@ fn build_aux_dirty(
     }
 
     let load_aux = |c: &CellInput| decode_cell_file(c, decode_webp_rgba);
-    let write_aux_px = |img: &Rgba,
-                        cx: f64,
-                        cy: f64,
-                        x0: f64,
-                        y0: f64,
-                        grid: &mut Vec<Option<[u8; 4]>>,
-                        slot: usize| {
+    let write_aux_rect = |img: &Rgba,
+                          tile_x0: f64,
+                          tile_y0: f64,
+                          step: f64,
+                          core_x0: f64,
+                          core_y0: f64,
+                          dx0: usize,
+                          dx1: usize,
+                          dy0: usize,
+                          dy1: usize,
+                          grid: &mut Vec<Option<[u8; 4]>>| {
         let sz = img.size as usize;
-        let (lx, ly) = nearest_cell_xy(cx, cy, x0, y0, sz);
-        let p = (ly * sz + lx) * 4;
-        grid[slot] = Some([
-            img.data[p] & 0xfe,
-            img.data[p + 1] & 0xfe,
-            img.data[p + 2],
-            255,
-        ]);
+        if sz == 0 {
+            return;
+        }
+        let scale = sz as f64 / CELL_PX;
+        let max_idx = (sz - 1) as f64;
+        for dy in dy0..dy1 {
+            let cy = tile_y0 + (dy as f64 + 0.5) * step;
+            let ly = ((cy - core_y0) * scale).floor().clamp(0.0, max_idx) as usize;
+            let src_row = ly * sz;
+            let dst_row = dy * n;
+            for dx in dx0..dx1 {
+                let cx = tile_x0 + (dx as f64 + 0.5) * step;
+                let lx = ((cx - core_x0) * scale).floor().clamp(0.0, max_idx) as usize;
+                let p = (src_row + lx) * 4;
+                grid[dst_row + dx] = Some([
+                    img.data[p] & 0xfe,
+                    img.data[p + 1] & 0xfe,
+                    img.data[p + 2],
+                    255,
+                ]);
+            }
+        }
     };
 
     let mut grids: BTreeMap<u8, BTreeMap<TileId, Vec<Option<[u8; 4]>>>> = BTreeMap::new();
@@ -637,7 +684,7 @@ fn build_aux_dirty(
                         DEPTH_TILE_PX,
                         &load_aux,
                         &|| vec![None; n * n],
-                        &write_aux_px,
+                        &write_aux_rect,
                         &|g| g.iter().any(Option::is_some).then_some(g),
                     )?
                     else {
@@ -752,13 +799,34 @@ fn build_night_dirty(
     }
 
     let load_night = |c: &CellInput| decode_cell_file(c, decode_webp);
-    let write_night_px =
-        |img: &Rgb, cx: f64, cy: f64, x0: f64, y0: f64, rgb: &mut Rgb, slot: usize| {
-            let fx = ((cx - x0) / CELL_PX) * img.size as f64 - 0.5;
-            let fy = ((cy - y0) / CELL_PX) * img.size as f64 - 0.5;
-            let p = slot * 3;
-            rgb.data[p..p + 3].copy_from_slice(&sample_bilinear_rgb(img, fx, fy));
-        };
+    let n = DEPTH_TILE_PX as usize;
+    let write_night_rect = |img: &Rgb,
+                            tile_x0: f64,
+                            tile_y0: f64,
+                            step: f64,
+                            core_x0: f64,
+                            core_y0: f64,
+                            dx0: usize,
+                            dx1: usize,
+                            dy0: usize,
+                            dy1: usize,
+                            rgb: &mut Rgb| {
+        if img.size == 0 {
+            return;
+        }
+        let scale = f64::from(img.size) / CELL_PX;
+        for dy in dy0..dy1 {
+            let cy = tile_y0 + (dy as f64 + 0.5) * step;
+            let fy = (cy - core_y0) * scale - 0.5;
+            let dst_row = dy * n;
+            for dx in dx0..dx1 {
+                let cx = tile_x0 + (dx as f64 + 0.5) * step;
+                let fx = (cx - core_x0) * scale - 0.5;
+                let p = (dst_row + dx) * 3;
+                rgb.data[p..p + 3].copy_from_slice(&sample_bilinear_rgb(img, fx, fy));
+            }
+        }
+    };
 
     // Process `z 8` row-by-row: encode dirty `z 8` immediately and keep only `z 7` parent
     // quadrants for tiles that have a dirty ancestor.
@@ -785,7 +853,7 @@ fn build_night_dirty(
                     DEPTH_TILE_PX,
                     &load_night,
                     &|| Rgb::filled(DEPTH_TILE_PX, [0, 0, 0]),
-                    &write_night_px,
+                    &write_night_rect,
                     &|r| (!is_black_rgb(&r.data)).then_some(r),
                 )?
                 else {
@@ -937,10 +1005,10 @@ fn build_fg_dirty(
 
     let load_fg = |c: &CellInput| -> Result<Rgba, String> {
         let mut fg = decode_cell_file(c, decode_webp_rgba)?;
-        let stitched_path = tiles_dir.join("stitched").join(&c.rel);
+        let stitched_path = safe_join(&tiles_dir.join("stitched"), &c.rel)?;
         let tone_spec = tones.get(c.cell);
         let aux = if stitched_path.exists() || tone_spec.is_some() {
-            let aux_path = tiles_dir.join("aux").join(&c.rel);
+            let aux_path = safe_join(&tiles_dir.join("aux"), &c.rel)?;
             if aux_path.exists() {
                 let aux_bytes =
                     std::fs::read(&aux_path).map_err(|e| format!("{}: {e}", aux_path.display()))?;
@@ -962,14 +1030,54 @@ fn build_fg_dirty(
         }
         Ok(fg)
     };
-    let write_fg_px =
-        |img: &Rgba, cx: f64, cy: f64, x0: f64, y0: f64, rgba: &mut Rgba, slot: usize| {
-            let sz = img.size as usize;
-            let (lx, ly) = nearest_cell_xy(cx, cy, x0, y0, sz);
-            let sp = (ly * sz + lx) * 4;
-            let dp = slot * 4;
-            rgba.data[dp..dp + 4].copy_from_slice(&img.data[sp..sp + 4]);
-        };
+    let fg_n = TILE_PX as usize;
+    let write_fg_rect = |img: &Rgba,
+                         tile_x0: f64,
+                         tile_y0: f64,
+                         step: f64,
+                         core_x0: f64,
+                         core_y0: f64,
+                         dx0: usize,
+                         dx1: usize,
+                         dy0: usize,
+                         dy1: usize,
+                         rgba: &mut Rgba| {
+        let sz = img.size as usize;
+        if sz == 0 {
+            return;
+        }
+        if img.size == CELL_PX as u32 && (step - 1.0).abs() < 1e-9 {
+            let lx0 = (tile_x0 - core_x0).round() as isize + dx0 as isize;
+            let ly0 = (tile_y0 - core_y0).round() as isize + dy0 as isize;
+            let w = dx1 - dx0;
+            let h = dy1 - dy0;
+            if lx0 >= 0 && ly0 >= 0 && (lx0 as usize + w) <= sz && (ly0 as usize + h) <= sz {
+                let row_bytes = w * 4;
+                for dy in dy0..dy1 {
+                    let sy = ly0 as usize + (dy - dy0);
+                    let sp = (sy * sz + lx0 as usize) * 4;
+                    let dp = (dy * fg_n + dx0) * 4;
+                    rgba.data[dp..dp + row_bytes].copy_from_slice(&img.data[sp..sp + row_bytes]);
+                }
+                return;
+            }
+        }
+        let scale = sz as f64 / CELL_PX;
+        let max_idx = (sz - 1) as f64;
+        for dy in dy0..dy1 {
+            let cy = tile_y0 + (dy as f64 + 0.5) * step;
+            let ly = ((cy - core_y0) * scale).floor().clamp(0.0, max_idx) as usize;
+            let src_row = ly * sz;
+            let dst_row = dy * fg_n;
+            for dx in dx0..dx1 {
+                let cx = tile_x0 + (dx as f64 + 0.5) * step;
+                let lx = ((cx - core_x0) * scale).floor().clamp(0.0, max_idx) as usize;
+                let sp = (src_row + lx) * 4;
+                let dp = (dst_row + dx) * 4;
+                rgba.data[dp..dp + 4].copy_from_slice(&img.data[sp..sp + 4]);
+            }
+        }
+    };
 
     let mut written_map: HashMap<TileId, u64> = HashMap::new();
     let mut kept_dirty: HashSet<TileId> = HashSet::new();
@@ -1003,7 +1111,7 @@ fn build_fg_dirty(
                         TILE_PX,
                         &load_fg,
                         &|| Rgba::filled(TILE_PX, [0, 0, 0, 0]),
-                        &write_fg_px,
+                        &write_fg_rect,
                         &|r| fg_opaque_ok(&r.data).then_some(r),
                     )?
                     else {

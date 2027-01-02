@@ -17,7 +17,11 @@ use itaverso_proto::{
 
 use crate::{viewport::Area, world::Change};
 
-const MAX_SUBSET_CACHE_ENTRIES: usize = 1024;
+/// Maximum distinct subset templates cached per [`TickBatch`].
+pub const MAX_SUBSET_CACHE_ENTRIES: usize = 64;
+
+/// Maximum total serialized template bytes cached per [`TickBatch`] (256 KiB).
+pub const MAX_SUBSET_CACHE_BYTES: usize = 256 * 1024;
 
 #[derive(Default, Debug)]
 pub struct Pending {
@@ -146,16 +150,62 @@ impl Bounds {
             && self.min_y >= area.rect.min_y
             && self.max_y < area.rect.max_y
     }
+
+    #[inline]
+    fn disjoint_from(&self, area: &Area) -> bool {
+        !self.any_unbounded
+            && (self.max_x < area.rect.min_x
+                || self.min_x >= area.rect.max_x
+                || self.max_y < area.rect.min_y
+                || self.min_y >= area.rect.max_y)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 enum DeltaCacheKey {
     /// Zero-allocation canonical key when `batch.upserts.len() <= 64` and `removals` is empty.
     MaskNoRemovals(u64),
+    /// Canonical key when `batch.upserts.len() <= 64` and `removals` is non-empty.
+    MaskWithRemovals { mask: u64, removals: Vec<u64> },
     Lists {
         upserts: Vec<u64>,
         removals: Vec<u64>,
     },
+}
+
+impl DeltaCacheKey {
+    fn removals_slice(&self) -> &[u64] {
+        match self {
+            Self::MaskNoRemovals(_) => &[],
+            Self::MaskWithRemovals { removals, .. } | Self::Lists { removals, .. } => removals,
+        }
+    }
+}
+
+#[derive(Debug, Default)]
+struct SubsetCache {
+    entries: HashMap<DeltaCacheKey, Arc<SeqFrame>>,
+    bytes: usize,
+}
+
+impl SubsetCache {
+    fn get(&self, key: &DeltaCacheKey) -> Option<Arc<SeqFrame>> {
+        self.entries.get(key).cloned()
+    }
+
+    fn insert_if_room(&mut self, key: DeltaCacheKey, frame: Arc<SeqFrame>) -> Arc<SeqFrame> {
+        if let Some(existing) = self.entries.get(&key) {
+            return existing.clone();
+        }
+        let frame_bytes = frame.as_bytes().len();
+        if self.entries.len() < MAX_SUBSET_CACHE_ENTRIES
+            && self.bytes.saturating_add(frame_bytes) <= MAX_SUBSET_CACHE_BYTES
+        {
+            self.bytes += frame_bytes;
+            self.entries.insert(key, frame.clone());
+        }
+        frame
+    }
 }
 
 /// One centrally coalesced server tick shared across all subscribed WebSocket sessions.
@@ -166,9 +216,10 @@ pub struct TickBatch {
     pub overflow: bool,
     pub upserts: Vec<TickUpsert>,
     pub removals: Vec<TickRemoval>,
+    has_global: bool,
     non_global_bounds: Option<Bounds>,
     full_template: OnceLock<Arc<SeqFrame>>,
-    subset_cache: RwLock<HashMap<DeltaCacheKey, Arc<SeqFrame>>>,
+    subset_cache: RwLock<SubsetCache>,
 }
 
 impl TickBatch {
@@ -180,9 +231,10 @@ impl TickBatch {
             overflow: true,
             upserts: Vec::new(),
             removals: Vec::new(),
+            has_global: false,
             non_global_bounds: None,
             full_template: OnceLock::new(),
-            subset_cache: RwLock::new(HashMap::new()),
+            subset_cache: RwLock::new(SubsetCache::default()),
         }
     }
 
@@ -195,6 +247,7 @@ impl TickBatch {
     ) -> Self {
         upserts.sort_by_key(|u| u.id);
         removals.sort_by_key(|r| r.id);
+        let has_global = upserts.iter().any(|u| u.global);
         let non_global_bounds = Bounds::of(&upserts);
         Self {
             start_change_seq,
@@ -202,9 +255,10 @@ impl TickBatch {
             overflow: false,
             upserts,
             removals,
+            has_global,
             non_global_bounds,
             full_template: OnceLock::new(),
-            subset_cache: RwLock::new(HashMap::new()),
+            subset_cache: RwLock::new(SubsetCache::default()),
         }
     }
 
@@ -221,19 +275,45 @@ impl TickBatch {
         })
     }
 
-    /// Filters this tick batch against `(area, known)` (ignoring changes `<= snap_seq`), updating
-    /// `known` and returning a shared [`SeqFrame`] ready for 8-byte `seq` patching, or `None` when
-    /// nothing changed for this session.
+    #[cfg(test)]
+    pub(crate) fn subset_cache_stats(&self) -> (usize, usize) {
+        let cache = self.subset_cache.read().unwrap_or_else(|e| e.into_inner());
+        (cache.entries.len(), cache.bytes)
+    }
+
+    #[inline]
+    fn matches_full_removals(&self, removal_ids: &[u64]) -> bool {
+        removal_ids.len() == self.removals.len()
+            && removal_ids
+                .iter()
+                .zip(&self.removals)
+                .all(|(&id, r)| id == r.id)
+    }
+
+    /// Filters this tick batch against `(area, known)` (ignoring changes `<= snap_seq`), lazily
+    /// updating `known` via copy-on-write and returning a shared [`SeqFrame`] ready for 8-byte
+    /// `seq` patching, or `None` when nothing changed for this session.
     pub fn delta_for(
         &self,
         area: &Area,
-        known: &mut HashSet<u64>,
+        known: &mut Arc<HashSet<u64>>,
         snap_seq: u64,
     ) -> Option<Arc<SeqFrame>> {
         if self.overflow || self.end_change_seq <= snap_seq {
             return None;
         }
         if self.upserts.is_empty() && self.removals.is_empty() {
+            return None;
+        }
+
+        // Fast-reject: no global upserts, and all non-global upserts are strictly disjoint from
+        // `area` (or there are no upserts at all).
+        let upserts_disjoint = !self.has_global
+            && self
+                .non_global_bounds
+                .as_ref()
+                .is_none_or(|b| b.disjoint_from(area));
+        if upserts_disjoint && known.is_empty() {
             return None;
         }
 
@@ -246,11 +326,14 @@ impl TickBatch {
                 .is_none_or(|b| b.contained_in(area))
             && (self.removals.is_empty() || self.removals.iter().all(|r| known.contains(&r.id)))
         {
-            for u in &self.upserts {
-                known.insert(u.id);
-            }
-            for r in &self.removals {
-                known.remove(&r.id);
+            if self.upserts.iter().any(|u| !known.contains(&u.id)) || !self.removals.is_empty() {
+                let k = Arc::make_mut(known);
+                for u in &self.upserts {
+                    k.insert(u.id);
+                }
+                for r in &self.removals {
+                    k.remove(&r.id);
+                }
             }
             return Some(self.full_template().clone());
         }
@@ -265,10 +348,13 @@ impl TickBatch {
                 if partial && u.change_seq <= snap_seq {
                     continue;
                 }
-                if area.contains(&u.entity) {
-                    known.insert(u.id);
+                if !upserts_disjoint && (u.global || area.contains(&u.entity)) {
+                    if !known.contains(&u.id) {
+                        Arc::make_mut(known).insert(u.id);
+                    }
                     upsert_mask |= 1u64 << idx;
-                } else if known.remove(&u.id) {
+                } else if known.contains(&u.id) {
+                    Arc::make_mut(known).remove(&u.id);
                     removal_ids.push(u.id);
                 }
             }
@@ -276,7 +362,8 @@ impl TickBatch {
                 if partial && r.change_seq <= snap_seq {
                     continue;
                 }
-                if known.remove(&r.id) {
+                if known.contains(&r.id) {
+                    Arc::make_mut(known).remove(&r.id);
                     removal_ids.push(r.id);
                 }
             }
@@ -287,19 +374,21 @@ impl TickBatch {
                 removal_ids.sort_unstable();
             }
 
+            let all_upserts_mask = if self.upserts.len() == 64 {
+                u64::MAX
+            } else {
+                (1u64 << self.upserts.len()) - 1
+            };
+            if upsert_mask == all_upserts_mask && self.matches_full_removals(&removal_ids) {
+                return Some(self.full_template().clone());
+            }
+
             let key = if removal_ids.is_empty() {
                 DeltaCacheKey::MaskNoRemovals(upsert_mask)
             } else {
-                let mut upsert_ids = Vec::with_capacity(upsert_mask.count_ones() as usize);
-                let mut m = upsert_mask;
-                while m != 0 {
-                    let i = m.trailing_zeros() as usize;
-                    m &= m - 1;
-                    upsert_ids.push(self.upserts[i].id);
-                }
-                DeltaCacheKey::Lists {
-                    upserts: upsert_ids,
-                    removals: removal_ids.clone(),
+                DeltaCacheKey::MaskWithRemovals {
+                    mask: upsert_mask,
+                    removals: removal_ids,
                 }
             };
 
@@ -308,7 +397,6 @@ impl TickBatch {
                 .read()
                 .unwrap_or_else(|e| e.into_inner())
                 .get(&key)
-                .cloned()
             {
                 return Some(hit);
             }
@@ -320,30 +408,29 @@ impl TickBatch {
                 m &= m - 1;
                 upsert_refs.push(&*self.upserts[i].entity);
             }
-            let frame = Arc::new(SeqFrame::delta(1, Some(&upsert_refs), Some(&removal_ids)));
+            let frame = Arc::new(SeqFrame::delta(
+                1,
+                Some(&upsert_refs),
+                Some(key.removals_slice()),
+            ));
             let mut cache = self.subset_cache.write().unwrap_or_else(|e| e.into_inner());
-            if let Some(existing) = cache.get(&key) {
-                return Some(existing.clone());
-            }
-            if cache.len() < MAX_SUBSET_CACHE_ENTRIES {
-                cache.insert(key, frame.clone());
-            }
-            return Some(frame);
+            return Some(cache.insert_if_room(key, frame));
         }
 
         // General path (> 64 upserts in one tick).
         let mut upsert_indices = Vec::new();
-        let mut upsert_ids = Vec::new();
         let mut removal_ids = Vec::new();
         for (idx, u) in self.upserts.iter().enumerate() {
             if partial && u.change_seq <= snap_seq {
                 continue;
             }
-            if area.contains(&u.entity) {
-                known.insert(u.id);
+            if !upserts_disjoint && (u.global || area.contains(&u.entity)) {
+                if !known.contains(&u.id) {
+                    Arc::make_mut(known).insert(u.id);
+                }
                 upsert_indices.push(idx);
-                upsert_ids.push(u.id);
-            } else if known.remove(&u.id) {
+            } else if known.contains(&u.id) {
+                Arc::make_mut(known).remove(&u.id);
                 removal_ids.push(u.id);
             }
         }
@@ -351,7 +438,8 @@ impl TickBatch {
             if partial && r.change_seq <= snap_seq {
                 continue;
             }
-            if known.remove(&r.id) {
+            if known.contains(&r.id) {
+                Arc::make_mut(known).remove(&r.id);
                 removal_ids.push(r.id);
             }
         }
@@ -361,16 +449,22 @@ impl TickBatch {
         if removal_ids.len() > 1 && !removal_ids.is_sorted() {
             removal_ids.sort_unstable();
         }
+        if upsert_indices.len() == self.upserts.len() && self.matches_full_removals(&removal_ids) {
+            return Some(self.full_template().clone());
+        }
+        let upsert_ids: Vec<u64> = upsert_indices
+            .iter()
+            .map(|&idx| self.upserts[idx].id)
+            .collect();
         let key = DeltaCacheKey::Lists {
             upserts: upsert_ids,
-            removals: removal_ids.clone(),
+            removals: removal_ids,
         };
         if let Some(hit) = self
             .subset_cache
             .read()
             .unwrap_or_else(|e| e.into_inner())
             .get(&key)
-            .cloned()
         {
             return Some(hit);
         }
@@ -378,15 +472,13 @@ impl TickBatch {
             .iter()
             .map(|&idx| &*self.upserts[idx].entity)
             .collect();
-        let frame = Arc::new(SeqFrame::delta(1, Some(&upsert_refs), Some(&removal_ids)));
+        let frame = Arc::new(SeqFrame::delta(
+            1,
+            Some(&upsert_refs),
+            Some(key.removals_slice()),
+        ));
         let mut cache = self.subset_cache.write().unwrap_or_else(|e| e.into_inner());
-        if let Some(existing) = cache.get(&key) {
-            return Some(existing.clone());
-        }
-        if cache.len() < MAX_SUBSET_CACHE_ENTRIES {
-            cache.insert(key, frame.clone());
-        }
-        Some(frame)
+        Some(cache.insert_if_room(key, frame))
     }
 }
 
@@ -500,14 +592,14 @@ mod tests {
         );
 
         let a = area();
-        let mut k1 = HashSet::new();
-        let mut k2 = HashSet::new();
+        let mut k1 = Arc::new(HashSet::new());
+        let mut k2 = Arc::new(HashSet::new());
         // Two sessions with the same subset share the exact same Arc<SeqFrame>.
         let f1 = batch.delta_for(&a, &mut k1, 4).unwrap();
         let f2 = batch.delta_for(&a, &mut k2, 4).unwrap();
         assert!(Arc::ptr_eq(&f1, &f2));
-        assert_eq!(k1, HashSet::from([1]));
-        assert_eq!(k2, HashSet::from([1]));
+        assert_eq!(*k1, HashSet::from([1]));
+        assert_eq!(*k2, HashSet::from([1]));
 
         let msg1 = decode_server(&f1.with_seq(10)).unwrap();
         let msg2 = decode_server(&f2.with_seq(77)).unwrap();
@@ -523,7 +615,144 @@ mod tests {
         assert_eq!(d1.upserts.as_ref().unwrap()[0].id, 1);
 
         // Partial overlap: snap_seq=5 skips e1 (change_seq=5), and e2 is outside area -> None.
-        let mut k3 = HashSet::new();
+        let mut k3 = Arc::new(HashSet::new());
         assert!(batch.delta_for(&a, &mut k3, 5).is_none());
+    }
+
+    #[test]
+    fn bounds_disjoint_from_and_cow_known_preservation() {
+        let upserts = vec![
+            TickUpsert {
+                id: 1,
+                change_seq: 1,
+                entity: Arc::new(entity(1, 100.0, 100.0)),
+                global: false,
+            },
+            TickUpsert {
+                id: 2,
+                change_seq: 2,
+                entity: Arc::new(entity(2, 200.0, 200.0)),
+                global: false,
+            },
+        ];
+        let batch = TickBatch::from_changes(1, 2, upserts, vec![]);
+
+        let far = Area {
+            rect: Rect {
+                min_x: 1000.0,
+                min_y: 1000.0,
+                max_x: 2000.0,
+                max_y: 2000.0,
+            },
+        };
+        assert!(batch.non_global_bounds.unwrap().disjoint_from(&far));
+        // Exclusive max boundary: entity at x=200 is disjoint from [0, 200).
+        let touch_max = Area {
+            rect: Rect {
+                min_x: 0.0,
+                min_y: 0.0,
+                max_x: 100.0,
+                max_y: 100.0,
+            },
+        };
+        assert!(batch.non_global_bounds.unwrap().disjoint_from(&touch_max));
+
+        let mut empty_known = Arc::new(HashSet::new());
+        let shared = empty_known.clone();
+        assert!(batch.delta_for(&far, &mut empty_known, 0).is_none());
+        assert!(Arc::ptr_eq(&empty_known, &shared), "CoW preserved on no-op");
+
+        // When entities are already in `known`, updating them inside `area` does not clone `known`.
+        let inside = Area {
+            rect: Rect {
+                min_x: 0.0,
+                min_y: 0.0,
+                max_x: 500.0,
+                max_y: 500.0,
+            },
+        };
+        let mut already_known = Arc::new(HashSet::from([1u64, 2u64]));
+        let shared_known = already_known.clone();
+        let f = batch.delta_for(&inside, &mut already_known, 0).unwrap();
+        assert!(Arc::ptr_eq(&already_known, &shared_known));
+        assert!(Arc::ptr_eq(&f, batch.full_template()));
+    }
+
+    #[test]
+    fn subset_cache_enforces_entry_cap_and_byte_budget() {
+        // 1. Entry cap (MAX_SUBSET_CACHE_ENTRIES = 64) via > 64 distinct single-entity subsets.
+        let upserts: Vec<TickUpsert> = (0..100u64)
+            .map(|i| TickUpsert {
+                id: i + 1,
+                change_seq: i + 1,
+                entity: Arc::new(entity(i + 1, (i as f32) * 1000.0, 0.0)),
+                global: false,
+            })
+            .collect();
+        let batch = TickBatch::from_changes(1, 100, upserts, vec![]);
+        for i in 0..100u64 {
+            let x = (i as f32) * 1000.0;
+            let a = Area {
+                rect: Rect {
+                    min_x: x - 10.0,
+                    min_y: -10.0,
+                    max_x: x + 10.0,
+                    max_y: 10.0,
+                },
+            };
+            let mut k = Arc::new(HashSet::new());
+            let frame = batch.delta_for(&a, &mut k, 0).unwrap();
+            let decoded = decode_server(&frame.with_seq(1)).unwrap();
+            let Some(ServerBody::Delta(d)) = decoded.body else {
+                panic!("expected Delta");
+            };
+            assert_eq!(d.upserts.unwrap()[0].id, i + 1);
+        }
+        let (entries, bytes) = batch.subset_cache_stats();
+        assert_eq!(entries, MAX_SUBSET_CACHE_ENTRIES);
+        assert!(bytes <= MAX_SUBSET_CACHE_BYTES);
+
+        // 2. Byte budget (MAX_SUBSET_CACHE_BYTES = 256 KiB): large Weather entities exceed 256 KiB
+        //    well before 64 entries.
+        let big_upserts: Vec<TickUpsert> = (0..64u64)
+            .map(|i| {
+                let mut e = entity(i + 1, (i as f32) * 1000.0, 0.0);
+                e.payload = Some(Payload::Aircraft(Box::new(
+                    itaverso_proto::live::Aircraft {
+                        icao24: i as u32,
+                        callsign: Some("X".repeat(20_000)),
+                        type_code: Some("A320".into()),
+                        on_ground: false,
+                    },
+                )));
+                TickUpsert {
+                    id: i + 1,
+                    change_seq: i + 1,
+                    entity: Arc::new(e),
+                    global: false,
+                }
+            })
+            .collect();
+        let big_batch = TickBatch::from_changes(1, 64, big_upserts, vec![]);
+        for i in 0..30u64 {
+            let x = (i as f32) * 1000.0;
+            let a = Area {
+                rect: Rect {
+                    min_x: x - 10.0,
+                    min_y: -10.0,
+                    max_x: x + 10.0,
+                    max_y: 10.0,
+                },
+            };
+            let mut k = Arc::new(HashSet::new());
+            let frame = big_batch.delta_for(&a, &mut k, 0).unwrap();
+            assert!(!frame.as_bytes().is_empty());
+        }
+        let (entries, bytes) = big_batch.subset_cache_stats();
+        assert!(entries < MAX_SUBSET_CACHE_ENTRIES, "entries={entries}");
+        assert!(
+            bytes <= MAX_SUBSET_CACHE_BYTES,
+            "bytes={bytes} exceeded {MAX_SUBSET_CACHE_BYTES}"
+        );
     }
 }

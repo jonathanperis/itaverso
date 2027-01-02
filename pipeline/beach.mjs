@@ -28,6 +28,7 @@ const STRETCHES = [
 const ZONES = [[-49.75, -48.95, 106, 1], [-49.75, -48.25, 92, 1], [-48.45, -46.0, 62], [-45.7, -44.4, 16], [-37.8, -35.9, 38], [-30.9, -29.2, 46], [-29.4, -28.1, 40], [-28.6, -27.2, 26], [-31.9, -31.2, 62]].map(([a, b, m, full]) => [a * CELL_PX, b * CELL_PX, m * 4, full ?? 0]);
 const STREAMS = [-48.32, -47.76, -46.77, -27.87].map((c) => c * CELL_PX);
 const s01 = (v) => (v <= 0 ? 0 : v >= 1 ? 1 : v * v * (3 - 2 * v));
+const CACHE_MAX = 65536;
 const cache = new Map();
 /** { y, fill, w } at canvas X: the line's canvas Y, the fill depth in px, the strength 0..1; null off the stretches. */
 export function beachLine(X) {
@@ -42,9 +43,15 @@ export function beachLine(X) {
     const wiggle = 6 * Math.sin(X / 91) + 4 * Math.sin(X / 37.3) + 2 * Math.sin(X / 13.7);
     r = { y: coastPy(X) + off + wiggle, fill, w: s01(Math.min(X - k[0][0], k[k.length - 1][0] - X) / FADE) };
   }
+  if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value);
   cache.set(X, r);
   return r;
 }
+
+let cachedStreamY = NaN;
+const cachedStreamMid = new Float64Array(STREAMS.length);
+const cachedStreamHalfBase = new Float64Array(STREAMS.length);
+
 /** The sand zone at (X, Y), `d` px seaward of the line (negative: landward): writes [w, stream, full] into `out` and returns true, or returns false off the zones. */
 export function sandZoneInto(X, Y, d, out) {
   let w = 0, full = 0, any = false;
@@ -59,13 +66,20 @@ export function sandZoneInto(X, Y, d, out) {
     if (fe > full) full = fe;
   }
   if (!any) return false;
+  if (Y !== cachedStreamY) {
+    cachedStreamY = Y;
+    const sCommon = 9 * Math.sin(Y / 23.7) + 3 * Math.sin(Y / 9.1);
+    for (let i = 0; i < STREAMS.length; i++) {
+      const s = STREAMS[i];
+      cachedStreamMid[i] = s + 20 * Math.sin(Y / 61 + s) + sCommon;
+      cachedStreamHalfBase[i] = 5 + 3 * Math.sin(Y / 37 + s);
+    }
+  }
   let stream = 0;
+  const dAdd = 8 * s01((d + 60) / 60);
   // narrow, meandering and of uneven width, with soft banks; wider at the sea (d near 0)
   for (let i = 0; i < STREAMS.length; i++) {
-    const s = STREAMS[i];
-    const mid = s + 20 * Math.sin(Y / 61 + s) + 9 * Math.sin(Y / 23.7) + 3 * Math.sin(Y / 9.1);
-    const half = 5 + 3 * Math.sin(Y / 37 + s) + 8 * s01((d + 60) / 60);
-    const st = 1 - s01((Math.abs(X - mid) - half) / 16);
+    const st = 1 - s01((Math.abs(X - cachedStreamMid[i]) - (cachedStreamHalfBase[i] + dAdd)) / 16);
     if (st > stream) stream = st;
   }
   out[0] = w; out[1] = stream; out[2] = full;

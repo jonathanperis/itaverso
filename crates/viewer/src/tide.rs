@@ -35,6 +35,8 @@
 //! with fixed ones, with or without a live server ([`parse_override`]). Without either the layer
 //! is hidden and the map looks as before.
 
+use std::sync::OnceLock;
+
 use bevy::asset::RenderAssetUsages;
 use bevy::mesh::{Indices, Mesh2d, MeshVertexBufferLayoutRef, PrimitiveTopology};
 use bevy::prelude::*;
@@ -87,9 +89,10 @@ const FADE_TO_SCALE: f32 = 20.0;
 /// The shoreline asset (see `pipeline/build_shore.mjs` for the format).
 const SHORE_BIN: &[u8] = include_bytes!("../data/shore.bin");
 
-/// Parses the embedded shoreline asset once for any layer that follows the waterline.
-pub fn load_shore() -> Vec<Vec<ShorePoint>> {
-    parse_shore(SHORE_BIN).unwrap_or_default()
+/// Parses the embedded shoreline asset once and shares it across layers (`tide`, `beach_life`).
+pub fn shared_shore() -> &'static [Vec<ShorePoint>] {
+    static SHORE_LINES: OnceLock<Vec<Vec<ShorePoint>>> = OnceLock::new();
+    SHORE_LINES.get_or_init(|| parse_shore(SHORE_BIN).unwrap_or_default())
 }
 
 /// One resampled point of a beach's OSM shoreline.
@@ -414,7 +417,7 @@ pub fn setup(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<TideMaterial>>,
 ) {
-    let lines = parse_shore(SHORE_BIN).unwrap_or_default();
+    let lines = shared_shore();
     let points = lines.iter().map(Vec::len).sum();
     let material = materials.add(TideMaterial {
         params: TideParams::default(),
@@ -422,7 +425,7 @@ pub fn setup(
     });
     let entity = commands
         .spawn((
-            Mesh2d(meshes.add(strip_mesh(&lines))),
+            Mesh2d(meshes.add(strip_mesh(lines))),
             MeshMaterial2d(material.clone()),
             Transform::from_xyz(0.0, 0.0, TIDE_Z),
             Visibility::Hidden,
@@ -538,6 +541,12 @@ pub fn update(
                 mat.depth = occlusion.target.clone();
             }
         }
+    } else if materials
+        .get(&layer.material)
+        .is_some_and(|mat| mat.depth != occlusion.target)
+        && let Some(mut mat) = materials.get_mut(&layer.material)
+    {
+        mat.depth = occlusion.target.clone();
     }
     let v = if on {
         Visibility::Inherited

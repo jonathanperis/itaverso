@@ -33,16 +33,55 @@ function loadCoast() {
 let COAST = null;
 const coast = () => (COAST ??= loadCoast());
 
+const COAST_BUCKET_PX = 256;
+const coastIndexCache = new WeakMap();
+function getCoastBuckets(segs) {
+  let idx = coastIndexCache.get(segs);
+  if (idx) return idx;
+  const buckets = new Map();
+  for (let i = 0; i < segs.length; i++) {
+    const seg = segs[i], ax = seg[0], bx = seg[2];
+    if (ax === bx) continue;
+    const xLo = ax < bx ? ax : bx, xHi = ax < bx ? bx : ax;
+    const b0 = Math.floor(xLo / COAST_BUCKET_PX), b1 = Math.floor(xHi / COAST_BUCKET_PX);
+    for (let b = b0; b <= b1; b++) {
+      let arr = buckets.get(b);
+      if (!arr) { arr = []; buckets.set(b, arr); }
+      arr.push(seg);
+    }
+  }
+  idx = buckets;
+  coastIndexCache.set(segs, idx);
+  return idx;
+}
+
 /** Binary sea mask (Uint8, w x h) of the canvas region at (X0, Y0). */
 export function seaBinary(X0, Y0, w, h, segs = coast()) {
   const m = new Uint8Array(w * h);
-  const near = segs.filter(([ax, , bx]) => Math.max(ax, bx) >= X0 && Math.min(ax, bx) <= X0 + w);
+  const buckets = getCoastBuckets(segs);
   const ys = [];
+  let lastBk = NaN, near = null;
   for (let x = 0; x < w; x++) {
     const X = X0 + x + 0.5;
+    const bk = Math.floor(X / COAST_BUCKET_PX);
+    if (bk !== lastBk) {
+      lastBk = bk;
+      near = buckets.get(bk) || null;
+    }
+    if (!near) {
+      for (let y = 0; y < h; y++) m[y * w + x] = 1;
+      continue;
+    }
     ys.length = 0;
-    for (const [ax, ay, bx, by] of near) if ((ax > X) !== (bx > X)) ys.push(ay + ((X - ax) * (by - ay)) / (bx - ax));
-    ys.sort((a, b) => a - b);
+    for (let i = 0; i < near.length; i++) {
+      const seg = near[i], ax = seg[0], bx = seg[2];
+      if ((ax > X) !== (bx > X)) ys.push(seg[1] + ((X - ax) * (seg[3] - seg[1])) / (bx - ax));
+    }
+    if (!ys.length) {
+      for (let y = 0; y < h; y++) m[y * w + x] = 1;
+      continue;
+    }
+    if (ys.length > 1) ys.sort((a, b) => a - b);
     // walk the column from the bottom: below the last crossing is sea
     let k = ys.length, sea = true;
     for (let y = h - 1; y >= 0; y--) {
@@ -85,25 +124,93 @@ export function chamfer(mask, w, h, cap) {
   return d;
 }
 
+let _blurTmp = new Float32Array(0);
+let _blurCol = new Float64Array(0);
+
 /** Separable box blur (radius r) of a w x h float image; pixels outside count as `edge`. */
 export function boxBlur(src, w, h, r, edge = 0) {
-  const tmp = new Float32Array(w * h), out = new Float32Array(w * h), n = 2 * r + 1;
+  const nPx = w * h;
+  if (_blurTmp.length < nPx) _blurTmp = new Float32Array(nPx);
+  if (_blurCol.length < w) _blurCol = new Float64Array(w);
+  const tmp = _blurTmp, colSum = _blurCol;
+  const out = new Float32Array(nPx);
+  const invN = 1 / (2 * r + 1);
+  const xInit = Math.min(r, w);
+  const xLeftEnd = Math.min(w, r);
+  const xMidEnd = Math.max(xLeftEnd, w - r);
+
+  // Horizontal pass
   for (let y = 0; y < h; y++) {
-    let s = edge * r;
-    for (let x = 0; x < r; x++) s += x < w ? src[y * w + x] : edge;
-    for (let x = 0; x < w; x++) {
-      s += x + r < w ? src[y * w + x + r] : edge;
-      tmp[y * w + x] = s / n;
-      s -= x - r >= 0 ? src[y * w + x - r] : edge;
+    const ro = y * w;
+    let s = edge * (r + (r > w ? r - w : 0));
+    for (let x = 0; x < xInit; x++) s += src[ro + x];
+    for (let x = 0; x < xLeftEnd; x++) {
+      s += x + r < w ? src[ro + x + r] : edge;
+      tmp[ro + x] = s * invN;
+      s -= edge;
+    }
+    for (let x = xLeftEnd; x < xMidEnd; x++) {
+      s += src[ro + x + r];
+      tmp[ro + x] = s * invN;
+      s -= src[ro + x - r];
+    }
+    for (let x = xMidEnd; x < w; x++) {
+      s += edge;
+      tmp[ro + x] = s * invN;
+      s -= x - r >= 0 ? src[ro + x - r] : edge;
     }
   }
-  for (let x = 0; x < w; x++) {
-    let s = edge * r;
-    for (let y = 0; y < r; y++) s += y < h ? tmp[y * w + x] : edge;
-    for (let y = 0; y < h; y++) {
-      s += y + r < h ? tmp[(y + r) * w + x] : edge;
-      out[y * w + x] = s / n;
-      s -= y - r >= 0 ? tmp[(y - r) * w + x] : edge;
+
+  // Vertical pass: row-major (y outer, x inner) with L1-resident colSum sliding accumulator
+  const yInit = Math.min(r, h);
+  const initEdge = edge * (r + (r > h ? r - h : 0));
+  for (let x = 0; x < w; x++) colSum[x] = initEdge;
+  for (let y = 0; y < yInit; y++) {
+    const ro = y * w;
+    for (let x = 0; x < w; x++) colSum[x] += tmp[ro + x];
+  }
+  const yTopEnd = Math.min(h, r);
+  const yMidEnd = Math.max(yTopEnd, h - r);
+  for (let y = 0; y < yTopEnd; y++) {
+    const outOff = y * w;
+    if (y + r < h) {
+      const addOff = (y + r) * w;
+      for (let x = 0; x < w; x++) {
+        const v = colSum[x] + tmp[addOff + x];
+        out[outOff + x] = v * invN;
+        colSum[x] = v - edge;
+      }
+    } else {
+      for (let x = 0; x < w; x++) {
+        const v = colSum[x] + edge;
+        out[outOff + x] = v * invN;
+        colSum[x] = v - edge;
+      }
+    }
+  }
+  for (let y = yTopEnd; y < yMidEnd; y++) {
+    const addOff = (y + r) * w, subOff = (y - r) * w, outOff = y * w;
+    for (let x = 0; x < w; x++) {
+      const v = colSum[x] + tmp[addOff + x];
+      out[outOff + x] = v * invN;
+      colSum[x] = v - tmp[subOff + x];
+    }
+  }
+  for (let y = yMidEnd; y < h; y++) {
+    const outOff = y * w;
+    if (y - r >= 0) {
+      const subOff = (y - r) * w;
+      for (let x = 0; x < w; x++) {
+        const v = colSum[x] + edge;
+        out[outOff + x] = v * invN;
+        colSum[x] = v - tmp[subOff + x];
+      }
+    } else {
+      for (let x = 0; x < w; x++) {
+        const v = colSum[x] + edge;
+        out[outOff + x] = v * invN;
+        colSum[x] = v - edge;
+      }
     }
   }
   return out;

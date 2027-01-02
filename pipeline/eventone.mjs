@@ -70,15 +70,23 @@ export function applyShifts(rgb, i, j, shifts, size = CELL_PX) {
   for (let y = 0; y < size; y++) {
     const v = (y + 0.5) / size - 0.5, y0 = v < 0 ? 0 : 1, fy = v < 0 ? v + 1 : v;
     for (let x = 0; x < size; x++) {
-      const u = (x + 0.5) / size - 0.5, x0 = u < 0 ? 0 : 1, fx = u < 0 ? u + 1 : u;
-      const p = (y * size + x) * 3, k = green(rgb[p], rgb[p + 1], rgb[p + 2]);
-      const a = sh[y0 * 3 + x0], b = sh[y0 * 3 + x0 + 1], c = sh[y0 * 3 + 3 + x0], d = sh[y0 * 3 + 4 + x0];
-      for (let q = 0; q < 3; q++) {
-        const t = rgb[p + q];
-        const f = (a[q] * (1 - fx) + b[q] * fx) * (1 - fy) + (c[q] * (1 - fx) + d[q] * fx) * fy;
-        const o = t + k * f;
-        out[p + q] = o < 0 ? 0 : o > 255 ? 255 : Math.round(o);
+      const p = (y * size + x) * 3;
+      const r = rgb[p], g = rgb[p + 1], b = rgb[p + 2];
+      const k = green(r, g, b);
+      if (k === 0) {
+        out[p] = r; out[p + 1] = g; out[p + 2] = b;
+        continue;
       }
+      const u = (x + 0.5) / size - 0.5, x0 = u < 0 ? 0 : 1, fx = u < 0 ? u + 1 : u;
+      const a = sh[y0 * 3 + x0], sb = sh[y0 * 3 + x0 + 1], c = sh[y0 * 3 + 3 + x0], d = sh[y0 * 3 + 4 + x0];
+      const mfx = 1 - fx, mfy = 1 - fy;
+      const f0 = (a[0] * mfx + sb[0] * fx) * mfy + (c[0] * mfx + d[0] * fx) * fy;
+      const f1 = (a[1] * mfx + sb[1] * fx) * mfy + (c[1] * mfx + d[1] * fx) * fy;
+      const f2 = (a[2] * mfx + sb[2] * fx) * mfy + (c[2] * mfx + d[2] * fx) * fy;
+      const o0 = r + k * f0, o1 = g + k * f1, o2 = b + k * f2;
+      out[p] = o0 < 0 ? 0 : o0 > 255 ? 255 : Math.round(o0);
+      out[p + 1] = o1 < 0 ? 0 : o1 > 255 ? 255 : Math.round(o1);
+      out[p + 2] = o2 < 0 ? 0 : o2 > 255 ? 255 : Math.round(o2);
     }
   }
   return out;

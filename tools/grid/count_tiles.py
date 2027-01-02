@@ -70,8 +70,10 @@ def _subtract_intervals(base, sub):
 
 def shares(polys):
     """{(i, j): fraction of the cell's sample points inside the area}"""
-    xs = [p[0] for poly in polys for p in poly[0]]
-    ys = [p[1] for poly in polys for p in poly[0]]
+    xs = [p[0] for poly in polys if poly for p in poly[0]]
+    ys = [p[1] for poly in polys if poly for p in poly[0]]
+    if not xs or not ys:
+        return {}
     i0, j0 = g.px_to_cell(min(xs), min(ys))
     i1, j1 = g.px_to_cell(max(xs), max(ys))
     c = g.CELL_PX
@@ -113,14 +115,14 @@ def shares(polys):
                 if not oxs:
                     continue
                 oxs.sort()
-                cur = [(oxs[k], oxs[k + 1]) for k in range(0, len(oxs), 2) if oxs[k] < oxs[k + 1]]
+                cur = [(oxs[k], oxs[k + 1]) for k in range(0, len(oxs) - 1, 2) if oxs[k] < oxs[k + 1]]
                 if not cur:
                     continue
                 for ri, hxs in rmap.items():
                     if ri == 0:
                         continue
                     hxs.sort()
-                    sub = [(hxs[k], hxs[k + 1]) for k in range(0, len(hxs), 2) if hxs[k] < hxs[k + 1]]
+                    sub = [(hxs[k], hxs[k + 1]) for k in range(0, len(hxs) - 1, 2) if hxs[k] < hxs[k + 1]]
                     if sub:
                         cur = _subtract_intervals(cur, sub)
                         if not cur:
@@ -166,11 +168,15 @@ def shares(polys):
 
 
 def pyramid(cells):
+    if not cells:
+        return 0, 0, []
     c = g.CELL_PX
     ii = [k[0] for k in cells]
     jj = [k[1] for k in cells]
-    w = (max(ii) - min(ii) + 1) * c
-    h = (max(jj) - min(jj) + 1) * c
+    min_i, max_i = min(ii), max(ii)
+    min_j, max_j = min(jj), max(jj)
+    w = (max_i - min_i + 1) * c
+    h = (max_j - min_j + 1) * c
     zmax = max(0, math.ceil(math.log2(max(w, h) / g.PYR_TILE_PX)))
     levels = []
     for z in range(zmax, -1, -1):
@@ -179,9 +185,10 @@ def pyramid(cells):
         # tiles that hold content (others are never written)
         occ = set()
         t = g.PYR_TILE_PX
+        cs = c * s
         for i, j in cells:
-            x0, y0 = (i - min(ii)) * c * s, (j - min(jj)) * c * s
-            x1, y1 = x0 + c * s, y0 + c * s
+            x0, y0 = (i - min_i) * cs, (j - min_j) * cs
+            x1, y1 = x0 + cs, y0 + cs
             for tx in range(math.floor(x0 / t), math.ceil(x1 / t)):
                 for ty in range(math.floor(y0 / t), math.ceil(y1 / t)):
                     occ.add((tx, ty))

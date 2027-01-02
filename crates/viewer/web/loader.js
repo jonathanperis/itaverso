@@ -28,8 +28,8 @@
 import { formatView, getParam, withParam } from './viewurl.js';
 import { initPlaces, validId } from './places.js';
 import { initSearch, parseList } from './search.js';
-import { coarseBrowser, createReporter, reportUrl } from './report.js';
-import { detectBrowserTier } from './tier.js';
+import { coarseBrowser, createReporter, reportUrl, resolveLiveUrl } from './report.js';
+import { detectBrowserTier, hasWebGL2Support } from './tier.js';
 
 const q = new URLSearchParams(location.search);
 const forced = q.get('backend');
@@ -59,7 +59,15 @@ const state = {
   contextLost: 0,
   bench: null,
   view: null,
+  limits: -1,
 };
+const MAX_ERRORS = 32;
+function pushError(msg) {
+  state.errors.push(String(msg));
+  if (state.errors.length > MAX_ERRORS) {
+    state.errors.splice(0, state.errors.length - MAX_ERRORS);
+  }
+}
 
 // ---------------------------------------------------------------- language
 // PT-BR is the main language and EN the second (#44). The choice comes from ?lang=pt|en, then the
@@ -177,21 +185,24 @@ let revealTimer = 0;
 
 // ---------------------------------------------------------------- credit line
 // Shown when the map appears, then collapsed to the ⓘ button after 5 s or at the first interaction.
+let creditTimer = 0;
+const COLLAPSE_EVENTS = ['pointerdown', 'wheel', 'keydown'];
 function collapseCredit() {
+  clearTimeout(creditTimer);
+  creditTimer = 0;
+  for (const ev of COLLAPSE_EVENTS) window.removeEventListener(ev, onFirstInteraction);
   const box = document.querySelector('.credit');
   if (!box || box.classList.contains('min')) return;
   box.classList.add('min');
   $('credit-line')?.setAttribute('inert', '');
 }
-const COLLAPSE_EVENTS = ['pointerdown', 'wheel', 'keydown'];
 function onFirstInteraction(e) {
   // Interacting with the credit line itself (e.g. following the © OpenStreetMap link) must not hide it.
   if (e.target instanceof Element && e.target.closest('.credit')) return;
-  for (const ev of COLLAPSE_EVENTS) window.removeEventListener(ev, onFirstInteraction);
   collapseCredit();
 }
 function scheduleCreditCollapse() {
-  setTimeout(collapseCredit, 5000);
+  creditTimer = setTimeout(collapseCredit, 5000);
   for (const ev of COLLAPSE_EVENTS) window.addEventListener(ev, onFirstInteraction, { passive: true });
 }
 // `?b=` on load: open that place once the map is up; without `?view=`, centre the map on it
@@ -201,7 +212,7 @@ function openPendingPlace() {
   pendingPlace = null;
   places.open(id, { center: getParam(location.search, 'view') == null })
     .then((ok) => { if (ok === false) writePlaceUrl(null); })
-    .catch((e) => state.errors.push(`places: ${e}`));
+    .catch((e) => pushError(`places: ${e}`));
 }
 function reveal() {
   if (root.dataset.phase !== 'loading') return;
@@ -215,7 +226,7 @@ function reveal() {
   }, reduceMotion.matches ? 0 : 250);
 }
 function fail(why) {
-  state.errors.push(String(why));
+  pushError(why);
   if (root.dataset.phase === 'map') return;
   reporter.error('backend_init_failure', state.backend || 'none');
   setPhase('failed');
@@ -408,8 +419,61 @@ try { label = makeLabel(); } catch { label = null; }
 
 // ---------------------------------------------------------------- map tiles (#135)
 const TILE_CONCURRENCY = 6;
-const readyTiles = []; // decoded colour tiles waiting for wasm upload
-const readyDepthTiles = []; // decoded depth tiles (#68) waiting for wasm upload
+const MAX_READY = 12;
+const EMPTY_U32 = new Uint32Array(0);
+const EMPTY_U8 = new Uint8Array(0);
+const KEY_X_MUL = 0x100000; // 2^20
+const KEY_Z_MUL = 0x10000000000; // 2^40
+const packTileKey = (z, x, y) => z * KEY_Z_MUL + x * KEY_X_MUL + y;
+
+function createReadyQueue() {
+  let buf = [];
+  let head = 0;
+  return {
+    get size() { return buf.length - head; },
+    push(t) { buf.push(t); },
+    shift() {
+      if (head >= buf.length) return null;
+      const item = buf[head];
+      buf[head] = undefined;
+      head++;
+      if (head >= buf.length) {
+        buf.length = 0;
+        head = 0;
+      } else if (head >= 16 && head * 2 >= buf.length) {
+        buf = buf.slice(head);
+        head = 0;
+      }
+      return item;
+    },
+    rankAndPrune(wantedRank) {
+      if (head >= buf.length) return 0;
+      const keep = [];
+      let dropped = 0;
+      for (let i = head; i < buf.length; i++) {
+        const t = buf[i];
+        if (wantedRank.has(packTileKey(t.z, t.x, t.y))) keep.push(t);
+        else dropped++;
+      }
+      keep.sort((a, b) => wantedRank.get(packTileKey(a.z, a.x, a.y)) - wantedRank.get(packTileKey(b.z, b.x, b.y)));
+      buf = keep;
+      head = 0;
+      return dropped;
+    },
+  };
+}
+
+function updateWantedRank(wantedRank, keys) {
+  wantedRank.clear();
+  for (let i = 0; i + 2 < keys.length; i += 3) {
+    wantedRank.set(packTileKey(keys[i], keys[i + 1], keys[i + 2]), i);
+  }
+}
+
+const readyTiles = createReadyQueue(); // decoded colour tiles waiting for wasm upload
+const tileWantedRank = new Map();
+const readyDepthTiles = createReadyQueue(); // decoded depth tiles (#68) waiting for wasm upload
+const depthWantedRank = new Map();
 let takenTile = null;
 let takenDepthTile = null;
 let tileLoader = null;
@@ -423,37 +487,121 @@ let pendingDepthManifest = null;
 // `?tiles=local` forces the local copy.
 const TILE_HOST = q.get('tiles') === 'local'
   ? '' : (document.querySelector('meta[name="itaverso-tiles"]')?.content || '').replace(/\/+$/, '');
-function startTileChannel({ base, pathPrefix, concurrency, premultiply = false, ready, onError }) {
+function startTileChannel({ base, pathPrefix, concurrency, premultiply = false, ready, wantedRank, onError }) {
   const host = TILE_HOST;
-  const onTile = (t) => ready.push(t);
-  const onMain = () => import('./tiles.js')
-    .then(({ createTileLoader }) => createTileLoader({ base, host, pathPrefix, concurrency, premultiply, onTile, onError }));
-  return new Promise((resolve) => {
+  let delegate = null;
+  let lastManifest = null;
+  let lastWant = null;
+  let fallingBack = false;
+
+  const handleTile = (t) => {
+    if (!wantedRank.has(packTileKey(t.z, t.x, t.y))) {
+      delegate?.ack(1);
+      return;
+    }
+    ready.push(t);
+  };
+
+  const onMain = () => import('./tiles.js').then(({ createTileLoader }) => {
+    const loader = createTileLoader({
+      base,
+      host,
+      pathPrefix,
+      concurrency,
+      maxReady: MAX_READY,
+      initialUnconsumed: ready.size,
+      premultiply,
+      onTile: handleTile,
+      onError,
+    });
+    return {
+      want: (keys) => loader.want(keys),
+      setManifest: (text) => { if (host) loader.setManifest(text); },
+      ack: (n) => loader.ack(n),
+    };
+  });
+
+  const facade = {
+    want(keys) {
+      lastWant = keys;
+      delegate?.want(keys);
+    },
+    setManifest(text) {
+      lastManifest = text;
+      delegate?.setManifest(text);
+    },
+    ack(n) {
+      if (n > 0) delegate?.ack(n);
+    },
+  };
+
+  function swapToMain(brokenWorker) {
+    if (fallingBack) return;
+    fallingBack = true;
+    if (brokenWorker) {
+      brokenWorker.onmessage = null;
+      brokenWorker.onerror = null;
+      try { brokenWorker.terminate(); } catch { /* ignore */ }
+    }
+    delegate = null;
+    onMain().then((mainDelegate) => {
+      delegate = mainDelegate;
+      if (lastManifest) mainDelegate.setManifest(lastManifest);
+      if (lastWant) mainDelegate.want(lastWant);
+    }).catch((e) => pushError(`${pathPrefix} fallback: ${e}`));
+  }
+
+  return new Promise((resolve, reject) => {
     let w;
-    try { w = new Worker('./tile-worker.js', { type: 'module' }); } catch { resolve(onMain()); return; }
-    const giveUp = () => { clearTimeout(timer); w.terminate(); resolve(onMain()); };
+    try { w = new Worker('./tile-worker.js', { type: 'module' }); } catch {
+      onMain().then((d) => { delegate = d; resolve(facade); }, reject);
+      return;
+    }
+    let settled = false;
+    const giveUp = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      w.onmessage = null;
+      w.onerror = null;
+      try { w.terminate(); } catch { /* ignore */ }
+      onMain().then((d) => { delegate = d; resolve(facade); }, reject);
+    };
     const timer = setTimeout(giveUp, 4000);
     w.onerror = giveUp;
     w.onmessage = (e) => {
       const m = e.data;
-      if (m.type === 'tile') ready.push(m);
-      else if (m.type === 'tile_error') onError?.();
-      else if (m.type === 'ready') {
+      if (m.type === 'tile') {
+        handleTile(m);
+      } else if (m.type === 'tile_error') {
+        onError?.();
+      } else if (m.type === 'ready') {
+        if (settled) return;
+        settled = true;
         clearTimeout(timer);
-        resolve({
+        delegate = {
           want: (keys) => w.postMessage({ type: 'want', keys }),
           setManifest: (text) => { if (host) w.postMessage({ type: 'manifest', text }); },
-        });
-      } else if (m.type === 'unsupported') giveUp();
+          ack: (n) => { if (n > 0) w.postMessage({ type: 'ack', n }); },
+        };
+        w.onerror = (err) => {
+          pushError(`${pathPrefix} worker crashed: ${err?.message || 'error'}`);
+          swapToMain(w);
+        };
+        resolve(facade);
+      } else if (m.type === 'unsupported') {
+        giveUp();
+      }
     };
-    w.postMessage({ type: 'init', base, host, pathPrefix, concurrency, premultiply });
+    w.postMessage({ type: 'init', base, host, pathPrefix, concurrency, maxReady: MAX_READY, premultiply });
   });
 }
 
 function makeLayerChannel({ subPath, pathPrefix, concurrency = 4, premultiply = false }) {
   const ch = {
     manifestText: '',
-    ready: [],
+    ready: createReadyQueue(),
+    wantedRank: new Map(),
     taken: null,
     loader: null,
     pendingWant: null,
@@ -473,16 +621,19 @@ function makeLayerChannel({ subPath, pathPrefix, concurrency = 4, premultiply = 
         concurrency,
         premultiply,
         ready: ch.ready,
+        wantedRank: ch.wantedRank,
       }).then((l) => {
         ch.loader = l;
         if (ch.manifestText) l.setManifest(ch.manifestText);
         if (ch.pendingWant) l.want(ch.pendingWant);
         ch.pendingWant = null;
-      }).catch((e) => state.errors.push(`${pathPrefix} loader: ${e}`));
+      }).catch((e) => pushError(`${pathPrefix} loader: ${e}`));
     },
     want(keys) {
       const k = Array.from(keys);
-      rankReady(ch.ready, k);
+      updateWantedRank(ch.wantedRank, k);
+      const dropped = ch.ready.rankAndPrune(ch.wantedRank);
+      if (dropped > 0 && ch.loader) ch.loader.ack(dropped);
       if (!ch.enabled) return;
       if (ch.loader) ch.loader.want(k);
       else {
@@ -491,12 +642,14 @@ function makeLayerChannel({ subPath, pathPrefix, concurrency = 4, premultiply = 
       }
     },
     take() {
-      ch.taken = ch.ready.shift() ?? null;
+      ch.taken = ch.ready.shift();
       const t = ch.taken;
-      return new Uint32Array(t ? [t.z, t.x, t.y, t.w, t.h] : []);
+      if (!t) return EMPTY_U32;
+      ch.loader?.ack(1);
+      return new Uint32Array([t.z, t.x, t.y, t.w, t.h]);
     },
     pixels() {
-      const px = ch.taken ? new Uint8Array(ch.taken.buffer) : new Uint8Array(0);
+      const px = ch.taken ? new Uint8Array(ch.taken.buffer) : EMPTY_U8;
       ch.taken = null;
       return px;
     },
@@ -511,6 +664,7 @@ startTileChannel({
   pathPrefix: 't',
   concurrency: TILE_CONCURRENCY,
   ready: readyTiles,
+  wantedRank: tileWantedRank,
   onError: () => reporter.error('tile_fetch_failure', state.backend),
 }).then((l) => {
   tileLoader = l;
@@ -524,12 +678,11 @@ startTileChannel({
 // ---------------------------------------------------------------- live layers (#155)
 // `?live=` (local runs) or the deploy's <meta name="itaverso-live">. Neither: nothing happens.
 let live = null;
-const LIVE_HINT = q.get('live') ?? LIVE_META;
-if (LIVE_HINT) {
-  import('./live.js').then(({ liveUrl, createLiveSocket }) => {
-    const url = liveUrl(location.search, LIVE_META);
-    if (url) live = createLiveSocket({ url });
-  }).catch((e) => state.errors.push(`live: ${e}`));
+const LIVE_URL = resolveLiveUrl(location.search, LIVE_META)?.href ?? null;
+if (LIVE_URL) {
+  import('./live.js').then(({ createLiveSocket }) => {
+    live = createLiveSocket({ url: LIVE_URL });
+  }).catch((e) => pushError(`live: ${e}`));
 }
 
 // ---------------------------------------------------------------- URL state (#41)
@@ -539,14 +692,30 @@ if (LIVE_HINT) {
 const VIEW_DEBOUNCE_MS = 400;
 let userMoved = false;
 let viewTimer = 0;
+let lastViewAt = 0;
 function writeViewUrl() {
   clearTimeout(viewTimer);
+  viewTimer = 0;
   if (!state.view || q.get('bench')) return;
   const v = formatView(...state.view);
   if (getParam(location.search, 'view') === v) return;
   try {
     history.replaceState(history.state, '', location.pathname + withParam(location.search, 'view', v) + location.hash);
   } catch { /* some embedded browsers limit replaceState: the URL just stays as it was */ }
+}
+function scheduleViewUrl() {
+  lastViewAt = performance.now();
+  if (viewTimer) return;
+  const check = () => {
+    const left = VIEW_DEBOUNCE_MS - (performance.now() - lastViewAt);
+    if (left > 4) {
+      viewTimer = setTimeout(check, left);
+    } else {
+      viewTimer = 0;
+      writeViewUrl();
+    }
+  };
+  viewTimer = setTimeout(check, VIEW_DEBOUNCE_MS);
 }
 const markMoved = () => { userMoved = true; };
 // `?b=<osm id>` while the place panel is open (#42): set or cleared at once, also with replaceState
@@ -635,7 +804,7 @@ function setTide(json) {
   const el = $('tide-now');
   if (!el) return;
   let v = null;
-  try { v = JSON.parse(json); } catch (e) { state.errors.push(`tide: ${e}`); }
+  try { v = JSON.parse(json); } catch (e) { pushError(`tide: ${e}`); }
   if (!v || typeof v.level !== 'number' || !Number.isFinite(v.level)) { el.hidden = true; el.textContent = ''; return; }
   const level = levelFmt.format(v.level).replace('-', '−');
   const trend = v.trend > 0 ? t('tide-rising', 'Enchendo') : v.trend < 0 ? t('tide-falling', 'Vazando') : '';
@@ -643,41 +812,45 @@ function setTide(json) {
   el.hidden = false;
 }
 
-function rankReady(ready, keys) {
-  if (!ready.length) return;
-  const rank = new Map();
-  for (let i = 0; i + 2 < keys.length; i += 3) rank.set(`${keys[i]}/${keys[i + 1]}/${keys[i + 2]}`, i);
-  const keep = ready.filter((t) => rank.has(`${t.z}/${t.x}/${t.y}`));
-  keep.sort((a, b) => rank.get(`${a.z}/${a.x}/${a.y}`) - rank.get(`${b.z}/${b.x}/${b.y}`));
-  ready.length = 0;
-  ready.push(...keep);
-}
-
 // ---------------------------------------------------------------- wasm bridge
 let first = { tile: false, complete: false };
 const setReducedMotion = () => state.mod?.set_reduced_motion?.(reduceMotion.matches);
 reduceMotion.addEventListener?.('change', setReducedMotion);
+const zoomInBtn = $('zoom-in');
+const zoomOutBtn = $('zoom-out');
+const pinEl = $('pin');
+let vpW = window.innerWidth;
+let vpH = window.innerHeight;
+window.addEventListener('resize', () => {
+  vpW = window.innerWidth;
+  vpH = window.innerHeight;
+  placePin();
+}, { passive: true });
 window.itaverso = {
   // pyramid tile list (tiles/manifest.txt from crates/tiler), read once by the wasm at start
   manifestText: '',
   manifest() { return window.itaverso.manifestText; },
   labelSize() { return new Uint32Array(label ? [label.w, label.h] : [0, 0]); },
-  labelPixels() { return label ? label.px : new Uint8Array(0); },
+  labelPixels() { return label ? label.px : EMPTY_U8; },
   // flat [z, x, y, ...], most urgent first; a view into wasm memory, so copy it
   tileWant(keys) {
     const k = Array.from(keys);
     // decoded tiles that left the list are dropped, the rest are uploaded in priority order,
     // so the per-frame upload budget goes to the current view first
-    rankReady(readyTiles, k);
+    updateWantedRank(tileWantedRank, k);
+    const dropped = readyTiles.rankAndPrune(tileWantedRank);
+    if (dropped > 0 && tileLoader) tileLoader.ack(dropped);
     if (tileLoader) tileLoader.want(k); else pendingWant = k;
   },
   tileTake() {
-    takenTile = readyTiles.shift() ?? null;
+    takenTile = readyTiles.shift();
     const t = takenTile;
-    return new Uint32Array(t ? [t.z, t.x, t.y, t.w, t.h] : []);
+    if (!t) return EMPTY_U32;
+    tileLoader?.ack(1);
+    return new Uint32Array([t.z, t.x, t.y, t.w, t.h]);
   },
   tilePixels() {
-    const px = takenTile ? new Uint8Array(takenTile.buffer) : new Uint8Array(0);
+    const px = takenTile ? new Uint8Array(takenTile.buffer) : EMPTY_U8;
     takenTile = null;
     return px;
   },
@@ -686,16 +859,20 @@ window.itaverso = {
   depthManifest() { return window.itaverso.depthManifestText; },
   depthWant(keys) {
     const k = Array.from(keys);
-    rankReady(readyDepthTiles, k);
+    updateWantedRank(depthWantedRank, k);
+    const dropped = readyDepthTiles.rankAndPrune(depthWantedRank);
+    if (dropped > 0 && depthLoader) depthLoader.ack(dropped);
     if (depthLoader) depthLoader.want(k); else pendingDepthWant = k;
   },
   depthTake() {
-    takenDepthTile = readyDepthTiles.shift() ?? null;
+    takenDepthTile = readyDepthTiles.shift();
     const t = takenDepthTile;
-    return new Uint32Array(t ? [t.z, t.x, t.y, t.w, t.h] : []);
+    if (!t) return EMPTY_U32;
+    depthLoader?.ack(1);
+    return new Uint32Array([t.z, t.x, t.y, t.w, t.h]);
   },
   depthPixels() {
-    const px = takenDepthTile ? new Uint8Array(takenDepthTile.buffer) : new Uint8Array(0);
+    const px = takenDepthTile ? new Uint8Array(takenDepthTile.buffer) : EMPTY_U8;
     takenDepthTile = null;
     return px;
   },
@@ -718,7 +895,7 @@ window.itaverso = {
   occlusionDebug() { return debug ? state.stats?.occlusion_debug ?? null : null; },
   // live layers (#155): the open connection's id (0 = none), its queued frames, sends, close
   liveConn() { return live ? live.conn : 0; },
-  liveTake() { return live?.take() ?? new Uint8Array(0); },
+  liveTake() { return live?.take() ?? EMPTY_U8; },
   liveSend(bytes) { live?.send(bytes); },
   liveClose() { live?.close(); },
   // smoke test hooks, ?debug=1 only: the last stats, and dropping one Delta to force a seq gap
@@ -748,7 +925,7 @@ window.itaverso = {
   },
   stats(json) {
     if (!debug) return;
-    try { state.stats = JSON.parse(json); } catch (e) { state.errors.push(`bad stats json: ${e}`); }
+    try { state.stats = JSON.parse(json); } catch (e) { pushError(`bad stats json: ${e}`); }
     render();
   },
   event(name, json) {
@@ -771,7 +948,7 @@ window.itaverso = {
       try { state.marks.view_complete_seq = JSON.parse(json).seq; } catch { /* ignore */ }
     }
     if (name === 'bench_done') {
-      try { showBench(JSON.parse(json)); } catch (e) { state.errors.push(String(e)); }
+      try { showBench(JSON.parse(json)); } catch (e) { pushError(e); }
     }
     render();
   },
@@ -779,49 +956,54 @@ window.itaverso = {
   tap(x, y, scale) {
     if (root.dataset.phase !== 'map') return;
     setPin(null);
-    places.tap(x, y, scale).catch((e) => state.errors.push(`places: ${e}`));
+    places.tap(x, y, scale).catch((e) => pushError(`places: ${e}`));
   },
   // a single tap on a live aircraft (#58): the wasm's hit test won over the buildings
   aircraft(json) {
     if (root.dataset.phase !== 'map') return;
     setPin(null);
-    try { places.aircraft(JSON.parse(json)); } catch (e) { state.errors.push(`aircraft: ${e}`); }
+    try { places.aircraft(JSON.parse(json)); } catch (e) { pushError(`aircraft: ${e}`); }
   },
   // a single tap on a live ship (#57): the wasm's hit test won over the map
   ship(json) {
     if (root.dataset.phase !== 'map') return;
     setPin(null);
-    try { places.ship(JSON.parse(json)); } catch (e) { state.errors.push(`ship: ${e}`); }
+    try { places.ship(JSON.parse(json)); } catch (e) { pushError(`ship: ${e}`); }
   },
   // a single tap on a landmark easter egg (#79, Cama de Anchieta)
   landmark(json) {
     if (root.dataset.phase !== 'map') return;
     setPin(null);
-    try { places.landmark(JSON.parse(json)); } catch (e) { state.errors.push(`landmark: ${e}`); }
+    try { places.landmark(JSON.parse(json)); } catch (e) { pushError(`landmark: ${e}`); }
   },
   view(x, y, scale, min, max) {
-    state.view = [x, y, scale];
+    if (state.view) {
+      state.view[0] = x;
+      state.view[1] = y;
+      state.view[2] = scale;
+    } else {
+      state.view = [x, y, scale];
+    }
     places.view(x, y, scale);
     placePin();
     if (pendingPlace && root.dataset.phase === 'map') openPendingPlace();
     // the address bar follows the view once the visitor has moved it (#41)
-    if (userMoved) {
-      clearTimeout(viewTimer);
-      viewTimer = setTimeout(writeViewUrl, VIEW_DEBOUNCE_MS);
-    }
+    if (userMoved) scheduleViewUrl();
     // called every frame while the camera moves: touch the DOM only when a limit flips
-    const lim = `${scale <= min * 1.001}${scale >= max * 0.999}`;
+    const atMin = scale <= min * 1.001;
+    const atMax = scale >= max * 0.999;
+    const lim = (atMin ? 1 : 0) | (atMax ? 2 : 0);
     if (lim !== state.limits) {
       state.limits = lim;
-      $('zoom-in').setAttribute('aria-disabled', String(scale <= min * 1.001));
-      $('zoom-out').setAttribute('aria-disabled', String(scale >= max * 0.999));
+      zoomInBtn.setAttribute('aria-disabled', String(atMin));
+      zoomOutBtn.setAttribute('aria-disabled', String(atMax));
     }
   },
 };
 
 const panicPattern = /\bpanicked at\b|RuntimeError:\s*unreachable/i;
 function onError(msg) {
-  state.errors.push(String(msg));
+  pushError(msg);
   render();
   if (state.marks.first_frame) {
     if (panicPattern.test(String(msg))) reporter.error('wasm_panic', state.backend);
@@ -842,10 +1024,13 @@ window.addEventListener('unhandledrejection', (e) => {
   const m = e.reason?.message ?? e.reason;
   if (!controlFlow(m)) onError(m);
 });
+function safeStr(a) {
+  try { return String(a); } catch { return '[unstringifiable]'; }
+}
 const origError = console.error.bind(console);
 console.error = (...args) => {
-  const text = args.map(String).join(' ');
-  state.errors.push(text);
+  const text = args.map(safeStr).join(' ');
+  pushError(text);
   if (state.marks.first_frame && /\bpanicked at\b/i.test(text)) {
     reporter.error('wasm_panic', state.backend);
   }
@@ -860,6 +1045,14 @@ canvas.addEventListener('webglcontextlost', () => {
 });
 // WebGPU reports device loss on the GPUDevice, which wgpu owns: wrap requestDevice so the
 // overlay sees it too (M6 in the protocol).
+let uncapturedRenderTimer = 0;
+function scheduleUncapturedRender() {
+  if (uncapturedRenderTimer) return;
+  uncapturedRenderTimer = setTimeout(() => {
+    uncapturedRenderTimer = 0;
+    render();
+  }, 250);
+}
 if (window.GPUAdapter?.prototype?.requestDevice) {
   const requestDevice = GPUAdapter.prototype.requestDevice;
   GPUAdapter.prototype.requestDevice = async function (...args) {
@@ -867,11 +1060,14 @@ if (window.GPUAdapter?.prototype?.requestDevice) {
     device.lost.then((info) => {
       if (info.reason === 'destroyed') return;
       state.contextLost++;
-      state.errors.push(`GPU device lost: ${info.message}`);
+      pushError(`GPU device lost: ${info.message}`);
       reporter.error('webgl_context_loss', state.backend || 'webgpu');
       render();
     });
-    device.addEventListener('uncapturederror', (e) => { state.errors.push(`GPU error: ${e.error?.message}`); render(); });
+    device.addEventListener('uncapturederror', (e) => {
+      pushError(`GPU error: ${e.error?.message}`);
+      scheduleUncapturedRender();
+    });
     return device;
   };
 }
@@ -990,13 +1186,13 @@ if (getParam(location.search, 'list') != null && !sharedList.length) writeParam(
 let pin = null;
 function setPin(p) {
   pin = p;
-  $('pin').hidden = !p;
+  pinEl.hidden = !p;
   placePin();
 }
 function placePin() {
   if (!pin || !state.view) return;
   const [x, y, s] = state.view;
-  $('pin').style.transform = `translate(${(pin[0] - x) / s + innerWidth / 2}px, ${(pin[1] - y) / s + innerHeight / 2}px)`;
+  pinEl.style.transform = `translate(${(pin[0] - x) / s + vpW / 2}px, ${(pin[1] - y) / s + vpH / 2}px)`;
 }
 // streets close up, bairros, beaches and rivers a little further out (world px per CSS px)
 const PICK_SCALE = { highway: 1.5, 'place=suburb': 3, 'place=neighbourhood': 3, 'place=quarter': 3, 'natural=beach': 3, 'waterway=river': 3, 'natural=water': 3 };
@@ -1008,7 +1204,7 @@ function pick(e) {
   if (e.r) {
     places.open(e.i, { center: true, region: e.r })
       .then((ok) => { if (ok === false && e.p) { goTo(e.p, 1); setPin(e.p); } })
-      .catch((err) => state.errors.push(`places: ${err}`));
+      .catch((err) => pushError(`places: ${err}`));
     return;
   }
   if (!e.p) return;
@@ -1146,15 +1342,6 @@ function setCompass(deg) {
 }
 
 // ---------------------------------------------------------------- start
-function hasWebGL2() {
-  try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; }
-}
-
-async function hasWebGPU() {
-  if (!('gpu' in navigator)) return false;
-  try { return !!(await navigator.gpu.requestAdapter()); } catch { return false; }
-}
-
 async function pickBackend() {
   if (forced === 'webgpu' || forced === 'webgl2') return [forced, 'forced by ?backend'];
   if (q.get('fallback')) return ['webgl2', `fallback: ${q.get('fallback')}`];
@@ -1167,8 +1354,9 @@ async function pickBackend() {
   }
 }
 
-// Streams the wasm through a TransformStream progress wrapper for instantiateStreaming when supported,
-// falling back to buffered ArrayBuffer chunks so progress updates in either path.
+// Streams the wasm through a TransformStream progress wrapper for compileStreaming when the
+// splash progress bar is active, passing the raw Response straight to compileStreaming otherwise,
+// and falling back to buffered ArrayBuffer chunks when streaming compilation is unavailable.
 async function readWasmBytes(r, getExpected) {
   if (!r.body) return r.arrayBuffer();
   const reader = r.body.getReader();
@@ -1179,7 +1367,7 @@ async function readWasmBytes(r, getExpected) {
     if (done) break;
     chunks.push(value);
     got += value.length;
-    const expected = getExpected();
+    const expected = getExpected() || Number(r.headers.get('content-length')) || 0;
     if (expected) progress(0.2 + 0.65 * Math.min(got / expected, 1));
   }
   const out = new Uint8Array(got);
@@ -1188,30 +1376,37 @@ async function readWasmBytes(r, getExpected) {
   return out;
 }
 
-async function prepareWasmInput(r, getExpected) {
+async function compileWasm(r, getExpected) {
   const ct = r.headers.get('content-type') || '';
-  if (
-    typeof WebAssembly.instantiateStreaming === 'function'
-    && typeof TransformStream === 'function'
-    && r.body
-    && /^application\/wasm\b/i.test(ct)
-  ) {
-    let got = 0;
-    const ts = new TransformStream({
-      transform(chunk, controller) {
-        got += chunk.byteLength;
-        const expected = getExpected();
-        if (expected) progress(0.2 + 0.65 * Math.min(got / expected, 1));
-        controller.enqueue(chunk);
-      },
-    });
-    return new Response(r.body.pipeThrough(ts), {
-      status: r.status,
-      statusText: r.statusText,
-      headers: { 'Content-Type': ct },
-    });
+  if (typeof WebAssembly.compileStreaming === 'function' && /^application\/wasm\b/i.test(ct)) {
+    // Only wrap in TransformStream when the splash progress line is active and animated;
+    // otherwise pass the raw Response straight to compileStreaming.
+    if (
+      root.dataset.phase === 'loading'
+      && !reduceMotion.matches
+      && typeof TransformStream === 'function'
+      && r.body
+    ) {
+      let got = 0;
+      const ts = new TransformStream({
+        transform(chunk, controller) {
+          got += chunk.byteLength;
+          const expected = getExpected() || Number(r.headers.get('content-length')) || 0;
+          if (expected) progress(0.2 + 0.65 * Math.min(got / expected, 1));
+          controller.enqueue(chunk);
+        },
+      });
+      const wrapped = new Response(r.body.pipeThrough(ts), {
+        status: r.status,
+        statusText: r.statusText,
+        headers: { 'Content-Type': ct },
+      });
+      return WebAssembly.compileStreaming(wrapped);
+    }
+    return WebAssembly.compileStreaming(r);
   }
-  return readWasmBytes(r, getExpected);
+  const bytes = await readWasmBytes(r, getExpected);
+  return WebAssembly.compile(bytes);
 }
 
 function fetchSubManifests(manifestText) {
@@ -1232,7 +1427,17 @@ async function main() {
     buildBar();
     render();
   }
-  const sizesP = fetch('./sizes.json').then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  // Cosmetic sizes.json never blocks startup; populate state.sizes whenever it arrives.
+  fetch('./sizes.json')
+    .then((r) => (r.ok ? r.json() : null))
+    .then((s) => {
+      if (s) {
+        state.sizes = s;
+        render();
+      }
+    })
+    .catch(() => {});
+
   const manifestsP = fetch('./assets/tiles/manifest.txt')
     .then((r) => (r.ok ? r.text() : Promise.reject(new Error(`manifest.txt: HTTP ${r.status}`))))
     .then((text) => {
@@ -1242,11 +1447,11 @@ async function main() {
       return fetchSubManifests(text);
     });
   [state.backend, state.reason] = await pickBackend();
-  if (state.backend === 'webgl2' && !hasWebGL2()) {
+  if (state.backend === 'webgl2' && !hasWebGL2Support()) {
     fail('no WebGL2 context');
     return;
   }
-  if (forced === 'webgpu' && !(await hasWebGPU())) {
+  if (forced === 'webgpu' && !('gpu' in navigator)) {
     fail('no WebGPU adapter');
     return;
   }
@@ -1254,15 +1459,19 @@ async function main() {
   state.marks.backend_picked = Math.round(performance.now());
   render();
 
+  const expected = () => {
+    const raw = state.sizes?.[state.backend]?.raw;
+    return raw ? raw * 0.99 : 0;
+  };
   const modP = import(`./${state.backend}/viewer.js`);
   const wasmUrl = `./${state.backend}/viewer_bg.wasm`;
-  const wasmResP = fetch(wasmUrl).then((r) => {
+  // Download and streaming-compile WASM in parallel with JS module and manifest fetches.
+  const wasmModP = fetch(wasmUrl).then((r) => {
     if (!r.ok) throw new Error(`${wasmUrl}: HTTP ${r.status}`);
-    return r;
+    return compileWasm(r, expected);
   });
-  const [mod, wasmRes, subManifests, sizes] = await Promise.all([modP, wasmResP, manifestsP, sizesP]);
+  const [mod, wasmMod, subManifests] = await Promise.all([modP, wasmModP, manifestsP]);
   const [depthText, auxText, nightText, fgText] = subManifests;
-  state.sizes = sizes;
   if (depthText) {
     window.itaverso.depthManifestText = depthText;
     pendingDepthManifest = depthText;
@@ -1271,13 +1480,14 @@ async function main() {
       pathPrefix: 'd',
       concurrency: 4,
       ready: readyDepthTiles,
+      wantedRank: depthWantedRank,
     }).then((l) => {
       depthLoader = l;
       if (pendingDepthManifest) l.setManifest(pendingDepthManifest);
       pendingDepthManifest = null;
       if (pendingDepthWant) l.want(pendingDepthWant);
       pendingDepthWant = null;
-    }).catch((e) => state.errors.push(`depth loader: ${e}`));
+    }).catch((e) => pushError(`depth loader: ${e}`));
   }
   if (auxText) auxChannel.setManifest(auxText);
   if (nightText) nightChannel.setManifest(nightText);
@@ -1286,12 +1496,7 @@ async function main() {
   state.marks.js_loaded = Math.round(performance.now());
   render();
 
-  const expected = () => {
-    const raw = state.sizes?.[state.backend]?.raw;
-    return raw ? raw * 0.99 : 0;
-  };
-  const wasmInput = await prepareWasmInput(wasmRes, expected);
-  state.wasm = await state.mod.default({ module_or_path: wasmInput });
+  state.wasm = await state.mod.default({ module_or_path: wasmMod });
   progress(0.85);
   state.marks.wasm_started = Math.round(performance.now());
   render();

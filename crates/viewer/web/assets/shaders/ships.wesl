@@ -40,18 +40,17 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         // ship sprite: 4 samples across the pixel for sharp, clean mip-free edges
         var rgb = vec3<f32>(0.0);
         var a = 0.0;
-        var sh_a = 0.0;
         for (var i = 0; i < 4; i++) {
             let o = vec2<f32>(select(-1.0, 1.0, (i & 1) == 1), select(-1.0, 1.0, i >= 2));
             let t = texel(local + o * fw, cell, row);
             rgb += t.rgb * t.a;
             a += t.a;
-            sh_a += texel(local + o * fw + vec2<f32>(-0.04, -0.05), cell, row).a;
         }
         if a >= 0.01 {
             return vec4<f32>(rgb / a * in.color.rgb, a * 0.25 * in.color.a);
         }
-        let water_shadow = sh_a * 0.25 * 0.28 * in.color.a;
+        let sh_a = texel(local + vec2<f32>(-0.04, -0.05), cell, row).a;
+        let water_shadow = sh_a * 0.28 * in.color.a;
         if water_shadow >= 0.01 {
             return vec4<f32>(SHADOW_RGB * in.color.rgb, water_shadow);
         }

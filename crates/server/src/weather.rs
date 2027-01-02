@@ -31,7 +31,7 @@ use tracing::{debug, warn};
 
 use crate::{
     clouds,
-    feed::{Feed, Feeds},
+    feed::{Feed, Feeds, read_text_capped, truncate_error},
     world::World,
 };
 
@@ -49,6 +49,8 @@ pub const INTERVAL: Duration = Duration::from_secs(15 * 60);
 pub const RETRY_AFTER: Duration = Duration::from_secs(60);
 /// Per-request timeout.
 pub const TIMEOUT: Duration = Duration::from_secs(20);
+/// Maximum HTTP response body size accepted from Open-Meteo (256 KiB).
+pub const MAX_BODY_BYTES: usize = 256 * 1024;
 /// Values older than this are sent as null (the viewer drops a weather entity after 3 h too).
 pub const KEEP_FOR: Duration = Duration::from_secs(3 * 3600);
 
@@ -268,12 +270,14 @@ impl Sky {
     /// values younger than its keep time any more, the entity is removed, so viewers do not keep
     /// it.
     pub fn update(&self, now_ms: u64, fresh: bool, change: impl FnOnce(&mut State)) {
+        // Keep `self.inner` held across `self.world.upsert`/`remove` so concurrent weather and
+        // clouds tasks cannot publish to `World` out of order (`World` never acquires `Sky`).
         let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         let (state, published, published_mask) = &mut *inner;
         change(state);
         let entity = state.entity(now_ms);
-        // a mask that just aged past clouds::KEEP_FOR (or a first mask) changes what viewers must
-        // see even when no source brought new values: republish then too
+        // a mask that just aged past clouds::KEEP_FOR (or a first mask) changes what viewers
+        // must see even when no source brought new values: republish then too
         let has_mask =
             |e: &Entity| matches!(&e.payload, Some(Payload::Weather(w)) if w.clouds.is_some());
         let mask_changed = entity
@@ -282,6 +286,7 @@ impl Sky {
         match entity {
             Some(e) if fresh || mask_changed => {
                 *published_mask = has_mask(&e);
+                *published = true;
                 if let Some(Payload::Weather(w)) = &e.payload {
                     let mean = |v: &Option<Vec<u8>>| {
                         v.as_ref().filter(|v| !v.is_empty()).map(|v| {
@@ -299,13 +304,12 @@ impl Sky {
                     );
                 }
                 self.world.upsert(e);
-                *published = true;
             }
             None if *published => {
-                debug!("weather stale on every source; removed");
-                self.world.remove(WEATHER_ID);
                 *published = false;
                 *published_mask = false;
+                debug!("weather stale on every source; removed");
+                self.world.remove(WEATHER_ID);
             }
             _ => {}
         }
@@ -339,9 +343,14 @@ impl Http {
 
 impl Fetch for Http {
     async fn get(&self, url: &'static str) -> Result<String, String> {
-        let resp = self.0.get(url).send().await.map_err(|e| e.to_string())?;
+        let resp = self
+            .0
+            .get(url)
+            .send()
+            .await
+            .map_err(|e| truncate_error(&e.without_url().to_string()))?;
         let status = resp.status();
-        let body = resp.text().await.map_err(|e| e.to_string())?;
+        let body = read_text_capped(resp, MAX_BODY_BYTES).await?;
         if status.is_success() {
             return Ok(body);
         }
@@ -350,7 +359,7 @@ impl Fetch for Http {
             .ok()
             .and_then(|v| v.get("reason")?.as_str().map(str::to_owned))
             .unwrap_or_default();
-        Err(format!("HTTP {status} {reason}").trim_end().to_owned())
+        Err(truncate_error(format!("HTTP {status} {reason}").trim_end()))
     }
 }
 
@@ -373,8 +382,15 @@ async fn poll<T>(
         if attempt > 0 && !sleep_or_shutdown(RETRY_AFTER, shutdown).await {
             return None;
         }
+        if *shutdown.borrow() {
+            return None;
+        }
         feed.request();
-        match fetch.get(url).await.and_then(|b| parse(&b)) {
+        let fetched = tokio::select! {
+            r = fetch.get(url) => r,
+            _ = shutdown.changed() => return None,
+        };
+        match fetched.and_then(|b| parse(&b)) {
             Ok(v) => {
                 feed.success(clock());
                 return Some(v);
@@ -864,5 +880,37 @@ mod tests {
     fn forecast_url_uses_the_town_point() {
         let (lon, lat) = TOWN;
         assert!(FORECAST_URL.contains(&format!("latitude={lat}&longitude={lon}&")));
+    }
+
+    #[tokio::test]
+    async fn weather_shutdown_cancels_hanging_fetch() {
+        struct HangingFetch;
+        impl Fetch for HangingFetch {
+            async fn get(&self, _url: &'static str) -> Result<String, String> {
+                std::future::pending().await
+            }
+        }
+        let world = Arc::new(World::new(64));
+        let feeds = Arc::new(Feeds::default());
+        let (tx, rx) = watch::channel(false);
+        let task = tokio::spawn({
+            let feeds = feeds.clone();
+            async move {
+                run_with(
+                    Arc::new(Sky::new(world)),
+                    &feeds,
+                    HangingFetch,
+                    || T0_MS,
+                    rx,
+                )
+                .await;
+            }
+        });
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        tx.send_replace(true);
+        tokio::time::timeout(Duration::from_secs(1), task)
+            .await
+            .expect("weather task must cancel hanging fetch on shutdown")
+            .unwrap();
     }
 }

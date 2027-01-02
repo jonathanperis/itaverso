@@ -238,7 +238,11 @@ def fetch_ms_quadkeys(quadkeys: list[str], cache_dir: pathlib.Path, *, offline: 
         if not out_gz.exists():
             if offline or qk not in urls:
                 raise RuntimeError(f"Missing MS footprints download URL or cache for quadkey {qk}")
-            _download_cached(urls[qk], out_gz, timeout=180)
+            url = urls[qk]
+            parsed = urllib.parse.urlsplit(url)
+            if parsed.scheme != "https" or not parsed.netloc:
+                raise ValueError(f"Refusing non-HTTPS download URL for quadkey {qk}: {url!r}")
+            _download_cached(url, out_gz, timeout=180)
         paths.append(out_gz)
     return paths
 
@@ -246,7 +250,7 @@ def fetch_ms_quadkeys(quadkeys: list[str], cache_dir: pathlib.Path, *, offline: 
 def stitch_outer_ways(
     segments: list[list[tuple[float, float]]],
 ) -> list[list[tuple[float, float]]]:
-    """Assemble closed outer polygon rings from relation member way geometries."""
+    """Assemble closed outer polygon rings from relation member way geometries via endpoint index."""
     rings: list[list[tuple[float, float]]] = []
     open_segs: list[list[tuple[float, float]]] = []
     for raw_seg in segments:
@@ -259,25 +263,41 @@ def stitch_outer_ways(
         else:
             open_segs.append(list(raw_seg))
 
-    while open_segs:
-        chain = open_segs.pop(0)
-        progressed = True
-        while progressed and chain[0] != chain[-1]:
-            progressed = False
-            for idx, seg in enumerate(open_segs):
-                if chain[-1] == seg[0]:
-                    chain.extend(seg[1:])
-                elif chain[-1] == seg[-1]:
-                    chain.extend(reversed(seg[:-1]))
-                elif chain[0] == seg[-1]:
-                    chain = seg[:-1] + chain
-                elif chain[0] == seg[0]:
-                    chain = list(reversed(seg[1:])) + chain
-                else:
-                    continue
-                open_segs.pop(idx)
-                progressed = True
-                break
+    active = [True] * len(open_segs)
+    by_end: dict[tuple[float, float], list[int]] = {}
+    for idx, seg in enumerate(open_segs):
+        by_end.setdefault(seg[0], []).append(idx)
+        if seg[-1] != seg[0]:
+            by_end.setdefault(seg[-1], []).append(idx)
+
+    def _take(pt: tuple[float, float]) -> int | None:
+        cand = by_end.get(pt)
+        if not cand:
+            return None
+        for idx in cand:
+            if active[idx]:
+                active[idx] = False
+                return idx
+        cand.clear()
+        return None
+
+    for seed in range(len(open_segs)):
+        if not active[seed]:
+            continue
+        active[seed] = False
+        chain = list(open_segs[seed])
+        while chain[0] != chain[-1]:
+            m = _take(chain[-1])
+            if m is not None:
+                seg = open_segs[m]
+                chain.extend(seg[1:] if chain[-1] == seg[0] else reversed(seg[:-1]))
+                continue
+            m = _take(chain[0])
+            if m is not None:
+                seg = open_segs[m]
+                chain = (seg[:-1] + chain) if chain[0] == seg[-1] else (list(reversed(seg[1:])) + chain)
+                continue
+            break
         ring = chain[:-1] if chain[0] == chain[-1] else chain
         if len(ring) >= 3:
             rings.append(ring)
@@ -383,11 +403,24 @@ def fetch_osm_road_segments(
     return parse_osm_road_segments(raw)
 
 
+MAX_BUCKET_SPAN = 256
+MAX_BUCKETS_PER_BBOX = 4_096
+
+
 def _buckets_for_bbox(bb: tuple[float, float, float, float]) -> list[tuple[int, int]]:
+    if not all(math.isfinite(v) for v in bb):
+        return []
     x0 = math.floor(bb[0] / GRID_STEP_DEG)
     y0 = math.floor(bb[1] / GRID_STEP_DEG)
     x1 = math.floor(bb[2] / GRID_STEP_DEG)
     y1 = math.floor(bb[3] / GRID_STEP_DEG)
+    if x1 < x0 or y1 < y0:
+        return []
+    if (x1 - x0 + 1) > MAX_BUCKET_SPAN or (y1 - y0 + 1) > MAX_BUCKET_SPAN:
+        x1 = min(x1, x0 + MAX_BUCKET_SPAN - 1)
+        y1 = min(y1, y0 + MAX_BUCKET_SPAN - 1)
+    if (x1 - x0 + 1) * (y1 - y0 + 1) > MAX_BUCKETS_PER_BBOX:
+        return []
     return [(x, y) for x in range(x0, x1 + 1) for y in range(y0, y1 + 1)]
 
 

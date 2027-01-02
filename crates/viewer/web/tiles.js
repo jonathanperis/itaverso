@@ -16,6 +16,15 @@ export const FETCH_TIMEOUT_MS = 15_000;
 
 const KEY_X_MUL = 0x100000; // 2^20
 const KEY_Z_MUL = 0x10000000000; // 2^40
+const ALLOWED_TILE_HOST = 'https://tiles.jonathanperis.dev';
+const SAFE_HASH_RE = /^[A-Za-z0-9_-]{1,64}$/;
+const TILE_CHANNELS = Object.freeze({
+  t: { prefix: 't', rel: './assets/tiles/' },
+  d: { prefix: 'd', rel: './assets/tiles/depth/' },
+  x: { prefix: 'x', rel: './assets/tiles/aux/' },
+  e: { prefix: 'e', rel: './assets/tiles/e/' },
+  fg: { prefix: 'fg', rel: './assets/tiles/fg/' },
+});
 
 export function packTileKey(z, x, y) {
   return z * KEY_Z_MUL + x * KEY_X_MUL + y;
@@ -51,8 +60,12 @@ export function tileHashes(manifestText) {
       const z = Number(manifestText.slice(z0, z1));
       const x = Number(manifestText.slice(x0, x1));
       const y = Number(manifestText.slice(y0, y1));
-      if (Number.isInteger(z) && Number.isInteger(x) && Number.isInteger(y) && z >= 0 && x >= 0 && y >= 0) {
-        m.set(packTileKey(z, x, y), manifestText.slice(h0, i));
+      const hash = manifestText.slice(h0, i);
+      if (
+        Number.isInteger(z) && Number.isInteger(x) && Number.isInteger(y) &&
+        z >= 0 && x >= 0 && y >= 0 && SAFE_HASH_RE.test(hash)
+      ) {
+        m.set(packTileKey(z, x, y), hash);
       }
     }
   }
@@ -60,7 +73,6 @@ export function tileHashes(manifestText) {
 }
 
 export function createTileLoader({
-  base,
   host = '',
   pathPrefix = 't',
   concurrency = 6,
@@ -72,11 +84,19 @@ export function createTileLoader({
   onTile,
   onError,
 }) {
+  const channel = TILE_CHANNELS[pathPrefix] || TILE_CHANNELS.t;
+  const safeHost = host === ALLOWED_TILE_HOST ? ALLOWED_TILE_HOST : '';
+  const safeBase = new URL(channel.rel, import.meta.url).href;
   let hashes = null; // from manifest.txt, needed only with a host
   let lastManifest = null;
   const urlFor = (key, z, x, y) => {
-    const h = host && hashes?.get(key);
-    return h ? `${host}/${pathPrefix}/${z}/${x}/${y}-${h}.webp` : `${base}${z}/${x}/${y}.webp`;
+    const iz = Math.trunc(z);
+    const ix = Math.trunc(x);
+    const iy = Math.trunc(y);
+    const h = safeHost && hashes?.get(key);
+    return h
+      ? `${safeHost}/${channel.prefix}/${iz}/${ix}/${iy}-${encodeURIComponent(h)}.webp`
+      : `${safeBase}${iz}/${ix}/${iy}.webp`;
   };
   let want = []; // packed integer keys, most urgent first
   let wantSet = new Set();

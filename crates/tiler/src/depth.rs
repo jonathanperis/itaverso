@@ -12,15 +12,19 @@ use std::path::{Path, PathBuf};
 use itaverso_shared::depth::{DEPTH_LEVELS, DEPTH_TILE_PX, cos_tilt, decode_pixel, encode_pixel};
 use itaverso_shared::grid::{CELL_PX, Cell, FRAME_PX, METRES_PER_PX, PxRect, cell_core_px};
 use itaverso_shared::pyramid::{
-    CANVAS_PX, ORIGIN_PX, TILE_PX, TileId, WORLD_LEVEL, tiles_touching,
+    CANVAS_PX, ORIGIN_PX, TILE_PX, TileId, WORLD_LEVEL, level_tiles, tiles_touching,
 };
 use rayon::prelude::*;
 
 use crate::build::{Hashes, LevelReport, read_manifest};
 use crate::hash::Fnv;
 use crate::img::{Rgb, decode_webp, encode_webp_lossless};
+use crate::source::{CellCache, safe_join};
 
 const DEPTH_VERSION: &str = "depth-v3";
+const DEPTH_CELL_CACHE_CAP: usize = 128;
+const MAX_DENSE_CELL_GRID: u64 = 1_000_000;
+const MAX_BLDG_H_PX: f64 = 10_000.0;
 /// Base depth frames remain `2 m/px` (`8.0` canvas px per texel).
 const DEPTH_BASE_SCALE: f64 = 8.0;
 /// Morphological opening radius at `z 5` (`4 m/px`): `±8` texels = `±32 m` strips buildings <= 64 m wide.
@@ -95,7 +99,7 @@ impl DepthInputs {
                 ) else {
                     return Err(format!("depth index cell {id}: missing i/j/file"));
                 };
-                raw_cells.push((Cell::new(i as i32, j as i32), tiles_dir.join(rel)));
+                raw_cells.push((Cell::new(i as i32, j as i32), safe_join(tiles_dir, rel)?));
             }
         }
 
@@ -109,7 +113,10 @@ impl DepthInputs {
                 ) else {
                     return Err(format!("depth index base {id}: missing i/j/file"));
                 };
-                raw_base.push(((i as u32, j as u32), tiles_dir.join(rel)));
+                let (Ok(i), Ok(j)) = (u32::try_from(i), u32::try_from(j)) else {
+                    return Err(format!("depth index base {id}: i/j out of u32 range"));
+                };
+                raw_base.push(((i, j), safe_join(tiles_dir, rel)?));
             }
         }
 
@@ -576,10 +583,15 @@ fn extract_ground_z5(z5_tiles: &BTreeMap<TileId, Vec<f32>>) -> GroundGrid {
     let r_open = GROUND_OPEN_RADIUS as usize;
     let r_smooth = GROUND_SMOOTH_RADIUS as usize;
     let e1 = morph_horiz_van_herk(&grid, bw, bh, r_open, MorphOp::Min);
+    drop(grid);
     let e2 = morph_vert_van_herk(&e1, bw, bh, r_open, MorphOp::Min);
+    drop(e1);
     let d1 = morph_horiz_van_herk(&e2, bw, bh, r_open, MorphOp::Max);
+    drop(e2);
     let d2 = morph_vert_van_herk(&d1, bw, bh, r_open, MorphOp::Max);
+    drop(d1);
     let smoothed = box_smooth(&d2, bw, bh, r_smooth);
+    drop(d2);
     GroundGrid {
         ox,
         oy,
@@ -924,6 +936,9 @@ impl<'a> JsonScanner<'a> {
                             if let (Some(Some(x)), Some(Some(y))) =
                                 (coords.first().copied(), coords.get(1).copied())
                             {
+                                if !x.is_finite() || !y.is_finite() {
+                                    return Err("non-finite coordinate in ring".into());
+                                }
                                 ring.push([x, y]);
                             }
                         } else {
@@ -1090,7 +1105,7 @@ fn parse_places_buildings(bytes: &[u8]) -> Result<Vec<OsmBuilding>, String> {
                                             if matches!(sc.peek(), Some(b'-' | b'0'..=b'9')) {
                                                 let v = sc.parse_f64()?;
                                                 if v.is_finite() && v > 0.0 {
-                                                    h_px = Some(v);
+                                                    h_px = Some(v.min(MAX_BLDG_H_PX));
                                                 } else {
                                                     reject = true;
                                                 }
@@ -1135,9 +1150,14 @@ fn parse_places_buildings(bytes: &[u8]) -> Result<Vec<OsmBuilding>, String> {
                                 bh.str(&id);
                                 bh.u64(h_px.to_bits());
                                 bh.u64(rings.len() as u64);
+                                let mut all_finite = true;
                                 for r in &rings {
                                     bh.u64(r.len() as u64);
                                     for &[x, y] in r {
+                                        if !x.is_finite() || !y.is_finite() {
+                                            all_finite = false;
+                                            break;
+                                        }
                                         min_x = min_x.min(x);
                                         min_y = min_y.min(y);
                                         max_x = max_x.max(x);
@@ -1145,6 +1165,12 @@ fn parse_places_buildings(bytes: &[u8]) -> Result<Vec<OsmBuilding>, String> {
                                         bh.u64(x.to_bits());
                                         bh.u64(y.to_bits());
                                     }
+                                    if !all_finite {
+                                        break;
+                                    }
+                                }
+                                if !all_finite {
+                                    continue;
                                 }
                                 let outer = &rings[0];
                                 let (sx, sy) = outer
@@ -1458,17 +1484,9 @@ fn rasterize_building_tile(
             }
             for hole in &b.rings[1..] {
                 collect_ring_crossings(py_ring, hole, hole_xs);
-                let mut h_in = vec![false; row_w];
                 for pair in hole_xs.as_chunks::<2>().0 {
                     let (s, e) = dx_span_half_open(pair[0], pair[1], tile_x0, px_step, dx0, dx1);
-                    for slot in &mut h_in[s - dx0..e - dx0] {
-                        *slot = !*slot;
-                    }
-                }
-                for (dst, h) in inside_row.iter_mut().zip(h_in) {
-                    if h {
-                        *dst = false;
-                    }
+                    inside_row[s - dx0..e - dx0].fill(false);
                 }
             }
             let row = &mut grid[dy * n..dy * n + n];
@@ -1588,13 +1606,18 @@ fn rects_overlap(a: PxRect, b: PxRect) -> bool {
     a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0
 }
 
+enum CellGridStorage {
+    Empty,
+    Dense { w: usize, slots: Vec<Option<usize>> },
+    Sparse(HashMap<Cell, usize>),
+}
+
 struct CellGrid {
     i0: i32,
     i1: i32,
     j0: i32,
     j1: i32,
-    w: usize,
-    slots: Vec<Option<usize>>,
+    storage: CellGridStorage,
 }
 
 impl CellGrid {
@@ -1605,8 +1628,7 @@ impl CellGrid {
                 i1: -1,
                 j0: 0,
                 j1: -1,
-                w: 0,
-                slots: Vec::new(),
+                storage: CellGridStorage::Empty,
             };
         }
         let (mut i0, mut i1, mut j0, mut j1) = (i32::MAX, i32::MIN, i32::MAX, i32::MIN);
@@ -1616,29 +1638,45 @@ impl CellGrid {
             j0 = j0.min(c.cell.j);
             j1 = j1.max(c.cell.j);
         }
-        let w = (i1 - i0 + 1) as usize;
-        let h = (j1 - j0 + 1) as usize;
-        let mut slots = vec![None; w * h];
-        for (idx, c) in cells.iter().enumerate() {
-            let x = (c.cell.i - i0) as usize;
-            let y = (c.cell.j - j0) as usize;
-            slots[y * w + x] = Some(idx);
-        }
+        let w_u64 = i1
+            .checked_sub(i0)
+            .and_then(|d| u64::try_from(d).ok())
+            .and_then(|d| d.checked_add(1));
+        let h_u64 = j1
+            .checked_sub(j0)
+            .and_then(|d| u64::try_from(d).ok())
+            .and_then(|d| d.checked_add(1));
+        let dense_len = w_u64
+            .zip(h_u64)
+            .and_then(|(w, h)| w.checked_mul(h))
+            .filter(|&n| n <= MAX_DENSE_CELL_GRID);
+        let storage = if let Some(total) = dense_len {
+            let w = w_u64.expect("w") as usize;
+            let mut slots = vec![None; total as usize];
+            for (idx, c) in cells.iter().enumerate() {
+                let x = (i64::from(c.cell.i) - i64::from(i0)) as usize;
+                let y = (i64::from(c.cell.j) - i64::from(j0)) as usize;
+                slots[y * w + x] = Some(idx);
+            }
+            CellGridStorage::Dense { w, slots }
+        } else {
+            let mut map = HashMap::with_capacity(cells.len());
+            for (idx, c) in cells.iter().enumerate() {
+                map.insert(c.cell, idx);
+            }
+            CellGridStorage::Sparse(map)
+        };
         Self {
             i0,
             i1,
             j0,
             j1,
-            w,
-            slots,
+            storage,
         }
     }
 
     fn overlapping(&self, r: PxRect, out: &mut Vec<usize>) {
         out.clear();
-        if self.w == 0 {
-            return;
-        }
         let ci0 = (((r.x0 + CELL_PX / 2.0) / CELL_PX).floor() as i32).max(self.i0);
         let ci1 = (((r.x1 + CELL_PX / 2.0) / CELL_PX).ceil() as i32).min(self.i1);
         let cj0 = (((r.y0 + CELL_PX / 2.0) / CELL_PX).floor() as i32).max(self.j0);
@@ -1646,15 +1684,48 @@ impl CellGrid {
         if ci0 > ci1 || cj0 > cj1 {
             return;
         }
-        for i in ci0..=ci1 {
-            let x = (i - self.i0) as usize;
-            for j in cj0..=cj1 {
-                let y = (j - self.j0) as usize;
-                if let Some(idx) = self.slots[y * self.w + x] {
-                    let cr = cell_core_px(Cell::new(i, j));
-                    if rects_overlap(cr, r) {
-                        out.push(idx);
+        match &self.storage {
+            CellGridStorage::Empty => {}
+            CellGridStorage::Dense { w, slots } => {
+                for i in ci0..=ci1 {
+                    let x = (i64::from(i) - i64::from(self.i0)) as usize;
+                    for j in cj0..=cj1 {
+                        let y = (i64::from(j) - i64::from(self.j0)) as usize;
+                        if let Some(idx) = slots[y * *w + x] {
+                            let cr = cell_core_px(Cell::new(i, j));
+                            if rects_overlap(cr, r) {
+                                out.push(idx);
+                            }
+                        }
                     }
+                }
+            }
+            CellGridStorage::Sparse(map) => {
+                let area = (i64::from(ci1) - i64::from(ci0) + 1)
+                    .saturating_mul(i64::from(cj1) - i64::from(cj0) + 1);
+                if area <= map.len() as i64 {
+                    for i in ci0..=ci1 {
+                        for j in cj0..=cj1 {
+                            let cell = Cell::new(i, j);
+                            if let Some(&idx) = map.get(&cell)
+                                && rects_overlap(cell_core_px(cell), r)
+                            {
+                                out.push(idx);
+                            }
+                        }
+                    }
+                } else {
+                    for (&cell, &idx) in map {
+                        if cell.i >= ci0
+                            && cell.i <= ci1
+                            && cell.j >= cj0
+                            && cell.j <= cj1
+                            && rects_overlap(cell_core_px(cell), r)
+                        {
+                            out.push(idx);
+                        }
+                    }
+                    out.sort_unstable();
                 }
             }
         }
@@ -1736,11 +1807,25 @@ pub fn build(
             let Some(cands) = level_candidates.get(&z) else {
                 continue;
             };
+            let (cols, rows) = level_tiles(z);
+            if cols == 0 || rows == 0 || b.bbox[2] < 0.0 || b.bbox[3] < 0.0 {
+                continue;
+            }
             let tile_span = (u64::from(TILE_PX) << (WORLD_LEVEL - z)) as f64;
-            let tx0 = (b.bbox[0] / tile_span).floor().max(0.0) as u32;
-            let tx1 = (b.bbox[2] / tile_span).floor().max(0.0) as u32;
-            let ty0 = (b.bbox[1] / tile_span).floor().max(0.0) as u32;
-            let ty1 = (b.bbox[3] / tile_span).floor().max(0.0) as u32;
+            let max_tx = cols - 1;
+            let max_ty = rows - 1;
+            let tx0_f = (b.bbox[0] / tile_span).floor();
+            let tx1_f = (b.bbox[2] / tile_span).floor();
+            let ty0_f = (b.bbox[1] / tile_span).floor();
+            let ty1_f = (b.bbox[3] / tile_span).floor();
+            if tx0_f > f64::from(max_tx) || ty0_f > f64::from(max_ty) || tx1_f < 0.0 || ty1_f < 0.0
+            {
+                continue;
+            }
+            let tx0 = tx0_f.clamp(0.0, f64::from(max_tx)) as u32;
+            let tx1 = tx1_f.clamp(0.0, f64::from(max_tx)) as u32;
+            let ty0 = ty0_f.clamp(0.0, f64::from(max_ty)) as u32;
+            let ty1 = ty1_f.clamp(0.0, f64::from(max_ty)) as u32;
             for ty in ty0..=ty1 {
                 for tx in tx0..=tx1 {
                     let tid = TileId::new(z, tx, ty);
@@ -1933,8 +2018,7 @@ pub fn build(
                 active_z8.insert(tid);
             }
         }
-        let mut active_cells: HashSet<usize> = HashSet::new();
-        for (&z8t, indices) in &z8_sources {
+        for &z8t in z8_sources.keys() {
             let p7 = z8t.parent();
             let p6 = p7.and_then(|q| q.parent());
             let p5 = p6.and_then(|q| q.parent());
@@ -1944,89 +2028,106 @@ pub fn build(
                 || p5.is_some_and(|t| active_z5.contains(&t));
             if needed {
                 active_z8.insert(z8t);
-                active_cells.extend(indices.iter().copied());
             }
         }
 
-        // Decode ONLY needed detail depth frames.
-        let active_cell_vec: Vec<usize> = active_cells.into_iter().collect();
-        let decoded_res: Vec<Result<(usize, Vec<f32>), String>> = active_cell_vec
-            .into_par_iter()
-            .map(|cidx| {
-                let bytes = std::fs::read(&cell_list[cidx].file)
-                    .map_err(|e| format!("{}: {e}", cell_list[cidx].file.display()))?;
-                let img = decode_webp(&bytes)?;
-                Ok((cidx, decode_elevations(&img)))
-            })
-            .collect();
-        let mut decoded_cells: HashMap<usize, Vec<f32>> = HashMap::new();
-        for res in decoded_res {
-            let (cidx, elev) = res?;
-            decoded_cells.insert(cidx, elev);
-        }
+        // Bounded decoded-cell cache (cap 128 = ~512 MiB) so full builds never hold all 2,332
+        // decoded f32 grids (~9.3 GiB) simultaneously.
+        let cell_cache: CellCache<usize, Vec<f32>> = CellCache::new(DEPTH_CELL_CACHE_CAP);
 
-        let active_z8_vec: Vec<(TileId, &Vec<usize>)> = active_z8
+        let mut active_z8_vec: Vec<(TileId, &Vec<usize>)> = active_z8
             .iter()
             .filter_map(|tid| z8_sources.get(tid).map(|idxs| (*tid, idxs)))
             .collect();
+        // Sort row-major by (y, x) so row-band chunks hit the 128-cell LRU cache cleanly.
+        active_z8_vec.sort_unstable_by_key(|(tid, _)| (tid.y, tid.x));
         let margin = ((FRAME_PX - CELL_PX) * 0.5) as i64;
         let step = (TILE_PX / DEPTH_TILE_PX) as i64; // 2 canvas px per depth px at z 8
+        let fw = FRAME_PX as usize;
 
-        let z8_tiles: BTreeMap<TileId, Vec<f32>> = active_z8_vec
-            .into_par_iter()
-            .filter_map(|(tid, indices)| {
-                let tx0 = tid.x as i64 * i64::from(TILE_PX) + ORIGIN_PX.0;
-                let ty0 = tid.y as i64 * i64::from(TILE_PX) + ORIGIN_PX.1;
-                let mut grid = vec![f32::NAN; n * n];
-                let mut any = false;
-                for dy in 0..n as i64 {
-                    for dx in 0..n as i64 {
-                        let cx_base = tx0 + dx * step;
-                        let cy_base = ty0 + dy * step;
-                        let mut sum = 0.0f32;
-                        let mut cnt = 0u32;
-                        for &cidx in indices {
-                            let c = cell_list[cidx].cell;
-                            let core = cell_core_px(c);
-                            let fx0 = core.x0 as i64 - margin;
-                            let fy0 = core.y0 as i64 - margin;
-                            let cell_data = &decoded_cells[&cidx];
-                            for sy in 0..step {
-                                let cy = cy_base + sy;
-                                if (cy as f64) < core.y0 || (cy as f64) >= core.y1 {
-                                    continue;
+        let mut z8_tiles: BTreeMap<TileId, Vec<f32>> = BTreeMap::new();
+        for chunk in active_z8_vec.chunks(256) {
+            let chunk_res: Vec<Result<Option<(TileId, Vec<f32>)>, String>> = chunk
+                .par_iter()
+                .map(|&(tid, indices)| {
+                    let tx0 = i64::from(tid.x) * i64::from(TILE_PX) + ORIGIN_PX.0;
+                    let ty0 = i64::from(tid.y) * i64::from(TILE_PX) + ORIGIN_PX.1;
+                    let mut grid = vec![f32::NAN; n * n];
+                    let mut any = false;
+                    for &cidx in indices {
+                        let c = cell_list[cidx].cell;
+                        let core = cell_core_px(c);
+                        let cx0 = core.x0 as i64;
+                        let cx1 = core.x1 as i64;
+                        let cy0 = core.y0 as i64;
+                        let cy1 = core.y1 as i64;
+                        let dx0 = ((cx0 - tx0).div_euclid(step)).clamp(0, n as i64) as usize;
+                        let dx1 = ((cx1 - tx0).div_euclid(step)).clamp(0, n as i64) as usize;
+                        let dy0 = ((cy0 - ty0).div_euclid(step)).clamp(0, n as i64) as usize;
+                        let dy1 = ((cy1 - ty0).div_euclid(step)).clamp(0, n as i64) as usize;
+                        if dx0 >= dx1 || dy0 >= dy1 {
+                            continue;
+                        }
+                        let cell_data = cell_cache.get_or_load(cidx, || {
+                            let path = &cell_list[cidx].file;
+                            let bytes = std::fs::read(path)
+                                .map_err(|e| format!("{}: {e}", path.display()))?;
+                            let img = decode_webp(&bytes)
+                                .map_err(|e| format!("{}: {e}", path.display()))?;
+                            if img.size != FRAME_PX as u32 {
+                                return Err(format!(
+                                    "{}: depth frame {}x{}, expected {}",
+                                    path.display(),
+                                    img.size,
+                                    img.size,
+                                    FRAME_PX
+                                ));
+                            }
+                            Ok(decode_elevations(&img))
+                        })?;
+                        let fx0 = cx0 - margin;
+                        let fy0 = cy0 - margin;
+                        let lx_start = (tx0 + dx0 as i64 * step - fx0) as usize;
+                        for dy in dy0..dy1 {
+                            let ly = (ty0 + dy as i64 * step - fy0) as usize;
+                            let row0 = &cell_data[ly * fw..(ly + 1) * fw];
+                            let row1 = &cell_data[(ly + 1) * fw..(ly + 2) * fw];
+                            let dst_row = &mut grid[dy * n..(dy + 1) * n];
+                            let mut lx = lx_start;
+                            for slot in &mut dst_row[dx0..dx1] {
+                                let v00 = row0[lx];
+                                let v01 = row0[lx + 1];
+                                let v10 = row1[lx];
+                                let v11 = row1[lx + 1];
+                                let f00 = v00.is_finite();
+                                let f01 = v01.is_finite();
+                                let f10 = v10.is_finite();
+                                let f11 = v11.is_finite();
+                                let cnt = u32::from(f00)
+                                    + u32::from(f01)
+                                    + u32::from(f10)
+                                    + u32::from(f11);
+                                if cnt > 0 {
+                                    let sum = if f00 { v00 } else { 0.0 }
+                                        + if f01 { v01 } else { 0.0 }
+                                        + if f10 { v10 } else { 0.0 }
+                                        + if f11 { v11 } else { 0.0 };
+                                    *slot = sum / cnt as f32;
+                                    any = true;
                                 }
-                                for sx in 0..step {
-                                    let cx = cx_base + sx;
-                                    if (cx as f64) < core.x0 || (cx as f64) >= core.x1 {
-                                        continue;
-                                    }
-                                    let lx = cx - fx0;
-                                    let ly = cy - fy0;
-                                    if lx >= 0
-                                        && ly >= 0
-                                        && lx < FRAME_PX as i64
-                                        && ly < FRAME_PX as i64
-                                    {
-                                        let v = cell_data
-                                            [(ly as usize) * (FRAME_PX as usize) + (lx as usize)];
-                                        if v.is_finite() {
-                                            sum += v;
-                                            cnt += 1;
-                                        }
-                                    }
-                                }
+                                lx += step as usize;
                             }
                         }
-                        if cnt > 0 {
-                            grid[dy as usize * n + dx as usize] = sum / cnt as f32;
-                            any = true;
-                        }
                     }
+                    Ok(any.then_some((tid, grid)))
+                })
+                .collect();
+            for res in chunk_res {
+                if let Some((tid, grid)) = res? {
+                    z8_tiles.insert(tid, grid);
                 }
-                any.then_some((tid, grid))
-            })
-            .collect();
+            }
+        }
 
         // Downsample active detail pyramid 8 -> 7 -> 6 -> 5.
         let mut levels: BTreeMap<u8, BTreeMap<TileId, Vec<f32>>> = BTreeMap::new();
@@ -2096,9 +2197,20 @@ pub fn build(
                 let decoded_base_res: Vec<Result<(usize, Vec<f32>), String>> = needed_base
                     .into_par_iter()
                     .map(|bidx| {
-                        let bytes = std::fs::read(&base_list[bidx].file)
-                            .map_err(|e| format!("{}: {e}", base_list[bidx].file.display()))?;
-                        let img = decode_webp(&bytes)?;
+                        let path = &base_list[bidx].file;
+                        let bytes =
+                            std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+                        let img =
+                            decode_webp(&bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+                        if img.size != FRAME_PX as u32 {
+                            return Err(format!(
+                                "{}: base depth frame {}x{}, expected {}",
+                                path.display(),
+                                img.size,
+                                img.size,
+                                FRAME_PX
+                            ));
+                        }
                         Ok((bidx, decode_elevations(&img)))
                     })
                     .collect();
@@ -3002,6 +3114,61 @@ mod tests {
         assert!(sum4.total_written > 0 && sum4.total_written < sum1.total_tiles);
         assert_eq!(std::fs::read(&x10_z8_path).unwrap(), b"KEEP-DEPTH");
 
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn adversarial_depth_guards_handle_sparse_grid_huge_h_nonfinite_and_bad_size() {
+        // 1. Sparse CellGrid fallback when coordinate span exceeds 1_000_000 slots.
+        let sparse_cells = vec![
+            CellDepthInput {
+                cell: Cell::new(-1_000_000, -1_000_000),
+                file: PathBuf::new(),
+                hash: 1,
+            },
+            CellDepthInput {
+                cell: Cell::new(1_000_000, 1_000_000),
+                file: PathBuf::new(),
+                hash: 2,
+            },
+        ];
+        let grid = CellGrid::new(&sparse_cells);
+        assert!(matches!(grid.storage, CellGridStorage::Sparse(_)));
+        let mut hits = Vec::new();
+        grid.overlapping(cell_core_px(Cell::new(1_000_000, 1_000_000)), &mut hits);
+        assert_eq!(hits, vec![1]);
+
+        // 2. Non-finite coordinates rejected; huge h_px clamped to MAX_BLDG_H_PX.
+        let non_finite =
+            br#"{"f":[{"id":"w1","b":"yes","h":20,"g":[[[1e500,0],[10,0],[10,10]]]}]}"#;
+        assert!(parse_places_buildings(non_finite).is_err());
+        let huge_h = br#"{"f":[{"id":"w2","b":"yes","h":999999999,"g":[[[57720,15650],[57865,15650],[57865,15711]]]}]}"#;
+        let parsed = parse_places_buildings(huge_h).unwrap();
+        assert_eq!(parsed.len(), 1);
+        assert_eq!(parsed[0].h_px, MAX_BLDG_H_PX);
+
+        // 3. Mismatched WebP depth frame dimensions return Err instead of panicking.
+        let root = tmp_dir("bad-size");
+        let tiles = root.join("tiles");
+        let depth_dir = tiles.join("depth");
+        std::fs::create_dir_all(depth_dir.join("centro")).unwrap();
+        let small = Rgb::filled(64, encode_pixel(Some(2.0), Some(2.0)));
+        std::fs::write(
+            depth_dir.join("centro/x0_y0.webp"),
+            encode_webp_lossless(&small).unwrap(),
+        )
+        .unwrap();
+        std::fs::write(
+            depth_dir.join("index.json"),
+            serde_json::json!({
+                "cells": { "x0_y0": { "i": 0, "j": 0, "file": "depth/centro/x0_y0.webp" } },
+                "base": {}
+            })
+            .to_string(),
+        )
+        .unwrap();
+        let err = build(&tiles, &root.join("out"), None).err().unwrap();
+        assert!(err.contains("expected 1024"), "unexpected error: {err}");
         let _ = std::fs::remove_dir_all(&root);
     }
 }

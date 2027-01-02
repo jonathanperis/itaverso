@@ -5,7 +5,7 @@
 //!   off-screen passes so live builds stay unaffected.
 //! * Uses `ImageSampler::nearest()`, `Alpha = 1.0`, and `Msaa::Off` on `RenderLayers::layer(1)`
 //!   so packed 12-bit surface heights `(R, G)` and 8-bit stripped ground heights `(B)` reach
-//!   sprite shaders unchanged through `TextureFormat::Rgba8UnormSrgb`.
+//!   sprite shaders unchanged through `TextureFormat::Rgba8Unorm`.
 //! * Shared [`OcclusionState`] exposes `target` and `sprite_above_ground_m(world_y, foot_y)`
 //!   for all ground-anchored layers (`vehicles.rs` benchmark probes and `#67` beach life).
 //!   Planes (`#58`) and ships (`#57`) pass `-1.0` and are never occluded.
@@ -149,6 +149,18 @@ pub struct DepthCache {
     sent: Vec<u32>,
     frame: u64,
     last_view: Option<(Vec2, Vec2, f32)>,
+    last_stream_key: Option<(u32, Vec2, Vec2, f32)>,
+}
+
+#[derive(Default)]
+pub struct DepthScratch {
+    visible: Vec<TileKey>,
+    padded: Vec<TileKey>,
+    order: Vec<TileKey>,
+    seen: HashSet<TileKey>,
+    want: Vec<u32>,
+    show: HashMap<TileKey, f32>,
+    lru: Vec<(u64, TileKey)>,
 }
 
 fn tile_world_size(key: TileKey) -> f32 {
@@ -174,9 +186,17 @@ fn tile_parent(key: TileKey) -> Option<TileKey> {
 }
 
 /// Resolves visible depth tiles covering `rect` at up to `dz`, walking up across sparse depth levels.
-fn cover_sparse(set: &DepthSet, dz: u32, rect: Rect, center: Vec2) -> Vec<TileKey> {
+fn cover_sparse_into(
+    set: &DepthSet,
+    dz: u32,
+    rect: Rect,
+    center: Vec2,
+    seen: &mut HashSet<TileKey>,
+    out: &mut Vec<TileKey>,
+) {
+    out.clear();
     if set.is_empty() {
-        return Vec::new();
+        return;
     }
     let s = (TILE << (DEPTH_MAX_Z - dz)) as f32;
     let (cols, rows) = itaverso_shared::pyramid::level_tiles(dz as u8);
@@ -185,8 +205,7 @@ fn cover_sparse(set: &DepthSet, dz: u32, rect: Rect, center: Vec2) -> Vec<TileKe
     let y0 = (-rect.max.y / s).floor().max(0.0) as u32;
     let y1 = ((-rect.min.y / s).ceil().max(0.0) as u32).min(rows);
 
-    let mut seen = HashSet::new();
-    let mut out = Vec::new();
+    seen.clear();
     for y in y0..y1 {
         for x in x0..x1 {
             let mut cur = Some(TileKey { z: dz, x, y });
@@ -201,17 +220,27 @@ fn cover_sparse(set: &DepthSet, dz: u32, rect: Rect, center: Vec2) -> Vec<TileKe
             }
         }
     }
-    out.sort_by(|a, b| {
+    out.sort_unstable_by(|a, b| {
         tile_rect(*a)
             .center()
             .distance_squared(center)
             .total_cmp(&tile_rect(*b).center().distance_squared(center))
     });
+}
+
+#[cfg(test)]
+fn cover_sparse(set: &DepthSet, dz: u32, rect: Rect, center: Vec2) -> Vec<TileKey> {
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+    cover_sparse_into(set, dz, rect, center, &mut seen, &mut out);
     out
 }
 
 pub fn setup(mut commands: Commands, params: Res<Params>, mut images: ResMut<Assets<Image>>) {
     let set = DepthSet::parse(&depth_manifest());
+    // Keep `Rgba8UnormSrgb` (not `Rgba8Unorm`): Bevy 0.20's `prepare_view_targets` sets
+    // `view_formats: &[Rgba8UnormSrgb]` on `Rgba8Unorm` targets, which requires
+    // `DownlevelFlags::VIEW_FORMATS` and fails texture creation on WebGL2.
     let blank = images.add(Image::new_target_texture(
         1,
         1,
@@ -247,9 +276,12 @@ pub fn update(
     mut images: ResMut<Assets<Image>>,
     mut cams: Query<(Entity, &mut RenderTarget, &mut Camera), With<DepthCam>>,
     mut sprites: Query<(&mut Visibility, &mut Transform), With<DepthTileSprite>>,
+    mut scratch: Local<DepthScratch>,
 ) {
     let should_run = params.occlusion && !set.is_empty();
-    state.active = should_run;
+    if state.active != should_run {
+        state.active = should_run;
+    }
     if !should_run {
         if state.target != state.blank {
             state.target = state.blank.clone();
@@ -257,6 +289,7 @@ pub fn update(
         state.size = UVec2::ZERO;
         state.tiles_visible = 0;
         cache.last_view = None;
+        cache.last_stream_key = None;
         if let Ok((e, _, _)) = cams.single() {
             commands.entity(e).despawn();
         }
@@ -312,6 +345,7 @@ pub fn update(
     let frame = cache.frame;
 
     // 2. Upload newly decoded depth tiles with nearest filtering so packed bytes stay exact.
+    let mut uploaded = false;
     for _ in 0..params.uploads {
         let Some(([z, x, y], w, h, px)) = depth_take() else {
             break;
@@ -320,6 +354,7 @@ pub fn update(
         if z > DEPTH_MAX_Z || cache.entries.contains_key(&key) {
             continue;
         }
+        uploaded = true;
         state.uploaded_bytes += px.len() as u64;
         state.requested_total += 1;
         let mut img = Image::new(
@@ -368,41 +403,75 @@ pub fn update(
         .target_level(color_cache.level.min(DEPTH_MAX_Z))
         .unwrap_or_else(|| color_cache.level.min(DEPTH_MAX_Z));
     state.level = dz;
-    let view = cam.view_rect();
-    let visible = cover_sparse(&set, dz, view, cam.center);
-    let pad = (TILE << (DEPTH_MAX_Z - dz)) as f32;
-    let mut order = visible.clone();
-    order.extend_from_slice(&set.coarsest_tiles);
-    order.extend(cover_sparse(&set, dz, view.inflate(pad), cam.center));
+    let view_key = (cam.render_center(), cam.viewport, cam.scale);
+    let stream_key = (dz, cam.center, cam.viewport, cam.scale);
+    if !uploaded && !target_changed && cache.last_stream_key == Some(stream_key) {
+        let dirty = cache.last_view != Some(view_key);
+        cache.last_view = Some(view_key);
+        if let Ok((_, _, mut depth_cam)) = cams.single_mut()
+            && depth_cam.is_active != dirty
+        {
+            depth_cam.is_active = dirty;
+        }
+        return;
+    }
+    cache.last_stream_key = Some(stream_key);
 
-    let mut seen = HashSet::new();
-    let mut want = Vec::new();
-    for k in order {
-        if !seen.insert(k) {
+    let view = cam.view_rect();
+    let scratch = &mut *scratch;
+    cover_sparse_into(
+        &set,
+        dz,
+        view,
+        cam.center,
+        &mut scratch.seen,
+        &mut scratch.visible,
+    );
+    let pad = (TILE << (DEPTH_MAX_Z - dz)) as f32;
+    cover_sparse_into(
+        &set,
+        dz,
+        view.inflate(pad),
+        cam.center,
+        &mut scratch.seen,
+        &mut scratch.padded,
+    );
+    scratch.order.clear();
+    scratch.order.extend_from_slice(&scratch.visible);
+    scratch.order.extend_from_slice(&set.coarsest_tiles);
+    scratch.order.extend_from_slice(&scratch.padded);
+
+    scratch.seen.clear();
+    scratch.want.clear();
+    for &k in &scratch.order {
+        if !scratch.seen.insert(k) {
             continue;
         }
         if let Some(e) = cache.entries.get_mut(&k) {
             e.last_used = frame;
         } else {
-            want.extend([k.z, k.x, k.y]);
+            scratch.want.extend([k.z, k.x, k.y]);
         }
     }
-    if want != cache.sent {
-        depth_want(&want);
-        cache.sent = want;
+    if scratch.want != cache.sent {
+        depth_want(&scratch.want);
+        cache.sent.clear();
+        cache.sent.extend_from_slice(&scratch.want);
     }
 
     // 4. Show loaded tiles cleanly with coarse fallbacks underneath (no fade, no blending).
-    let mut show: HashMap<TileKey, f32> = HashMap::new();
-    for k in &visible {
+    scratch.show.clear();
+    for k in &scratch.visible {
         if cache.entries.contains_key(k) {
-            show.insert(*k, -100.0);
+            scratch.show.insert(*k, -100.0);
             continue;
         }
         let mut cur = tile_parent(*k);
         while let Some(p) = cur {
             if cache.entries.contains_key(&p) {
-                show.insert(p, -102.0 - k.z.saturating_sub(p.z) as f32);
+                scratch
+                    .show
+                    .insert(p, -102.0 - k.z.saturating_sub(p.z) as f32);
                 break;
             }
             cur = tile_parent(p);
@@ -414,7 +483,7 @@ pub fn update(
         let Ok((cur_vis, cur_tf)) = sprites.get(e.entity) else {
             continue;
         };
-        if let Some(&z_ord) = show.get(key) {
+        if let Some(&z_ord) = scratch.show.get(key) {
             e.last_used = frame;
             if *cur_vis != Visibility::Inherited || cur_tf.translation.z != z_ord {
                 if let Ok((mut vis, mut tf)) = sprites.get_mut(e.entity) {
@@ -430,10 +499,9 @@ pub fn update(
             sprites_changed = true;
         }
     }
-    state.tiles_visible = show.len();
+    state.tiles_visible = scratch.show.len();
 
     // Skip idle 60 Hz DepthCam off-screen re-renders when target, visible depth tiles, and view are unchanged.
-    let view_key = (cam.render_center(), cam.viewport, cam.scale);
     let dirty = target_changed || sprites_changed || cache.last_view != Some(view_key);
     cache.last_view = Some(view_key);
     if let Ok((_, _, mut depth_cam)) = cams.single_mut()
@@ -445,15 +513,17 @@ pub fn update(
     // 5. LRU eviction above cap (pinned coarse overview stays cached).
     let depth_cap = params.effective_depth_cache();
     if cache.entries.len() > depth_cap {
-        let mut lru: Vec<(u64, TileKey)> = cache
-            .entries
-            .iter()
-            .filter(|(_, e)| e.last_used != frame && !e.pinned)
-            .map(|(k, e)| (e.last_used, *k))
-            .collect();
-        lru.sort_unstable_by_key(|x| x.0);
+        scratch.lru.clear();
+        scratch.lru.extend(
+            cache
+                .entries
+                .iter()
+                .filter(|(_, e)| e.last_used != frame && !e.pinned)
+                .map(|(k, e)| (e.last_used, *k)),
+        );
+        scratch.lru.sort_unstable_by_key(|x| x.0);
         let excess = cache.entries.len() - depth_cap;
-        for (_, k) in lru.into_iter().take(excess) {
+        for &(_, k) in scratch.lru.iter().take(excess) {
             if let Some(e) = cache.entries.remove(&k) {
                 commands.entity(e.entity).despawn();
             }

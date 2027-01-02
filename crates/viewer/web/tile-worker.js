@@ -15,6 +15,7 @@ self.onmessage = (e) => {
       host: m.host,
       pathPrefix: m.pathPrefix || 't',
       concurrency: m.concurrency,
+      maxReady: m.maxReady,
       premultiply: !!m.premultiply,
       onTile: (t) => self.postMessage({ type: 'tile', ...t }, [t.buffer]),
       onError: () => self.postMessage({ type: 'tile_error' }),
@@ -24,5 +25,7 @@ self.onmessage = (e) => {
     loader?.setManifest(m.text);
   } else if (m.type === 'want') {
     loader?.want(m.keys);
+  } else if (m.type === 'ack') {
+    loader?.ack(m.n);
   }
 };

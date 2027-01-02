@@ -109,19 +109,19 @@ impl Edges {
         }
     }
 
-    /// Pixel (`x`, `y`) of the tile, which must lie in one of the strips.
-    fn px(&self, x: usize, y: usize) -> &[u8] {
+    /// Contiguous row slice `x0..x1` at row `y`, which must lie within one of the strips.
+    fn row_slice(&self, x0: usize, x1: usize, y: usize) -> &[u8] {
         let (n, m) = (TILE_PX as usize, MARGIN as usize);
-        let a = if y < m {
-            &self.top[(y * n + x) * 3..]
+        if y < m {
+            &self.top[(y * n + x0) * 3..(y * n + x1) * 3]
         } else if y >= n - m {
-            &self.bottom[((y - (n - m)) * n + x) * 3..]
-        } else if x < m {
-            &self.left[(y * m + x) * 3..]
+            let ry = y - (n - m);
+            &self.bottom[(ry * n + x0) * 3..(ry * n + x1) * 3]
+        } else if x1 <= m {
+            &self.left[(y * m + x0) * 3..(y * m + x1) * 3]
         } else {
-            &self.right[(y * m + x - (n - m)) * 3..]
-        };
-        &a[..3]
+            &self.right[(y * m + x0 - (n - m)) * 3..(y * m + x1 - (n - m)) * 3]
+        }
     }
 }
 
@@ -542,41 +542,64 @@ fn make_parent(
 ) -> Result<Rgb, String> {
     let quadrant = |t: TileId| (t.x % 2, t.y % 2);
     let (t, m) = (TILE_PX as usize, MARGIN as usize);
-    let (mut img, mut inner) = if kids.len() == 4 {
-        (
-            Rgb {
-                size: TILE_PX,
-                data: vec![0u8; t * t * 3],
-            },
-            Rgb {
-                size: 2 * TILE_PX,
-                data: vec![0u8; 4 * t * t * 3],
-            },
-        )
+    let s = 2 * t + 2 * m;
+    let mut mosaic = Rgb {
+        size: s as u32,
+        data: vec![0u8; s * s * 3],
+    };
+    let mut img = if kids.len() == 4 {
+        Rgb {
+            size: TILE_PX,
+            data: vec![0u8; t * t * 3],
+        }
     } else {
         let base = src
             .render_base(p, opt.background)?
             .unwrap_or_else(|| Rgb::filled(TILE_PX, opt.background));
         let inner = double(&base);
-        (base, inner)
+        mosaic.paste(&inner, MARGIN, MARGIN);
+        base
     };
     for (c, k) in kids {
         let (qx, qy) = quadrant(*c);
-        inner.paste(k, qx * TILE_PX, qy * TILE_PX);
+        mosaic.paste(k, MARGIN + qx * TILE_PX, MARGIN + qy * TILE_PX);
     }
-    let s = 2 * t + 2 * m;
-    let mut mosaic = Rgb::filled(s as u32, opt.background);
-    mosaic.paste(&inner, MARGIN, MARGIN);
-    // the frame: the block's own edge repeated, then the neighbours' edges where they exist
-    for y in 0..s {
-        for x in 0..s {
-            if (m..m + 2 * t).contains(&x) && (m..m + 2 * t).contains(&y) {
-                continue;
-            }
-            let (sx, sy) = (x.clamp(m, m + 2 * t - 1), y.clamp(m, m + 2 * t - 1));
-            let (a, b) = ((y * s + x) * 3, (sy * s + sx) * 3);
-            mosaic.data.copy_within(b..b + 3, a);
+    // the frame: fill only the 4 border strips (left/right edges of interior rows, then copy
+    // the top and bottom interior rows across the top/bottom strips)
+    let row_bytes = s * 3;
+    let right_edge_src = (m + 2 * t - 1) * 3;
+    for y in m..m + 2 * t {
+        let row_off = y * row_bytes;
+        let lpx = [
+            mosaic.data[row_off + m * 3],
+            mosaic.data[row_off + m * 3 + 1],
+            mosaic.data[row_off + m * 3 + 2],
+        ];
+        for x in 0..m {
+            let d = row_off + x * 3;
+            mosaic.data[d..d + 3].copy_from_slice(&lpx);
         }
+        let rpx = [
+            mosaic.data[row_off + right_edge_src],
+            mosaic.data[row_off + right_edge_src + 1],
+            mosaic.data[row_off + right_edge_src + 2],
+        ];
+        for x in m + 2 * t..s {
+            let d = row_off + x * 3;
+            mosaic.data[d..d + 3].copy_from_slice(&rpx);
+        }
+    }
+    let first_inner_row = m * row_bytes;
+    for y in 0..m {
+        mosaic
+            .data
+            .copy_within(first_inner_row..first_inner_row + row_bytes, y * row_bytes);
+    }
+    let last_inner_row = (m + 2 * t - 1) * row_bytes;
+    for y in m + 2 * t..s {
+        mosaic
+            .data
+            .copy_within(last_inner_row..last_inner_row + row_bytes, y * row_bytes);
     }
     for (dx, dy) in ring() {
         let Some(e) = ring_tile(p, dx, dy).and_then(|n| edges.get(&n)) else {
@@ -589,11 +612,10 @@ fn make_parent(
             d => (0, t, m + d as usize * t),
         };
         let ((x0, x1, ox), (y0, y1, oy)) = (span(dx), span(dy));
+        let span_bytes = (x1 - x0) * 3;
         for y in y0..y1 {
-            for x in x0..x1 {
-                let a = ((oy + y - y0) * s + ox + x - x0) * 3;
-                mosaic.data[a..a + 3].copy_from_slice(e.px(x, y));
-            }
+            let a = ((oy + y - y0) * s + ox) * 3;
+            mosaic.data[a..a + span_bytes].copy_from_slice(e.row_slice(x0, x1, y));
         }
     }
     let half = unsharp(&downsample(&mosaic, opt.filter), opt.sharpen);

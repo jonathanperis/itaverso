@@ -107,19 +107,27 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         * (1.0 - smoothstep(0.6 * reach, reach + 8.0, d));
     let wet = 0.38 * dry * (1.0 - smoothstep(0.0, WET, x));
     let sa = max(cover, wet);
-    let ripple = 1.0 + 0.025 * sin(x * 1.3 + 3.0 * sin(wx * 0.007 + x * 0.21));
-    let sand = mix(mix(WET_SAND, DAMP_SAND, smoothstep(0.0, 10.0, x)), DRY_SAND, smoothstep(6.0, 26.0, x)) * ripple;
-    col = over(vec4<f32>(sand * sa, sa), col);
+    if sa > 0.0 {
+        let ripple = 1.0 + 0.025 * sin(x * 1.3 + 3.0 * sin(wx * 0.007 + x * 0.21));
+        let sand = mix(mix(WET_SAND, DAMP_SAND, smoothstep(0.0, 10.0, x)), DRY_SAND, smoothstep(6.0, 26.0, x)) * ripple;
+        col = over(vec4<f32>(sand * sa, sa), col);
+    }
 
     // foam at the edge (on its water side), broken up along the shore
     let fw = t.edge.z;
     let band = smoothstep(-fw - aa, -0.4 * fw, x) * (1.0 - smoothstep(-0.5 * aa, 0.6 + aa, x));
-    let breakup = 0.65 + 0.35 * sin(wx * 0.013 + 1.7 * sin(wx * 0.0041));
-    let fa = 0.9 * band * breakup;
-    col = over(vec4<f32>(FOAM * fa, fa), col);
+    if band > 0.0 {
+        let breakup = 0.65 + 0.35 * sin(wx * 0.013 + 1.7 * sin(wx * 0.0041));
+        let fa = 0.9 * band * breakup;
+        col = over(vec4<f32>(FOAM * fa, fa), col);
+    }
 
+    let k0 = end * t.look.x * smoothstep(-SEA_REACH, -SEA_REACH + 6.0, d);
+    if col.a * k0 < 0.002 {
+        discard;
+    }
     let protect = depth_protect(in.position.xy - view.viewport.xy);
-    let k = end * t.look.x * protect * smoothstep(-SEA_REACH, -SEA_REACH + 6.0, d);
+    let k = k0 * protect;
     col = vec4<f32>(col.rgb * t.tint.rgb, col.a) * k;
     if col.a < 0.002 {
         discard;

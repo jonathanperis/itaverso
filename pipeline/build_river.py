@@ -40,74 +40,96 @@ def px(p):
 
 
 def join_rings(ways):
-    """Join open way segments into closed rings by matching endpoints."""
+    """Join open way segments into closed rings by matching endpoints via an endpoint index."""
     segs = [list(w) for w in ways if len(w) >= 2]
+    active = [True] * len(segs)
+    by_end = {}
+
+    def _add(idx):
+        s = segs[idx]
+        by_end.setdefault(s[0], []).append(idx)
+        if s[-1] != s[0]:
+            by_end.setdefault(s[-1], []).append(idx)
+
+    def _peek_active(pt):
+        cand = by_end.get(pt)
+        if not cand:
+            return None
+        for idx in cand:
+            if active[idx]:
+                return idx
+        cand.clear()
+        return None
+
+    for idx in range(len(segs)):
+        _add(idx)
+
     rings = []
-    while segs:
-        ring = segs.pop()
-        changed = True
-        while ring[0] != ring[-1] and changed:
-            changed = False
-            for k, s in enumerate(segs):
-                if s[0] == ring[-1]:
-                    ring += s[1:]
-                elif s[-1] == ring[-1]:
-                    ring += s[::-1][1:]
-                elif s[-1] == ring[0]:
-                    ring = s + ring[1:]
-                elif s[0] == ring[0]:
-                    ring = s[::-1] + ring[1:]
-                else:
-                    continue
-                segs.pop(k)
-                changed = True
+    for seed in range(len(segs) - 1, -1, -1):
+        if not active[seed]:
+            continue
+        active[seed] = False
+        ring = list(segs[seed])
+        while ring[0] != ring[-1]:
+            m_end = _peek_active(ring[-1])
+            m_start = _peek_active(ring[0])
+            if m_end is None and m_start is None:
                 break
+            if m_start is None or (m_end is not None and m_end <= m_start):
+                active[m_end] = False
+                s = segs[m_end]
+                ring += s[1:] if s[0] == ring[-1] else s[::-1][1:]
+            else:
+                active[m_start] = False
+                s = segs[m_start]
+                ring = (s + ring[1:]) if s[-1] == ring[0] else (s[::-1] + ring[1:])
         if len(ring) >= 4:
             rings.append(ring)
     return rings
+
+
+def _rdp_iter(pts, a, b, tol, check_deg=False):
+    """Iterative Douglas-Peucker returning kept points in [a, b) in exact DFS order."""
+    stack = [(a, b)]
+    kept = []
+    while stack:
+        lo, hi = stack.pop()
+        (x1, y1), (x2, y2) = pts[lo], pts[hi]
+        dx, dy = x2 - x1, y2 - y1
+        n = (dx * dx + dy * dy) ** 0.5 or 1e-9
+        best, idx = 0.0, None
+        use_pt_dist = check_deg and n <= 1e-6
+        for k in range(lo + 1, hi):
+            x0, y0 = pts[k]
+            if use_pt_dist:
+                d = ((x0 - x1) ** 2 + (y0 - y1) ** 2) ** 0.5
+            else:
+                d = abs(dy * x0 - dx * y0 + x2 * y1 - y2 * x1) / n
+            if d > best:
+                best, idx = d, k
+        if idx is None or best <= tol:
+            kept.append(pts[lo])
+        else:
+            stack.append((idx, hi))
+            stack.append((lo, idx))
+    return kept
 
 
 def simplify(pts, tol):
     """Douglas-Peucker on a closed ring."""
     if len(pts) < 4:
         return pts
-
-    def rdp(a, b):
-        (x1, y1), (x2, y2) = pts[a], pts[b]
-        dx, dy = x2 - x1, y2 - y1
-        n = (dx * dx + dy * dy) ** 0.5 or 1e-9
-        best, idx = 0.0, None
-        for k in range(a + 1, b):
-            x0, y0 = pts[k]
-            d = abs(dy * x0 - dx * y0 + x2 * y1 - y2 * x1) / n
-            if d > best:
-                best, idx = d, k
-        if idx is None or best <= tol:
-            return [pts[a]]
-        return rdp(a, idx) + rdp(idx, b)
-
     # a closed ring: split at the vertex farthest from the first one
     x0, y0 = pts[0]
     mid = max(range(len(pts)), key=lambda k: (pts[k][0] - x0) ** 2 + (pts[k][1] - y0) ** 2)
-    return rdp(0, mid) + rdp(mid, len(pts) - 1) + [pts[-1]]
+    return _rdp_iter(pts, 0, mid, tol) + _rdp_iter(pts, mid, len(pts) - 1, tol) + [pts[-1]]
 
 
 def simplify_open(pts, tol):
     """Douglas-Peucker on an open polyline."""
     if len(pts) < 3:
         return pts
-    (x1, y1), (x2, y2) = pts[0], pts[-1]
-    dx, dy = x2 - x1, y2 - y1
-    n = (dx * dx + dy * dy) ** 0.5 or 1e-9
-    best, idx = 0.0, None
-    for k in range(1, len(pts) - 1):
-        x0, y0 = pts[k]
-        d = abs(dy * x0 - dx * y0 + x2 * y1 - y2 * x1) / n if n > 1e-6 else ((x0 - x1) ** 2 + (y0 - y1) ** 2) ** 0.5
-        if d > best:
-            best, idx = d, k
-    if idx is None or best <= tol:
-        return [pts[0], pts[-1]]
-    return simplify_open(pts[: idx + 1], tol)[:-1] + simplify_open(pts[idx:], tol)
+    return _rdp_iter(pts, 0, len(pts) - 1, tol, check_deg=True) + [pts[-1]]
 
 
 def seg_hits(pts, x0, y0, x1, y1, pad=16):

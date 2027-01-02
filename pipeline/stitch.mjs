@@ -191,6 +191,60 @@ function sampleField(f, x, y) {
   return (f[k] * (1 - fx) + f[k + 1] * fx) * (1 - fy) + (f[k + NB] * (1 - fx) + f[k + NB + 1] * fx) * fy;
 }
 
+// Exact 1D squared Euclidean distance transform (Felzenszwalb-Huttenlocher), O(n).
+const EDT_INF = 1e20;
+function edt1d(f, n, d, v, z) {
+  let k = -1;
+  for (let q = 0; q < n; q++) {
+    if (f[q] >= EDT_INF) continue;
+    if (k < 0) {
+      k = 0; v[0] = q; z[0] = -Infinity; z[1] = Infinity;
+      continue;
+    }
+    let s;
+    while (true) {
+      const vk = v[k];
+      s = ((f[q] + q * q) - (f[vk] + vk * vk)) / (2 * (q - vk));
+      if (s > z[k]) break;
+      k--;
+      if (k < 0) break;
+    }
+    k++;
+    v[k] = q;
+    z[k] = k === 0 ? -Infinity : s;
+    z[k + 1] = Infinity;
+  }
+  if (k < 0) {
+    for (let q = 0; q < n; q++) d[q] = EDT_INF;
+    return;
+  }
+  let p = 0;
+  for (let q = 0; q < n; q++) {
+    while (z[p + 1] < q) p++;
+    const dx = q - v[p];
+    d[q] = dx * dx + f[v[p]];
+  }
+}
+
+/** Exact 2D Euclidean distance transform on an NB x NB binary mask, scaled by B, O(NB^2). */
+function exactDistField(known) {
+  const f = new Float64Array(NB), d = new Float64Array(NB);
+  const v = new Int32Array(NB), z = new Float64Array(NB + 1);
+  const tmp = new Float64Array(NB * NB), dist = new Float64Array(NB * NB);
+  for (let x = 0; x < NB; x++) {
+    for (let y = 0; y < NB; y++) f[y] = known[y * NB + x] ? 0 : EDT_INF;
+    edt1d(f, NB, d, v, z);
+    for (let y = 0; y < NB; y++) tmp[y * NB + x] = d[y];
+  }
+  for (let y = 0; y < NB; y++) {
+    const row = y * NB;
+    for (let x = 0; x < NB; x++) f[x] = tmp[row + x];
+    edt1d(f, NB, d, v, z);
+    for (let x = 0; x < NB; x++) dist[row + x] = d[x] >= EDT_INF ? Infinity : Math.sqrt(d[x]) * B;
+  }
+  return dist;
+}
+
 /**
  * Tone-match frame `px` to canvas pixels `c` where `filled`. Returns { px, stats }.
  * gain is clamped to [0.85, 1.18]; the correction fades out by a cosine over FALL_PX
@@ -250,12 +304,8 @@ export function toneMatchField(px, c, filled, { FALL_PX = 768 } = {}) {
     }
   }
   const G = gain.map((f) => fillField(f, known)), O = off.map((f) => fillField(f, known));
-  // fade: distance (px) from the nearest known block
-  const dist = new Float64Array(NB2).fill(Infinity);
-  for (let k = 0; k < NB2; k++) if (known[k]) {
-    const kx = k % NB, ky = Math.floor(k / NB);
-    for (let q = 0; q < NB2; q++) { const d = Math.hypot((q % NB) - kx, Math.floor(q / NB) - ky) * B; if (d < dist[q]) dist[q] = d; }
-  }
+  // fade: exact Euclidean distance (px) from the nearest known block via 2-pass 1D EDT, O(NB^2)
+  const dist = exactDistField(known);
   const A = Float64Array.from(dist, (d) => (d >= FALL_PX ? 0 : 0.5 * (1 + Math.cos((Math.PI * d) / FALL_PX))));
   const out = new Uint8Array(px.length);
   const G0 = G[0], G1 = G[1], G2 = G[2], O0 = O[0], O1 = O[1], O2 = O[2];
@@ -317,14 +367,40 @@ function sideSeam(side, T, C, filled, LT, LC) {
   let any = 0;
   for (let p = 0; p < W; p += 8) for (let k = 0; k < K; k += 8) { any += filled[yOf(p, k) * W + xOf(p, k)]; }
   if (!any) return null;
-  // per-pixel difference in the strip
+  // per-pixel difference in the strip (row-major traversal for top/bottom to keep T/C/LT/LC sequential)
   const D = new Float32Array(W * K);
-  for (let p = 0; p < W; p++) for (let k = 0; k < K; k++) {
-    const x = xOf(p, k), y = yOf(p, k), q = y * W + x;
-    if (!filled[q]) { D[p * K + k] = 40; continue; }
-    const q3 = q * 3;
-    const d = (Math.abs(T[q3] - C[q3]) + Math.abs(T[q3 + 1] - C[q3 + 1]) + Math.abs(T[q3 + 2] - C[q3 + 2])) / 3;
-    D[p * K + k] = d + 0.5 * Math.abs(gradMag(LT, x, y) - gradMag(LC, x, y));
+  if (isTop || isBottom) {
+    for (let k = 0; k < K; k++) {
+      const y = isTop ? k : W - 1 - k;
+      const row = y * W;
+      const ya = (y > 0 ? y - 1 : 0) * W, yb = (y < W - 1 ? y + 1 : W - 1) * W;
+      for (let p = 0; p < W; p++) {
+        const q = row + p;
+        if (!filled[q]) { D[p * K + k] = 40; continue; }
+        const q3 = q * 3;
+        const d = (Math.abs(T[q3] - C[q3]) + Math.abs(T[q3 + 1] - C[q3 + 1]) + Math.abs(T[q3 + 2] - C[q3 + 2])) / 3;
+        const xa = p > 0 ? p - 1 : 0, xb = p < W - 1 ? p + 1 : W - 1;
+        const gt = Math.abs(LT[row + xb] - LT[row + xa]) + Math.abs(LT[yb + p] - LT[ya + p]);
+        const gc = Math.abs(LC[row + xb] - LC[row + xa]) + Math.abs(LC[yb + p] - LC[ya + p]);
+        D[p * K + k] = d + 0.5 * Math.abs(gt - gc);
+      }
+    }
+  } else {
+    for (let p = 0; p < W; p++) {
+      const row = p * W;
+      const ya = (p > 0 ? p - 1 : 0) * W, yb = (p < W - 1 ? p + 1 : W - 1) * W;
+      for (let k = 0; k < K; k++) {
+        const x = isLeft ? k : W - 1 - k;
+        const q = row + x;
+        if (!filled[q]) { D[p * K + k] = 40; continue; }
+        const q3 = q * 3;
+        const d = (Math.abs(T[q3] - C[q3]) + Math.abs(T[q3 + 1] - C[q3 + 1]) + Math.abs(T[q3 + 2] - C[q3 + 2])) / 3;
+        const xa = x > 0 ? x - 1 : 0, xb = x < W - 1 ? x + 1 : W - 1;
+        const gt = Math.abs(LT[row + xb] - LT[row + xa]) + Math.abs(LT[yb + x] - LT[ya + x]);
+        const gc = Math.abs(LC[row + xb] - LC[row + xa]) + Math.abs(LC[yb + x] - LC[ya + x]);
+        D[p * K + k] = d + 0.5 * Math.abs(gt - gc);
+      }
+    }
   }
   // cost of a cut at depth c: mean difference over the feather window [c-F, c+F]
   const cMin = F, cMax = K - 1 - F, NC = cMax - cMin + 1;
@@ -399,14 +475,23 @@ export function placeTile(canvas, i, j, px, { tone = true, coreOnly = false } = 
     if (!s) continue;
     const isTop = side === "top", isBottom = side === "bottom", isLeft = side === "left";
     const inv2F = 1 / (2 * F);
-    for (let p = 0; p < W; p++) {
-      const cutP = s.cut[p];
+    if (isTop || isBottom) {
       for (let k = 0; k < K; k++) {
-        const w = clamp((k - cutP + F) * inv2F, 0, 1);
-        const x = isTop || isBottom ? p : isLeft ? k : W - 1 - k;
-        const y = isTop ? k : isBottom ? W - 1 - k : p;
-        const q = y * W + x;
-        if (w < wT[q]) wT[q] = w;
+        const row = (isTop ? k : W - 1 - k) * W;
+        for (let p = 0; p < W; p++) {
+          const w = clamp((k - s.cut[p] + F) * inv2F, 0, 1);
+          const q = row + p;
+          if (w < wT[q]) wT[q] = w;
+        }
+      }
+    } else {
+      for (let p = 0; p < W; p++) {
+        const cutP = s.cut[p], row = p * W;
+        for (let k = 0; k < K; k++) {
+          const w = clamp((k - cutP + F) * inv2F, 0, 1);
+          const q = row + (isLeft ? k : W - 1 - k);
+          if (w < wT[q]) wT[q] = w;
+        }
       }
     }
     if (s.cost !== null) seams[side] = { cost: s.cost, overlap_share: s.overlap_share,
@@ -459,10 +544,16 @@ function waterMask(C, filled, S) {
  * already on the canvas around them. Returns tint(X, Y) or null.
  */
 export function fitSeaTint(canvas, seaCells) {
+  if (!seaCells.length) return null;
   const S = 64; // field cell size, canvas px
-  const xs = seaCells.map((c) => c.i), ys = seaCells.map((c) => c.j);
-  const gx0 = Math.floor(((Math.min(...xs) - 1) * CELL_PX) / S), gy0 = Math.floor(((Math.min(...ys) - 1) * CELL_PX) / S);
-  const GW = Math.ceil(((Math.max(...xs) - Math.min(...xs) + 2) * CELL_PX) / S) + 1, GH = Math.ceil(((Math.max(...ys) - Math.min(...ys) + 2) * CELL_PX) / S) + 1;
+  let minI = Infinity, maxI = -Infinity, minJ = Infinity, maxJ = -Infinity;
+  for (let k = 0; k < seaCells.length; k++) {
+    const ci = seaCells[k].i, cj = seaCells[k].j;
+    if (ci < minI) minI = ci; if (ci > maxI) maxI = ci;
+    if (cj < minJ) minJ = cj; if (cj > maxJ) maxJ = cj;
+  }
+  const gx0 = Math.floor(((minI - 1) * CELL_PX) / S), gy0 = Math.floor(((minJ - 1) * CELL_PX) / S);
+  const GW = Math.ceil(((maxI - minI + 2) * CELL_PX) / S) + 1, GH = Math.ceil(((maxJ - minJ + 2) * CELL_PX) / S) + 1;
   const sum = [0, 1, 2].map(() => new Float64Array(GW * GH)), cnt = new Float64Array(GW * GH);
   for (const c of seaCells) {
     const [x0, y0] = frameOrigin(c.i, c.j);
@@ -967,8 +1058,12 @@ export function readCore(canvas, i, j) {
 
 /** Mosaic of cores at `scale` with optional seam paths drawn on top. */
 export async function coreMosaic(cores, scale, { seams = null, background = [232, 228, 220] } = {}) {
-  const is = cores.map((c) => c.i), js = cores.map((c) => c.j);
-  const i0 = Math.min(...is), j0 = Math.min(...js), i1 = Math.max(...is), j1 = Math.max(...js);
+  let i0 = Infinity, j0 = Infinity, i1 = -Infinity, j1 = -Infinity;
+  for (let k = 0; k < cores.length; k++) {
+    const ci = cores[k].i, cj = cores[k].j;
+    if (ci < i0) i0 = ci; if (ci > i1) i1 = ci;
+    if (cj < j0) j0 = cj; if (cj > j1) j1 = cj;
+  }
   const cp = Math.round(CELL_PX * scale);
   const width = (i1 - i0 + 1) * cp, height = (j1 - j0 + 1) * cp;
   const out = Buffer.alloc(width * height * 3, Buffer.from(background));
@@ -1033,54 +1128,58 @@ export async function stitchBase(T, OUT, log = () => {}, { cache = new StepCache
   const st = JSON.parse(fs.readFileSync(p, "utf8"));
   const r = baseRect();
   const canvas = new Canvas(), cells = {};
-  fs.mkdirSync(path.join(OUT, "base"), { recursive: true });
-  const frames = [];
-  for (const c of baseOrder(r)) {
-    const s = st.cells?.[c.id];
-    if (!s?.file || !["done", "flagged"].includes(s.status)) continue;
-    const f = path.join(T, s.file);
-    if (!fs.existsSync(f)) continue;
-    const buf = fs.readFileSync(f);
-    frames.push({ id: c.id, i: c.i, j: c.j, buf, sha: sha256(buf), s });
-  }
-  const meta = {};
-  const computed = await placeFrames(canvas, frames, meta, { cache, ns: "base" });
-  const hiresFiles = new Map();
-  for (const c of frames) {
-    const hf = path.join(T, "stitched-2k", "base", `${c.id}.webp`);
-    if (fs.existsSync(hf)) hiresFiles.set(c.id, hf);
-  }
-  const useZ6 = frames.length > 0 && hiresFiles.size === frames.length;
-  const outCorePx = useZ6 ? BASE_Z6_PX : CELL_PX;
-  const outMpp = useZ6 ? BASE_Z6_MPP : BASE_MPP;
-  let written = 0;
-  for (const c of frames) cells[c.id] = null;
-  let frameIdx = 0;
-  const baseConc = Math.max(1, Math.min(defaultThreads(), frames.length));
-  await Promise.all(Array.from({ length: baseConc }, async () => {
-    while (frameIdx < frames.length) {
-      const c = frames[frameIdx++];
-      const file = path.join("base", `${c.id}.webp`), m = meta[c.id];
-      let rgb = readCore(canvas, c.i, c.j);
-      if (useZ6) {
-        const hf = hiresFiles.get(c.id);
-        rgb = hf
-          ? await sharp(fs.readFileSync(hf)).removeAlpha().resize(BASE_Z6_PX, BASE_Z6_PX, { fit: "fill", kernel: sharp.kernel.lanczos3 }).raw().toBuffer()
-          : await sharp(rgb, { raw: { width: CELL_PX, height: CELL_PX, channels: 3 } }).resize(BASE_Z6_PX, BASE_Z6_PX, { kernel: sharp.kernel.lanczos3 }).raw().toBuffer();
-      }
-      const core = sha256(rgb);
-      if (await writeCore(rgb, path.join(OUT, file), core, force ? null : prev?.cells?.[c.id], outCorePx)) written++;
-      cells[c.id] = { I: c.i, J: c.j, file, status: c.s.status, source: c.s.file, source_sha256: c.sha, model: c.s.model, prompt_version: c.s.prompt_version,
-        ...(useZ6 ? { hires_source: hiresFiles.has(c.id) ? `stitched-2k/base/${c.id}.webp` : null } : {}),
-        tone: m.tone, seams: Object.fromEntries(Object.entries(m.seams).map(([k, v]) => [k, { cost: v.cost }])), inputs: m.inputs, core_raw_sha256: core };
+  try {
+    fs.mkdirSync(path.join(OUT, "base"), { recursive: true });
+    const frames = [];
+    for (const c of baseOrder(r)) {
+      const s = st.cells?.[c.id];
+      if (!s?.file || !["done", "flagged"].includes(s.status)) continue;
+      const f = path.join(T, s.file);
+      if (!fs.existsSync(f)) continue;
+      const buf = fs.readFileSync(f);
+      frames.push({ id: c.id, i: c.i, j: c.j, buf, sha: sha256(buf), s });
     }
-  }));
-  log(`base layer${useZ6 ? " (z6 1792px)" : ""}: ${frames.length} frames, ${computed} stitched, ${frames.length - computed} from the cache, ${written} cores written${useZ6 ? `, ${hiresFiles.size} upscaled` : ""}`);
-  return frames.length ? {
-    step_cells: BASE_STEP, metres_per_px: outMpp, core_px: outCorePx, origin_canvas_px: [r.ox, r.oy], span_canvas_px: BASE_STEP * CELL_PX,
-    placement: `core of base cell (I, J) covers canvas px x in [ox + 7168 I, ox + 7168 (I + 1)), y in [oy + 7168 J, oy + 7168 (J + 1)); 1 core px = ${useZ6 ? "4 x 4" : "8 x 8"} canvas px`,
-    rect_cells: { i: [r.i0, r.i1], j: [r.j0, r.j1] }, cells,
-  } : null;
+    const meta = {};
+    const computed = await placeFrames(canvas, frames, meta, { cache, ns: "base" });
+    const hiresFiles = new Map();
+    for (const c of frames) {
+      const hf = path.join(T, "stitched-2k", "base", `${c.id}.webp`);
+      if (fs.existsSync(hf)) hiresFiles.set(c.id, hf);
+    }
+    const useZ6 = frames.length > 0 && hiresFiles.size === frames.length;
+    const outCorePx = useZ6 ? BASE_Z6_PX : CELL_PX;
+    const outMpp = useZ6 ? BASE_Z6_MPP : BASE_MPP;
+    let written = 0;
+    for (const c of frames) cells[c.id] = null;
+    let frameIdx = 0;
+    const baseConc = Math.max(1, Math.min(defaultThreads(), frames.length));
+    await Promise.all(Array.from({ length: baseConc }, async () => {
+      while (frameIdx < frames.length) {
+        const c = frames[frameIdx++];
+        const file = path.join("base", `${c.id}.webp`), m = meta[c.id];
+        let rgb = readCore(canvas, c.i, c.j);
+        if (useZ6) {
+          const hf = hiresFiles.get(c.id);
+          rgb = hf
+            ? await sharp(fs.readFileSync(hf)).removeAlpha().resize(BASE_Z6_PX, BASE_Z6_PX, { fit: "fill", kernel: sharp.kernel.lanczos3 }).raw().toBuffer()
+            : await sharp(rgb, { raw: { width: CELL_PX, height: CELL_PX, channels: 3 } }).resize(BASE_Z6_PX, BASE_Z6_PX, { kernel: sharp.kernel.lanczos3 }).raw().toBuffer();
+        }
+        const core = sha256(rgb);
+        if (await writeCore(rgb, path.join(OUT, file), core, force ? null : prev?.cells?.[c.id], outCorePx)) written++;
+        cells[c.id] = { I: c.i, J: c.j, file, status: c.s.status, source: c.s.file, source_sha256: c.sha, model: c.s.model, prompt_version: c.s.prompt_version,
+          ...(useZ6 ? { hires_source: hiresFiles.has(c.id) ? `stitched-2k/base/${c.id}.webp` : null } : {}),
+          tone: m.tone, seams: Object.fromEntries(Object.entries(m.seams).map(([k, v]) => [k, { cost: v.cost }])), inputs: m.inputs, core_raw_sha256: core };
+      }
+    }));
+    log(`base layer${useZ6 ? " (z6 1792px)" : ""}: ${frames.length} frames, ${computed} stitched, ${frames.length - computed} from the cache, ${written} cores written${useZ6 ? `, ${hiresFiles.size} upscaled` : ""}`);
+    return frames.length ? {
+      step_cells: BASE_STEP, metres_per_px: outMpp, core_px: outCorePx, origin_canvas_px: [r.ox, r.oy], span_canvas_px: BASE_STEP * CELL_PX,
+      placement: `core of base cell (I, J) covers canvas px x in [ox + 7168 I, ox + 7168 (I + 1)), y in [oy + 7168 J, oy + 7168 (J + 1)); 1 core px = ${useZ6 ? "4 x 4" : "8 x 8"} canvas px`,
+      rect_cells: { i: [r.i0, r.i1], j: [r.j0, r.j1] }, cells,
+    } : null;
+  } finally {
+    canvas.close();
+  }
 }
 
 function hiresAuthoritative(T) {
@@ -1226,105 +1325,108 @@ async function main() {
     res = await stitchAll(cells, { log, osmWater, cache, timings, tintEps });
   }
   const { canvas, meta } = res;
+  try {
+    // even green tone (#126, eventone.mjs): applied to the cores as they are written. It is not
+    // part of the step cache: it depends on every green cell nearby, and the cores' own hashes
+    // (core_raw_sha256) already decide what is re-encoded.
+    let t = Date.now();
+    const shifts = evenTone(cells, (c) => readCore(canvas, c.i, c.j));
+    const finalCore = (c) => applyShifts(readCore(canvas, c.i, c.j), c.i, c.j, shifts);
+    timings.tone = Date.now() - t;
+    log(`${EVEN_TONE}: ${shifts.size} green cells shifted (${(timings.tone / 1000).toFixed(1)} s)`);
 
-  // even green tone (#126, eventone.mjs): applied to the cores as they are written. It is not
-  // part of the step cache: it depends on every green cell nearby, and the cores' own hashes
-  // (core_raw_sha256) already decide what is re-encoded.
-  let t = Date.now();
-  const shifts = evenTone(cells, (c) => readCore(canvas, c.i, c.j));
-  const finalCore = (c) => applyShifts(readCore(canvas, c.i, c.j), c.i, c.j, shifts);
-  timings.tone = Date.now() - t;
-  log(`${EVEN_TONE}: ${shifts.size} green cells shifted (${(timings.tone / 1000).toFixed(1)} s)`);
-
-  t = Date.now();
-  const index = {
-    version: STITCH_VERSION, updated: new Date().toISOString(), format: "docs/stitched-tiles.md",
-    core_px: CELL_PX, metres_per_px: 0.25, feather_px: F, sea_model: SEA_MODEL,
-    placement: "core of cell (i, j) covers canvas px x in [896 i - 448, 896 i + 448), y in [896 j - 448, 896 j + 448)",
-    attribution: "3D base data: Google. Image model: Google Gemini / xAI Grok Imagine. Open sea and OSM water: procedural. Water mask: © OpenStreetMap contributors, ODbL.",
-    osm_water: osmWater ? OSM_WATER_MODEL : null,
-    beach: osmWater ? BEACH_MODEL : null,
-    even_tone: shifts.size ? EVEN_TONE : null,
-    code, // hash of the stitch code, data and encoder (stitchcache.mjs); a change restitches everything
-    cells: {},
-  };
-  const coreSha = new Map();
-  let written = 0;
-  for (const c of cells) index.cells[c.id] = null;
-  if (process.env.STITCH_RAW_DIR) fs.mkdirSync(process.env.STITCH_RAW_DIR, { recursive: true });
-  const writeConc = Math.max(1, Math.min(defaultThreads(), cells.length || 1));
-  let writeIdx = 0;
-  await Promise.all(Array.from({ length: writeConc }, async () => {
-    while (writeIdx < cells.length) {
-      const c = cells[writeIdx++];
-      const rgb = finalCore(c), core = sha256(rgb);
-      coreSha.set(c.id, core);
-      if (process.env.STITCH_RAW_DIR) {
-        await sharp(rgb, { raw: { width: CELL_PX, height: CELL_PX, channels: 3 } }).webp({ lossless: true, effort: 0 }).toFile(path.join(process.env.STITCH_RAW_DIR, `${c.id}.webp`));
+    t = Date.now();
+    const index = {
+      version: STITCH_VERSION, updated: new Date().toISOString(), format: "docs/stitched-tiles.md",
+      core_px: CELL_PX, metres_per_px: 0.25, feather_px: F, sea_model: SEA_MODEL,
+      placement: "core of cell (i, j) covers canvas px x in [896 i - 448, 896 i + 448), y in [896 j - 448, 896 j + 448)",
+      attribution: "3D base data: Google. Image model: Google Gemini / xAI Grok Imagine. Open sea and OSM water: procedural. Water mask: © OpenStreetMap contributors, ODbL.",
+      osm_water: osmWater ? OSM_WATER_MODEL : null,
+      beach: osmWater ? BEACH_MODEL : null,
+      even_tone: shifts.size ? EVEN_TONE : null,
+      code, // hash of the stitch code, data and encoder (stitchcache.mjs); a change restitches everything
+      cells: {},
+    };
+    const coreSha = new Map();
+    let written = 0;
+    for (const c of cells) index.cells[c.id] = null;
+    if (process.env.STITCH_RAW_DIR) fs.mkdirSync(process.env.STITCH_RAW_DIR, { recursive: true });
+    const writeConc = Math.max(1, Math.min(defaultThreads(), cells.length || 1));
+    let writeIdx = 0;
+    await Promise.all(Array.from({ length: writeConc }, async () => {
+      while (writeIdx < cells.length) {
+        const c = cells[writeIdx++];
+        const rgb = finalCore(c), core = sha256(rgb);
+        coreSha.set(c.id, core);
+        if (process.env.STITCH_RAW_DIR) {
+          await sharp(rgb, { raw: { width: CELL_PX, height: CELL_PX, channels: 3 } }).webp({ lossless: true, effort: 0 }).toFile(path.join(process.env.STITCH_RAW_DIR, `${c.id}.webp`));
+        }
+        const file = path.join(c.area, `${c.id}.webp`);
+        if (await writeCore(rgb, path.join(OUT, file), core, prevCells?.cells?.[c.id])) written++;
+        const m = meta[c.id];
+        index.cells[c.id] = {
+          i: c.i, j: c.j, area: c.area, file, status: c.s.status, source: c.s.file, source_sha256: c.sha,
+          model: c.s.model, prompt_version: c.s.prompt_version, procedural_sea: c.sea, tone: m.tone, even_tone: shifts.get(`${c.i},${c.j}`)?.map((v) => +v.toFixed(1)), sea: m.sea ?? undefined, river: m.river ?? undefined, osm_water: m.osm_water ?? undefined,
+          seams: Object.fromEntries(Object.entries(m.seams).map(([k, v]) => [k, { cost: v.cost, overlap_share: v.overlap_share, cut_every_16px: v.cut }])),
+          inputs: m.inputs, core_raw_sha256: core,
+        };
       }
-      const file = path.join(c.area, `${c.id}.webp`);
-      if (await writeCore(rgb, path.join(OUT, file), core, prevCells?.cells?.[c.id])) written++;
-      const m = meta[c.id];
-      index.cells[c.id] = {
-        i: c.i, j: c.j, area: c.area, file, status: c.s.status, source: c.s.file, source_sha256: c.sha,
-        model: c.s.model, prompt_version: c.s.prompt_version, procedural_sea: c.sea, tone: m.tone, even_tone: shifts.get(`${c.i},${c.j}`)?.map((v) => +v.toFixed(1)), sea: m.sea ?? undefined, river: m.river ?? undefined, osm_water: m.osm_water ?? undefined,
-        seams: Object.fromEntries(Object.entries(m.seams).map(([k, v]) => [k, { cost: v.cost, overlap_share: v.overlap_share, cut_every_16px: v.cut }])),
-        inputs: m.inputs, core_raw_sha256: core,
-      };
+    }));
+    timings.cores = Date.now() - t;
+    log(`cores: ${cells.length}, ${written} written, ${cells.length - written} unchanged (${(timings.cores / 1000).toFixed(1)} s)`);
+    t = Date.now();
+    index.base = await stitchBase(T, OUT, log, { cache, prev: prevCells?.base, force: full });
+    await stitchHires(T, order, log);
+    timings.base = Date.now() - t;
+
+    // previews (1 m/px): per area, Phase 2, and a Phase 2 seam QA view; each only when one
+    // of its cores (or seam paths) changed
+    t = Date.now();
+    const SCALE = 0.25;
+    index.previews = {};
+    let previews = 0;
+    const write = async (list, file, opts = {}) => {
+      if (!list.length) return;
+      const h = sha256(JSON.stringify([code, file, list.map((c) => [c.id, coreSha.get(c.id)]), opts.seams ? list.map((c) => meta[c.id].seams) : null]));
+      index.previews[file] = h;
+      if (prevCells?.previews?.[file] === h && fs.existsSync(path.join(T, file))) return;
+      const m = await coreMosaic(list.map((c) => ({ ...c, getRgb: () => finalCore(c) })), SCALE, opts.seams ? { seams: list.flatMap((c) => seamPolylines(c.i, c.j, meta[c.id].seams)) } : {});
+      // an area may have no stored tile yet (its folder is missing; #176 "outer", the slim branch)
+      fs.mkdirSync(path.dirname(path.join(T, file)), { recursive: true });
+      await m.img.jpeg({ quality: 85 }).toFile(path.join(T, file));
+      previews++;
+      log(`wrote ${file} (${m.width}x${m.height})`);
+    };
+    for (const a of cellsDef.areas) await write(cells.filter((c) => c.area === a.key), path.join(a.key, "preview.jpg"));
+    const p2 = cells.filter((c) => c.phase === 2);
+    await write(p2, "phase2-preview.jpg");
+    await write(p2, path.join("stitched", "phase2-seams.jpg"), { seams: true });
+    timings.previews = Date.now() - t;
+
+    // a run that changes nothing leaves index.json as it was
+    const same = prev && JSON.stringify({ ...prev, updated: null }) === JSON.stringify({ ...JSON.parse(JSON.stringify(index)), updated: null });
+    if (same) index.updated = prev.updated;
+    fs.writeFileSync(path.join(OUT, "index.json"), JSON.stringify(index, null, 1) + "\n");
+    const pruned = cache.prune();
+    const total = (Date.now() - t0) / 1000;
+    log(`stitched ${cells.length} cells in ${total.toFixed(0)} s (${Object.entries(timings).map(([k, v]) => `${k} ${(v / 1000).toFixed(1)} s`).join(", ")}); cache: ${cache.hits} hits, ${cache.misses} misses, ${pruned} stale files pruned`);
+    // for the workflow: save a new cache entry only when this run stored or dropped something
+    if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `cache_changed=${cache.puts > 0 || pruned > 0}\n`);
+    if (process.env.GITHUB_STEP_SUMMARY) {
+      const st = res.stats;
+      fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, [
+        `### Stitch (${full ? "full" : "incremental"}, ${total.toFixed(0)} s)`, "",
+        "| Step | Recomputed | From the cache |", "|---|---:|---:|",
+        `| model frames | ${res.placed} | ${res.modelCount - res.placed} |`,
+        `| OSM water composites | ${st.water[1]} | ${st.water[0]} |`,
+        `| open sea, far | ${st.open[1]} | ${st.open[0]} |`,
+        `| open sea, blended | ${st.blend[1]} | ${st.blend[0]} |`,
+        `| cores encoded | ${written} | ${cells.length - written} unchanged |`,
+        `| previews | ${previews} | ${Object.keys(index.previews).length - previews} unchanged |`, "",
+        `Time per step: ${Object.entries(timings).map(([k, v]) => `${k} ${(v / 1000).toFixed(1)} s`).join(", ")}.`, ""].join("\n"));
     }
-  }));
-  timings.cores = Date.now() - t;
-  log(`cores: ${cells.length}, ${written} written, ${cells.length - written} unchanged (${(timings.cores / 1000).toFixed(1)} s)`);
-  t = Date.now();
-  index.base = await stitchBase(T, OUT, log, { cache, prev: prevCells?.base, force: full });
-  await stitchHires(T, order, log);
-  timings.base = Date.now() - t;
-
-  // previews (1 m/px): per area, Phase 2, and a Phase 2 seam QA view; each only when one
-  // of its cores (or seam paths) changed
-  t = Date.now();
-  const SCALE = 0.25;
-  index.previews = {};
-  let previews = 0;
-  const write = async (list, file, opts = {}) => {
-    if (!list.length) return;
-    const h = sha256(JSON.stringify([code, file, list.map((c) => [c.id, coreSha.get(c.id)]), opts.seams ? list.map((c) => meta[c.id].seams) : null]));
-    index.previews[file] = h;
-    if (prevCells?.previews?.[file] === h && fs.existsSync(path.join(T, file))) return;
-    const m = await coreMosaic(list.map((c) => ({ ...c, getRgb: () => finalCore(c) })), SCALE, opts.seams ? { seams: list.flatMap((c) => seamPolylines(c.i, c.j, meta[c.id].seams)) } : {});
-    // an area may have no stored tile yet (its folder is missing; #176 "outer", the slim branch)
-    fs.mkdirSync(path.dirname(path.join(T, file)), { recursive: true });
-    await m.img.jpeg({ quality: 85 }).toFile(path.join(T, file));
-    previews++;
-    log(`wrote ${file} (${m.width}x${m.height})`);
-  };
-  for (const a of cellsDef.areas) await write(cells.filter((c) => c.area === a.key), path.join(a.key, "preview.jpg"));
-  const p2 = cells.filter((c) => c.phase === 2);
-  await write(p2, "phase2-preview.jpg");
-  await write(p2, path.join("stitched", "phase2-seams.jpg"), { seams: true });
-  timings.previews = Date.now() - t;
-
-  // a run that changes nothing leaves index.json as it was
-  const same = prev && JSON.stringify({ ...prev, updated: null }) === JSON.stringify({ ...JSON.parse(JSON.stringify(index)), updated: null });
-  if (same) index.updated = prev.updated;
-  fs.writeFileSync(path.join(OUT, "index.json"), JSON.stringify(index, null, 1) + "\n");
-  const pruned = cache.prune();
-  const total = (Date.now() - t0) / 1000;
-  log(`stitched ${cells.length} cells in ${total.toFixed(0)} s (${Object.entries(timings).map(([k, v]) => `${k} ${(v / 1000).toFixed(1)} s`).join(", ")}); cache: ${cache.hits} hits, ${cache.misses} misses, ${pruned} stale files pruned`);
-  // for the workflow: save a new cache entry only when this run stored or dropped something
-  if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `cache_changed=${cache.puts > 0 || pruned > 0}\n`);
-  if (process.env.GITHUB_STEP_SUMMARY) {
-    const st = res.stats;
-    fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, [
-      `### Stitch (${full ? "full" : "incremental"}, ${total.toFixed(0)} s)`, "",
-      "| Step | Recomputed | From the cache |", "|---|---:|---:|",
-      `| model frames | ${res.placed} | ${res.modelCount - res.placed} |`,
-      `| OSM water composites | ${st.water[1]} | ${st.water[0]} |`,
-      `| open sea, far | ${st.open[1]} | ${st.open[0]} |`,
-      `| open sea, blended | ${st.blend[1]} | ${st.blend[0]} |`,
-      `| cores encoded | ${written} | ${cells.length - written} unchanged |`,
-      `| previews | ${previews} | ${Object.keys(index.previews).length - previews} unchanged |`, "",
-      `Time per step: ${Object.entries(timings).map(([k, v]) => `${k} ${(v / 1000).toFixed(1)} s`).join(", ")}.`, ""].join("\n"));
+  } finally {
+    canvas.close();
   }
 }
 

@@ -38,11 +38,20 @@ use tokio::sync::watch;
 use tracing::{debug, warn};
 
 use crate::{
-    feed::{Feed, Feeds},
+    feed::{Feed, Feeds, read_body_capped, truncate_error},
     weather::Sky,
 };
 
 pub const GIBS: &str = "https://gibs.earthdata.nasa.gov";
+
+/// Maximum HTTP response body size accepted from GIBS (XML or PNG crop, 512 KiB).
+pub const MAX_BODY_BYTES: usize = 512 * 1024;
+/// Maximum total timestamps accepted in one `DescribeDomains` answer.
+pub const MAX_DOMAIN_TIMES: usize = 2048;
+/// Maximum decoded PNG pixel count (`512 × 512`) to block decompression bombs.
+pub const MAX_PNG_PIXELS: usize = 512 * 512;
+/// Maximum memory allocated by the PNG decoder (`2 MiB`).
+pub const MAX_PNG_DECODER_BYTES: usize = 2 * 1024 * 1024;
 
 /// The map box (degrees): the same box as the base map.
 pub const WEST: f64 = -47.10;
@@ -222,7 +231,13 @@ pub fn parse_domains(xml: &str) -> Result<Vec<u64>, String> {
         let bad = || format!("bad time domain item {part:?}");
         match bits.as_slice() {
             [t] => {
-                out.insert(parse_iso(t).ok_or_else(bad)?);
+                let ts = parse_iso(t).ok_or_else(bad)?;
+                if !out.contains(&ts) && out.len() >= MAX_DOMAIN_TIMES {
+                    return Err(format!(
+                        "too many time domain entries (> {MAX_DOMAIN_TIMES})"
+                    ));
+                }
+                out.insert(ts);
             }
             [a, b, p] => {
                 let (a, b, p) = (
@@ -230,11 +245,25 @@ pub fn parse_domains(xml: &str) -> Result<Vec<u64>, String> {
                     parse_iso(b).ok_or_else(bad)?,
                     parse_period(p).ok_or_else(bad)?,
                 );
-                // 3 h at 10 min is 19 times; refuse anything absurd.
-                if b < a || (b - a) / p > 10_000 {
+                if b < a {
                     return Err(bad());
                 }
-                out.extend((0..=(b - a) / p).map(|i| a + i * p));
+                let steps = (b - a) / p;
+                // 3 h at 10 min is 19 times; refuse anything absurd across ranges as well.
+                if steps > MAX_DOMAIN_TIMES as u64 {
+                    return Err(format!(
+                        "too many time domain entries (> {MAX_DOMAIN_TIMES})"
+                    ));
+                }
+                for i in 0..=steps {
+                    let ts = a + i * p;
+                    if !out.contains(&ts) && out.len() >= MAX_DOMAIN_TIMES {
+                        return Err(format!(
+                            "too many time domain entries (> {MAX_DOMAIN_TIMES})"
+                        ));
+                    }
+                    out.insert(ts);
+                }
             }
             _ => return Err(bad()),
         }
@@ -302,18 +331,32 @@ impl Image {
     }
 }
 
-/// Decodes a PNG (any colour type or depth) to RGBA8.
+/// Decodes a PNG (any colour type or depth) to RGBA8, capping dimensions to [`MAX_PNG_PIXELS`]
+/// and decoder memory to [`MAX_PNG_DECODER_BYTES`].
 pub fn decode_png(bytes: &[u8]) -> Result<Image, String> {
-    let mut dec = png::Decoder::new(std::io::Cursor::new(bytes));
+    let limits = png::Limits {
+        bytes: MAX_PNG_DECODER_BYTES,
+    };
+    let mut dec = png::Decoder::new_with_limits(std::io::Cursor::new(bytes), limits);
     dec.set_transformations(
         png::Transformations::normalize_to_color8() | png::Transformations::ALPHA,
     );
     let mut reader = dec.read_info().map_err(|e| format!("not a PNG: {e}"))?;
     let (width, height) = (reader.info().width as usize, reader.info().height as usize);
-    if width == 0 || height == 0 || width * height > 4096 * 4096 {
+    let pixels = width
+        .checked_mul(height)
+        .ok_or_else(|| format!("PNG size {width}×{height}"))?;
+    if width == 0 || height == 0 || pixels > MAX_PNG_PIXELS {
         return Err(format!("PNG size {width}×{height}"));
     }
-    let mut buf = vec![0; reader.output_buffer_size().ok_or("PNG too large")?];
+    let expected_rgba = pixels
+        .checked_mul(4)
+        .ok_or_else(|| format!("PNG size {width}×{height}"))?;
+    let out_size = reader
+        .output_buffer_size()
+        .filter(|&sz| sz <= MAX_PNG_DECODER_BYTES)
+        .ok_or("PNG too large")?;
+    let mut buf = vec![0; out_size];
     let frame = reader
         .next_frame(&mut buf)
         .map_err(|e| format!("bad PNG: {e}"))?;
@@ -335,7 +378,7 @@ pub fn decode_png(bytes: &[u8]) -> Result<Image, String> {
         png::ColorType::Grayscale => buf.iter().flat_map(|&g| [g, g, g, 255]).collect(),
         png::ColorType::Indexed => return Err("indexed PNG not expanded".into()),
     };
-    if rgba.len() != width * height * 4 {
+    if rgba.len() != expected_rgba {
         return Err("PNG buffer size mismatch".into());
     }
     Ok(Image {
@@ -662,6 +705,20 @@ fn byte(x: f32) -> u8 {
     (x.clamp(0.0, 1.0) * 255.0).round() as u8
 }
 
+const MASK_CELLS: usize = (COLS as usize) * (ROWS as usize);
+static TOWN_WEIGHTS: OnceLock<[f32; MASK_CELLS]> = OnceLock::new();
+
+fn town_weights() -> &'static [f32; MASK_CELLS] {
+    TOWN_WEIGHTS.get_or_init(|| {
+        std::array::from_fn(|i| {
+            let col = (i % usize::from(COLS)) as u16;
+            let row = (i / usize::from(COLS)) as u16;
+            let (lon, lat) = cell_centre(col, row);
+            town_weight(lon, lat)
+        })
+    })
+}
+
 /// The mask of the given cells (each `COLS * ROWS`, row-major, north first).
 pub fn mask_cells(
     ir: &[Option<f32>],
@@ -672,21 +729,14 @@ pub fn mask_cells(
     let fog = ground
         .visibility_m
         .map_or(0.0, |v| 1.0 - ramp(v, 500.0, 3000.0));
-    let n = usize::from(COLS) * usize::from(ROWS);
-    let (mut cover, mut low) = (Vec::with_capacity(n), Vec::with_capacity(n));
-    for i in 0..n {
-        let (col, row) = (
-            (i % usize::from(COLS)) as u16,
-            (i / usize::from(COLS)) as u16,
-        );
-        let (lon, lat) = cell_centre(col, row);
+    let weights = town_weights();
+    let (mut cover, mut low) = (
+        Vec::with_capacity(MASK_CELLS),
+        Vec::with_capacity(MASK_CELLS),
+    );
+    for (i, &w) in weights.iter().enumerate() {
         let g = geo.and_then(|(cells, light)| Some((cells.get(i).copied().flatten()?, light)));
-        let (c, l) = cell(
-            ir.get(i).copied().flatten(),
-            g,
-            surface_c,
-            fog * town_weight(lon, lat),
-        );
+        let (c, l) = cell(ir.get(i).copied().flatten(), g, surface_c, fog * w);
         cover.push(byte(c));
         low.push(byte(l));
     }
@@ -749,15 +799,17 @@ impl Http {
 
 impl Fetch for Http {
     async fn get(&self, url: String) -> Result<Vec<u8>, String> {
-        let resp = self.0.get(url).send().await.map_err(|e| e.to_string())?;
+        let resp = self
+            .0
+            .get(url)
+            .send()
+            .await
+            .map_err(|e| truncate_error(&e.without_url().to_string()))?;
         let status = resp.status();
         if !status.is_success() {
             return Err(format!("HTTP {status}"));
         }
-        resp.bytes()
-            .await
-            .map(|b| b.to_vec())
-            .map_err(|e| e.to_string())
+        read_body_capped(resp, MAX_BODY_BYTES).await
     }
 }
 
@@ -902,15 +954,19 @@ async fn cycle(
     feed: &Feed,
     st: &LayerState,
     now_ms: u64,
+    shutdown: &mut watch::Receiver<bool>,
 ) -> Option<(u64, Vec<Option<[u8; 3]>>)> {
+    if *shutdown.borrow() {
+        return None;
+    }
     let start = now_ms.saturating_sub(LOOKBACK.as_millis() as u64);
     feed.request();
     st.domains_total.fetch_add(1, Relaxed);
-    let listed = match fetch
-        .get(describe_domains_url(layer, start, now_ms))
-        .await
-        .and_then(|b| parse_domains(&String::from_utf8_lossy(&b)))
-    {
+    let raw_domains = tokio::select! {
+        r = fetch.get(describe_domains_url(layer, start, now_ms)) => r,
+        _ = shutdown.changed() => return None,
+    };
+    let listed = match raw_domains.and_then(|b| parse_domains(&String::from_utf8_lossy(&b))) {
         Ok(l) => {
             feed.success(now_ms);
             l
@@ -924,11 +980,15 @@ async fn cycle(
     let pick = track.pick(&listed, now_ms);
     track.listed(&listed, now_ms);
     let t = pick?;
+    if *shutdown.borrow() {
+        return None;
+    }
     feed.request();
-    let got = fetch
-        .get(getmap_url(layer, t))
-        .await
-        .and_then(|b| decode_png(&b));
+    let raw_crop = tokio::select! {
+        r = fetch.get(getmap_url(layer, t)) => r,
+        _ = shutdown.changed() => return None,
+    };
+    let got = raw_crop.and_then(|b| decode_png(&b));
     match got {
         Ok(img) if img.is_empty() => {
             debug!(feed = feed.name, time = %iso(t), "GIBS crop empty; previous image kept");
@@ -999,9 +1059,26 @@ pub async fn run_with(
         }
         let now = clock();
         let [t13, tgc] = &mut track;
+        let mut sd2 = shutdown.clone();
         let (ir, gc) = tokio::join!(
-            cycle(Layer::Band13, t13, &fetch, &feed[0], &state.band13, now),
-            cycle(Layer::GeoColor, tgc, &fetch, &feed[1], &state.geocolor, now),
+            cycle(
+                Layer::Band13,
+                t13,
+                &fetch,
+                &feed[0],
+                &state.band13,
+                now,
+                &mut shutdown
+            ),
+            cycle(
+                Layer::GeoColor,
+                tgc,
+                &fetch,
+                &feed[1],
+                &state.geocolor,
+                now,
+                &mut sd2
+            ),
         );
         if *shutdown.borrow() {
             return;

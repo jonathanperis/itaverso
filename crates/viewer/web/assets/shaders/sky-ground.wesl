@@ -41,6 +41,22 @@ fn hash(x: u32) -> u32 {
 
 // Value noise on a lattice that repeats every `n` cells. The drift wraps at 256 cells of the
 // coarsest octave (src/sky.rs NOISE_PERIOD_PX), so an octave at scale k repeats with n = 256 k.
+fn lattice_pow2(i: vec2<i32>, mask: u32, seed: u32) -> f32 {
+    let c = bitcast<vec2<u32>>(i) & vec2<u32>(mask);
+    return f32(hash(c.x ^ hash(c.y + seed)) & 0xffffu) / 65535.0;
+}
+
+fn noise_pow2(p: vec2<f32>, mask: u32, seed: u32) -> f32 {
+    let i = vec2<i32>(floor(p));
+    let f = fract(p);
+    let s = f * f * (3.0 - 2.0 * f);
+    let a = lattice_pow2(i, mask, seed);
+    let b = lattice_pow2(i + vec2<i32>(1, 0), mask, seed);
+    let c = lattice_pow2(i + vec2<i32>(0, 1), mask, seed);
+    let d = lattice_pow2(i + vec2<i32>(1, 1), mask, seed);
+    return mix(mix(a, b, s.x), mix(c, d, s.x), s.y);
+}
+
 fn lattice(i: vec2<i32>, n: i32, seed: u32) -> f32 {
     let c = vec2<u32>(((i % n) + n) % n);
     return f32(hash(c.x ^ hash(c.y + seed)) & 0xffffu) / 65535.0;
@@ -76,13 +92,15 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
             // soft patches, 300 m and 75 m octaves (z 8 px are 0.25 m), drifting with the wind;
             // the share of ground in shadow follows the cover
             let p = (w - g.drift.xy) / 1200.0;
-            if cover > 0.02 {
-                let n = 0.7 * noise(p, 256, 17u) + 0.3 * noise(p * 4.0, 1024, 91u);
-                let edge = 1.0 - cover;
-                let blot = smoothstep(edge - 0.08, edge + 0.08, n);
-                // an overcast sky has no crisp shadows, just dimmer light
+            if cover > 0.02 && (g.tint.w > 0.005 || cover > 0.65) {
                 let overcast = smoothstep(0.65, 1.0, cover);
                 let shadow_max = SHADOW_MAX * clamp(g.tint.w, 0.0, 1.0);
+                var blot = 0.0;
+                if g.tint.w > 0.005 {
+                    let n = 0.7 * noise_pow2(p, 255u, 17u) + 0.3 * noise_pow2(p * 4.0, 1023u, 91u);
+                    let edge = 1.0 - cover;
+                    blot = smoothstep(edge - 0.08, edge + 0.08, n);
+                }
                 shade = 1.0 - (1.0 - shade) * (1.0 - shadow_max * blot * (1.0 - 0.6 * overcast)) * (1.0 - OVERCAST_DIM * overcast);
             }
 

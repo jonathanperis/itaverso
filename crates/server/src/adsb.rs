@@ -44,7 +44,10 @@ use serde::{
 use tokio::{sync::watch, time::Instant};
 use tracing::{debug, info, warn};
 
-use crate::{feed::Feed, world::World};
+use crate::{
+    feed::{Feed, read_text_capped, truncate_error},
+    world::World,
+};
 
 /// Centre of the query: the Igreja Matriz (the canvas origin, `docs/grid.md`).
 pub const CENTER_LAT: f64 = -24.18321;
@@ -59,6 +62,15 @@ pub const BACKOFF_CAP: Duration = Duration::from_secs(600);
 /// Positions older than this are ignored, and aircraft without a fresher one are removed.
 pub const STALE: Duration = Duration::from_secs(60);
 pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
+/// Maximum HTTP response body size accepted from an ADS-B upstream (2 MiB).
+pub const MAX_BODY_BYTES: usize = 2 * 1024 * 1024;
+/// Maximum tracked aircraft in memory / parsed per poll.
+pub const MAX_AIRCRAFT: usize = 2000;
+/// Maximum Unicode scalar values retained for callsigns and ICAO type codes.
+pub const MAX_CALLSIGN_CHARS: usize = 16;
+pub const MAX_TYPE_CODE_CHARS: usize = 8;
+/// Maximum tolerated clock skew between `resp.now` and the local wall clock (±5 min).
+pub const MAX_CLOCK_SKEW_MS: u64 = 5 * 60 * 1000;
 /// How often the feed re-checks the viewer count and expires aircraft while it waits.
 const RECHECK: Duration = Duration::from_secs(1);
 /// The `itaverso_feed_*` name of this feed (both sources; per-source counts are in
@@ -156,18 +168,18 @@ pub fn check_status(status: u16) -> Result<(), FetchError> {
     }
 }
 
-/// One GET with `client`; the body as text.
+/// One GET with `client`; the body as text, capped at [`MAX_BODY_BYTES`].
 pub async fn fetch(client: &reqwest::Client, source: Source) -> Result<String, FetchError> {
     let url = source.url(CENTER_LAT, CENTER_LON, RADIUS_NM);
     let resp = client
         .get(url)
         .send()
         .await
-        .map_err(|e| FetchError::Network(e.without_url().to_string()))?;
+        .map_err(|e| FetchError::Network(truncate_error(&e.without_url().to_string())))?;
     check_status(resp.status().as_u16())?;
-    resp.text()
+    read_text_capped(resp, MAX_BODY_BYTES)
         .await
-        .map_err(|e| FetchError::Network(e.without_url().to_string()))
+        .map_err(FetchError::Network)
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -471,7 +483,10 @@ impl<'de> Deserialize<'de> for MaybeAc {
                     }
                 }
 
-                while let Some(key) = map.next_key::<Cow<'de, str>>()? {
+                while valid {
+                    let Some(key) = map.next_key::<Cow<'de, str>>()? else {
+                        break;
+                    };
                     match key.as_ref() {
                         "hex" => {
                             let v = map.next_value::<LenientString>()?.0;
@@ -512,6 +527,7 @@ impl<'de> Deserialize<'de> for MaybeAc {
                 }
 
                 if !valid {
+                    drain_map(map)?;
                     return Ok(MaybeAc(None));
                 }
                 let Some(hex) = hex else {
@@ -543,12 +559,16 @@ fn deserialize_ac_vec<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<
             f.write_str("aircraft array")
         }
         fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
-            let mut out = Vec::with_capacity(seq.size_hint().unwrap_or(0).min(1024));
-            while let Some(MaybeAc(item)) = seq.next_element()? {
+            let mut out = Vec::with_capacity(seq.size_hint().unwrap_or(0).min(MAX_AIRCRAFT));
+            while out.len() < MAX_AIRCRAFT {
+                let Some(MaybeAc(item)) = seq.next_element()? else {
+                    return Ok(out);
+                };
                 if let Some(ac) = item {
                     out.push(ac);
                 }
             }
+            drain_seq(seq)?;
             Ok(out)
         }
     }
@@ -571,9 +591,16 @@ pub fn parse_hex(hex: &str) -> Option<(u64, u32)> {
     Some((entity_id(Kind::Aircraft, native), addr))
 }
 
-fn text(s: Option<&str>) -> Option<String> {
+fn text_capped(s: Option<&str>, max_chars: usize) -> Option<String> {
     let s = s?.trim();
-    (!s.is_empty()).then(|| s.to_owned())
+    if s.is_empty() {
+        return None;
+    }
+    if s.len() <= max_chars {
+        Some(s.to_owned())
+    } else {
+        Some(s.chars().take(max_chars).collect())
+    }
 }
 
 /// An aircraft as the world holds it, and how old its position was when the answer was made.
@@ -614,8 +641,8 @@ pub fn to_observation(ac: &Ac, now_ms: u64) -> Option<Observation> {
             updated_ms: now_ms.saturating_sub(age.as_millis() as u64),
             payload: Some(Payload::Aircraft(Box::new(Aircraft {
                 icao24,
-                callsign: text(ac.flight.as_deref()),
-                type_code: text(ac.t.as_deref()),
+                callsign: text_capped(ac.flight.as_deref(), MAX_CALLSIGN_CHARS),
+                type_code: text_capped(ac.t.as_deref(), MAX_TYPE_CODE_CHARS),
                 on_ground,
             }))),
         },
@@ -623,12 +650,21 @@ pub fn to_observation(ac: &Ac, now_ms: u64) -> Option<Observation> {
     })
 }
 
-/// Every usable aircraft in an answer. `fallback_now_ms` stands in for a missing `now`.
+/// Every usable aircraft in an answer. `fallback_now_ms` stands in for a missing `now`, and
+/// when non-zero clamps `resp.now` within ±[`MAX_CLOCK_SKEW_MS`] so future timestamps cannot
+/// freeze aircraft updates.
 pub fn observations(resp: &Response, fallback_now_ms: u64) -> Vec<Observation> {
-    let now_ms = resp
+    let raw_now = resp
         .now
         .filter(|n| n.is_finite() && *n > 0.0)
         .map_or(fallback_now_ms, |n| n as u64);
+    let now_ms = if fallback_now_ms > 0 {
+        let lo = fallback_now_ms.saturating_sub(MAX_CLOCK_SKEW_MS);
+        let hi = fallback_now_ms.saturating_add(MAX_CLOCK_SKEW_MS);
+        raw_now.clamp(lo, hi)
+    } else {
+        raw_now
+    };
     resp.ac
         .iter()
         .filter_map(|ac| to_observation(ac, now_ms))
@@ -647,9 +683,10 @@ pub struct Tracker {
 }
 
 impl Tracker {
-    /// Writes one poll's aircraft (received at `at`) into `world`; returns how many changed.
+    /// Writes one poll's aircraft (received at `at`) into `world` in a single batch; returns how
+    /// many changed.
     pub fn apply(&mut self, world: &World, obs: Vec<Observation>, at: Instant) -> usize {
-        let mut changed = 0;
+        let mut upserts = Vec::new();
         for Observation { entity, age } in obs {
             let fresh_at = at.checked_sub(age).unwrap_or(at);
             match self.known.get_mut(&entity.id) {
@@ -659,30 +696,40 @@ impl Tracker {
                 Some((slot_at, slot_ms)) => {
                     *slot_at = fresh_at;
                     *slot_ms = entity.updated_ms;
-                    world.upsert(entity);
-                    changed += 1;
+                    upserts.push(entity);
                 }
                 None => {
+                    if self.known.len() >= MAX_AIRCRAFT {
+                        continue;
+                    }
                     self.known.insert(entity.id, (fresh_at, entity.updated_ms));
-                    world.upsert(entity);
-                    changed += 1;
+                    upserts.push(entity);
                 }
             }
+        }
+        let changed = upserts.len();
+        if changed > 0 {
+            world.apply_batch(upserts, Vec::new());
         }
         changed
     }
 
-    /// Removes aircraft whose last fresh position is older than [`STALE`]; returns how many.
+    /// Removes aircraft whose last fresh position is older than [`STALE`] in a single batch;
+    /// returns how many.
     pub fn expire(&mut self, world: &World, now: Instant) -> usize {
-        let before = self.known.len();
+        let mut removals = Vec::new();
         self.known.retain(|id, (t, _)| {
             let keep = now.saturating_duration_since(*t) <= STALE;
             if !keep {
-                world.remove(*id);
+                removals.push(*id);
             }
             keep
         });
-        before - self.known.len()
+        let removed = removals.len();
+        if removed > 0 {
+            world.apply_batch(Vec::new(), removals);
+        }
+        removed
     }
 
     pub fn len(&self) -> usize {
@@ -1418,6 +1465,57 @@ mod tests {
         assert_eq!(tr.expire(&world, at(110)), 0);
         assert_eq!(tr.expire(&world, at(111)), 1);
         assert!(tr.is_empty() && world_ids(&world).is_empty());
+    }
+
+    #[test]
+    fn hardening_caps_aircraft_strings_and_clamps_future_now() {
+        // Callsign & type_code truncation.
+        let ac = Ac {
+            hex: "e493b9".into(),
+            flight: Some("CALLSIGN_TOO_LONG_1234567890".into()),
+            t: Some("TYPECODE_OVERLONG".into()),
+            lat: Some(-24.0),
+            lon: Some(-46.7),
+            ..Ac::default()
+        };
+        let o = to_observation(&ac, 1_700_000_000_000).unwrap();
+        let a = plane(&o.entity);
+        assert_eq!(a.callsign.as_deref().unwrap().len(), MAX_CALLSIGN_CHARS);
+        assert_eq!(a.type_code.as_deref().unwrap().len(), MAX_TYPE_CODE_CHARS);
+
+        // Future resp.now is clamped to fallback_now_ms + MAX_CLOCK_SKEW_MS.
+        let local_now = 1_700_000_000_000u64;
+        let resp = Response {
+            ac: vec![ac],
+            now: Some((local_now + 10 * 3_600_000) as f64),
+        };
+        let parsed_obs = observations(&resp, local_now);
+        assert_eq!(
+            parsed_obs[0].entity.updated_ms,
+            local_now + MAX_CLOCK_SKEW_MS
+        );
+
+        // MAX_AIRCRAFT cap in both parser and Tracker.
+        let mut items = Vec::with_capacity(MAX_AIRCRAFT + 50);
+        for i in 0..(MAX_AIRCRAFT + 50) {
+            items.push(format!(
+                "{{\"hex\":\"{:06x}\",\"lat\":-24.0,\"lon\":-46.7}}",
+                i + 1
+            ));
+        }
+        let body = format!("{{\"ac\":[{}],\"now\":{local_now}}}", items.join(","));
+        let parsed = Response::parse(&body).unwrap();
+        assert_eq!(parsed.ac.len(), MAX_AIRCRAFT);
+
+        let world = World::new(4096);
+        let mut tr = Tracker::default();
+        let t0 = Instant::now();
+        let mut many = Vec::with_capacity(MAX_AIRCRAFT + 10);
+        for i in 0..(MAX_AIRCRAFT + 10) {
+            many.push(obs(&format!("{:06x}", i + 1), local_now, 0));
+        }
+        assert_eq!(tr.apply(&world, many, t0), MAX_AIRCRAFT);
+        assert_eq!(tr.len(), MAX_AIRCRAFT);
     }
 
     /// The loop over a fake fetcher, in paused tokio time.

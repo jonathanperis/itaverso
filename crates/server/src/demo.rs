@@ -295,12 +295,12 @@ pub async fn run(world: Arc<World>, mut shutdown: watch::Receiver<bool>) {
         }
         let t = start.elapsed().as_secs_f64();
         let now = entities_at(t, start_ms);
-        if !now.iter().any(|e| e.id == AIRLINER) {
-            world.remove(AIRLINER);
-        }
-        for e in now {
-            world.upsert(e);
-        }
+        let removals = if now.iter().any(|e| e.id == AIRLINER) {
+            Vec::new()
+        } else {
+            vec![AIRLINER]
+        };
+        world.apply_batch(now, removals);
     }
 }
 

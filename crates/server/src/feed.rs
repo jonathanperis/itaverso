@@ -20,6 +20,64 @@ use std::{
 
 use tracing::{info, warn};
 
+/// Maximum UTF-8 byte length retained for upstream error messages stored in memory.
+pub const MAX_ERROR_BYTES: usize = 256;
+
+/// Truncates `s` to at most [`MAX_ERROR_BYTES`] UTF-8 bytes without splitting a char boundary.
+pub(crate) fn truncate_error(s: &str) -> String {
+    if s.len() <= MAX_ERROR_BYTES {
+        return s.to_owned();
+    }
+    let mut end = MAX_ERROR_BYTES.saturating_sub(3);
+    while end > 0 && !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    let mut out = String::with_capacity(end + 3);
+    out.push_str(&s[..end]);
+    out.push_str("...");
+    out
+}
+
+/// Reads an HTTP response body up to `max_bytes`, rejecting oversized payloads before buffering
+/// the full stream (checks `Content-Length` up front, then reads chunks).
+pub(crate) async fn read_body_capped(
+    mut resp: reqwest::Response,
+    max_bytes: usize,
+) -> Result<Vec<u8>, String> {
+    if let Some(len) = resp.content_length()
+        && len > max_bytes as u64
+    {
+        return Err(format!("response too large ({len} bytes > {max_bytes})"));
+    }
+    let initial_cap = resp
+        .content_length()
+        .and_then(|n| usize::try_from(n).ok())
+        .unwrap_or(0)
+        .min(max_bytes)
+        .min(64 * 1024);
+    let mut buf = Vec::with_capacity(initial_cap);
+    while let Some(chunk) = resp
+        .chunk()
+        .await
+        .map_err(|e| truncate_error(&e.without_url().to_string()))?
+    {
+        if buf.len().saturating_add(chunk.len()) > max_bytes {
+            return Err(format!("response exceeded {max_bytes} bytes"));
+        }
+        buf.extend_from_slice(&chunk);
+    }
+    Ok(buf)
+}
+
+/// Reads an HTTP response body as UTF-8 text up to `max_bytes`.
+pub(crate) async fn read_text_capped(
+    resp: reqwest::Response,
+    max_bytes: usize,
+) -> Result<String, String> {
+    let bytes = read_body_capped(resp, max_bytes).await?;
+    String::from_utf8(bytes).map_err(|e| truncate_error(&format!("non-UTF-8 body: {e}")))
+}
+
 /// Where a feed stands. Only [`Health::Up`] counts as up.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Health {
@@ -114,6 +172,7 @@ impl Feed {
 
     /// A call failed. `message` must not hold keys or URLs with keys.
     pub fn error(&self, now_ms: u64, message: String) {
+        let message = truncate_error(&message);
         let mut s = self.lock();
         let was = s.health;
         s.last_attempt_ms = now_ms;
@@ -143,6 +202,7 @@ impl Feed {
 
     /// The ingestor gives up for good (for example, its HTTP client cannot be built).
     pub fn disable(&self, reason: String) {
+        let reason = truncate_error(&reason);
         let mut s = self.lock();
         s.health = Health::Disabled;
         s.last_error = Some(reason.clone());
@@ -355,5 +415,15 @@ mod tests {
         }
         assert_eq!(s.matches("\nitaverso_feed_up{").count(), 2);
         assert_eq!(s.matches("# TYPE itaverso_feed_up gauge").count(), 1);
+    }
+
+    #[test]
+    fn error_messages_are_truncated_to_max_bytes_on_utf8_boundaries() {
+        let f = Feed::new("t");
+        let long = "é".repeat(300); // 600 bytes, 2 bytes per char
+        f.error(1, long);
+        let stored = f.status().last_error.unwrap();
+        assert!(stored.len() <= MAX_ERROR_BYTES, "len={}", stored.len());
+        assert!(stored.ends_with("..."));
     }
 }

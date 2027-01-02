@@ -123,10 +123,47 @@ export function createWorkerPool(threads = defaultThreads()) {
   const sharedStates = new Map();
   let nextId = 1, closed = false;
 
+  const releaseSlot = (slot) => {
+    if (closed || slot.dead) return;
+    const nextWaiter = waiters.shift();
+    if (nextWaiter) nextWaiter.resolve(slot);
+    else idle.push(slot);
+  };
+
+  const handleDeadWorker = (slot, err) => {
+    if (slot.dead) return;
+    slot.dead = true;
+    slot.busy = false;
+    const wi = workers.indexOf(slot);
+    if (wi >= 0) workers.splice(wi, 1);
+    const ii = idle.indexOf(slot);
+    if (ii >= 0) idle.splice(ii, 1);
+    for (const [id, p] of pending) {
+      if (p.slot === slot) { pending.delete(id); p.reject(err); }
+    }
+    if (!closed && waiters.length > 0) {
+      try {
+        const fresh = ensureWorker();
+        if (fresh) {
+          const nextWaiter = waiters.shift();
+          if (nextWaiter) nextWaiter.resolve(fresh);
+          else idle.push(fresh);
+          return;
+        }
+      } catch (spawnErr) {
+        while (waiters.length) waiters.shift().reject(spawnErr);
+        return;
+      }
+      if (workers.length === 0) {
+        while (waiters.length) waiters.shift().reject(err);
+      }
+    }
+  };
+
   const ensureWorker = () => {
     if (workers.length >= n) return null;
     const w = new Worker(fileURLToPath(import.meta.url));
-    const slot = { w, sentStates: new Set(), busy: false };
+    const slot = { w, sentStates: new Set(), busy: false, dead: false };
     workers.push(slot);
     w.on("message", (m) => {
       const p = pending.get(m.id);
@@ -135,32 +172,35 @@ export function createWorkerPool(threads = defaultThreads()) {
       slot.busy = false;
       if (m.error) p.reject(new Error(m.error));
       else p.resolve(m.result);
-      if (!closed) {
-        const nextWaiter = waiters.shift();
-        if (nextWaiter) nextWaiter(slot);
-        else idle.push(slot);
-      }
+      releaseSlot(slot);
     });
     w.on("error", (err) => {
-      for (const [id, p] of pending) {
-        if (p.slot === slot) { pending.delete(id); p.reject(err); }
-      }
+      handleDeadWorker(slot, err);
     });
     w.on("exit", (code) => {
-      if (closed || code === 0) return;
-      const err = new Error(`Worker exited unexpectedly with code ${code}`);
-      for (const [id, p] of pending) {
-        if (p.slot === slot) { pending.delete(id); p.reject(err); }
+      if (closed) {
+        if (!slot.dead) {
+          slot.dead = true;
+          const wi = workers.indexOf(slot);
+          if (wi >= 0) workers.splice(wi, 1);
+          const ii = idle.indexOf(slot);
+          if (ii >= 0) idle.splice(ii, 1);
+        }
+        return;
       }
+      handleDeadWorker(slot, new Error(`Worker exited unexpectedly with code ${code}`));
     });
     return slot;
   };
 
   const acquire = () => {
-    if (idle.length) return Promise.resolve(idle.pop());
+    while (idle.length) {
+      const slot = idle.pop();
+      if (!slot.dead) return Promise.resolve(slot);
+    }
     const fresh = ensureWorker();
     if (fresh) return Promise.resolve(fresh);
-    return new Promise((resolve) => waiters.push(resolve));
+    return new Promise((resolve, reject) => waiters.push({ resolve, reject }));
   };
 
   return {
@@ -171,7 +211,8 @@ export function createWorkerPool(threads = defaultThreads()) {
     },
     async run(kind, payload, { transfer = [], stateKeys = [] } = {}) {
       if (closed) throw new Error("Worker pool is closed");
-      const slot = await acquire();
+      let slot = await acquire();
+      while (slot && slot.dead && !closed) slot = await acquire();
       if (!slot || closed) throw new Error("Worker pool is closed");
       slot.busy = true;
       for (const sk of stateKeys) {
@@ -188,11 +229,7 @@ export function createWorkerPool(threads = defaultThreads()) {
         } catch (err) {
           pending.delete(id);
           slot.busy = false;
-          if (!closed) {
-            const nextWaiter = waiters.shift();
-            if (nextWaiter) nextWaiter(slot);
-            else idle.push(slot);
-          }
+          releaseSlot(slot);
           reject(err);
         }
       });
@@ -214,8 +251,9 @@ export function createWorkerPool(threads = defaultThreads()) {
     async close() {
       if (closed) return;
       closed = true;
-      while (waiters.length) waiters.shift()(null);
-      for (const [id, p] of pending) { pending.delete(id); p.reject(new Error("Worker pool closed")); }
+      const closeErr = new Error("Worker pool closed");
+      while (waiters.length) waiters.shift().reject(closeErr);
+      for (const [id, p] of pending) { pending.delete(id); p.reject(closeErr); }
       await Promise.all(workers.map((slot) => slot.w.terminate()));
       workers.length = 0;
       idle.length = 0;

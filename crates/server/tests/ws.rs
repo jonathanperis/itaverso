@@ -10,7 +10,7 @@ use itaverso_proto::{
         ServerBody, Snapshot, Subscribe, Vec2,
     },
 };
-use itaverso_server::{AppState, Config, serve, world::World};
+use itaverso_server::{AppState, Config, SessionConfig, serve, world::World};
 use tokio::{net::TcpStream, sync::oneshot, task::JoinHandle, time::timeout};
 use tokio_tungstenite::{
     MaybeTlsStream, WebSocketStream, connect_async,
@@ -48,12 +48,19 @@ struct Server {
 }
 
 async fn start(capacity: usize) -> Server {
+    start_with_config(
+        capacity,
+        Config {
+            tick: Duration::from_millis(20),
+            heartbeat: Duration::from_secs(60),
+            ..Config::default()
+        },
+    )
+    .await
+}
+
+async fn start_with_config(capacity: usize, cfg: Config) -> Server {
     let world = Arc::new(World::new(capacity));
-    let cfg = Config {
-        tick: Duration::from_millis(20),
-        heartbeat: Duration::from_secs(60),
-        ..Config::default()
-    };
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let (stop, stopped) = oneshot::channel();
@@ -453,6 +460,222 @@ async fn high_fanout_coalesced_broadcast_delivers_exact_filtered_deltas() {
     timeout(Duration::from_secs(5), srv.task)
         .await
         .expect("serve returns after shutdown")
+        .unwrap()
+        .unwrap();
+}
+
+#[tokio::test]
+async fn connection_limit_returns_503_and_recovers_on_close() {
+    let mut srv = start_with_config(
+        64,
+        Config {
+            tick: Duration::from_millis(20),
+            heartbeat: Duration::from_secs(60),
+            max_connections: 2,
+            ..Config::default()
+        },
+    )
+    .await;
+
+    let mut ws1 = connect(srv.addr).await;
+    let mut ws2 = connect(srv.addr).await;
+    subscribe(&mut ws1, 0.0, 0.0, 100.0, 100.0).await;
+    subscribe(&mut ws2, 0.0, 0.0, 100.0, 100.0).await;
+    let _ = snapshot(&mut ws1).await;
+    let _ = snapshot(&mut ws2).await;
+
+    // 3rd connection must be rejected with 503 Service Unavailable.
+    let err = connect_async(format!("ws://{}/ws", srv.addr))
+        .await
+        .unwrap_err();
+    assert!(err.to_string().contains("503"), "expected 503, got {err}");
+
+    // Closing one connection frees its semaphore permit so a new client can connect.
+    let _ = ws2.close(None).await;
+    drop(ws2);
+    let mut ws3 = None;
+    for _ in 0..40 {
+        if let Ok((s, _)) = connect_async(format!("ws://{}/ws", srv.addr)).await {
+            ws3 = Some(s);
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    let mut ws3 = ws3.expect("permit released after ws2 closed");
+    subscribe(&mut ws3, 0.0, 0.0, 100.0, 100.0).await;
+    let _ = snapshot(&mut ws3).await;
+
+    srv.stop.take().unwrap().send(()).unwrap();
+    for ws in [&mut ws1, &mut ws3] {
+        let _ = ws.close(None).await;
+    }
+    timeout(Duration::from_secs(5), srv.task)
+        .await
+        .expect("serve returns after shutdown")
+        .unwrap()
+        .unwrap();
+}
+
+#[tokio::test]
+async fn repeated_bad_frames_disconnect_session() {
+    let mut srv = start(64).await;
+    let mut ws = connect(srv.addr).await;
+
+    let max_bad = SessionConfig::default().max_consecutive_bad_frames;
+    for _ in 0..max_bad {
+        ws.send(Message::Binary(vec![1, 2, 3].into()))
+            .await
+            .unwrap();
+        match next(&mut ws).await {
+            ServerBody::Error(e) => assert_eq!(e.code, ErrorCode::BadMessage),
+            other => panic!("expected BadMessage, got {other:?}"),
+        }
+    }
+
+    // After 16 consecutive invalid frames, the server closes the connection.
+    let closed = timeout(Duration::from_secs(2), ws.next())
+        .await
+        .expect("disconnect within 2 s");
+    assert!(
+        matches!(closed, None | Some(Ok(Message::Close(_))) | Some(Err(_))),
+        "expected closed socket, got {closed:?}"
+    );
+
+    srv.stop.take().unwrap().send(()).unwrap();
+    timeout(Duration::from_secs(5), srv.task)
+        .await
+        .expect("serve returns")
+        .unwrap()
+        .unwrap();
+}
+
+#[tokio::test]
+async fn subscribe_flood_is_rate_limited_without_breaking_session() {
+    let mut srv = start_with_config(
+        64,
+        Config {
+            tick: Duration::from_millis(20),
+            heartbeat: Duration::from_secs(60),
+            session: SessionConfig {
+                subscribe_burst: 4,
+                subscribe_refill_per_sec: 0.0,
+                ..SessionConfig::default()
+            },
+            ..Config::default()
+        },
+    )
+    .await;
+    let mut ws = connect(srv.addr).await;
+
+    // Send 12 rapid Subscribes (burst is 4, refill is 0) followed by a Ping sentinel.
+    for i in 0..12 {
+        let x = (i as f32) * 10.0;
+        subscribe(&mut ws, x, 0.0, x + 100.0, 100.0).await;
+    }
+    send(&mut ws, ClientBody::Ping(Box::new(Ping { nonce: 4242 }))).await;
+
+    let mut snaps = 0usize;
+    loop {
+        match next(&mut ws).await {
+            ServerBody::Snapshot(_) => snaps += 1,
+            ServerBody::Heartbeat(h) if h.nonce == Some(4242) => break,
+            other => panic!("unexpected message {other:?}"),
+        }
+    }
+    assert_eq!(snaps, 4, "burst=4 must drop excess Subscribes");
+
+    srv.stop.take().unwrap().send(()).unwrap();
+    let _ = ws.close(None).await;
+    timeout(Duration::from_secs(5), srv.task)
+        .await
+        .expect("serve returns")
+        .unwrap()
+        .unwrap();
+}
+
+#[tokio::test]
+async fn subscribe_timeout_and_idle_timeout_disconnect_silent_clients() {
+    let mut srv = start_with_config(
+        64,
+        Config {
+            tick: Duration::from_millis(20),
+            heartbeat: Duration::from_secs(60),
+            session: SessionConfig {
+                subscribe_timeout: Duration::from_millis(120),
+                idle_timeout: Duration::from_millis(200),
+                ..SessionConfig::default()
+            },
+            ..Config::default()
+        },
+    )
+    .await;
+
+    // 1. Unsubscribed client is disconnected after subscribe_timeout.
+    let mut ws_unsub = connect(srv.addr).await;
+    let res = timeout(Duration::from_secs(2), ws_unsub.next())
+        .await
+        .expect("unsubscribed client disconnects");
+    assert!(
+        matches!(res, None | Some(Ok(Message::Close(_))) | Some(Err(_))),
+        "expected close, got {res:?}"
+    );
+
+    // 2. Subscribed client that stops reading/responding is disconnected after idle_timeout.
+    let mut ws_idle = connect(srv.addr).await;
+    subscribe(&mut ws_idle, 0.0, 0.0, 100.0, 100.0).await;
+    let _ = snapshot(&mut ws_idle).await;
+    // Sleep past idle_timeout without driving ws_idle (so tungstenite never sends Pong).
+    tokio::time::sleep(Duration::from_millis(350)).await;
+    let mut closed = false;
+    for _ in 0..8 {
+        match timeout(Duration::from_millis(500), ws_idle.next()).await {
+            Ok(Some(Ok(Message::Ping(_)))) => continue,
+            Ok(None | Some(Ok(Message::Close(_))) | Some(Err(_))) => {
+                closed = true;
+                break;
+            }
+            other => panic!("unexpected after idle_timeout: {other:?}"),
+        }
+    }
+    assert!(closed, "idle client must be closed after idle_timeout");
+
+    srv.stop.take().unwrap().send(()).unwrap();
+    timeout(Duration::from_secs(5), srv.task)
+        .await
+        .expect("serve returns")
+        .unwrap()
+        .unwrap();
+}
+
+#[tokio::test]
+async fn slowloris_incomplete_http_headers_time_out() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    let mut srv = start_with_config(
+        64,
+        Config {
+            http_header_timeout: Duration::from_millis(150),
+            ..Config::default()
+        },
+    )
+    .await;
+
+    let mut s = TcpStream::connect(srv.addr).await.unwrap();
+    // Send partial HTTP headers and stall forever.
+    s.write_all(b"GET /healthz HTTP/1.1\r\nHost: slow")
+        .await
+        .unwrap();
+    let mut buf = [0u8; 64];
+    let n = timeout(Duration::from_secs(2), s.read(&mut buf))
+        .await
+        .expect("slowloris connection must be dropped promptly")
+        .unwrap_or(0);
+    assert_eq!(n, 0, "expected EOF on timed-out incomplete headers");
+
+    srv.stop.take().unwrap().send(()).unwrap();
+    timeout(Duration::from_secs(5), srv.task)
+        .await
+        .expect("serve returns")
         .unwrap()
         .unwrap();
 }

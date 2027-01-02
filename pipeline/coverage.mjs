@@ -101,17 +101,27 @@ export function writeCoverage({ T, state, cellsDef, order, runs }) {
 
   // Human summary with a small text map of Phase 2 (# done, ! flagged, . pending).
   const p2 = order.filter((c) => c.phase === 2);
-  const is = p2.map((c) => c.i), js = p2.map((c) => c.j);
-  const rows = [];
-  for (let j = Math.min(...js); j <= Math.max(...js); j++) {
-    let line = `${String(j).padStart(3)} `;
-    for (let i = Math.min(...is); i <= Math.max(...is); i++) {
-      const c = byId.get(cellId(i, j));
-      const st = state.cells[cellId(i, j)]?.status;
-      line += !c || c.phase !== 2 ? "   " : st === "done" ? "  #" : st === "flagged" ? "  !" : "  .";
-    }
-    rows.push(line);
+  let minI = Infinity, maxI = -Infinity, minJ = Infinity, maxJ = -Infinity;
+  for (let k = 0; k < p2.length; k++) {
+    const ci = p2[k].i, cj = p2[k].j;
+    if (ci < minI) minI = ci; if (ci > maxI) maxI = ci;
+    if (cj < minJ) minJ = cj; if (cj > maxJ) maxJ = cj;
   }
+  const rows = [];
+  if (p2.length) {
+    for (let j = minJ; j <= maxJ; j++) {
+      let line = `${String(j).padStart(3)} `;
+      for (let i = minI; i <= maxI; i++) {
+        const c = byId.get(cellId(i, j));
+        const st = state.cells[cellId(i, j)]?.status;
+        line += !c || c.phase !== 2 ? "   " : st === "done" ? "  #" : st === "flagged" ? "  !" : "  .";
+      }
+      rows.push(line);
+    }
+  }
+  const headerCols = p2.length
+    ? Array.from({ length: maxI - minI + 1 }, (_, k) => String(minI + k).padStart(3)).join("")
+    : "";
   const md = [
     "# Itaverso tile coverage", "",
     `Updated ${cov.updated}. Stylized tiles only; raw base renders are never stored (ADR-001).`, "",
@@ -124,7 +134,7 @@ export function writeCoverage({ T, state, cellsDef, order, runs }) {
     ...(totals.gemini_calls > 0 ? ["", `Gemini runs: ${totals.gemini_calls} calls, ${totals.gemini_images} images (~$${totals.gemini_est_usd.toFixed(2)} est. against Google AI credits).`] : []),
     "", "Google bills Photorealistic 3D Tiles per root request (one per session) at about $0.006; the renderer's tile requests are not billed (billing report, #2, #17).", "",
     "## Phase 2 map", "", "`#` done, `!` flagged, `.` to go. Columns are i (west to east), rows are j (inland to sea).", "",
-    "```", `    ${Array.from({ length: Math.max(...is) - Math.min(...is) + 1 }, (_, k) => String(Math.min(...is) + k).padStart(3)).join("")}`, ...rows, "```", "",
+    "```", `    ${headerCols}`, ...rows, "```", "",
     "## Manual QA (#38)", "",
     `${qa.accepted} accepted, ${qa.rejected} rejected, ${qa.unreviewedFlagged} flagged and not reviewed yet; ${qa.rerolls} manual re-rolls so far (at most 3 per cell per phase).`,
     "Contact sheets per area, flagged and rejected cells first: `qa/README.md`.", "",

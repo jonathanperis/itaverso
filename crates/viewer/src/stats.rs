@@ -98,6 +98,9 @@ pub fn collect(
         start.first_frame_sent = true;
         send_event("first_frame", &format!("{{\"t\":{now:.3}}}"));
     }
+    if !params.debug && params.bench_secs <= 0.0 {
+        return;
+    }
     if dt <= 0.0 {
         return;
     }

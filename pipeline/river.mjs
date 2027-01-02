@@ -29,9 +29,21 @@ const bbox = (pts) => {
   for (const [x, y] of pts) { if (x < a) a = x; if (y < b) b = y; if (x > c) c = x; if (y > d) d = y; }
   return [a, b, c, d];
 };
-/** Rings and lines with their bounding boxes, for culling by box overlap (not by vertex). */
+/** Rings and lines with their bounding boxes and pre-filtered non-horizontal edges. */
 export function prepareWater(rings, lines = []) {
-  return { rings: rings.map((r) => ({ pts: r, box: bbox(r) })), lines: lines.map((l) => ({ ...l, box: bbox(l.pts) })) };
+  return {
+    rings: rings.map((r) => {
+      const edges = [];
+      for (let k = 0; k + 1 < r.length; k++) {
+        const ax = r[k][0], ay = r[k][1], bx = r[k + 1][0], by = r[k + 1][1];
+        if (ay === by) continue;
+        const yLo = ay < by ? ay : by, yHi = ay < by ? by : ay;
+        edges.push([ax, ay, bx, by, yLo, yHi, (bx - ax) / (by - ay)]);
+      }
+      return { pts: r, box: bbox(r), edges };
+    }),
+    lines: lines.map((l) => ({ ...l, box: bbox(l.pts) })),
+  };
 }
 const WATER = prepareWater(RIVER.rings_px, RIVER.lines_px || []);
 
@@ -40,19 +52,70 @@ export function waterBinary(x0, y0, S, water = WATER) {
   const m = new Uint8Array(S * S);
   // a ring counts when its bounding box overlaps the square, so a square lying entirely
   // inside a wide river or estuary polygon (no vertex nearby) is still filled
-  const rings = water.rings.filter(({ box: [a, b, c, d] }) => c >= x0 && a <= x0 + S && d >= y0 && b <= y0 + S).map((r) => r.pts);
-  const xs = [];
-  for (let y = 0; y < S; y++) {
-    const Y = y0 + y + 0.5;
-    xs.length = 0;
-    for (const r of rings) for (let k = 0; k + 1 < r.length; k++) {
-      const [ax, ay] = r[k], [bx, by] = r[k + 1];
-      if ((ay > Y) !== (by > Y)) xs.push(ax + ((Y - ay) * (bx - ax)) / (by - ay) - x0);
+  const SHIFT = 4; // 16-row Y buckets
+  const nBuckets = (S + (1 << SHIFT) - 1) >> SHIFT;
+  const yBuckets = new Array(nBuckets);
+  let anyEdge = false;
+  const yEnd = y0 + S;
+  for (let ri = 0; ri < water.rings.length; ri++) {
+    const ring = water.rings[ri];
+    const [a, b, c, d] = ring.box;
+    if (c < x0 || a > x0 + S || d < y0 || b > yEnd) continue;
+    const edges = ring.edges;
+    if (edges) {
+      for (let k = 0; k < edges.length; k++) {
+        const e = edges[k];
+        if (e[5] < y0 || e[4] > yEnd) continue;
+        const ya = Math.max(0, Math.floor(e[4] - y0 - 0.5));
+        const yb = Math.min(S - 1, Math.ceil(e[5] - y0 - 0.5));
+        if (ya > yb) continue;
+        anyEdge = true;
+        const b0 = ya >> SHIFT, b1 = yb >> SHIFT;
+        for (let bi = b0; bi <= b1; bi++) {
+          let arr = yBuckets[bi];
+          if (!arr) { arr = []; yBuckets[bi] = arr; }
+          arr.push(e);
+        }
+      }
+    } else {
+      const r = ring.pts;
+      for (let k = 0; k + 1 < r.length; k++) {
+        const ax = r[k][0], ay = r[k][1], bx = r[k + 1][0], by = r[k + 1][1];
+        if (ay === by) continue;
+        const yLo = ay < by ? ay : by, yHi = ay < by ? by : ay;
+        if (yHi < y0 || yLo > yEnd) continue;
+        const ya = Math.max(0, Math.floor(yLo - y0 - 0.5));
+        const yb = Math.min(S - 1, Math.ceil(yHi - y0 - 0.5));
+        if (ya > yb) continue;
+        anyEdge = true;
+        const e = [ax, ay, bx, by, yLo, yHi, (bx - ax) / (by - ay)];
+        const b0 = ya >> SHIFT, b1 = yb >> SHIFT;
+        for (let bi = b0; bi <= b1; bi++) {
+          let arr = yBuckets[bi];
+          if (!arr) { arr = []; yBuckets[bi] = arr; }
+          arr.push(e);
+        }
+      }
     }
-    xs.sort((a, b) => a - b);
-    for (let k = 0; k + 1 < xs.length; k += 2) {
-      const a = Math.max(0, Math.ceil(xs[k] - 0.5)), b = Math.min(S - 1, Math.floor(xs[k + 1] - 0.5));
-      for (let x = a; x <= b; x++) m[y * S + x] = 1;
+  }
+  if (anyEdge) {
+    const xs = [];
+    for (let y = 0; y < S; y++) {
+      const active = yBuckets[y >> SHIFT];
+      if (!active) continue;
+      const Y = y0 + y + 0.5;
+      xs.length = 0;
+      for (let k = 0; k < active.length; k++) {
+        const e = active[k], ay = e[1], by = e[3];
+        if ((ay > Y) !== (by > Y)) xs.push(e[0] + (Y - ay) * e[6] - x0);
+      }
+      if (xs.length < 2) continue;
+      xs.sort((a, b) => a - b);
+      const row = y * S;
+      for (let k = 0; k + 1 < xs.length; k += 2) {
+        const a = Math.max(0, Math.ceil(xs[k] - 0.5)), b = Math.min(S - 1, Math.floor(xs[k + 1] - 0.5));
+        if (a <= b) m.fill(1, row + a, row + b + 1);
+      }
     }
   }
   // narrow rivers and streams: OSM centrelines drawn with their half-width
@@ -81,19 +144,80 @@ export function riverPolygonMask(i, j, water = WATER) {
   return waterBinary(i * CELL_PX - W / 2, j * CELL_PX - W / 2, W, water);
 }
 
+let _rBlurTmp = new Float32Array(0);
+let _rBlurCol = new Float64Array(0);
+
 /** Separable box blur of an S x S image with radius r (edges count as 0). */
 function boxBlur(src, r, S = W) {
-  const tmp = new Float32Array(S * S), out = new Float32Array(S * S), n = 2 * r + 1;
-  for (let y = 0; y < S; y++) { let s = 0; for (let x = -r; x < S + r; x++) {
-    if (x + r < S && x + r >= 0) s += src[y * S + x + r];
-    if (x - r - 1 >= 0 && x - r - 1 < S) s -= src[y * S + x - r - 1];
-    if (x >= 0 && x < S) tmp[y * S + x] = s / n;
-  } }
-  for (let x = 0; x < S; x++) { let s = 0; for (let y = -r; y < S + r; y++) {
-    if (y + r < S && y + r >= 0) s += tmp[(y + r) * S + x];
-    if (y - r - 1 >= 0 && y - r - 1 < S) s -= tmp[(y - r - 1) * S + x];
-    if (y >= 0 && y < S) out[y * S + x] = s / n;
-  } }
+  const nPx = S * S;
+  if (_rBlurTmp.length < nPx) _rBlurTmp = new Float32Array(nPx);
+  if (_rBlurCol.length < S) _rBlurCol = new Float64Array(S);
+  const tmp = _rBlurTmp, colSum = _rBlurCol;
+  const out = new Float32Array(nPx);
+  const invN = 1 / (2 * r + 1);
+  const xInit = Math.min(r, S);
+  const xLeftEnd = Math.min(S, r);
+  const xMidEnd = Math.max(xLeftEnd, S - r);
+  for (let y = 0; y < S; y++) {
+    const ro = y * S;
+    let s = 0;
+    for (let x = 0; x < xInit; x++) s += src[ro + x];
+    for (let x = 0; x < xLeftEnd; x++) {
+      if (x + r < S) s += src[ro + x + r];
+      tmp[ro + x] = s * invN;
+    }
+    for (let x = xLeftEnd; x < xMidEnd; x++) {
+      s += src[ro + x + r];
+      tmp[ro + x] = s * invN;
+      s -= src[ro + x - r];
+    }
+    for (let x = xMidEnd; x < S; x++) {
+      tmp[ro + x] = s * invN;
+      if (x - r >= 0) s -= src[ro + x - r];
+    }
+  }
+  const yInit = Math.min(r, S);
+  colSum.fill(0, 0, S);
+  for (let y = 0; y < yInit; y++) {
+    const ro = y * S;
+    for (let x = 0; x < S; x++) colSum[x] += tmp[ro + x];
+  }
+  const yTopEnd = Math.min(S, r);
+  const yMidEnd = Math.max(yTopEnd, S - r);
+  for (let y = 0; y < yTopEnd; y++) {
+    const outOff = y * S;
+    if (y + r < S) {
+      const addOff = (y + r) * S;
+      for (let x = 0; x < S; x++) {
+        const v = colSum[x] + tmp[addOff + x];
+        out[outOff + x] = v * invN;
+        colSum[x] = v;
+      }
+    } else {
+      for (let x = 0; x < S; x++) out[outOff + x] = colSum[x] * invN;
+    }
+  }
+  for (let y = yTopEnd; y < yMidEnd; y++) {
+    const addOff = (y + r) * S, subOff = (y - r) * S, outOff = y * S;
+    for (let x = 0; x < S; x++) {
+      const v = colSum[x] + tmp[addOff + x];
+      out[outOff + x] = v * invN;
+      colSum[x] = v - tmp[subOff + x];
+    }
+  }
+  for (let y = yMidEnd; y < S; y++) {
+    const outOff = y * S;
+    if (y - r >= 0) {
+      const subOff = (y - r) * S;
+      for (let x = 0; x < S; x++) {
+        const v = colSum[x];
+        out[outOff + x] = v * invN;
+        colSum[x] = v - tmp[subOff + x];
+      }
+    } else {
+      for (let x = 0; x < S; x++) out[outOff + x] = colSum[x] * invN;
+    }
+  }
   return out;
 }
 

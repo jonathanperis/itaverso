@@ -30,10 +30,12 @@ pub mod world;
 
 use std::{
     future::Future,
+    pin::Pin,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
     },
+    task::{Context, Poll},
     time::Duration,
 };
 
@@ -43,13 +45,20 @@ use axum::{
     http::{HeaderMap, HeaderValue, Method, StatusCode, header},
     response::{IntoResponse, Response},
     routing::{get, post},
+    serve::Listener,
 };
-use tokio::{net::TcpListener, sync::watch, time::MissedTickBehavior};
+use tokio::{
+    io::{AsyncRead, AsyncWrite, ReadBuf},
+    net::{TcpListener, TcpStream},
+    sync::{Semaphore, watch},
+    time::MissedTickBehavior,
+};
 use tower_http::cors::{AllowOrigin, CorsLayer};
 use tracing::info;
 
-pub use config::Config;
+pub use config::{Config, SessionConfig};
 use metrics::Metrics;
+pub use world::DEFAULT_BROADCAST_CAPACITY;
 use world::World;
 
 /// How many world changes a session may fall behind before it is resynced.
@@ -67,12 +76,14 @@ pub struct AppState {
     pub ais: Arc<ais::FeedState>,
     /// State of the clouds feed, for `/metrics` (#55).
     pub clouds: Arc<clouds::CloudsState>,
+    conn_permits: Arc<Semaphore>,
     shutdown: Arc<watch::Sender<bool>>,
     ticker_started: Arc<AtomicBool>,
 }
 
 impl AppState {
     pub fn new(world: Arc<World>, cfg: Config) -> Self {
+        let max_conns = cfg.max_connections.max(1);
         Self {
             world,
             cfg: Arc::new(cfg),
@@ -80,6 +91,7 @@ impl AppState {
             adsb: Arc::default(),
             ais: Arc::default(),
             clouds: Arc::default(),
+            conn_permits: Arc::new(Semaphore::new(max_conns)),
             shutdown: Arc::new(watch::channel(false).0),
             ticker_started: Arc::new(AtomicBool::new(false)),
         }
@@ -136,8 +148,19 @@ pub fn app(state: AppState) -> Router {
             post(report::handler).layer(DefaultBodyLimit::max(report::MAX_REPORT_BYTES)),
         )
         .route("/ws", get(ws_handler))
+        .layer(axum::middleware::map_response(close_non_upgrade))
         .layer(cors)
         .with_state(state)
+}
+
+/// Close non-upgrade HTTP responses so HTTP/1.1 keep-alive connections cannot outlive
+/// `HeaderTimeoutStream`'s single-request deadline.
+async fn close_non_upgrade(mut res: Response) -> Response {
+    if res.status() != StatusCode::SWITCHING_PROTOCOLS {
+        res.headers_mut()
+            .insert(header::CONNECTION, HeaderValue::from_static("close"));
+    }
+    res
 }
 
 async fn metrics_handler(State(state): State<AppState>) -> Response {
@@ -180,10 +203,103 @@ async fn ws_handler(
     if *state.shutdown.borrow() {
         return (StatusCode::SERVICE_UNAVAILABLE, "shutting down").into_response();
     }
+    let Ok(permit) = state.conn_permits.clone().try_acquire_owned() else {
+        state
+            .metrics
+            .rejected_capacity_total
+            .fetch_add(1, Ordering::Relaxed);
+        return (StatusCode::SERVICE_UNAVAILABLE, "too many connections").into_response();
+    };
     state.ensure_ticker();
     ws.max_message_size(state.cfg.max_client_frame)
         .max_frame_size(state.cfg.max_client_frame)
-        .on_upgrade(move |socket| session::run(socket, state))
+        .on_upgrade(move |socket| session::run_with_permit(socket, state, Some(permit)))
+}
+
+/// Wraps a [`TcpStream`] with an initial HTTP header read deadline (Slowloris defense) that is
+/// cleared as soon as the server writes its first response bytes (so upgraded WebSockets are not
+/// affected).
+struct HeaderTimeoutStream {
+    inner: TcpStream,
+    deadline: Option<Pin<Box<tokio::time::Sleep>>>,
+}
+
+impl AsyncRead for HeaderTimeoutStream {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &mut ReadBuf<'_>,
+    ) -> Poll<std::io::Result<()>> {
+        if let Some(deadline) = self.deadline.as_mut()
+            && deadline.as_mut().poll(cx).is_ready()
+        {
+            return Poll::Ready(Err(std::io::Error::new(
+                std::io::ErrorKind::TimedOut,
+                "HTTP header read timeout",
+            )));
+        }
+        Pin::new(&mut self.inner).poll_read(cx, buf)
+    }
+}
+
+impl AsyncWrite for HeaderTimeoutStream {
+    fn poll_write(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &[u8],
+    ) -> Poll<std::io::Result<usize>> {
+        self.deadline = None;
+        Pin::new(&mut self.inner).poll_write(cx, buf)
+    }
+
+    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        Pin::new(&mut self.inner).poll_flush(cx)
+    }
+
+    fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        Pin::new(&mut self.inner).poll_shutdown(cx)
+    }
+
+    fn poll_write_vectored(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        bufs: &[std::io::IoSlice<'_>],
+    ) -> Poll<std::io::Result<usize>> {
+        self.deadline = None;
+        Pin::new(&mut self.inner).poll_write_vectored(cx, bufs)
+    }
+
+    fn is_write_vectored(&self) -> bool {
+        self.inner.is_write_vectored()
+    }
+}
+
+struct HeaderTimeoutListener {
+    inner: TcpListener,
+    header_timeout: Duration,
+}
+
+impl Listener for HeaderTimeoutListener {
+    type Io = HeaderTimeoutStream;
+    type Addr = std::net::SocketAddr;
+
+    async fn accept(&mut self) -> (Self::Io, Self::Addr) {
+        let (stream, addr) = <TcpListener as Listener>::accept(&mut self.inner).await;
+        let _ = stream.set_nodelay(true);
+        let deadline = (!self.header_timeout.is_zero())
+            .then(|| Box::pin(tokio::time::sleep(self.header_timeout)));
+        (
+            HeaderTimeoutStream {
+                inner: stream,
+                deadline,
+            },
+            addr,
+        )
+    }
+
+    fn local_addr(&self) -> std::io::Result<Self::Addr> {
+        self.inner.local_addr()
+    }
 }
 
 /// Serves until `shutdown` resolves, then closes every WebSocket session (1001) and waits up to
@@ -195,7 +311,11 @@ pub async fn serve(
 ) -> std::io::Result<()> {
     state.ensure_ticker();
     let signal_state = state.clone();
-    axum::serve(listener, app(state.clone()))
+    let guarded_listener = HeaderTimeoutListener {
+        inner: listener,
+        header_timeout: state.cfg.http_header_timeout,
+    };
+    axum::serve(guarded_listener, app(state.clone()))
         .with_graceful_shutdown(async move {
             shutdown.await;
             info!("shutting down");

@@ -76,6 +76,10 @@ pub struct Fleet {
     pub mesh: Handle<Mesh>,
     pub material: Handle<VehicleMaterial>,
     atlas_loaded: bool,
+    all_static: bool,
+    placed: bool,
+    last_occ_active: bool,
+    col_buf: Vec<[f32; 4]>,
 }
 
 impl Fleet {
@@ -225,11 +229,16 @@ pub fn setup_fleet(
         NoFrustumCulling,
         RenderLayers::layer(0),
     ));
+    let all_static = vehicles.iter().all(|v| matches!(v.path, Path::Probe(_)));
     commands.insert_resource(Fleet {
         vehicles,
         mesh,
         material,
         atlas_loaded: false,
+        all_static,
+        placed: false,
+        last_occ_active: occlusion.active,
+        col_buf: vec![[1.0f32; 4]; n * 4],
     });
 }
 
@@ -286,71 +295,89 @@ pub fn simulate(
             m.depth = occlusion.target.clone();
         }
     }
-    let dt = time.delta_secs();
     let fleet = &mut *fleet;
+    if fleet.all_static && fleet.placed && fleet.last_occ_active == occlusion.active {
+        return;
+    }
+    fleet.placed = true;
+    fleet.last_occ_active = occlusion.active;
+
+    let dt = time.delta_secs();
     let Some(mut mesh) = meshes.get_mut(&fleet.mesh) else {
         return;
     };
     let n = fleet.vehicles.len();
-    let mut pos: Vec<[f32; 3]> = Vec::with_capacity(n * 4);
-    let mut col: Vec<[f32; 4]> = Vec::with_capacity(n * 4);
-    for v in &mut fleet.vehicles {
-        v.s += v.speed * dt;
-        let (corners, foot_y, occludable) = match v.path {
-            Path::Loop { a, b, rev } => {
-                let (g, f) = loop_pos(a, b, rev, v.s);
-                let q = ground_quad(g, f, CAR);
-                let fc = 0.25 * (q[0] + q[1] + q[2] + q[3]);
-                (q, fc.y, true)
-            }
-            Path::Ellipse { c, r } => {
-                let mean = (r.x + r.y) / 2.0;
-                let th = v.s / mean;
-                let p = c + Vec2::new(r.x * th.cos(), r.y * th.sin());
-                let vel = Vec2::new(-r.x * th.sin(), r.y * th.cos()) * v.speed.signum();
-                let g = world_to_ground(p);
-                let f = (world_to_ground(p + vel.normalize_or_zero()) - g).normalize_or(Vec2::X);
-                // Planes and ships are never occluded (#68).
-                (ground_quad(g, f, BOAT), 0.0, false)
-            }
-            Path::Line { p, d } => {
-                let mut q = p + d * v.s;
-                q.x = q.x.rem_euclid(WORLD + 400.0) - 200.0;
-                q.y = -((-q.y).rem_euclid(WORLD + 400.0) - 200.0);
-                let f = d * PLANE;
-                let s = Vec2::new(-d.y, d.x) * PLANE;
-                ([q - f - s, q + f - s, q + f + s, q - f + s], 0.0, false)
-            }
-            Path::Probe(p) => {
-                // Pyramid-space car probe centered on `(px, -py)` inside `Fleet` local space.
-                let local_c = p - SANDBOX_OFFSET;
-                let half = Vec2::new(14.0, 9.0);
-                let q = [
-                    local_c + Vec2::new(-half.x, -half.y),
-                    local_c + Vec2::new(half.x, -half.y),
-                    local_c + Vec2::new(half.x, half.y),
-                    local_c + Vec2::new(-half.x, half.y),
-                ];
-                (q, local_c.y, true)
-            }
-        };
-        let z = if v.kind == Kind::Plane { 0.2 } else { 0.0 };
-        for c in corners {
-            let depth = if occludable {
-                occlusion.sprite_above_ground_m(c.y, foot_y)
-            } else {
-                -1.0
+    if fleet.col_buf.len() != n * 4 {
+        fleet.col_buf.resize(n * 4, [1.0; 4]);
+    }
+    if let Some(VertexAttributeValues::Float32x3(pos)) =
+        mesh.attribute_mut(Mesh::ATTRIBUTE_POSITION)
+    {
+        if pos.len() != n * 4 {
+            pos.resize(n * 4, [0.0; 3]);
+        }
+        for (vi, v) in fleet.vehicles.iter_mut().enumerate() {
+            v.s += v.speed * dt;
+            let (corners, foot_y, occludable) = match v.path {
+                Path::Loop { a, b, rev } => {
+                    let (g, f) = loop_pos(a, b, rev, v.s);
+                    let q = ground_quad(g, f, CAR);
+                    let fc = 0.25 * (q[0] + q[1] + q[2] + q[3]);
+                    (q, fc.y, true)
+                }
+                Path::Ellipse { c, r } => {
+                    let mean = (r.x + r.y) / 2.0;
+                    let th = v.s / mean;
+                    let (sin_th, cos_th) = th.sin_cos();
+                    let p = c + Vec2::new(r.x * cos_th, r.y * sin_th);
+                    let vel = Vec2::new(-r.x * sin_th, r.y * cos_th) * v.speed.signum();
+                    let g = world_to_ground(p);
+                    let f =
+                        (world_to_ground(p + vel.normalize_or_zero()) - g).normalize_or(Vec2::X);
+                    // Planes and ships are never occluded (#68).
+                    (ground_quad(g, f, BOAT), 0.0, false)
+                }
+                Path::Line { p, d } => {
+                    let mut q = p + d * v.s;
+                    q.x = q.x.rem_euclid(WORLD + 400.0) - 200.0;
+                    q.y = -((-q.y).rem_euclid(WORLD + 400.0) - 200.0);
+                    let f = d * PLANE;
+                    let s = Vec2::new(-d.y, d.x) * PLANE;
+                    ([q - f - s, q + f - s, q + f + s, q - f + s], 0.0, false)
+                }
+                Path::Probe(p) => {
+                    // Pyramid-space car probe centered on `(px, -py)` inside `Fleet` local space.
+                    let local_c = p - SANDBOX_OFFSET;
+                    let half = Vec2::new(14.0, 9.0);
+                    let q = [
+                        local_c + Vec2::new(-half.x, -half.y),
+                        local_c + Vec2::new(half.x, -half.y),
+                        local_c + Vec2::new(half.x, half.y),
+                        local_c + Vec2::new(-half.x, half.y),
+                    ];
+                    (q, local_c.y, true)
+                }
             };
-            pos.push([c.x, c.y, z]);
-            col.push([v.tint[0], v.tint[1], v.tint[2], depth]);
+            let z = if v.kind == Kind::Plane { 0.2 } else { 0.0 };
+            let base = vi * 4;
+            for (ci, c) in corners.into_iter().enumerate() {
+                let depth = if occludable {
+                    occlusion.sprite_above_ground_m(c.y, foot_y)
+                } else {
+                    -1.0
+                };
+                pos[base + ci] = [c.x, c.y, z];
+                fleet.col_buf[base + ci] = [v.tint[0], v.tint[1], v.tint[2], depth];
+            }
         }
     }
-    if let Some(VertexAttributeValues::Float32x3(p)) = mesh.attribute_mut(Mesh::ATTRIBUTE_POSITION)
-    {
-        *p = pos;
-    }
     if let Some(VertexAttributeValues::Float32x4(c)) = mesh.attribute_mut(Mesh::ATTRIBUTE_COLOR) {
-        *c = col;
+        if c.len() == fleet.col_buf.len() {
+            c.copy_from_slice(&fleet.col_buf);
+        } else {
+            c.clear();
+            c.extend_from_slice(&fleet.col_buf);
+        }
     }
 }
 

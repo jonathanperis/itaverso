@@ -18,24 +18,23 @@
 // * `conn` is the id of the open connection (a new one after each reconnect), 0 while closed:
 //   the wasm subscribes again whenever it changes.
 
+import { resolveLiveUrl } from './report.js';
+
 export const BACKOFF_MIN_MS = 1000;
 export const BACKOFF_MAX_MS = 60_000;
-/// More frames than this waiting (the wasm stopped taking them) are dropped; the wasm sees the
-/// `seq` gap and asks for a fresh Snapshot.
+/// More frames or bytes than this waiting (the wasm stopped taking them) are dropped; the wasm
+/// sees the `seq` gap and asks for a fresh Snapshot.
 export const MAX_QUEUE = 512;
+export const MAX_FRAME_BYTES = 1024 * 1024;
+export const MAX_QUEUE_BYTES = 4 * 1024 * 1024;
+export const HEALTHY_MS = 10_000;
+export const VISIBILITY_COOLDOWN_MS = 1000;
 
-/// The server URL for this page, or null: `?live=` wins over the meta tag. Only ws: and wss:
-/// URLs count; anything else (or `?live=off`) means no live layer.
-export function liveUrl(search, metaContent) {
-  const p = new URLSearchParams(search).get('live');
-  const raw = (p ?? metaContent ?? '').trim();
-  if (!raw) return null;
-  try {
-    const u = new URL(raw);
-    return u.protocol === 'ws:' || u.protocol === 'wss:' ? u.href : null;
-  } catch {
-    return null;
-  }
+/// The server URL for this page, or null: `?live=` wins over the meta tag when allowed by the
+/// page's origin rules. Only ws: and wss: URLs count; anything else (or `?live=off`) means no
+/// live layer.
+export function liveUrl(search, metaContent, hostname) {
+  return resolveLiveUrl(search, metaContent, hostname)?.href ?? null;
 }
 
 /// Backoff before reconnect attempt `n` (0 = first retry), ms, without jitter.
@@ -47,11 +46,46 @@ export function createLiveSocket({ url, doc = document, WS = WebSocket }) {
   let ws = null;
   let conn = 0; // id of the open connection, 0 when closed
   let nextId = 1;
-  let attempt = 0; // failed attempts since the last open
+  let attempt = 0; // failed attempts since the last sustained healthy connection
   let timer = 0;
+  let healthyTimer = 0;
+  let lastVisConnect = 0;
   let paused = doc.visibilityState === 'hidden';
-  const queue = [];
+  let queue = [];
+  let qHead = 0;
+  let queuedBytes = 0;
   const stats = { opens: 0, closes: 0, dropped: 0, received: 0 };
+
+  const qLen = () => queue.length - qHead;
+  function clearQueue() {
+    queue.length = 0;
+    qHead = 0;
+    queuedBytes = 0;
+  }
+  function enqueue(frame) {
+    if (qLen() >= MAX_QUEUE || queuedBytes + frame.byteLength > MAX_QUEUE_BYTES) {
+      stats.dropped += qLen();
+      clearQueue();
+    }
+    queue.push(frame);
+    queuedBytes += frame.byteLength;
+  }
+  function dequeue() {
+    if (qHead >= queue.length) return null;
+    const frame = queue[qHead];
+    queue[qHead] = undefined;
+    qHead++;
+    queuedBytes -= frame.byteLength;
+    if (qHead >= queue.length) {
+      queue.length = 0;
+      qHead = 0;
+      queuedBytes = 0;
+    } else if (qHead >= 64 && qHead * 2 >= queue.length) {
+      queue = queue.slice(qHead);
+      qHead = 0;
+    }
+    return frame;
+  }
 
   function connect() {
     clearTimeout(timer);
@@ -70,24 +104,30 @@ export function createLiveSocket({ url, doc = document, WS = WebSocket }) {
     const id = nextId++;
     s.onopen = () => {
       if (ws !== s) return;
-      queue.length = 0;
+      clearQueue();
       conn = id;
       stats.opens++;
+      clearTimeout(healthyTimer);
+      healthyTimer = setTimeout(() => {
+        healthyTimer = 0;
+        if (ws === s && conn === id) attempt = 0;
+      }, HEALTHY_MS);
     };
     s.onmessage = (e) => {
-      if (ws !== s || typeof e.data === 'string') return;
-      stats.received++;
-      attempt = 0;
-      if (queue.length >= MAX_QUEUE) {
-        stats.dropped += queue.length;
-        queue.length = 0;
+      if (ws !== s) return;
+      if (!(e.data instanceof ArrayBuffer) || e.data.byteLength > MAX_FRAME_BYTES) {
+        stats.dropped++;
+        return;
       }
-      queue.push(new Uint8Array(e.data));
+      stats.received++;
+      enqueue(new Uint8Array(e.data));
     };
     // onerror is always followed by onclose
     s.onerror = () => {};
     s.onclose = () => {
       if (ws !== s) return;
+      clearTimeout(healthyTimer);
+      healthyTimer = 0;
       ws = null;
       conn = 0;
       stats.closes++;
@@ -104,10 +144,12 @@ export function createLiveSocket({ url, doc = document, WS = WebSocket }) {
   }
 
   function drop() {
+    clearTimeout(healthyTimer);
+    healthyTimer = 0;
     const s = ws;
     ws = null;
     conn = 0;
-    queue.length = 0;
+    clearQueue();
     if (s) {
       s.onopen = s.onmessage = s.onclose = s.onerror = null;
       try { s.close(1000); } catch { /* already closing */ }
@@ -123,8 +165,19 @@ export function createLiveSocket({ url, doc = document, WS = WebSocket }) {
       drop();
     } else if (paused) {
       paused = false;
-      attempt = 0;
-      connect();
+      const now = Date.now();
+      const wait = VISIBILITY_COOLDOWN_MS - (now - lastVisConnect);
+      if (wait > 0) {
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          timer = 0;
+          lastVisConnect = Date.now();
+          connect();
+        }, wait);
+      } else {
+        lastVisConnect = now;
+        connect();
+      }
     }
   });
 
@@ -132,7 +185,7 @@ export function createLiveSocket({ url, doc = document, WS = WebSocket }) {
 
   return {
     get conn() { return conn; },
-    take() { return queue.shift() ?? null; },
+    take() { return dequeue(); },
     send(bytes) {
       // a view into wasm memory: copy it before it is reused
       if (ws && conn && ws.readyState === 1) ws.send(bytes.slice());
@@ -141,6 +194,6 @@ export function createLiveSocket({ url, doc = document, WS = WebSocket }) {
       drop();
       retry();
     },
-    stats() { return { ...stats, conn, attempt, queued: queue.length, paused }; },
+    stats() { return { ...stats, conn, attempt, queued: qLen(), queuedBytes, paused }; },
   };
 }

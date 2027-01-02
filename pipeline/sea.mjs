@@ -38,13 +38,21 @@ const FOAM = [244, 249, 246];
 // exactly bent the swell lines into a vertical seam there (v3 fix).
 const SMOOTH_PY = (() => {
   const py = SEA.coast.py, out = new Float64Array(py.length), S = 4;
+  let lastValid = 0;
+  for (let k = 0; k < py.length; k++) {
+    if (py[k] !== null && py[k] !== undefined && Number.isFinite(py[k])) { lastValid = py[k]; break; }
+  }
   for (let k = 0; k < py.length; k++) {
     let s = 0, w = 0;
     for (let d = -3 * S; d <= 3 * S; d++) {
-      const q = Math.max(0, Math.min(py.length - 1, k + d)), g = Math.exp(-(d * d) / (2 * S * S));
-      s += g * py[q]; w += g;
+      const q = Math.max(0, Math.min(py.length - 1, k + d));
+      const v = py[q];
+      if (v === null || v === undefined || !Number.isFinite(v)) continue;
+      const g = Math.exp(-(d * d) / (2 * S * S));
+      s += g * v; w += g;
     }
-    out[k] = s / w;
+    if (w > 0) { out[k] = s / w; lastValid = out[k]; }
+    else out[k] = lastValid;
   }
   return out;
 })();
@@ -156,24 +164,32 @@ export function seaPixelInto(X, Y, coastY, out, crestCache = null) {
   }
   const show = smooth(-0.45 + 0.4 * off, -0.1 + 0.4 * off, seg) * (1 - 0.45 * off);
 
-  // crest line (soft, about 4-8 px), then lace seaward of it
-  const crestW = crestPx / spacing;
-  const line = f < crestW ? smooth(crestW, crestW * 0.35, f) : 0;
-  const trail = trailBase * (1 - 0.5 * off);
-  let lace = 0;
-  if (f >= crestW * 0.6 && f < crestW + trail) {
-    const t = (f - crestW) / trail; // 0 at the crest, 1 at the end of the white water
-    const tex = 0.6 * fbm3(X / 14, Y / 6, 10) + 0.4 * fbm2(X / 40, Y / 14, 11);
-    lace = smooth(-0.15 + 0.9 * t, 0.05 + 0.9 * t, tex) * (1 - t * 0.6);
+  // crest line (soft, about 4-8 px), then lace seaward of it (skip when show === 0)
+  let foam = 0;
+  if (show > 0) {
+    const crestW = crestPx / spacing;
+    const line = f < crestW ? smooth(crestW, crestW * 0.35, f) : 0;
+    const trail = trailBase * (1 - 0.5 * off);
+    let lace = 0;
+    if (f >= crestW * 0.6 && f < crestW + trail) {
+      const t = (f - crestW) / trail; // 0 at the crest, 1 at the end of the white water
+      const tex = 0.6 * fbm3(X / 14, Y / 6, 10) + 0.4 * fbm2(X / 40, Y / 14, 11);
+      lace = smooth(-0.15 + 0.9 * t, 0.05 + 0.9 * t, tex) * (1 - t * 0.6);
+    }
+    foam = Math.max(line * 0.95, lace * 0.85) * show;
   }
-  let foam = Math.max(line * 0.95, lace * 0.85) * show;
-  // loose streaks between crests
+  // loose streaks between crests (skip streakMask when smooth(0.5, 0.75, streak) === 0)
   const streak = fbm2(X / 36, Y / 5, 12);
-  const streakMask = smooth(-0.1, 0.5, fbm2(X / 420, Y / 300, 13));
-  foam = Math.max(foam, smooth(0.5, 0.75, streak) * 0.55 * streakMask * (1 - 0.6 * off));
+  if (streak > 0.5) {
+    const streakMask = smooth(-0.1, 0.5, fbm2(X / 420, Y / 300, 13));
+    const sf = smooth(0.5, 0.75, streak) * 0.55 * streakMask * (1 - 0.6 * off);
+    if (sf > foam) foam = sf;
+  }
 
   // light swell shading: darker face just shoreward of the crest, lighter behind it
-  const shade = f > 0.82 ? -0.07 * smooth(0.82, 1, f) : f < 0.35 ? 0.05 * (1 - f / 0.35) : 0;
+  const shade = show > 0
+    ? (f > 0.82 ? -0.07 * smooth(0.82, 1, f) : f < 0.35 ? 0.05 * (1 - f / 0.35) : 0)
+    : 0;
   const k = shade * show + 0.03 * fbm2(X / 60, Y / 30, 14);
   r += k > 0 ? (255 - r) * k : r * k;
   g += k > 0 ? (255 - g) * k : g * k;
@@ -345,21 +361,43 @@ export { coastPy };
  */
 export function seaRegionFloat(X0, Y0, w, h) {
   const rgb = new Float32Array(w * h * 3), keep = new Float32Array(w * h);
-  const col = new Float64Array(3);
-  const crestCache = { n: NaN, seg: 0, crestPx: 0, trailBase: 0 };
+  const coast = new Float64Array(w);
+  const bls = new Array(w);
   for (let x = 0; x < w; x++) {
     const X = X0 + x;
-    const cy = coastPy(X);
-    const bl = beachLine(X);
-    crestCache.n = NaN;
-    for (let y = 0; y < h; y++) {
-      const Y = Y0 + y;
-      const foam = seaPixelInto(X, Y, swellOriginFromLine(Y, cy, bl), col, crestCache);
-      const q = y * w + x, dither = hash(X, Y, 99) - 0.5;
+    coast[x] = coastPy(X);
+    bls[x] = beachLine(X);
+  }
+  const colN = new Float64Array(w).fill(NaN);
+  const colSeg = new Float64Array(w);
+  const colCrest = new Float64Array(w);
+  const colTrail = new Float64Array(w);
+  const col = new Float64Array(3);
+  const crestCache = { n: NaN, seg: 0, crestPx: 0, trailBase: 0 };
+  for (let y = 0; y < h; y++) {
+    const Y = Y0 + y;
+    const rowOff = y * w;
+    for (let x = 0; x < w; x++) {
+      const X = X0 + x;
+      crestCache.n = colN[x];
+      if (!Number.isNaN(crestCache.n)) {
+        crestCache.seg = colSeg[x];
+        crestCache.crestPx = colCrest[x];
+        crestCache.trailBase = colTrail[x];
+      }
+      const foam = seaPixelInto(X, Y, swellOriginFromLine(Y, coast[x], bls[x]), col, crestCache);
+      if (crestCache.n !== colN[x]) {
+        colN[x] = crestCache.n;
+        colSeg[x] = crestCache.seg;
+        colCrest[x] = crestCache.crestPx;
+        colTrail[x] = crestCache.trailBase;
+      }
+      const q = rowOff + x, dither = hash(X, Y, 99) - 0.5;
       keep[q] = 1 - Math.min(1, foam);
-      rgb[q * 3] = col[0] + dither;
-      rgb[q * 3 + 1] = col[1] + dither;
-      rgb[q * 3 + 2] = col[2] + dither;
+      const q3 = q * 3;
+      rgb[q3] = col[0] + dither;
+      rgb[q3 + 1] = col[1] + dither;
+      rgb[q3 + 2] = col[2] + dither;
     }
   }
   return { rgb, keep };

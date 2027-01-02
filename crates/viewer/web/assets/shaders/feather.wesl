@@ -34,7 +34,10 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     let d = in.uv.x * css;
     // deckle tied to the paper (40 world px wavelength), faded out when it gets too fine
     let wave = 40.0 * css;
-    let deckle = (noise(in.uv.y / 40.0) * 2.0 + noise(in.uv.y / 13.0)) * smoothstep(6.0, 20.0, wave);
+    var deckle = 0.0;
+    if wave > 6.0 {
+        deckle = (noise(in.uv.y / 40.0) * 2.0 + noise(in.uv.y / 13.0)) * smoothstep(6.0, 20.0, wave);
+    }
     let w = f.p.y;
     let a = 1.0 - smoothstep(0.0, w, d + deckle);
     return vec4<f32>(PAPER_LINEAR, a);

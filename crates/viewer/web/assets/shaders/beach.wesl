@@ -75,19 +75,17 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     let base_tag = select(0.70, select(0.35, 0.0, in.color.a < 0.30), in.color.a < 0.65);
     let kind_fade = select(params.fade.z, select(params.fade.y, params.fade.x, base_tag < 0.20), base_tag < 0.50);
     let above_ground_m = (in.color.a - base_tag) * 100.0;
+    if kind_fade < 0.01 || depth_occludes(in.position.xy - view.viewport.xy, above_ground_m) {
+        discard;
+    }
 
     var rgb = vec3<f32>(0.0);
     var a = 0.0;
-    var sh_a = 0.0;
     for (var i = 0; i < 4; i++) {
         let o = vec2<f32>(select(-1.0, 1.0, (i & 1) == 1), select(-1.0, 1.0, i >= 2));
         let t = texel(local + o * fw, cell);
         rgb += t.rgb * t.a;
         a += t.a;
-        sh_a += texel(local + o * fw + vec2<f32>(sun_dx, -0.07), cell).a;
-    }
-    if depth_occludes(in.position.xy - view.viewport.xy, above_ground_m) {
-        discard;
     }
     if a >= 0.01 {
         let out_a = (a * 0.25) * kind_fade;
@@ -96,7 +94,8 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         }
         return vec4<f32>((rgb / a) * in.color.rgb * params.tint.rgb, out_a);
     }
-    let sh_out = (sh_a * 0.25) * 0.28 * kind_fade;
+    let sh_a = texel(local + vec2<f32>(sun_dx, -0.07), cell).a;
+    let sh_out = sh_a * 0.28 * kind_fade;
     if sh_out < 0.01 {
         discard;
     }

@@ -20,6 +20,7 @@
 //! press only stopped a fling.
 
 use std::collections::HashMap;
+use std::sync::OnceLock;
 
 use bevy::camera::ScalingMode;
 use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
@@ -71,6 +72,8 @@ pub struct CamState {
     home_for: Vec2,
     /// An eased camera move started by a command (zoom / pan / home button).
     anim: Option<Anim>,
+    /// True once `settle()` has completed and no input/resize has disturbed the camera.
+    settled: bool,
     /// Incremented on each `Command::GoTo` so `tiles::stream_tiles` can emit `view_complete`.
     pub jump_seq: u64,
 }
@@ -162,6 +165,7 @@ impl CamState {
             home: (MATRIZ, 4.0),
             home_for: Vec2::ZERO,
             anim: None,
+            settled: false,
             jump_seq: 0,
         }
     }
@@ -210,6 +214,9 @@ impl CamState {
     /// Scale after zooming by `factor`, easing off near the limits so wheel and pinch stop
     /// softly rather than at a wall.
     fn soft_zoom(&self, factor: f32) -> f32 {
+        if !factor.is_finite() || factor <= 0.0 {
+            return self.scale;
+        }
         let (lo, hi) = (MIN_SCALE.ln(), self.max_scale().ln());
         let (ls, lf) = (self.scale.ln(), factor.ln());
         let room = if lf > 0.0 { hi - ls } else { ls - lo };
@@ -347,6 +354,7 @@ impl CamState {
         let to = (c, s);
         self.velocity = Vec2::ZERO;
         self.touched = true;
+        self.settled = false;
         if animate {
             self.anim = Some(Anim {
                 from: (self.center, self.scale),
@@ -508,7 +516,20 @@ impl Taps {
 pub struct InputMem {
     mouse: Option<Vec2>,
     touches: HashMap<u64, Vec2>,
+    now_touches: Vec<(u64, Vec2)>,
     taps: Taps,
+}
+
+fn home_offsets() -> &'static [Vec2] {
+    static OFFSETS: OnceLock<Vec<Vec2>> = OnceLock::new();
+    OFFSETS.get_or_init(|| {
+        let n = (2.0 * CELL_PX / 128.0) as i32;
+        let mut offsets: Vec<Vec2> = (-n..=n)
+            .flat_map(|j| (-n..=n).map(move |i| Vec2::new(i as f32, j as f32) * 128.0))
+            .collect();
+        offsets.sort_by(|a, b| a.length_squared().total_cmp(&b.length_squared()));
+        offsets
+    })
 }
 
 /// The starting view: the Matriz with about 3 x 2 cells (670 m x 630 m of ground) in view,
@@ -520,11 +541,7 @@ fn home_view(size: Vec2, set: &TileSet) -> (Vec2, f32) {
     // a little margin: drawn cells fade a few px at the edge of the drawing
     let fits = |c: Vec2, s: f32| set.rect_drawn(Rect::from_center_size(c, size * s).inflate(24.0));
     // candidate centres on a 128 px lattice within two cells, nearest first
-    let n = (2.0 * CELL_PX / 128.0) as i32;
-    let mut offsets: Vec<Vec2> = (-n..=n)
-        .flat_map(|j| (-n..=n).map(move |i| Vec2::new(i as f32, j as f32) * 128.0))
-        .collect();
-    offsets.sort_by(|a, b| a.length_squared().total_cmp(&b.length_squared()));
+    let offsets = home_offsets();
     for k in 0..8 {
         let s = fit / 1.2f32.powi(k);
         if let Some(o) = offsets.iter().find(|o| fits(MATRIZ + **o, s)) {
@@ -545,8 +562,20 @@ pub fn update_viewport(
     if size.x < 1.0 || size.y < 1.0 {
         return;
     }
-    cam.viewport = size;
-    cam.dpr = win.scale_factor();
+    let dpr = win.scale_factor();
+    if cam.viewport == size
+        && cam.dpr == dpr
+        && cam.home_for == size
+        && (cam.touched || cam.fitted_to == size)
+    {
+        return;
+    }
+    if cam.viewport != size {
+        cam.viewport = size;
+    }
+    if cam.dpr != dpr {
+        cam.dpr = dpr;
+    }
     // Fit the initial view, and re-fit while the canvas settles to its final size
     // (the first frames can still report winit's default window size).
     if cam.home_for != size {
@@ -560,6 +589,7 @@ pub fn update_viewport(
         if cam.scale > max {
             cam.scale = max;
         }
+        cam.settled = false;
     }
     if !cam.touched && cam.fitted_to != size {
         (cam.center, cam.scale) = cam.home;
@@ -568,6 +598,7 @@ pub fn update_viewport(
             cam.center = cam.clamped(Vec2::new(x, -y));
         }
         cam.fitted_to = size;
+        cam.settled = false;
     }
 }
 
@@ -664,6 +695,9 @@ pub fn handle_input(
 
     // wheel / trackpad: zoom about the cursor
     for ev in wheel.read() {
+        if !ev.y.is_finite() {
+            continue;
+        }
         if let Some(a) = cam.anim.take() {
             // land the button move first, so the wheel zooms from where it was going
             (cam.center, cam.scale) = a.to;
@@ -671,23 +705,28 @@ pub fn handle_input(
         let dy = match ev.unit {
             MouseScrollUnit::Line => ev.y * 40.0,
             MouseScrollUnit::Pixel => ev.y,
-        };
+        }
+        .clamp(-2000.0, 2000.0);
         let at = cursor.unwrap_or(cam.viewport / 2.0);
         cam.zoom_about(at, (-dy * 0.002).exp());
         cam.touched = true;
+        cam.settled = false;
     }
 
     // touch: one finger pans, two fingers pinch-zoom + pan
-    let mut now: Vec<(u64, Vec2)> = touches.iter().map(|t| (t.id(), t.position())).collect();
-    now.sort_by_key(|t| t.0);
-    match now.len() {
+    let mem = &mut *mem;
+    mem.now_touches.clear();
+    mem.now_touches
+        .extend(touches.iter().map(|t| (t.id(), t.position())));
+    mem.now_touches.sort_unstable_by_key(|t| t.0);
+    match mem.now_touches.len() {
         1 => {
-            if let Some(prev) = mem.touches.get(&now[0].0) {
-                drag = Some(now[0].1 - *prev);
+            if let Some(prev) = mem.touches.get(&mem.now_touches[0].0) {
+                drag = Some(mem.now_touches[0].1 - *prev);
             }
         }
         n if n >= 2 => {
-            let (a, b) = (now[0], now[1]);
+            let (a, b) = (mem.now_touches[0], mem.now_touches[1]);
             if let (Some(pa), Some(pb)) = (mem.touches.get(&a.0), mem.touches.get(&b.0)) {
                 let prev_c = (*pa + *pb) / 2.0;
                 let cur_c = (a.1 + b.1) / 2.0;
@@ -700,11 +739,15 @@ pub fn handle_input(
                 let from = cam.center;
                 cam.drag_by(to - from);
                 cam.velocity = Vec2::ZERO;
+                cam.settled = false;
             }
         }
         _ => {}
     }
-    mem.touches = now.iter().copied().collect();
+    mem.touches.clear();
+    for &(id, pos) in &mem.now_touches {
+        mem.touches.insert(id, pos);
+    }
     if drag.is_some() || !mem.touches.is_empty() || mem.mouse.is_some() {
         cam.touched = true;
     }
@@ -723,6 +766,7 @@ pub fn handle_input(
         cam.moving = !done;
         if done {
             cam.anim = None;
+            cam.settled = false;
         }
         cam.clamp();
         return;
@@ -735,11 +779,19 @@ pub fn handle_input(
         let v = (cam.center - before) / dt;
         cam.velocity = cam.velocity.lerp(v, 0.4);
         cam.moving = true;
+        cam.settled = false;
     } else if mem.touches.len() >= 2 {
         cam.moving = true;
-    } else {
+        cam.settled = false;
+    } else if !cam.settled || cam.moving || cam.velocity != Vec2::ZERO {
         // inertia and overscroll after release
-        cam.moving = cam.settle(dt, &set);
+        let still_moving = cam.settle(dt, &set);
+        if cam.moving != still_moving {
+            cam.moving = still_moving;
+        }
+        if !still_moving {
+            cam.settled = true;
+        }
     }
 }
 
@@ -771,6 +823,7 @@ pub fn bench_path(
     let k = 0.5 - 0.5 * (tau * t / 11.0).cos();
     cam.scale = (lo + (hi - lo) * k).exp() * cam.dpr;
     cam.moving = true;
+    cam.settled = false;
 }
 
 type AnyCam = Or<(With<MainCam>, With<DepthCam>)>;
@@ -785,14 +838,28 @@ pub fn report_view(cam: Res<CamState>, mut last: Local<[f32; 4]>) {
 }
 
 pub fn sync_cameras(cam: Res<CamState>, mut q: Query<(&mut Transform, &mut Projection), AnyCam>) {
-    let c = cam.render_center();
+    let target_pos = cam.render_center().extend(0.0);
+    let target_w = cam.viewport.x * cam.scale;
+    let target_h = cam.viewport.y * cam.scale;
     for (mut tf, mut proj) in &mut q {
-        tf.translation = c.extend(0.0);
-        if let Projection::Orthographic(o) = &mut *proj {
+        if tf.translation != target_pos {
+            tf.translation = target_pos;
+        }
+        let proj_matches = matches!(
+            &*proj,
+            Projection::Orthographic(o)
+                if o.scale == 1.0
+                    && matches!(
+                        o.scaling_mode,
+                        ScalingMode::Fixed { width, height }
+                            if width == target_w && height == target_h
+                    )
+        );
+        if !proj_matches && let Projection::Orthographic(o) = &mut *proj {
             o.scale = 1.0;
             o.scaling_mode = ScalingMode::Fixed {
-                width: cam.viewport.x * cam.scale,
-                height: cam.viewport.y * cam.scale,
+                width: target_w,
+                height: target_h,
             };
         }
     }

@@ -33,6 +33,10 @@ use planus::{Builder, ReadAsRoot};
 /// Bumped on a breaking schema change; sent in every [`live::Heartbeat`].
 pub const PROTOCOL_VERSION: u16 = 1;
 
+/// Maximum entities or removals accepted in one decoded [`ServerMessage`] (defends against
+/// FlatBuffers table-sharing amplification).
+pub const MAX_DECODED_ENTITIES: usize = 16_384;
+
 /// Entity families. The top byte of an [`entity_id`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[repr(u8)]
@@ -135,6 +139,42 @@ pub fn pos_from_lonlat(lon: f64, lat: f64) -> Vec2 {
     }
 }
 
+fn estimate_entities_capacity(entities: Option<&[&live::Entity]>) -> usize {
+    let Some(list) = entities else {
+        return 0;
+    };
+    let mut cap = list.len().saturating_mul(128);
+    for e in list {
+        if let Some(live::Payload::Weather(w)) = &e.payload
+            && let Some(c) = &w.clouds
+        {
+            cap = cap
+                .saturating_add(c.cover.as_ref().map_or(0, Vec::len))
+                .saturating_add(c.low.as_ref().map_or(0, Vec::len))
+                .saturating_add(128);
+        }
+    }
+    cap
+}
+
+fn estimate_owned_entities_capacity(entities: Option<&[live::Entity]>) -> usize {
+    let Some(list) = entities else {
+        return 0;
+    };
+    let mut cap = list.len().saturating_mul(128);
+    for e in list {
+        if let Some(live::Payload::Weather(w)) = &e.payload
+            && let Some(c) = &w.clouds
+        {
+            cap = cap
+                .saturating_add(c.cover.as_ref().map_or(0, Vec::len))
+                .saturating_add(c.low.as_ref().map_or(0, Vec::len))
+                .saturating_add(128);
+        }
+    }
+    cap
+}
+
 /// Serialises a server message into one binary WebSocket frame.
 pub fn encode_server(msg: &ServerMessage) -> Vec<u8> {
     Builder::new().finish(msg, None).to_vec()
@@ -146,7 +186,8 @@ pub fn encode_snapshot(
     area: Option<live::Rect>,
     entities: Option<&[&live::Entity]>,
 ) -> Vec<u8> {
-    let mut builder = Builder::new();
+    let cap = 128usize.saturating_add(estimate_entities_capacity(entities));
+    let mut builder = Builder::with_capacity(cap);
     let snap = live::Snapshot::create(&mut builder, seq, area, entities);
     let body = live::ServerBody::create_snapshot(&mut builder, snap);
     let msg = live::ServerMessage::create(&mut builder, body);
@@ -159,7 +200,10 @@ pub fn encode_delta(
     upserts: Option<&[&live::Entity]>,
     removals: Option<&[u64]>,
 ) -> Vec<u8> {
-    let mut builder = Builder::new();
+    let cap = 96usize
+        .saturating_add(estimate_entities_capacity(upserts))
+        .saturating_add(removals.map_or(0, |r| r.len().saturating_mul(8)));
+    let mut builder = Builder::with_capacity(cap);
     let delta = live::Delta::create(&mut builder, seq, upserts, removals);
     let body = live::ServerBody::create_delta(&mut builder, delta);
     let msg = live::ServerMessage::create(&mut builder, body);
@@ -312,7 +356,20 @@ impl SeqFrame {
     /// Serialises a patchable template from an owned `ServerMessage` (`Snapshot` or `Delta`).
     /// Returns `None` for non-sequenced variants (`Heartbeat`, `Error`, or `body: None`).
     pub fn from_server_message(msg: &ServerMessage) -> Option<Self> {
-        let mut builder = Builder::new();
+        let cap = match msg.body.as_ref()? {
+            live::ServerBody::Snapshot(s) => {
+                128usize.saturating_add(estimate_owned_entities_capacity(s.entities.as_deref()))
+            }
+            live::ServerBody::Delta(d) => 96usize
+                .saturating_add(estimate_owned_entities_capacity(d.upserts.as_deref()))
+                .saturating_add(
+                    d.removals
+                        .as_deref()
+                        .map_or(0, |r| r.len().saturating_mul(8)),
+                ),
+            live::ServerBody::Heartbeat(_) | live::ServerBody::Error(_) => return None,
+        };
+        let mut builder = Builder::with_capacity(cap);
         let (seq, body) = match msg.body.as_ref()? {
             live::ServerBody::Snapshot(s) => {
                 let snap = live::Snapshot::create(
@@ -374,14 +431,53 @@ pub fn encode_client(msg: &ClientMessage) -> Vec<u8> {
     Builder::new().finish(msg, None).to_vec()
 }
 
-/// Parses and validates a client frame into owned types.
-pub fn decode_client(bytes: &[u8]) -> Result<ClientMessage, planus::Error> {
-    live::ClientMessageRef::read_as_root(bytes)?.try_into()
+/// Zero-copy client frame reader (avoids boxing `Subscribe` / `Ping` on the server hot path).
+pub fn decode_client_ref(bytes: &[u8]) -> Result<live::ClientMessageRef<'_>, planus::Error> {
+    live::ClientMessageRef::read_as_root(bytes)
 }
 
-/// Parses and validates a server frame into owned types.
+/// Parses and validates a client frame into owned types.
+pub fn decode_client(bytes: &[u8]) -> Result<ClientMessage, planus::Error> {
+    decode_client_ref(bytes)?.try_into()
+}
+
+fn too_many_entities_error(type_: &'static str, method: &'static str) -> planus::Error {
+    planus::Error {
+        source_location: planus::errors::ErrorLocation {
+            type_,
+            method,
+            byte_offset: usize::MAX,
+        },
+        error_kind: planus::errors::ErrorKind::InvalidLength,
+    }
+}
+
+/// Parses and validates a server frame into owned types, enforcing [`MAX_DECODED_ENTITIES`].
 pub fn decode_server(bytes: &[u8]) -> Result<ServerMessage, planus::Error> {
-    live::ServerMessageRef::read_as_root(bytes)?.try_into()
+    let root = live::ServerMessageRef::read_as_root(bytes)?;
+    match root.body()? {
+        Some(live::ServerBodyRef::Snapshot(s)) => {
+            if let Some(entities) = s.entities()?
+                && entities.len() > MAX_DECODED_ENTITIES
+            {
+                return Err(too_many_entities_error("Snapshot", "entities"));
+            }
+        }
+        Some(live::ServerBodyRef::Delta(d)) => {
+            if let Some(upserts) = d.upserts()?
+                && upserts.len() > MAX_DECODED_ENTITIES
+            {
+                return Err(too_many_entities_error("Delta", "upserts"));
+            }
+            if let Some(removals) = d.removals()?
+                && removals.len() > MAX_DECODED_ENTITIES
+            {
+                return Err(too_many_entities_error("Delta", "removals"));
+            }
+        }
+        _ => {}
+    }
+    root.try_into()
 }
 
 #[cfg(test)]
@@ -633,5 +729,57 @@ mod tests {
         assert_eq!(server_seq_offset(&[]), None);
         assert_eq!(server_seq_offset(&[1, 2, 3, 4]), None);
         assert!(!patch_server_seq_at(&mut [0u8; 4], 0, 1));
+    }
+
+    #[test]
+    fn decode_client_ref_reads_subscribe_and_ping_without_boxing() {
+        let sub_bytes = encode_client(&ClientMessage {
+            body: Some(ClientBody::Subscribe(Box::new(Subscribe {
+                viewport: Some(Rect {
+                    min_x: -10.0,
+                    min_y: -20.0,
+                    max_x: 30.0,
+                    max_y: 40.0,
+                }),
+                zoom: 5.5,
+            }))),
+        });
+        let r = decode_client_ref(&sub_bytes).unwrap();
+        let Some(ClientBodyRef::Subscribe(s)) = r.body().unwrap() else {
+            panic!("expected SubscribeRef");
+        };
+        let rect = Rect::from(s.viewport().unwrap().unwrap());
+        assert_eq!(rect.min_x, -10.0);
+        assert_eq!(rect.max_y, 40.0);
+        assert_eq!(s.zoom().unwrap(), 5.5);
+
+        let ping_bytes = encode_client(&ClientMessage {
+            body: Some(ClientBody::Ping(Box::new(Ping { nonce: 98765 }))),
+        });
+        let r = decode_client_ref(&ping_bytes).unwrap();
+        let Some(ClientBodyRef::Ping(p)) = r.body().unwrap() else {
+            panic!("expected PingRef");
+        };
+        assert_eq!(p.nonce().unwrap(), 98765);
+    }
+
+    #[test]
+    fn decode_server_rejects_excessive_entity_and_removal_counts() {
+        let removals: Vec<u64> = (0..=(MAX_DECODED_ENTITIES as u64)).collect();
+        let delta_bytes = encode_delta(1, None, Some(&removals));
+        assert!(decode_server(&delta_bytes).is_err());
+
+        let one = Entity {
+            id: entity_id(Kind::Aircraft, 1),
+            pos: Some(Vec2 { x: 0.0, y: 0.0 }),
+            heading_deg: None,
+            speed_ms: None,
+            altitude_m: None,
+            updated_ms: 1,
+            payload: None,
+        };
+        let many: Vec<&Entity> = vec![&one; MAX_DECODED_ENTITIES + 1];
+        let snap_bytes = encode_snapshot(1, None, Some(&many));
+        assert!(decode_server(&snap_bytes).is_err());
     }
 }

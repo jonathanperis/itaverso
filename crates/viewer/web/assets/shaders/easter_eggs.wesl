@@ -122,7 +122,8 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         let rad = 0.43 * pow(age, 0.48);
         let ray_o = abs(fract((ang / TAU + seed * 0.11) * 22.0) - 0.5) * 2.0;
         let ray_mask = 1.0 - smoothstep(0.03, 0.25, ray_o);
-        let tip = exp(-pow((r - rad) / 0.030, 2.0));
+        let u_tip = (r - rad) / 0.030;
+        let tip = exp(-(u_tip * u_tip));
         let trail = (1.0 - smoothstep(0.0, 0.17, max(0.0, rad - r)))
             * smoothstep(0.03, 0.11, r)
             * select(0.0, 1.0, r <= rad + 0.03);
@@ -130,7 +131,8 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         let rad_in = rad * 0.54;
         let ray_i = abs(fract((ang / TAU + seed * 0.23 + 0.03) * 14.0) - 0.5) * 2.0;
         let ray_in_mask = 1.0 - smoothstep(0.04, 0.28, ray_i);
-        let inner = exp(-pow((r - rad_in) / 0.028, 2.0)) * ray_in_mask;
+        let u_in = (r - rad_in) / 0.028;
+        let inner = exp(-(u_in * u_in)) * ray_in_mask;
 
         let flash = (1.0 - smoothstep(0.0, 0.16, age)) * exp(-dot(p, p) * 90.0);
         let corona = exp(-dot(pg, pg) * 14.0) * 0.34;

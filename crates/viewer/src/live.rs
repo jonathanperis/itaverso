@@ -39,6 +39,10 @@ use itaverso_shared::vessel;
 use crate::camera::CamState;
 use crate::platform;
 
+/// Maximum tracked live entities held in memory at once.
+const MAX_LIVE_ENTITIES: usize = 512;
+/// Maximum accepted server-vs-local clock skew (±24 hours, ms) so malformed timestamps cannot wipe live state.
+const MAX_CLOCK_OFFSET_MS: f64 = 86_400_000.0;
 /// Most frames decoded per Bevy frame; the rest wait in the shell's queue.
 const FRAMES_PER_UPDATE: usize = 32;
 /// Re-send `Subscribe` once the view has been still this long...
@@ -209,11 +213,11 @@ impl LiveStore {
             Some(ServerBody::Snapshot(s)) => {
                 self.stats.snapshots += 1;
                 self.seq = Some(s.seq);
-                let old = std::mem::take(&mut self.entities);
+                let mut old = std::mem::take(&mut self.entities);
                 // the snapshot is the whole state: weather it omits is gone too
                 self.weather = None;
                 for e in s.entities.unwrap_or_default() {
-                    let prev = old.get(&e.id).cloned();
+                    let prev = old.remove(&e.id);
                     self.upsert(e, prev, now, now_ms);
                 }
                 Action::None
@@ -271,7 +275,13 @@ impl LiveStore {
     }
 
     fn see_clock(&mut self, server_ms: f64, now_ms: f64) {
+        if !server_ms.is_finite() || !now_ms.is_finite() {
+            return;
+        }
         let d = server_ms - now_ms;
+        if d.abs() > MAX_CLOCK_OFFSET_MS {
+            return;
+        }
         self.clock_offset_ms = Some(match self.clock_offset_ms {
             Some(o) if !self.clock_renew => o.max(d),
             _ => d,
@@ -294,6 +304,9 @@ impl LiveStore {
         self.see_clock(e.updated_ms as f64, now_ms);
         if kind == Kind::Weather {
             self.weather = Some(e);
+            return;
+        }
+        if !self.entities.contains_key(&e.id) && self.entities.len() >= MAX_LIVE_ENTITIES {
             return;
         }
         let Some(p) = e.pos else { return };

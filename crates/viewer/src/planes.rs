@@ -25,7 +25,7 @@
 
 use bevy::asset::RenderAssetUsages;
 use bevy::camera::visibility::NoFrustumCulling;
-use bevy::mesh::{Indices, Mesh2d, PrimitiveTopology};
+use bevy::mesh::{Indices, Mesh2d, PrimitiveTopology, VertexAttributeValues};
 use std::collections::HashMap;
 
 use bevy::prelude::*;
@@ -248,14 +248,58 @@ fn quad_mesh(
     mesh
 }
 
-/// The shadow and plane meshes for a look, in CSS px around the ground point (y up).
-fn build(
+/// Updates an existing one-quad mesh's vertex attributes in place without allocating a new `Mesh`.
+#[allow(clippy::too_many_arguments)]
+fn update_quad_mesh(
+    mesh: &mut Mesh,
+    c: Vec2,
+    f: Vec2,
+    r: Vec2,
+    grow: f32,
+    color: [f32; 4],
+    cell: usize,
+    blur: f32,
+    octant: usize,
+) {
+    let tag_u = 4.0 * cell as f32;
+    let blur_milli = (blur * 1000.0).round() as usize;
+    let tag_v = 4.0 * (blur_milli * 8 + octant.min(7)) as f32;
+    let corners = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)];
+    if let Some(VertexAttributeValues::Float32x3(pos)) =
+        mesh.attribute_mut(Mesh::ATTRIBUTE_POSITION)
+        && pos.len() == 4
+    {
+        for (i, &(a, b)) in corners.iter().enumerate() {
+            let p = c + f * a * grow + r * b * grow;
+            pos[i] = [p.x, p.y, 0.0];
+        }
+    }
+    if let Some(VertexAttributeValues::Float32x2(uv)) = mesh.attribute_mut(Mesh::ATTRIBUTE_UV_0)
+        && uv.len() == 4
+    {
+        for (i, &(a, b)) in corners.iter().enumerate() {
+            uv[i] = [tag_u + 0.5 + 0.5 * a * grow, tag_v + 0.5 + 0.5 * b * grow];
+        }
+    }
+    if let Some(VertexAttributeValues::Float32x4(col)) = mesh.attribute_mut(Mesh::ATTRIBUTE_COLOR)
+        && col.len() == 4
+    {
+        col.fill(color);
+    }
+}
+
+/// Updates the shadow and plane meshes in place for a look, in CSS px around the ground point (y up).
+#[allow(clippy::too_many_arguments)]
+fn update_meshes(
+    meshes: &mut Assets<Mesh>,
+    shadow_handle: &Handle<Mesh>,
+    plane_handle: &Handle<Mesh>,
     look: &Look,
     altitude_m: f32,
     heading_deg: f32,
     basis: (Vec2, Vec2),
     tint: [f32; 3],
-) -> (Mesh, Mesh) {
+) {
     let (s, c) = heading_deg.to_radians().sin_cos();
     let fwd = basis.0 * s + basis.1 * c;
     let octant = crate::platform::screen_dir_octant(fwd);
@@ -264,27 +308,32 @@ fn build(
     let rgb: [f32; 3] = std::array::from_fn(|i| SHADOW_RGB[i] * tint[i]);
     let right = Vec2::X * half;
     let down = Vec2::new(0.0, -half);
-    let shadow = quad_mesh(
-        Vec2::ZERO,
-        right * sh.scale,
-        down * sh.scale,
-        1.0 + 2.0 * sh.blur,
-        [rgb[0], rgb[1], rgb[2], sh.opacity],
-        look.group.cell(),
-        sh.blur.max(0.001),
-        octant,
-    );
-    let plane = quad_mesh(
-        Vec2::Y * aircraft::lift_css(altitude_m),
-        right,
-        down,
-        1.0,
-        [tint[0], tint[1], tint[2], 1.0],
-        look.group.cell(),
-        0.0,
-        octant,
-    );
-    (shadow, plane)
+    if let Some(mut shadow_mesh) = meshes.get_mut(shadow_handle) {
+        update_quad_mesh(
+            &mut shadow_mesh,
+            Vec2::ZERO,
+            right * sh.scale,
+            down * sh.scale,
+            1.0 + 2.0 * sh.blur,
+            [rgb[0], rgb[1], rgb[2], sh.opacity],
+            look.group.cell(),
+            sh.blur.max(0.001),
+            octant,
+        );
+    }
+    if let Some(mut plane_mesh) = meshes.get_mut(plane_handle) {
+        update_quad_mesh(
+            &mut plane_mesh,
+            Vec2::Y * aircraft::lift_css(altitude_m),
+            right,
+            down,
+            1.0,
+            [tint[0], tint[1], tint[2], 1.0],
+            look.group.cell(),
+            0.0,
+            octant,
+        );
+    }
 }
 
 /// Places every aircraft from the live store: spawns and despawns their entities, rebuilds a
@@ -354,7 +403,13 @@ pub fn draw(
     });
 
     let mut drawn: Vec<(f32, u64, Group, Vec2, Vec2, PlaneHit)> = Vec::new();
-    stats.all.clear();
+    let collect_debug = params.debug;
+    if collect_debug {
+        stats.all.clear();
+    } else if !stats.all.is_empty() || !stats.drawn.is_empty() {
+        stats.all.clear();
+        stats.drawn.clear();
+    }
     for (id, t) in &store.entities {
         if t.kind != Kind::Aircraft {
             continue;
@@ -362,7 +417,9 @@ pub fn draw(
         // a report without its payload (kind taken from the id) is still an aircraft: draw it as
         // an untyped plane, so it keeps moving and stays tappable instead of freezing on screen
         let (on_ground, type_code, callsign) = match &t.entity.payload {
-            Some(Payload::Aircraft(a)) => (a.on_ground, a.type_code.clone(), a.callsign.clone()),
+            Some(Payload::Aircraft(a)) => {
+                (a.on_ground, a.type_code.as_deref(), a.callsign.as_deref())
+            }
             _ => (false, None, None),
         };
         let p = t.position(now);
@@ -376,9 +433,11 @@ pub fn draw(
                 .unwrap_or(0.0)
                 .max(0.0)
         };
-        let group = aircraft::group_of(type_code.as_deref());
-        // pyramid px (x right, y down)
-        stats.all.push((*id, group, Vec2::new(ground.x, -ground.y)));
+        let group = aircraft::group_of(type_code);
+        if collect_debug {
+            // pyramid px (x right, y down)
+            stats.all.push((*id, group, Vec2::new(ground.x, -ground.y)));
+        }
         let plane = ground + Vec2::Y * aircraft::lift_css(alt) * scale;
         let half = 0.5 * BASE_CSS * group.size() * aircraft::sprite_scale(alt) * scale;
         // off screen (with room for the sprite, its shadow and the lift)
@@ -387,6 +446,14 @@ pub fn draw(
             || ground.x > view.max.x + reach
             || ground.y > view.max.y + reach
             || plane.y < view.min.y - reach);
+
+        if !visible {
+            if let Some(slot) = layer.slots.remove(id) {
+                commands.entity(slot.shadow).despawn();
+                commands.entity(slot.plane).despawn();
+            }
+            continue;
+        }
 
         let slot = layer.slots.entry(*id).or_insert_with(|| {
             // a degenerate quad until the first build, so the mesh is always valid
@@ -427,59 +494,67 @@ pub fn draw(
             altitude_25m: (alt / 25.0).round() as i32,
             tint: tint_q,
         };
-        if visible && slot.look != Some(look) {
-            let (sm, pm) = build(&look, alt, heading, basis, tint);
-            if let Some(mut m) = meshes.get_mut(&slot.shadow_mesh) {
-                *m = sm;
-            }
-            if let Some(mut m) = meshes.get_mut(&slot.plane_mesh) {
-                *m = pm;
-            }
+        if slot.look != Some(look) {
+            update_meshes(
+                &mut meshes,
+                &slot.shadow_mesh,
+                &slot.plane_mesh,
+                &look,
+                alt,
+                heading,
+                basis,
+                tint,
+            );
             slot.look = Some(look);
         }
-        let v = if visible && slot.look.is_some() {
+        let v = if slot.look.is_some() {
             Visibility::Inherited
         } else {
             Visibility::Hidden
         };
-        // shadows under every plane; higher planes over lower ones
-        let zs = [PLANES_Z, PLANES_Z + 1.0 + alt / 20_000.0];
+        // shadows under every plane; higher planes over lower ones (clamped below AIR_Z)
+        let z_off = (alt / 20_000.0).clamp(0.0, 1.5);
+        let zs = [PLANES_Z, PLANES_Z + 1.0 + z_off];
+        let target_scale = Vec3::new(scale, scale, 1.0);
         for (e, z) in [slot.shadow, slot.plane].into_iter().zip(zs) {
             if let Ok((mut tf, mut vis)) = q.get_mut(e) {
-                if visible {
-                    tf.translation = ground.extend(z);
-                    tf.scale = Vec3::new(scale, scale, 1.0);
+                let target_pos = ground.extend(z);
+                if tf.translation != target_pos {
+                    tf.translation = target_pos;
+                }
+                if tf.scale != target_scale {
+                    tf.scale = target_scale;
                 }
                 if *vis != v {
                     *vis = v;
                 }
             }
         }
-        if visible {
-            drawn.push((
-                alt,
-                *id,
+        drawn.push((
+            alt,
+            *id,
+            group,
+            plane,
+            ground,
+            PlaneHit {
+                center: plane,
+                radius: half + TAP_SLACK_CSS * scale,
+                callsign: callsign.unwrap_or_default().to_owned(),
+                type_code: type_code.unwrap_or_default().to_owned(),
                 group,
-                plane,
-                ground,
-                PlaneHit {
-                    center: plane,
-                    radius: half + TAP_SLACK_CSS * scale,
-                    callsign: callsign.clone().unwrap_or_default(),
-                    type_code: type_code.clone().unwrap_or_default(),
-                    group,
-                    altitude_m: t.entity.altitude_m,
-                    on_ground,
-                },
-            ));
-        }
+                altitude_m: t.entity.altitude_m,
+                on_ground,
+            },
+        ));
     }
     // topmost last, as drawn (lower planes first; ties by id)
     drawn.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
-    stats.drawn = drawn
-        .iter()
-        .map(|d| (d.1, d.2, to_screen(d.3), to_screen(d.4)))
-        .collect();
+    if collect_debug {
+        stats.drawn = drawn
+            .iter()
+            .map(|d| (d.1, d.2, to_screen(d.3), to_screen(d.4)))
+            .collect();
+    }
     hits.0 = drawn.into_iter().map(|d| d.5).collect();
 }
 

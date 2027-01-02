@@ -82,68 +82,306 @@ impl Group {
     }
 }
 
-/// ICAO Doc 8643 designators, by group. Sorted only for reading; matching is exact.
-const TABLE: &[(Group, &[&str])] = &[
-    (
-        Group::NarrowBody,
-        &[
-            // Airbus
-            "A318", "A319", "A320", "A321", "A19N", "A20N", "A21N", "BCS1", "BCS3",
-            // Boeing
-            "B712", "B717", "B732", "B733", "B734", "B735", "B736", "B737", "B738", "B739", "B37M",
-            "B38M", "B39M", "B3XM", "B752", "B753", // Embraer and other regional jets
-            "E135", "E145", "E170", "E175", "E190", "E195", "E290", "E295", "E390", "CRJ1", "CRJ2",
-            "CRJ7", "CRJ9", "CRJX", "F70", "F100", "MD82", "MD83", "MD88", "SU95",
-            // business jets
-            "C25A", "C25B", "C25C", "C510", "C525", "C550", "C560", "C56X", "C680", "C68A", "C700",
-            "C750", "E50P", "E55P", "E545", "E550", "LJ35", "LJ45", "LJ60", "LJ75", "CL30", "CL35",
-            "CL60", "GL5T", "GL7T", "GLEX", "GLF4", "GLF5", "GLF6", "G280", "F2TH", "F900", "FA7X",
-            "FA8X", "H25B", "PC24", "HDJT", "SF50",
-            // military jet transports (checked before the Cessna C1xx–C4xx fallback)
-            "C390",
-        ],
-    ),
-    (
-        Group::WideBody,
-        &[
-            "A306", "A30B", "A310", "A332", "A333", "A337", "A338", "A339", "A342", "A343", "A345",
-            "A346", "A359", "A35K", "A388", "B742", "B744", "B748", "B762", "B763", "B764", "B772",
-            "B773", "B77L", "B77W", "B778", "B779", "B788", "B789", "B78X", "MD11", "DC10", "IL96",
-            "IL76", "C17", "C135", "C141", "C5M",
-        ],
-    ),
-    (
-        Group::Turboprop,
-        &[
-            "AT43", "AT45", "AT46", "AT72", "AT73", "AT75", "AT76", "DH8A", "DH8B", "DH8C", "DH8D",
-            "E110", "E120", "E121", "SF34", "JS31", "JS32", "JS41", "D228", "D328", "L410", "B190",
-            "BE20", "BE30", "BE9L", "BE9T", "BE10", "BE99", "C208", "C212", "C295", "CN35", "C130",
-            "C30J", "PC6T", "PC12", "TBM7", "TBM8", "TBM9", "P46T", "PAY1", "PAY2", "PAY3", "M28",
-            "AN26", "AN28", "DHC6", "MU2", "T6", "PC7", "PC9", "E314", "E312", "A400", "C160",
-        ],
-    ),
-    (
-        Group::Light,
-        &[
-            "C150", "C152", "C162", "C170", "C172", "C175", "C177", "C180", "C182", "C185", "C195",
-            "C205", "C206", "C207", "C210", "C303", "C310", "C337", "C340", "C402", "C414", "C421",
-            "P28A", "P28B", "P28R", "P28T", "P32R", "P32T", "PA11", "PA12", "PA18", "PA22", "PA23",
-            "PA24", "PA25", "PA27", "PA30", "PA31", "PA32", "PA34", "PA44", "PA46", "PA60", "SR20",
-            "SR22", "S22T", "BE33", "BE35", "BE36", "BE55", "BE58", "BE76", "M20P", "M20T", "DA20",
-            "DA40", "DA42", "DA62", "AA5", "RV7", "RV10", "IPAN", "E201", "E202", "E720", "E721",
-            "E810", "E820", "NEIV", "PAUL", "ULAC", "GLID", "BALL", "GYRO", "J3", "CH60", "TOBA",
-            "TB20",
-        ],
-    ),
-    (
-        Group::Helicopter,
-        &[
-            "R22", "R44", "R66", "AS50", "AS55", "AS65", "AS32", "AS3B", "EC20", "EC25", "EC30",
-            "EC35", "EC45", "EC55", "EC75", "H160", "H175", "B06", "B06T", "B407", "B412", "B429",
-            "B505", "S76", "S92", "S61", "A109", "A119", "A129", "A139", "A149", "A169", "A189",
-            "AW09", "BK17", "H500", "H269", "UH1", "H60", "EH10", "MI8", "MI17", "SW4",
-        ],
-    ),
+/// ICAO Doc 8643 designators, strictly sorted by ASCII bytes for zero-alloc binary search.
+const SORTED_TABLE: &[(&[u8], Group)] = &[
+    (b"A109", Group::Helicopter),
+    (b"A119", Group::Helicopter),
+    (b"A129", Group::Helicopter),
+    (b"A139", Group::Helicopter),
+    (b"A149", Group::Helicopter),
+    (b"A169", Group::Helicopter),
+    (b"A189", Group::Helicopter),
+    (b"A19N", Group::NarrowBody),
+    (b"A20N", Group::NarrowBody),
+    (b"A21N", Group::NarrowBody),
+    (b"A306", Group::WideBody),
+    (b"A30B", Group::WideBody),
+    (b"A310", Group::WideBody),
+    (b"A318", Group::NarrowBody),
+    (b"A319", Group::NarrowBody),
+    (b"A320", Group::NarrowBody),
+    (b"A321", Group::NarrowBody),
+    (b"A332", Group::WideBody),
+    (b"A333", Group::WideBody),
+    (b"A337", Group::WideBody),
+    (b"A338", Group::WideBody),
+    (b"A339", Group::WideBody),
+    (b"A342", Group::WideBody),
+    (b"A343", Group::WideBody),
+    (b"A345", Group::WideBody),
+    (b"A346", Group::WideBody),
+    (b"A359", Group::WideBody),
+    (b"A35K", Group::WideBody),
+    (b"A388", Group::WideBody),
+    (b"A400", Group::Turboprop),
+    (b"AA5", Group::Light),
+    (b"AN26", Group::Turboprop),
+    (b"AN28", Group::Turboprop),
+    (b"AS32", Group::Helicopter),
+    (b"AS3B", Group::Helicopter),
+    (b"AS50", Group::Helicopter),
+    (b"AS55", Group::Helicopter),
+    (b"AS65", Group::Helicopter),
+    (b"AT43", Group::Turboprop),
+    (b"AT45", Group::Turboprop),
+    (b"AT46", Group::Turboprop),
+    (b"AT72", Group::Turboprop),
+    (b"AT73", Group::Turboprop),
+    (b"AT75", Group::Turboprop),
+    (b"AT76", Group::Turboprop),
+    (b"AW09", Group::Helicopter),
+    (b"B06", Group::Helicopter),
+    (b"B06T", Group::Helicopter),
+    (b"B190", Group::Turboprop),
+    (b"B37M", Group::NarrowBody),
+    (b"B38M", Group::NarrowBody),
+    (b"B39M", Group::NarrowBody),
+    (b"B3XM", Group::NarrowBody),
+    (b"B407", Group::Helicopter),
+    (b"B412", Group::Helicopter),
+    (b"B429", Group::Helicopter),
+    (b"B505", Group::Helicopter),
+    (b"B712", Group::NarrowBody),
+    (b"B717", Group::NarrowBody),
+    (b"B732", Group::NarrowBody),
+    (b"B733", Group::NarrowBody),
+    (b"B734", Group::NarrowBody),
+    (b"B735", Group::NarrowBody),
+    (b"B736", Group::NarrowBody),
+    (b"B737", Group::NarrowBody),
+    (b"B738", Group::NarrowBody),
+    (b"B739", Group::NarrowBody),
+    (b"B742", Group::WideBody),
+    (b"B744", Group::WideBody),
+    (b"B748", Group::WideBody),
+    (b"B752", Group::NarrowBody),
+    (b"B753", Group::NarrowBody),
+    (b"B762", Group::WideBody),
+    (b"B763", Group::WideBody),
+    (b"B764", Group::WideBody),
+    (b"B772", Group::WideBody),
+    (b"B773", Group::WideBody),
+    (b"B778", Group::WideBody),
+    (b"B779", Group::WideBody),
+    (b"B77L", Group::WideBody),
+    (b"B77W", Group::WideBody),
+    (b"B788", Group::WideBody),
+    (b"B789", Group::WideBody),
+    (b"B78X", Group::WideBody),
+    (b"BALL", Group::Light),
+    (b"BCS1", Group::NarrowBody),
+    (b"BCS3", Group::NarrowBody),
+    (b"BE10", Group::Turboprop),
+    (b"BE20", Group::Turboprop),
+    (b"BE30", Group::Turboprop),
+    (b"BE33", Group::Light),
+    (b"BE35", Group::Light),
+    (b"BE36", Group::Light),
+    (b"BE55", Group::Light),
+    (b"BE58", Group::Light),
+    (b"BE76", Group::Light),
+    (b"BE99", Group::Turboprop),
+    (b"BE9L", Group::Turboprop),
+    (b"BE9T", Group::Turboprop),
+    (b"BK17", Group::Helicopter),
+    (b"C130", Group::Turboprop),
+    (b"C135", Group::WideBody),
+    (b"C141", Group::WideBody),
+    (b"C150", Group::Light),
+    (b"C152", Group::Light),
+    (b"C160", Group::Turboprop),
+    (b"C162", Group::Light),
+    (b"C17", Group::WideBody),
+    (b"C170", Group::Light),
+    (b"C172", Group::Light),
+    (b"C175", Group::Light),
+    (b"C177", Group::Light),
+    (b"C180", Group::Light),
+    (b"C182", Group::Light),
+    (b"C185", Group::Light),
+    (b"C195", Group::Light),
+    (b"C205", Group::Light),
+    (b"C206", Group::Light),
+    (b"C207", Group::Light),
+    (b"C208", Group::Turboprop),
+    (b"C210", Group::Light),
+    (b"C212", Group::Turboprop),
+    (b"C25A", Group::NarrowBody),
+    (b"C25B", Group::NarrowBody),
+    (b"C25C", Group::NarrowBody),
+    (b"C295", Group::Turboprop),
+    (b"C303", Group::Light),
+    (b"C30J", Group::Turboprop),
+    (b"C310", Group::Light),
+    (b"C337", Group::Light),
+    (b"C340", Group::Light),
+    (b"C390", Group::NarrowBody),
+    (b"C402", Group::Light),
+    (b"C414", Group::Light),
+    (b"C421", Group::Light),
+    (b"C510", Group::NarrowBody),
+    (b"C525", Group::NarrowBody),
+    (b"C550", Group::NarrowBody),
+    (b"C560", Group::NarrowBody),
+    (b"C56X", Group::NarrowBody),
+    (b"C5M", Group::WideBody),
+    (b"C680", Group::NarrowBody),
+    (b"C68A", Group::NarrowBody),
+    (b"C700", Group::NarrowBody),
+    (b"C750", Group::NarrowBody),
+    (b"CH60", Group::Light),
+    (b"CL30", Group::NarrowBody),
+    (b"CL35", Group::NarrowBody),
+    (b"CL60", Group::NarrowBody),
+    (b"CN35", Group::Turboprop),
+    (b"CRJ1", Group::NarrowBody),
+    (b"CRJ2", Group::NarrowBody),
+    (b"CRJ7", Group::NarrowBody),
+    (b"CRJ9", Group::NarrowBody),
+    (b"CRJX", Group::NarrowBody),
+    (b"D228", Group::Turboprop),
+    (b"D328", Group::Turboprop),
+    (b"DA20", Group::Light),
+    (b"DA40", Group::Light),
+    (b"DA42", Group::Light),
+    (b"DA62", Group::Light),
+    (b"DC10", Group::WideBody),
+    (b"DH8A", Group::Turboprop),
+    (b"DH8B", Group::Turboprop),
+    (b"DH8C", Group::Turboprop),
+    (b"DH8D", Group::Turboprop),
+    (b"DHC6", Group::Turboprop),
+    (b"E110", Group::Turboprop),
+    (b"E120", Group::Turboprop),
+    (b"E121", Group::Turboprop),
+    (b"E135", Group::NarrowBody),
+    (b"E145", Group::NarrowBody),
+    (b"E170", Group::NarrowBody),
+    (b"E175", Group::NarrowBody),
+    (b"E190", Group::NarrowBody),
+    (b"E195", Group::NarrowBody),
+    (b"E201", Group::Light),
+    (b"E202", Group::Light),
+    (b"E290", Group::NarrowBody),
+    (b"E295", Group::NarrowBody),
+    (b"E312", Group::Turboprop),
+    (b"E314", Group::Turboprop),
+    (b"E390", Group::NarrowBody),
+    (b"E50P", Group::NarrowBody),
+    (b"E545", Group::NarrowBody),
+    (b"E550", Group::NarrowBody),
+    (b"E55P", Group::NarrowBody),
+    (b"E720", Group::Light),
+    (b"E721", Group::Light),
+    (b"E810", Group::Light),
+    (b"E820", Group::Light),
+    (b"EC20", Group::Helicopter),
+    (b"EC25", Group::Helicopter),
+    (b"EC30", Group::Helicopter),
+    (b"EC35", Group::Helicopter),
+    (b"EC45", Group::Helicopter),
+    (b"EC55", Group::Helicopter),
+    (b"EC75", Group::Helicopter),
+    (b"EH10", Group::Helicopter),
+    (b"F100", Group::NarrowBody),
+    (b"F2TH", Group::NarrowBody),
+    (b"F70", Group::NarrowBody),
+    (b"F900", Group::NarrowBody),
+    (b"FA7X", Group::NarrowBody),
+    (b"FA8X", Group::NarrowBody),
+    (b"G280", Group::NarrowBody),
+    (b"GL5T", Group::NarrowBody),
+    (b"GL7T", Group::NarrowBody),
+    (b"GLEX", Group::NarrowBody),
+    (b"GLF4", Group::NarrowBody),
+    (b"GLF5", Group::NarrowBody),
+    (b"GLF6", Group::NarrowBody),
+    (b"GLID", Group::Light),
+    (b"GYRO", Group::Light),
+    (b"H160", Group::Helicopter),
+    (b"H175", Group::Helicopter),
+    (b"H25B", Group::NarrowBody),
+    (b"H269", Group::Helicopter),
+    (b"H500", Group::Helicopter),
+    (b"H60", Group::Helicopter),
+    (b"HDJT", Group::NarrowBody),
+    (b"IL76", Group::WideBody),
+    (b"IL96", Group::WideBody),
+    (b"IPAN", Group::Light),
+    (b"J3", Group::Light),
+    (b"JS31", Group::Turboprop),
+    (b"JS32", Group::Turboprop),
+    (b"JS41", Group::Turboprop),
+    (b"L410", Group::Turboprop),
+    (b"LJ35", Group::NarrowBody),
+    (b"LJ45", Group::NarrowBody),
+    (b"LJ60", Group::NarrowBody),
+    (b"LJ75", Group::NarrowBody),
+    (b"M20P", Group::Light),
+    (b"M20T", Group::Light),
+    (b"M28", Group::Turboprop),
+    (b"MD11", Group::WideBody),
+    (b"MD82", Group::NarrowBody),
+    (b"MD83", Group::NarrowBody),
+    (b"MD88", Group::NarrowBody),
+    (b"MI17", Group::Helicopter),
+    (b"MI8", Group::Helicopter),
+    (b"MU2", Group::Turboprop),
+    (b"NEIV", Group::Light),
+    (b"P28A", Group::Light),
+    (b"P28B", Group::Light),
+    (b"P28R", Group::Light),
+    (b"P28T", Group::Light),
+    (b"P32R", Group::Light),
+    (b"P32T", Group::Light),
+    (b"P46T", Group::Turboprop),
+    (b"PA11", Group::Light),
+    (b"PA12", Group::Light),
+    (b"PA18", Group::Light),
+    (b"PA22", Group::Light),
+    (b"PA23", Group::Light),
+    (b"PA24", Group::Light),
+    (b"PA25", Group::Light),
+    (b"PA27", Group::Light),
+    (b"PA30", Group::Light),
+    (b"PA31", Group::Light),
+    (b"PA32", Group::Light),
+    (b"PA34", Group::Light),
+    (b"PA44", Group::Light),
+    (b"PA46", Group::Light),
+    (b"PA60", Group::Light),
+    (b"PAUL", Group::Light),
+    (b"PAY1", Group::Turboprop),
+    (b"PAY2", Group::Turboprop),
+    (b"PAY3", Group::Turboprop),
+    (b"PC12", Group::Turboprop),
+    (b"PC24", Group::NarrowBody),
+    (b"PC6T", Group::Turboprop),
+    (b"PC7", Group::Turboprop),
+    (b"PC9", Group::Turboprop),
+    (b"R22", Group::Helicopter),
+    (b"R44", Group::Helicopter),
+    (b"R66", Group::Helicopter),
+    (b"RV10", Group::Light),
+    (b"RV7", Group::Light),
+    (b"S22T", Group::Light),
+    (b"S61", Group::Helicopter),
+    (b"S76", Group::Helicopter),
+    (b"S92", Group::Helicopter),
+    (b"SF34", Group::Turboprop),
+    (b"SF50", Group::NarrowBody),
+    (b"SR20", Group::Light),
+    (b"SR22", Group::Light),
+    (b"SU95", Group::NarrowBody),
+    (b"SW4", Group::Helicopter),
+    (b"T6", Group::Turboprop),
+    (b"TB20", Group::Light),
+    (b"TBM7", Group::Turboprop),
+    (b"TBM8", Group::Turboprop),
+    (b"TBM9", Group::Turboprop),
+    (b"TOBA", Group::Light),
+    (b"UH1", Group::Helicopter),
+    (b"ULAC", Group::Light),
 ];
 
 /// The sprite group for an ICAO type designator (`A20N`, `AT76`, …), case and surrounding
@@ -153,23 +391,30 @@ pub fn group_of(designator: Option<&str>) -> Group {
     let Some(raw) = designator else {
         return Group::Unknown;
     };
-    let d = raw.trim().to_ascii_uppercase();
-    if d.is_empty() {
+    let bytes = raw.trim().as_bytes();
+    if bytes.is_empty() || bytes.len() > 4 {
         return Group::Unknown;
     }
-    for (g, list) in TABLE {
-        if list.contains(&d.as_str()) {
-            return *g;
+    let mut buf = [0u8; 4];
+    for (dst, &src) in buf.iter_mut().zip(bytes) {
+        *dst = src.to_ascii_uppercase();
+    }
+    let key = &buf[..bytes.len()];
+    if let Ok(idx) = SORTED_TABLE.binary_search_by_key(&key, |&(k, _)| k) {
+        return SORTED_TABLE[idx].1;
+    }
+    if key.len() == 4 {
+        if key[0] == b'C'
+            && matches!(key[1], b'1'..=b'4')
+            && key[1..4].iter().all(u8::is_ascii_digit)
+        {
+            return Group::Light;
         }
-    }
-    let b = d.as_bytes();
-    let digits =
-        |r: std::ops::Range<usize>| b.get(r).is_some_and(|s| s.iter().all(u8::is_ascii_digit));
-    if b.len() == 4 && b[0] == b'C' && matches!(b[1], b'1'..=b'4') && digits(1..4) {
-        return Group::Light;
-    }
-    if b.len() == 4 && (d.starts_with("PA") && digits(2..4) || d.starts_with("P28")) {
-        return Group::Light;
+        if (key[0] == b'P' && key[1] == b'A' && key[2].is_ascii_digit() && key[3].is_ascii_digit())
+            || (key[0] == b'P' && key[1] == b'2' && key[2] == b'8')
+        {
+            return Group::Light;
+        }
     }
     Group::Unknown
 }
@@ -288,15 +533,22 @@ mod tests {
 
     #[test]
     fn each_designator_is_in_one_group_only() {
-        let mut seen = std::collections::HashMap::new();
-        for (g, list) in TABLE {
-            for d in *list {
-                assert_eq!(d.trim(), *d);
-                assert_eq!(d.to_ascii_uppercase(), *d);
-                if let Some(other) = seen.insert(*d, *g) {
-                    panic!("{d} is in {other:?} and {g:?}");
-                }
-            }
+        assert_eq!(SORTED_TABLE.len(), 298);
+        assert!(
+            SORTED_TABLE.windows(2).all(|w| w[0].0 < w[1].0),
+            "SORTED_TABLE must be strictly sorted with no duplicates"
+        );
+        for &(k, g) in SORTED_TABLE {
+            assert!(!k.is_empty() && k.len() <= 4);
+            let s = std::str::from_utf8(k).unwrap();
+            assert_eq!(s.trim(), s);
+            assert_eq!(s.to_ascii_uppercase(), s);
+            assert_eq!(group_of(Some(s)), g, "{s}");
+            assert_eq!(
+                group_of(Some(&format!("  {}  ", s.to_ascii_lowercase()))),
+                g,
+                "lowercase+spaces {s}"
+            );
         }
         for (i, g) in Group::ALL.iter().enumerate() {
             assert_eq!(g.cell(), i);

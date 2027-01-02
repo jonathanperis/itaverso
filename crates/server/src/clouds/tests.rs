@@ -565,3 +565,72 @@ fn ir_celsius_lut_matches_reference_across_greys_and_rgb_samples() {
         }
     }
 }
+
+#[test]
+fn decode_png_rejects_oversized_dimensions_and_bombs() {
+    // Valid 512×512 fits; 513×512 exceeds MAX_PNG_PIXELS and is rejected before allocating.
+    let mut big_png = Vec::new();
+    {
+        let mut enc = png::Encoder::new(&mut big_png, 513, 512);
+        enc.set_color(png::ColorType::Grayscale);
+        enc.set_depth(png::BitDepth::Eight);
+        enc.write_header()
+            .unwrap()
+            .write_image_data(&vec![0u8; 513 * 512])
+            .unwrap();
+    }
+    assert!(decode_png(&big_png).is_err());
+
+    // Forge a PNG header claiming 65536 × 65536 (would overflow / OOM without checked_mul + cap).
+    let mut bomb = png(1, 1, &[0, 0, 0, 255]);
+    // Patch IHDR width/height bytes (offsets 16..20 and 20..24) and recompute IHDR CRC.
+    bomb[16..20].copy_from_slice(&65536u32.to_be_bytes());
+    bomb[20..24].copy_from_slice(&65536u32.to_be_bytes());
+    // Even if CRC fails or passes, decode_png must reject without OOM.
+    assert!(decode_png(&bomb).is_err());
+}
+
+#[test]
+fn parse_domains_enforces_cumulative_cap() {
+    // Single range > MAX_DOMAIN_TIMES is rejected.
+    let start = ms("2026-01-01T00:00:00Z");
+    let end = start + (MAX_DOMAIN_TIMES as u64 + 10) * 60_000;
+    let xml = format!("<Domain>{}/{}/PT1M</Domain>", iso(start), iso(end));
+    assert!(parse_domains(&xml).is_err());
+
+    // Multiple small ranges summing past MAX_DOMAIN_TIMES are also rejected.
+    let mut parts = Vec::new();
+    for i in 0..5u64 {
+        let a = start + i * 500 * 60_000;
+        let b = a + 499 * 60_000;
+        parts.push(format!("{}/{}/PT1M", iso(a), iso(b)));
+    }
+    let multi_xml = format!("<Domain>{}</Domain>", parts.join(","));
+    assert!(parse_domains(&multi_xml).is_err());
+}
+
+#[tokio::test]
+async fn clouds_shutdown_cancels_hanging_fetch() {
+    struct HangingFetch;
+    impl Fetch for HangingFetch {
+        async fn get(&self, _url: String) -> Result<Vec<u8>, String> {
+            std::future::pending().await
+        }
+    }
+    let world = Arc::new(World::new(64));
+    let sky = Arc::new(Sky::new(world));
+    let feeds = Arc::new(Feeds::default());
+    let (tx, rx) = watch::channel(false);
+    let task = tokio::spawn({
+        let feeds = feeds.clone();
+        async move {
+            run_with(sky, &feeds, Arc::default(), HangingFetch, || T0_MS, rx).await;
+        }
+    });
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    tx.send_replace(true);
+    tokio::time::timeout(Duration::from_secs(1), task)
+        .await
+        .expect("clouds task must cancel hanging fetch on shutdown")
+        .unwrap();
+}

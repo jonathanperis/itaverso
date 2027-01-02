@@ -1,7 +1,7 @@
 //! Seasonal beach life (#67): kiosks, umbrellas, sunbathers, and shoreline walkers.
 //!
 //! - **Areas** (`data/beach_areas.bin`, built by `pipeline/build_beaches.mjs` from OSM
-//!   `natural=beach`, ODbL) and **waterlines** (`tide::load_shore`, from `data/shore.bin`).
+//!   `natural=beach`, ODbL) and **waterlines** (`tide::shared_shore`, from `data/shore.bin`).
 //! - **Deterministic daily scatter:** seeded from the local Itanhaém calendar date (BRT, UTC−3),
 //!   so all viewers on the same day see the same umbrellas, kiosks, people, and walker routes.
 //! - **Responsive to conditions:** scaled by sun elevation & time of day (empty at night, peak
@@ -459,7 +459,7 @@ fn find_sand_entry_m(pt: ShorePoint, areas: &[BeachArea]) -> f32 {
 }
 
 impl ShoreIndex {
-    fn from_lines(raw: Vec<Vec<ShorePoint>>, areas: &[BeachArea]) -> Self {
+    fn from_lines(raw: &[Vec<ShorePoint>], areas: &[BeachArea]) -> Self {
         let bucket_count = (CANVAS_PX.0 as f32 / SHORE_BUCKET_PX).ceil() as usize + 1;
         let mut buckets = vec![Vec::new(); bucket_count];
         let mut lines = Vec::with_capacity(raw.len());
@@ -487,7 +487,7 @@ impl ShoreIndex {
                 });
             }
             lines.push(ShoreLine {
-                pts,
+                pts: pts.clone(),
                 sand_entry_m,
                 arc_m,
                 total_m: s,
@@ -613,13 +613,12 @@ impl WeatherInput {
             ),
             _ => (None, None),
         };
-        let mask_cover = sky.sky.mask.as_ref().and_then(|m| {
-            (!m.texels.is_empty()).then(|| {
-                let (chunks, _) = m.texels.as_chunks::<4>();
-                let sum: u32 = chunks.iter().map(|px| u32::from(px[0])).sum();
-                sum as f32 / (255.0 * chunks.len().max(1) as f32)
-            })
-        });
+        let mask_cover = sky
+            .sky
+            .mask
+            .as_ref()
+            .filter(|m| !m.texels.is_empty())
+            .map(|m| m.mean_cover);
         let cloud_frac = cloud_pct
             .map(|p| (p / 100.0).clamp(0.0, 1.0))
             .or(mask_cover)
@@ -1128,20 +1127,27 @@ impl DailyPlan {
 
 #[derive(Resource)]
 pub struct BeachLayer {
+    initialized: bool,
     areas: Vec<BeachArea>,
-    shore: ShoreIndex,
+    shore: Option<ShoreIndex>,
+    beach_bounds: Option<Rect>,
     material: Handle<BeachMaterial>,
     static_entity: Entity,
     walker_entity: Entity,
     static_mesh: Handle<Mesh>,
     walker_mesh: Handle<Mesh>,
     plan: Option<DailyPlan>,
+    last_cond_key: Option<(u64, u64, WeatherInput)>,
+    cached_cond: Option<Conditions>,
     last_static_key: Option<(Date, u16, u16, u16, i16)>,
     last_walker_empty: bool,
     last_walker_frozen: Option<(Date, u16, i16)>,
     static_sonhos: usize,
     last_fade: BeachParams,
     atlas_loaded: bool,
+    w_pos: Vec<[f32; 3]>,
+    w_uv: Vec<[f32; 2]>,
+    w_col: Vec<[f32; 4]>,
 }
 
 fn empty_mesh() -> Mesh {
@@ -1168,18 +1174,16 @@ fn pack_beach_alpha(kind_tag: f32, corner_y: f32, foot_y: f32) -> f32 {
     base + above * 0.01
 }
 
-fn push_sprite_quad(
+fn push_sprite_quad_verts(
     pos: &mut Vec<[f32; 3]>,
     uv: &mut Vec<[f32; 2]>,
     col: &mut Vec<[f32; 4]>,
-    idx: &mut Vec<u32>,
     world: Vec2,
     half: Vec2,
     cell: u8,
     flip_x: bool,
     color: [f32; 4],
 ) {
-    let base = pos.len() as u32;
     let tag_u = 4.0 * f32::from(cell);
     let (u0, u1) = if flip_x {
         (tag_u + 1.0, tag_u)
@@ -1203,27 +1207,71 @@ fn push_sprite_quad(
         [color[0], color[1], color[2], a_top],
         [color[0], color[1], color[2], a_top],
     ]);
-    idx.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
 }
 
-fn write_mesh(
-    mesh: &mut Mesh,
-    pos: Vec<[f32; 3]>,
-    uv: Vec<[f32; 2]>,
-    col: Vec<[f32; 4]>,
-    idx: Vec<u32>,
-) {
+fn write_mesh_in_place(mesh: &mut Mesh, pos: &[[f32; 3]], uv: &[[f32; 2]], col: &[[f32; 4]]) {
     if let Some(VertexAttributeValues::Float32x3(p)) = mesh.attribute_mut(Mesh::ATTRIBUTE_POSITION)
     {
-        *p = pos;
+        p.clear();
+        p.extend_from_slice(pos);
     }
     if let Some(VertexAttributeValues::Float32x2(u)) = mesh.attribute_mut(Mesh::ATTRIBUTE_UV_0) {
-        *u = uv;
+        u.clear();
+        u.extend_from_slice(uv);
     }
     if let Some(VertexAttributeValues::Float32x4(c)) = mesh.attribute_mut(Mesh::ATTRIBUTE_COLOR) {
-        *c = col;
+        c.clear();
+        c.extend_from_slice(col);
     }
-    mesh.insert_indices(Indices::U32(idx));
+    let quads = pos.len() / 4;
+    let want_idx = quads * 6;
+    if mesh.indices().map(|i| i.len()) != Some(want_idx) {
+        if let Some(Indices::U32(idx)) = mesh.indices_mut() {
+            idx.clear();
+            idx.reserve(want_idx);
+            for q in 0..quads as u32 {
+                let b = q * 4;
+                idx.extend_from_slice(&[b, b + 1, b + 2, b, b + 2, b + 3]);
+            }
+        } else {
+            let mut idx = Vec::with_capacity(want_idx);
+            for q in 0..quads as u32 {
+                let b = q * 4;
+                idx.extend_from_slice(&[b, b + 1, b + 2, b, b + 2, b + 3]);
+            }
+            mesh.insert_indices(Indices::U32(idx));
+        }
+    }
+}
+
+fn compute_beach_bounds(areas: &[BeachArea], shore: &ShoreIndex) -> Option<Rect> {
+    let mut min_x = f32::INFINITY;
+    let mut max_x = f32::NEG_INFINITY;
+    let mut min_y = f32::INFINITY;
+    let mut max_y = f32::NEG_INFINITY;
+    for a in areas {
+        min_x = min_x.min(a.min.x);
+        max_x = max_x.max(a.max.x);
+        min_y = min_y.min(-a.max.y);
+        max_y = max_y.max(-a.min.y);
+    }
+    for l in &shore.lines {
+        for p in &l.pts {
+            min_x = min_x.min(p.pos.x);
+            max_x = max_x.max(p.pos.x);
+            min_y = min_y.min(-p.pos.y);
+            max_y = max_y.max(-p.pos.y);
+        }
+    }
+    if min_x.is_finite() && min_y.is_finite() {
+        Some(Rect::new(min_x, min_y, max_x, max_y).inflate(128.0))
+    } else {
+        None
+    }
+}
+
+fn rects_overlap(a: Rect, b: Rect) -> bool {
+    a.min.x < b.max.x && b.min.x < a.max.x && a.min.y < b.max.y && b.min.y < a.max.y
 }
 
 pub fn fade_for_scale(scale: f32) -> BeachParams {
@@ -1245,8 +1293,6 @@ pub fn setup(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<BeachMaterial>>,
 ) {
-    let areas = parse_beach_areas(BEACH_AREAS_BIN).unwrap_or_default();
-    let shore = ShoreIndex::from_lines(tide::load_shore(), &areas);
     let material = materials.add(BeachMaterial {
         params: BeachParams {
             fade: Vec4::ONE,
@@ -1271,14 +1317,18 @@ pub fn setup(
     let static_entity = spawn_layer(&mut commands, &static_mesh, BEACH_STATIC_Z);
     let walker_entity = spawn_layer(&mut commands, &walker_mesh, BEACH_WALKER_Z);
     commands.insert_resource(BeachLayer {
-        areas,
-        shore,
+        initialized: false,
+        areas: Vec::new(),
+        shore: None,
+        beach_bounds: None,
         material,
         static_entity,
         walker_entity,
         static_mesh,
         walker_mesh,
         plan: None,
+        last_cond_key: None,
+        cached_cond: None,
         last_static_key: None,
         last_walker_empty: true,
         last_walker_frozen: None,
@@ -1288,6 +1338,9 @@ pub fn setup(
             tint: Vec4::ONE,
         },
         atlas_loaded: false,
+        w_pos: Vec::new(),
+        w_uv: Vec::new(),
+        w_col: Vec::new(),
     });
     commands.init_resource::<BeachStats>();
 }
@@ -1311,8 +1364,29 @@ pub fn update(
     mut stats: ResMut<BeachStats>,
     mut q: Query<&mut Visibility>,
 ) {
+    // Keep BeachMaterial.depth in sync even before first_full_sent so old targets aren't retained.
+    if !tiles.first_full_sent {
+        if materials
+            .get(&layer.material)
+            .is_some_and(|mat| mat.depth != occlusion.target)
+            && let Some(mut mat) = materials.get_mut(&layer.material)
+        {
+            mat.depth = occlusion.target.clone();
+        }
+        return;
+    }
+
+    let layer = &mut *layer;
+    if !layer.initialized {
+        let areas = parse_beach_areas(BEACH_AREAS_BIN).unwrap_or_default();
+        let shore = ShoreIndex::from_lines(tide::shared_shore(), &areas);
+        layer.beach_bounds = compute_beach_bounds(&areas, &shore);
+        layer.areas = areas;
+        layer.shore = Some(shore);
+        layer.initialized = true;
+    }
+
     if !layer.atlas_loaded
-        && tiles.first_full_sent
         && let Some(mut mat) = materials.get_mut(&layer.material)
     {
         crate::platform::load_tiered_atlas(
@@ -1325,45 +1399,6 @@ pub fn update(
             &mut mat.atlas,
         );
     }
-    let unix_s = if light.unix_s != 0.0 {
-        light.unix_s
-    } else {
-        params
-            .time
-            .unwrap_or_else(|| crate::live::now_ms() / 1000.0)
-    };
-    let elev_deg = if light.unix_s != 0.0 {
-        light.elevation_deg
-    } else {
-        sun::position(unix_s, daylight::TOWN.0, daylight::TOWN.1).elevation_deg
-    };
-    let weather = WeatherInput::from_sources(&sky, store.weather.as_ref());
-    let cond = Conditions::evaluate(unix_s, elev_deg, weather);
-
-    let layer = &mut *layer;
-    if layer.plan.as_ref().is_none_or(|p| p.date != cond.date) {
-        layer.plan = Some(DailyPlan::build(
-            cond.date,
-            &layer.areas,
-            &layer.shore,
-            &set,
-        ));
-        layer.last_static_key = None;
-        layer.last_walker_frozen = None;
-    }
-
-    let tide_edge_m = tide
-        .target
-        .map_or(0.0, |_| tide::edge_m(tide.level).clamp(-12.0, 40.0));
-    let tide_key = tide_edge_m.round() as i16;
-    let quant = |v: f32| (v * 100.0).round() as u16;
-    let static_key = (
-        cond.date,
-        quant(cond.people_share),
-        quant(cond.umbrella_share),
-        quant(cond.kiosk_share),
-        tide_key,
-    );
 
     let mut fade = fade_for_scale(cam.scale);
     fade.tint = Vec3::from(light.tint).extend(light.sun_factor);
@@ -1382,6 +1417,53 @@ pub fn update(
         }
     }
 
+    let unix_s = if light.unix_s != 0.0 {
+        light.unix_s
+    } else {
+        params
+            .time
+            .unwrap_or_else(|| crate::live::now_ms() / 1000.0)
+    };
+    let elev_deg = if light.unix_s != 0.0 {
+        light.elevation_deg
+    } else {
+        sun::position(unix_s, daylight::TOWN.0, daylight::TOWN.1).elevation_deg
+    };
+    let weather = WeatherInput::from_sources(&sky, store.weather.as_ref());
+    let cond_key = (unix_s.to_bits(), elev_deg.to_bits(), weather);
+    let cond = if layer.last_cond_key == Some(cond_key)
+        && let Some(cached) = layer.cached_cond
+    {
+        cached
+    } else {
+        let evaluated = Conditions::evaluate(unix_s, elev_deg, weather);
+        layer.last_cond_key = Some(cond_key);
+        layer.cached_cond = Some(evaluated);
+        evaluated
+    };
+
+    let Some(shore) = layer.shore.as_ref() else {
+        return;
+    };
+    if layer.plan.as_ref().is_none_or(|p| p.date != cond.date) {
+        layer.plan = Some(DailyPlan::build(cond.date, &layer.areas, shore, &set));
+        layer.last_static_key = None;
+        layer.last_walker_frozen = None;
+    }
+
+    let tide_edge_m = tide
+        .target
+        .map_or(0.0, |_| tide::edge_m(tide.level).clamp(-12.0, 40.0));
+    let tide_key = tide_edge_m.round() as i16;
+    let quant = |v: f32| (v * 100.0).round() as u16;
+    let static_key = (
+        cond.date,
+        quant(cond.people_share),
+        quant(cond.umbrella_share),
+        quant(cond.kiosk_share),
+        tide_key,
+    );
+
     let Some(plan) = layer.plan.as_ref() else {
         return;
     };
@@ -1392,7 +1474,6 @@ pub fn update(
         let mut pos = Vec::new();
         let mut uv = Vec::new();
         let mut col = Vec::new();
-        let mut idx = Vec::new();
 
         for s in &plan.statics {
             if s.d_shore_m < tide_edge_m + 2.5 {
@@ -1412,11 +1493,10 @@ pub fn update(
                 sonhos += 1;
             }
             let world = Vec2::new(s.pos.x, -s.pos.y);
-            push_sprite_quad(
+            push_sprite_quad_verts(
                 &mut pos,
                 &mut uv,
                 &mut col,
-                &mut idx,
                 world,
                 s.half,
                 s.cell,
@@ -1425,7 +1505,7 @@ pub fn update(
             );
         }
         if let Some(mut m) = meshes.get_mut(&layer.static_mesh) {
-            write_mesh(&mut m, pos, uv, col, idx);
+            write_mesh_in_place(&mut m, &pos, &uv, &col);
         }
         layer.static_sonhos = sonhos;
         stats.date = format!(
@@ -1441,11 +1521,17 @@ pub fn update(
         stats.people = people;
     }
 
-    // Update shoreline walkers along the moving waterline.
+    let beach_in_view = layer
+        .beach_bounds
+        .is_some_and(|b| rects_overlap(b, cam.view_rect().inflate(64.0 * cam.scale)));
+
+    // Update shoreline walkers along the moving waterline (skipped when zoomed out or off-beach).
     let reduced = platform::reduced_motion();
     let walker_q = quant(cond.walker_share);
     let frozen_key = (cond.date, walker_q, tide_key);
-    let skip_walkers = (cond.walker_share <= 0.0 && layer.last_walker_empty)
+    let walkers_visible = fade.fade.z > 0.01 && beach_in_view;
+    let skip_walkers = !walkers_visible
+        || (cond.walker_share <= 0.0 && layer.last_walker_empty)
         || (reduced && layer.last_walker_frozen == Some(frozen_key));
 
     if !skip_walkers {
@@ -1456,10 +1542,9 @@ pub fn update(
         };
         let mut walkers_drawn = 0usize;
         let mut walkers_sonhos = 0usize;
-        let mut w_pos = Vec::new();
-        let mut w_uv = Vec::new();
-        let mut w_col = Vec::new();
-        let mut w_idx = Vec::new();
+        layer.w_pos.clear();
+        layer.w_uv.clear();
+        layer.w_col.clear();
         let static_total = stats.kiosks + stats.umbrellas + stats.people;
         if cond.walker_share > 0.0 {
             for w in &plan.walkers {
@@ -1469,7 +1554,7 @@ pub fn update(
                 if static_total + walkers_drawn >= MAX_SPRITES {
                     break;
                 }
-                let line = &layer.shore.lines[w.line_idx];
+                let line = &shore.lines[w.line_idx];
                 let s_min = (w.s_center_m - w.half_span_m).max(4.0);
                 let s_max = (w.s_center_m + w.half_span_m).min((line.total_m - 4.0).max(4.0));
                 let span = (s_max - s_min).max(1.0);
@@ -1479,7 +1564,7 @@ pub fn update(
                 } else {
                     (s_max - (dist - span), -1.0f32)
                 };
-                let (pt, sand_entry_m) = layer.shore.sample_line(w.line_idx, s_m);
+                let (pt, sand_entry_m) = shore.sample_line(w.line_idx, s_m);
                 if !in_drawn_cell(&set, pt.pos) {
                     continue;
                 }
@@ -1501,11 +1586,10 @@ pub fn update(
                 if w.is_sonhos {
                     walkers_sonhos += 1;
                 }
-                push_sprite_quad(
-                    &mut w_pos,
-                    &mut w_uv,
-                    &mut w_col,
-                    &mut w_idx,
+                push_sprite_quad_verts(
+                    &mut layer.w_pos,
+                    &mut layer.w_uv,
+                    &mut layer.w_col,
                     Vec2::new(pyr.x, -pyr.y),
                     Vec2::splat(w.size_px),
                     stride,
@@ -1515,7 +1599,7 @@ pub fn update(
             }
         }
         if let Some(mut m) = meshes.get_mut(&layer.walker_mesh) {
-            write_mesh(&mut m, w_pos, w_uv, w_col, w_idx);
+            write_mesh_in_place(&mut m, &layer.w_pos, &layer.w_uv, &layer.w_col);
         }
         layer.last_walker_empty = walkers_drawn == 0;
         layer.last_walker_frozen = reduced.then_some(frozen_key);
@@ -1524,8 +1608,9 @@ pub fn update(
     }
     stats.total = stats.kiosks + stats.umbrellas + stats.people + stats.walkers;
 
-    let static_on = stats.kiosks + stats.umbrellas + stats.people > 0 && fade.fade.x > 0.01;
-    let walker_on = stats.walkers > 0 && fade.fade.z > 0.01;
+    let static_on =
+        beach_in_view && stats.kiosks + stats.umbrellas + stats.people > 0 && fade.fade.x > 0.01;
+    let walker_on = walkers_visible && stats.walkers > 0;
     for (e, on) in [
         (layer.static_entity, static_on),
         (layer.walker_entity, walker_on),
@@ -1564,7 +1649,7 @@ mod tests {
         set: &TileSet,
     ) -> (usize, usize, usize, usize, usize) {
         let areas = parse_beach_areas(BEACH_AREAS_BIN).expect("beach_areas.bin parses");
-        let shore = ShoreIndex::from_lines(tide::load_shore(), &areas);
+        let shore = ShoreIndex::from_lines(tide::shared_shore(), &areas);
         let elev = sun::position(unix_s, daylight::TOWN.0, daylight::TOWN.1).elevation_deg;
         let cond = Conditions::evaluate(unix_s, elev, weather);
         let plan = DailyPlan::build(cond.date, &areas, &shore, set);
@@ -1643,7 +1728,7 @@ mod tests {
     #[test]
     fn same_date_produces_identical_scatter() {
         let areas = parse_beach_areas(BEACH_AREAS_BIN).unwrap();
-        let shore = ShoreIndex::from_lines(tide::load_shore(), &areas);
+        let shore = ShoreIndex::from_lines(tide::shared_shore(), &areas);
         let set = full_tileset();
         let d = Date::new(2027, 1, 16);
         let a = DailyPlan::build(d, &areas, &shore, &set);
